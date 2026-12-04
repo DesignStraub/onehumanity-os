@@ -37,6 +37,7 @@ vm-test:
 	./vm/deploy.sh
 	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m5.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m6.py
 	./vm/ssh.sh "sudo tar -C /var/tmp/raster-artifacts -cf - ." | tar -C artifacts -xf -
 
 vm-down:
