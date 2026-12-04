@@ -107,6 +107,44 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 
 **E2 – Sicherheits-Basis, Netzsperre** (Teil 1–2 erledigt): Profile dev/user, noexec-Mounts, kein Terminal/sudo, Sitzung über seatd, Netzsperre per cgroup + nftables. Bewertung eigener Kachel-Benutzer und Sway-IPC: `docs/security.md`. Nicht umgesetzt, weil der Auftragstext fehlte: Popups, zentrale Suche, Einstellungen, Dateien.
 
+## 3b. Plan für den Rest von Erweiterung 1 und 2 (Auftragstexte: `docs/auftrag/`)
+
+Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und grün (Commit d109ef5). E2 verlangt, dass E1 komplett ist – deshalb zuerst E3–E6, dann F3–F7.
+
+**E3 – Letzter Zustand, sicherer Start**
+- Arbeitsraum "Zuletzt" (gleiches Schema wie M6) bei jeder Zustandsänderung, gebündelt (höchstens 1 × pro Sekunde), atomar.
+- Startzähler `start.json`: +1 beim Start, zurück auf 0 nach Shell geladen + 30 s ohne Absturz. Bei ≥ 2 gescheiterten Starts: leeres Raster, Hinweis in der Shell mit Knopf "Letzten Zustand trotzdem laden" (Befehl `zustand.laden`).
+- Test: absichtlich fehlerhafte Kachel (Testseite, die den Daemon-Neustart auslöst – z. B. URL, die `cog` beim Laden abstürzen lässt, oder Testschalter, der den Daemon beim Wiederherstellen dieser Kachel beendet; ich prüfe, was echt reproduzierbar ist).
+
+**E4 – Vorlagen-Kachel**
+- System-Kachel (eigene Seite vom Daemon, eigenes Token, nur lesender Endpunkt `GET /api/variablen`), läuft wie die Shell außerhalb der Web-cgroup.
+- Whitelist: `zeit`, `datum`, `akku` (`/sys/class/power_supply`), `netz` (Standardroute/Link-Status), `arbeitsraum`, `layout`, `kacheln_anzahl`; fehlt ein Wert: "–". Nur `textContent`.
+- Shell: Textfeld + klickbare Variablenliste; unbekannte Platzhalter als Fehler markiert.
+- Tests: Web-Kachel liest weder Variablen noch Befehle; Vorlagen-Token öffnet keine Befehle; Script-Injektion im Vorlagentext bleibt Text.
+
+**E5 – Layout-Format 12 × 12 und Editor**
+- Layout = Liste von Rechtecken (x, y, b, h) in Einheiten; die fünf Standard-Layouts im selben Format (`thirds` = 0,0,4,12 + 4,0,8,12 usw.).
+- Regeln (Unit-Tests): im Raster, keine Überlappung, ≥ 2 × 2, ≤ 9 Felder; Lücken erlaubt (Hinweis).
+- Tiling oder Floating: Der Daemon setzt schon seit M4 jede Kachel als **Floating-Fenster mit exakter Position**. Damit geht jede Rechteck-Anordnung, auch solche, die Sways Tiling nicht abbilden kann. Ziehen/Größe ändern durch den Nutzer ist bereits unterbunden – bleibt so, wird dokumentiert.
+- Editor in der Shell (Rechtecke aufziehen/löschen/speichern), eigene Layouts als `layouts/<name>.json` mit Schema-Prüfung.
+
+**E6 – Doku und Messwerte** (RAM 0/1/4 Kacheln, Startzeit; Vergleich mit MVP).
+
+**F3 – Popups** – zuerst prüfen, was `cog` 0.18 bei `window.open` und `<input type=file>` tut (eigenes Fenster? gleiches Fenster? blockiert?). Danach Teilung 60/40 entlang der längeren Seite, Reiter-Fallback unter 640 × 480, ein Popup-Bereich je Kachel, Zuordnung über PID. Domain im Rahmen nur, wenn sicher ermittelbar.
+
+**F4 – Zentrale Suche** – zuerst prüfen: `bindsym --release Super_L` in Sway 1.10; sonst Super+Leertaste. System-Seite als einzige erlaubte Überlagerung, Quellen lokal, Enter/Shift+Enter.
+
+**F5 – Einstellungen** – eigener kleiner root-Dienst mit festen Befehlen nur über Unix-Socket (nur der Daemon darf verbinden). Backends nach Prüfung in der VM: WLAN `iwd` (D-Bus-API, Passwort nie als Argument), Ton ALSA oder PipeWire (schlankste, die funktioniert), Helligkeit `/sys/class/backlight`, Energie `systemctl`/sysfs. Test-Backend für "nicht verfügbar". Auf echter Hardware ungetestet – wird gekennzeichnet.
+
+**F6 – Dateien** – System-Kachel, Wurzel `~/Dateien` mit "Eingang", Pfad-Prüfung (keine `/`, `..`, Steuerzeichen; aufgelöster Pfad innerhalb, `O_NOFOLLOW`/`openat`), Papierkorb 30 Tage, Vorschau Bild/PDF/Text. Downloads der Kacheln nach "Eingang" (prüfen, wie `cog` Downloads behandelt).
+
+**F7 – Doku, Messwerte, offene Sicherheitspunkte.**
+
+**Offene Fragen an dich**
+1. Standard-Suchmaschine für "Im Web suchen" (Vorschlag: DuckDuckGo).
+2. F5 braucht neue Pakete (`iwd`; für Ton ggf. `alsa-utils` oder `pipewire`/`wireplumber`) und einen Dienst, der als root läuft. Einverstanden, wenn jedes Paket in `docs/packages.md` begründet ist?
+3. Reihenfolge wie oben: E3–E6 zuerst, dann F3–F7?
+
 ## 4. Repo-Struktur (geplant)
 
 ```
