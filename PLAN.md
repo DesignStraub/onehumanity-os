@@ -144,7 +144,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **D – Design** (erledigt): heller, ruhiger Look im Apple-Stil, 12 px Abstand zwischen den Kacheln und zum Rand (in der reinen Layout-Funktion, `ONEHUMANITY_GAP`), Schrift Inter, runde Bedienelemente in der Shell. Runde Fensterecken gehen mit Debians Sway nicht (nur der Fork swayfx kann das, nicht in Debian) – Kacheln bleiben eckig.
 
-**D2 – Startbild** (Wunsch vom 4.12., nächster Schritt): statt Kernel-Meldungen das One-Humanity-Herz in der Mitte und darunter ein runder Fortschrittsbalken, ähnlich Apple. Weg: Plymouth (Debian-Paket) mit eigenem Script-Thema, `quiet splash` in der Kernel-Zeile. Logo-Datei kommt aus dem One-Humanity-Projekt.
+**D2 – Startbild** (erledigt): Weltherz (`startbild/herz.svg`) hell auf Schwarz, darunter ein runder Fortschrittsbalken; Plymouth-Script-Thema, Bilder erzeugt `startbild/bilder.py` bei der Installation (nur Standardbibliothek). Kernel-Zeile `quiet splash … plymouth.ignore-serial-consoles` (sonst zeigt Plymouth wegen der seriellen Konsole nur Text). Die Sitzung beendet Plymouth mit `--retain-splash`: kein Konsolen-Text zwischen Startbild und Oberfläche.
 
 **Entschieden:** Standard-Suchmaschine DuckDuckGo. Reihenfolge: W, D, D2, F4 (Suchdialog), dann E3–E6, dann F3, F5–F7.
 

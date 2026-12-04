@@ -1,0 +1,72 @@
+// One Humanity OS – Startbild: Herz in der Mitte, darunter ein runder Fortschrittsbalken.
+// Bilder erzeugt startbild/bilder.py bei der Installation.
+
+Window.SetBackgroundTopColor(0, 0, 0);
+Window.SetBackgroundBottomColor(0, 0, 0);
+
+herz_bild = Image("herz.png");
+spur_bild = Image("spur.png");
+kappe_l = Image("kappe-l.png");
+kappe_r = Image("kappe-r.png");
+mitte_bild = Image("mitte.png");
+
+mx = Window.GetX() + Window.GetWidth() / 2;
+my = Window.GetY() + Window.GetHeight() / 2;
+
+herz = Sprite(herz_bild);
+herz.SetX(Math.Int(mx - herz_bild.GetWidth() / 2));
+herz.SetY(Math.Int(my - herz_bild.GetHeight() / 2 - 30));
+
+bx = Math.Int(mx - spur_bild.GetWidth() / 2);
+by = Math.Int(my + herz_bild.GetHeight() / 2 + 40);
+spur = Sprite(spur_bild);
+spur.SetPosition(bx, by, 1);
+
+r = kappe_l.GetWidth();
+links = Sprite(kappe_l);
+links.SetPosition(bx, by, 2);
+mitte = Sprite();
+mitte.SetPosition(bx + r, by, 2);
+rechts = Sprite(kappe_r);
+rechts.SetPosition(bx + r, by, 2);
+gezeigt = 0;
+modus = Plymouth.GetMode();
+balken = (modus != "shutdown" && modus != "reboot");
+
+fun fortschritt(dauer, wert) {
+    if (!balken) return;
+    // nur vorwärts, sanft: höchstens 2 % je Aufruf
+    if (wert > gezeigt) {
+        gezeigt = gezeigt + Math.Min(wert - gezeigt, 0.02);
+    }
+    innen = Math.Int((spur_bild.GetWidth() - 2 * r) * gezeigt);
+    if (innen >= 1) {
+        mitte.SetImage(mitte_bild.Scale(innen, mitte_bild.GetHeight()));
+        mitte.SetOpacity(1);
+    } else {
+        mitte.SetOpacity(0);
+    }
+    rechts.SetX(bx + r + innen);
+}
+Plymouth.SetBootProgressFunction(fortschritt);
+
+// Herunterfahren/Neustart: nur das Herz, kein Balken
+if (!balken) {
+    spur.SetOpacity(0);
+    links.SetOpacity(0);
+    mitte.SetOpacity(0);
+    rechts.SetOpacity(0);
+}
+
+// Kennwortabfrage (z. B. verschlüsselte Platte): schlicht als Punkte unter dem Balken
+punkte = Sprite();
+fun kennwort(prompt, anzahl) {
+    t = "";
+    for (i = 0; i < anzahl && i < 32; i++) t = t + "•";
+    punkte.SetImage(Image.Text(prompt + "  " + t, 1, 1, 1));
+    punkte.SetPosition(Math.Int(mx - punkte.GetImage().GetWidth() / 2), by + 30, 3);
+    punkte.SetOpacity(1);
+}
+fun normal() { punkte.SetOpacity(0); }
+Plymouth.SetDisplayPasswordFunction(kennwort);
+Plymouth.SetDisplayNormalFunction(normal);

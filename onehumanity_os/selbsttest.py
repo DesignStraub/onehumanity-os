@@ -92,6 +92,10 @@ def checks(p):
     n = sum(1 for l in read("/var/lib/onehumanity-os-werbeblocker/sperrliste.conf").splitlines()
             if l.startswith("server=/"))
     check("Werbeblocker aktiv (DNS)", active("onehumanity-os-dns.service") and n > 0, "%d Domains" % n)
+    cmd = read("/proc/cmdline").split()
+    thema = [l for l in read("/etc/plymouth/plymouthd.conf").splitlines() if l.startswith("Theme=")]
+    check("Startbild statt Kernel-Meldungen", "splash" in cmd and "quiet" in cmd and thema == ["Theme=onehumanity"],
+          " ".join(c for c in cmd if c in ("quiet", "splash")) + " " + ",".join(thema))
     end = time.monotonic() + 120
     ok = False
     while time.monotonic() < end and not ok:

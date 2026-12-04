@@ -101,6 +101,25 @@ ln -sfn ../usr/lib/systemd/resolv.conf /etc/resolv.conf
 sed -i -E 's/^hosts:.*/hosts:          files myhostname dns/' /etc/nsswitch.conf
 systemctl restart systemd-resolved.service
 
+# --- Startbild: Herz + runder Fortschrittsbalken statt Kernel-Meldungen -----
+if command -v plymouth >/dev/null && [ -d "$SRC/startbild" ]; then
+  T=/usr/share/plymouth/themes/onehumanity
+  install -d -o root -g root -m 0755 "$T"
+  install -o root -g root -m 0644 "$SRC/startbild/onehumanity.plymouth" "$SRC/startbild/onehumanity.script" "$T/"
+  python3 -I "$SRC/startbild/bilder.py" "$T"
+  chmod 0644 "$T"/*.png
+  printf '[Daemon]\nTheme=onehumanity\nShowDelay=0\nDeviceTimeout=8\n' > /etc/plymouth/plymouthd.conf
+  # Kernel-Zeile: still, mit Startbild; GRUB-Menü nicht zeigen
+  install -d -m 0755 /etc/default/grub.d
+  printf '%s\n' '# onehumanity-os: Startbild statt Kernel-Meldungen' \
+    'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 plymouth.ignore-serial-consoles"' \
+    'GRUB_TIMEOUT=0' 'GRUB_TIMEOUT_STYLE=hidden' 'GRUB_RECORDFAIL_TIMEOUT=0' > /etc/default/grub.d/90-onehumanity-os.cfg
+  update-initramfs -u >/dev/null 2>&1 || echo "install.sh: update-initramfs fehlgeschlagen" >&2
+  update-grub >/dev/null 2>&1 || echo "install.sh: update-grub fehlgeschlagen" >&2
+else
+  echo "install.sh: plymouth fehlt – kein Startbild" >&2
+fi
+
 systemctl daemon-reload
 systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns.service \
   onehumanity-os-werbeblocker.timer >/dev/null

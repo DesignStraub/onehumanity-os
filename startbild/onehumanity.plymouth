@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=One Humanity
+Description=Herz in der Mitte, darunter ein runder Fortschrittsbalken
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/onehumanity
+ScriptFile=/usr/share/plymouth/themes/onehumanity/onehumanity.script

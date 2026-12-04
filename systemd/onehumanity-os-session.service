@@ -1,8 +1,8 @@
 [Unit]
 Description=One Humanity OS Sitzung auf tty1 (Sway + Daemon, ohne Login-Manager)
 # Belegt tty1 statt der Anmeldeaufforderung.
-Conflicts=getty@tty1.service onehumanity-os-headless.service
-After=systemd-user-sessions.service getty@tty1.service seatd.service nftables.service
+Conflicts=getty@tty1.service onehumanity-os-headless.service plymouth-quit.service
+After=systemd-user-sessions.service getty@tty1.service seatd.service nftables.service plymouth-quit.service plymouth-start.service
 Requires=seatd.service
 
 [Service]
@@ -31,6 +31,8 @@ SyslogIdentifier=onehumanity-os
 EnvironmentFile=-/etc/onehumanity-os/profil
 # Netzsperre: als root die cgroup "web" anlegen und die nft-Regeln dafür laden.
 # Schlägt das fehl, startet der Dienst nicht (fail-closed).
+# Startbild beenden, letztes Bild bleibt stehen, bis Sway zeichnet (kein Flackern, keine Konsole dazwischen)
+ExecStartPre=-+/usr/bin/plymouth quit --retain-splash
 ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard setup --user one $NETZSPERRE_ARGS
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os
 # Eigener cgroup-Teilbaum für den Daemon (Web-Kacheln -> Unter-cgroup "web").

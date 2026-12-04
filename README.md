@@ -13,6 +13,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
 - Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken kann Debians Sway nicht; nur die Bedienelemente der Shell sind rund.
+- Startbild: das One-Humanity-Weltherz mit rundem Fortschrittsbalken (Plymouth) statt Kernel-Meldungen; beim Herunterfahren nur das Herz.
 
 ## Aufbau
 
