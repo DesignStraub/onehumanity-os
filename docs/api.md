@@ -6,7 +6,7 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 
 | Zugang | Adresse | Für | Schutz |
 |---|---|---|---|
-| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Shell-Webview | Token, Host-, Origin-Prüfung |
+| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Shell-Webview, Such-Webview | Token je Rolle, Host-, Origin-Prüfung |
 | Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
@@ -20,12 +20,13 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    - `Sec-Fetch-Site`, falls vorhanden, muss `same-origin` oder `none` sein, sonst **403 `bad_origin`**.
    - `OPTIONS` (CORS-Preflight) wird immer mit **403 `no_cors`** abgelehnt. Die API sendet nie `Access-Control-*`-Header.
    - Header `X-OneHumanity-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
-3. Das Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
-4. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
-5. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
+3. **Rollen:** Es gibt zwei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`); alles andere: **403 `forbidden`**.
+4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
+5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
+6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`. Sie enthalten keine Geheimnisse.
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /suche`, `GET /suche.js`, `GET /suche.css`. Sie enthalten keine Geheimnisse.
 
 ## Fehlerformat
 ```json
@@ -113,6 +114,13 @@ Format (Version 1):
               "tiles": [{"url": "https://example.org/", "slot": 0}]}]}
 ```
 Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
+
+### Zentrale Suche (F4)
+Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
+
+- `GET /api/suche?q=TEXT` (höchstens 256 Zeichen) → `{"anfrage", "vorschlaege": [{"art", "titel", "detail", "befehl", "args"}]}`. Arten: `adresse` (geprüfte http(s)-URL), `kachel` (offene Kachel), `favorit`, `raum`, `system` (Layouts, merken, schließen, `speichern NAME`, `entfernen …`), `hinweis` (ohne Befehl), `web` ("Im Web suchen", DuckDuckGo). Die Such-Seite führt nur `befehl` mit `args` aus; der Daemon prüft wie bei jedem Befehl.
+- `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche erneut geöffnet wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
+- `GET /api/state` enthält `suche_offen`.
 
 ## Befehle (Befehlsmodell)
 

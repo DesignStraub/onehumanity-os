@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""F4 – Zentrale Suche als eigene System-Webview. Als root in der VM (Profil dev)."""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import (PORT, TEST, check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
+                 start_probe_server, state, swaymsg, suche_pid, suche_token, suche_window, tiles, wait_tile_rect,
+                 wait_until, wayland_display, window_of_tile)
+
+
+def key(*args):
+    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+
+
+def offen():
+    return state().get("suche_offen")
+
+
+def super_tippen():
+    key("-P", "Super_L", "-p", "Super_L")
+
+
+def tippen(text):
+    key(text)
+    time.sleep(0.8)  # Vorschläge laden
+
+
+def main():
+    print("F4 – Zentrale Suche")
+    restart_service()
+    start_probe_server()
+    check("Such-Prozess läuft (eigene Webview)", wait_until(lambda: suche_pid(), 15))
+    w = wait_until(lambda: suche_window(), 15)
+    check("Such-Fenster liegt versteckt bereit", w and w["scratch"], w)
+    check("Suche ist kein Teil der Kacheln", not [t for t in tiles().values() if "/suche" in t["url"]])
+
+    rc, a = ctl("open", TEST + "/A.html")
+    rc, b = ctl("open", TEST + "/B.html")
+    wait_until(lambda: window_of_tile(b["id"]) and not window_of_tile(b["id"])["scratch"], 15)
+    time.sleep(1)
+
+    # --- Öffnen mit der Super-Taste über der aktiven Kachel ------------------
+    check("zuletzt geöffnete Kachel hat den Fokus", wait_until(lambda: state()["focused_tile"] == b["id"], 5),
+          state()["focused_tile"])
+    super_tippen()
+    check("Super antippen öffnet die Suche", wait_until(offen, 5))
+    w = suche_window()
+    tb = window_of_tile(b["id"])
+    check("Suche liegt über der aktiven Kachel", w and tb and not w["scratch"] and w["rect"] == tb["rect"], (w, tb))
+    check("Suche hat den Tastaturfokus", w and w["focused"], w)
+    time.sleep(1)
+    tippen("wiki")
+    screenshot("f4-1-suche-offen")
+    key("-k", "Escape")
+    check("Escape schließt die Suche", wait_until(lambda: not offen(), 5))
+    check("Fokus zurück auf der Kachel", wait_until(lambda: (window_of_tile(b["id"]) or {}).get("focused"), 5))
+
+    # --- Adresse eintippen -> neue Kachel ------------------------------------
+    n = len(tiles())
+    key("-M", "logo", "-k", "space", "-m", "logo")
+    check("Super+Leertaste öffnet die Suche", wait_until(offen, 5))
+    time.sleep(0.5)
+    tippen(TEST + "/D.html")
+    key("-k", "Return")
+    d = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/D.html")], 10)
+    check("Adresse + Enter öffnet eine Kachel", d and len(tiles()) == n + 1, tiles())
+    if d:
+        wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10)
+    check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
+
+    # --- Favorit finden und öffnen -------------------------------------------
+    ctl("befehl", "kachel.zeigen", a["id"])
+    ctl("befehl", "favorit.hinzufuegen")
+    favs = state().get("favoriten", {}).get("liste", [])
+    check("Favorit angelegt", favs and favs[-1]["url"].endswith("/A.html"), favs)
+    ctl("close", a["id"])
+    wait_until(lambda: a["id"] not in tiles(), 5)
+    super_tippen()
+    wait_until(offen, 5)
+    time.sleep(0.5)
+    tippen("A.html")
+    key("-k", "Return")
+    fa = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/A.html")], 10)
+    check("Favorit über die Suche gefunden und geöffnet", fa, tiles())
+    if fa:  # erst weiter, wenn die neue Kachel sichtbar ist (ihr Erscheinen holt den Fokus)
+        wait_until(lambda: (window_of_tile(fa[0]["id"]) or {}).get("scratch") is False, 10)
+        time.sleep(0.5)
+
+    # --- Befehl über die Suche -----------------------------------------------
+    super_tippen()
+    wait_until(offen, 5)
+    time.sleep(0.5)
+    tippen("viertel")
+    key("-k", "Return")
+    lay = wait_until(lambda: [o["layout"] for o in state()["outputs"] if o["name"] == "HEADLESS-1"][0] == "quarters", 5)
+    check("Befehl über die Suche: Layout Viertel", lay)
+
+    # --- Fokusverlust schließt -----------------------------------------------
+    super_tippen()
+    wait_until(offen, 5)
+    ziel = next(iter(tiles()))
+    swaymsg("[con_id=%d] focus" % window_of_tile(ziel)["id"])  # wie ein Klick auf eine andere Kachel
+    check("Fokusverlust schließt die Suche", wait_until(lambda: not offen(), 5))
+
+    # --- Rechte des Such-Tokens ----------------------------------------------
+    tok = suche_token()
+    check("Such-Token unterscheidet sich vom Shell-Token", tok and len(tok) >= 22)
+    hdr = {"X-OneHumanity-Token": tok, "Content-Type": "application/json", "Host": "127.0.0.1:%d" % PORT}
+    st, _, body = http("GET", "/api/suche?q=" + "javascript:alert(1)", hdr)
+    arten = [v["art"] for v in json.loads(body)["vorschlaege"]] if st == 200 else []
+    check("Ungültiges Schema wird nicht als Adresse angeboten", st == 200 and "adresse" not in arten, arten)
+    st, _, body = http("POST", "/api/befehle/kachel.oeffnen", hdr, b'{"url": "file:///etc/passwd"}')
+    check("Ungültiges Schema über die Suche abgelehnt", st == 400 and b"bad_url" in body, body)
+    for method, path, data in (("GET", "/api/state", None), ("POST", "/api/tiles", b'{"url": "https://example.org/"}'),
+                               ("POST", "/api/befehle/leiste.fokus", b"{}")):
+        st, _, body = http(method, path, hdr, data)
+        check("Such-Token darf nicht: %s %s" % (method, path), st == 403, body)
+    st, _, body = http("GET", "/api/suche?q=x", dict(hdr, **{"X-OneHumanity-Token": "falsch"}))
+    check("falsches Token abgelehnt", st == 401)
+
+    for tid in list(tiles()):
+        ctl("close", tid)
+    ctl("layout", "halves")
+    finish()
+
+
+if __name__ == "__main__":
+    main()

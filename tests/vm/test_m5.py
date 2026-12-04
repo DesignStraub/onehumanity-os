@@ -6,7 +6,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (RT, TEST, check, ctl, finish, info, restart_service, screenshot, sh, shell_pids,  # noqa: E402
-                 shell_windows, start_probe_server, state, swaymsg, tiles, unpainted_tiles,
+                 shell_windows, start_probe_server, state, suche_pid, swaymsg, tiles, unpainted_tiles,
                  visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
 
 WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
@@ -82,7 +82,7 @@ def main():
     vis = [w for w in windows() if not w["scratch"] and w["rect"][3] > 40]
     check("genau zwei Kacheln sichtbar (ein Reiter je Feld)", sorted(w["rect"] for w in vis) == [L_HALF, R_HALF],
           [w["rect"] for w in vis])
-    hidden = [w for w in windows() if w["scratch"]]
+    hidden = [w for w in windows() if w["scratch"] and w["pid"] != suche_pid()]  # Suche liegt dort auch bereit
     check("verdeckte Reiter liegen im Scratchpad", len(hidden) == 2, hidden)
     check("keine sichtbaren Überlappungen nach dem Trennen", not visible_overlaps(), visible_overlaps())
     check("Shell der getrennten Ausgabe beendet",

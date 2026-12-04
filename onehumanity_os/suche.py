@@ -1,0 +1,162 @@
+"""Zentrale Suche: Vorschläge aus Kacheln, Favoriten, Arbeitsräumen, Systembefehlen und dem Web.
+
+Reine Funktion `vorschlaege(anfrage, quellen)` – kennt weder Sway noch HTTP, hat Unit-Tests.
+Jeder Vorschlag ist eine Aktion aus dem Befehlsmodell: {"befehl": name, "args": {...}}.
+Die Such-Seite führt nur diese Befehle aus; der Daemon prüft sie wie jeden anderen Aufruf.
+"""
+from __future__ import annotations
+
+from urllib.parse import quote_plus, urlsplit
+
+from . import schema
+from .urlcheck import UrlError, check_url
+
+MAX_ANFRAGE = 256
+MAX_TREFFER = 8
+
+SUCHMASCHINEN = {
+    "duckduckgo": ("DuckDuckGo", "https://duckduckgo.com/?q="),
+}
+STANDARD_SUCHMASCHINE = "duckduckgo"
+
+LAYOUT_NAMEN = {
+    "full": "Voll",
+    "halves": "Hälften",
+    "thirds": "Drittel (1/3 + 2/3)",
+    "columns": "Spalten (3 × 1/3)",
+    "quarters": "Viertel (2 × 2)",
+}
+
+# Systembefehle, die die Suche anbietet: (Titel, Stichwörter, Befehl, Argumente)
+SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setzen", {"name": name})
+          for name, titel in LAYOUT_NAMEN.items()] + [
+    ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
+    ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
+    ("Nächster Reiter im Feld", "reiter tab wechseln", "kachel.wechseln", {}),
+]
+
+
+# Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).
+BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
+                     "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
+                     "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen"])
+
+
+def _norm(s):
+    return " ".join(s.lower().split())
+
+
+def _punkte(anfrage, *texte):
+    """0 = kein Treffer. Höher = besser: Anfang > Wortanfang > irgendwo."""
+    if not anfrage:
+        return 1
+    best = 0
+    for i, t in enumerate(texte):
+        t = _norm(t)
+        abzug = i  # Treffer im Titel zählen mehr als in Stichwörtern/Adresse
+        if t.startswith(anfrage):
+            best = max(best, 30 - abzug)
+        elif (" " + anfrage) in (" " + t) or ("." + anfrage) in t or ("/" + anfrage) in t:
+            best = max(best, 20 - abzug)
+        elif anfrage in t:
+            best = max(best, 10 - abzug)
+    return best
+
+
+def _kurz(url):
+    try:
+        u = urlsplit(url)
+    except ValueError:
+        return url
+    host = u.hostname or url
+    if host.startswith("www."):
+        host = host[4:]
+    pfad = u.path.rstrip("/")
+    return host + (pfad if len(pfad) <= 40 else pfad[:39] + "…")
+
+
+def als_url(anfrage, api_port=None):
+    """Sieht die Eingabe wie eine Adresse aus? Dann die geprüfte http(s)-URL, sonst None."""
+    a = anfrage.strip()
+    if not a or " " in a:
+        return None
+    if "://" not in a:
+        teile = a.split("/", 1)[0]
+        if "." not in teile or teile.startswith(".") or teile.endswith("."):
+            return None
+        a = "https://" + a
+    try:
+        return check_url(a, blocked_ports=(api_port,) if api_port else ())
+    except UrlError:
+        return None
+
+
+def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
+    """anfrage: Text aus dem Suchfeld.
+    quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name", "titel"}],
+              "raeume": [name], "suchmaschine": schlüssel}
+    Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"} – beste zuerst.
+    """
+    if not isinstance(anfrage, str):
+        raise ValueError("Anfrage muss Text sein")
+    anfrage = anfrage[:MAX_ANFRAGE]
+    q = _norm(anfrage)
+    treffer = []  # (punkte, rang der art, reihenfolge, eintrag)
+
+    def add(p, rang, eintrag):
+        if p > 0:
+            treffer.append((p, rang, len(treffer), eintrag))
+
+    url = als_url(anfrage, api_port)
+    if url:
+        treffer.append((100, 0, 0, {"art": "adresse", "titel": "Öffnen: " + _kurz(url), "detail": url,
+                                    "befehl": "kachel.oeffnen", "args": {"url": url}}))
+    for k in quellen.get("kacheln", []):
+        add(_punkte(q, _kurz(k["url"]), k["url"]), 1,
+            {"art": "kachel", "titel": _kurz(k["url"]), "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
+             "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
+    for f in quellen.get("favoriten", []):
+        if f.get("typ") == "raum":
+            titel, detail = "Raum " + f["name"], "Favorit · Arbeitsraum"
+            p = _punkte(q, f["name"], "raum arbeitsraum favorit")
+        else:
+            titel, detail = f.get("titel") or _kurz(f["url"]), "Favorit · " + _kurz(f["url"])
+            p = _punkte(q, titel, f["url"], "favorit")
+        add(p, 2, {"art": "favorit", "titel": titel, "detail": detail,
+                   "befehl": "favorit.oeffnen", "args": {"nummer": f["nummer"]}})
+    for name in quellen.get("raeume", []):
+        add(_punkte(q, name, "raum arbeitsraum laden") if q else 0, 3,
+            {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Kacheln",
+             "befehl": "raum.laden", "args": {"name": name}})
+    for titel, stichwoerter, befehl, args in SYSTEM:
+        add(_punkte(q, titel, stichwoerter) if q else 0, 4,
+            {"art": "system", "titel": titel, "detail": "Systembefehl", "befehl": befehl, "args": dict(args)})
+
+    # "speichern NAME": offene Kacheln als Arbeitsraum speichern
+    teile = q.split(" ", 1)
+    if teile[0] in ("speichern", "sichern") :
+        name = anfrage.strip().split(" ", 1)[1].strip() if len(teile) > 1 else ""
+        if name and schema.valid_name(name):
+            treffer.append((90, 0, 0, {"art": "system", "titel": "Arbeitsraum speichern: " + name,
+                                       "detail": "Alle offenen Kacheln samt Layout",
+                                       "befehl": "raum.speichern", "args": {"name": name}}))
+        else:
+            treffer.append((90, 0, 0, {"art": "hinweis", "titel": "Arbeitsraum speichern",
+                                       "detail": "Tippe: speichern NAME (A–Z, 0–9, _ . -)", "befehl": None, "args": {}}))
+    # "entfernen …": Favoriten zum Entfernen anbieten
+    if teile[0] in ("entfernen", "löschen", "loeschen"):
+        rest = _norm(teile[1]) if len(teile) > 1 else ""
+        for f in quellen.get("favoriten", []):
+            titel = "Raum " + f["name"] if f.get("typ") == "raum" else (f.get("titel") or _kurz(f["url"]))
+            if not rest or rest in _norm(titel):
+                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Favorit entfernen: " + titel,
+                                                      "detail": "Favorit %d" % f["nummer"],
+                                                      "befehl": "favorit.entfernen", "args": {"nummer": f["nummer"]}}))
+
+    treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
+    out = [t[3] for t in treffer][:limit - 1 if anfrage.strip() else limit]
+    if anfrage.strip():
+        name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
+        out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,
+                    "befehl": "kachel.oeffnen", "args": {"url": basis + quote_plus(anfrage.strip())}})
+    return out

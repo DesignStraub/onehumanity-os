@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Suche</title>
+<link rel="stylesheet" href="/suche.css">
+<script src="/suche.js" defer></script>
+</head>
+<body>
+<div id="karte" role="dialog" aria-modal="true" aria-label="Suche">
+  <div id="kopf">
+    <span id="lupe" aria-hidden="true"></span>
+    <input id="q" type="text" placeholder="Suchen, Adresse eingeben oder Befehl …" spellcheck="false"
+           autocomplete="off" aria-label="Suche" aria-controls="liste">
+  </div>
+  <ul id="liste" role="listbox" aria-label="Vorschläge"></ul>
+  <div id="fuss"><span>↑↓ auswählen</span><span>↵ öffnen</span><span>esc schließen</span></div>
+</div>
+</body>
+</html>

@@ -12,6 +12,8 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
 | Super+Shift+→ / ← | Strg+Alt+Shift+→ / ← | `kachel.verschieben` andere-ausgabe |
 | Super+Tab | Strg+Alt+Tab | `kachel.wechseln` |
+| Super antippen (allein) | Strg+Alt+Leertaste | `suche.umschalten` (zentrale Suche) |
+| Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` |
 
@@ -23,3 +25,4 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 - **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
 - **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
 - Kein Kürzel startet ein Terminal oder ein beliebiges Programm.
+- **Suche (F4):** `bindsym --release Super_L` löst in Sway 1.10 nur aus, wenn zwischen Drücken und Loslassen keine andere Taste kam – in der VM mit `wtype` geprüft (Super allein: ja; Super gehalten + 1: nein). Dazu Super+Leertaste (wie Cmd+Leertaste) und Strg+Alt+Leertaste. **Tab allein wird nicht belegt** (Formulare und Barrierefreiheit brauchen Tab); Super+Tab ist schon `kachel.wechseln`. Da Sway die Taste abfängt, kann keine Webseite die Suche öffnen oder vortäuschen.

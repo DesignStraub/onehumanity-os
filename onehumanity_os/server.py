@@ -3,6 +3,8 @@
 TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               /api/*: Origin – falls vorhanden – muss http://127.0.0.1:PORT sein,
               Token im Header X-OneHumanity-Token (Vergleich mit secrets.compare_digest).
+              Jedes Token gehört zu einer Rolle: "shell" (alles) oder "suche" (nur
+              Vorschläge und die Befehle aus suche.BEFEHLE).
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
 Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
@@ -20,6 +22,7 @@ import struct
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import suche
 from .core import ApiError, bad_request
 
 log = logging.getLogger("onehumanity_os.api")
@@ -35,7 +38,11 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/shell.css": ("shell.css", "text/css; charset=utf-8"),
+    "/suche": ("suche.html", "text/html; charset=utf-8"),
+    "/suche.js": ("suche.js", "text/javascript; charset=utf-8"),
+    "/suche.css": ("suche.css", "text/css; charset=utf-8"),
 }
+ROLES = ("shell", "suche")
 _ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
 _NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
 _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
@@ -65,15 +72,22 @@ class Api:
             ("POST", r(r"^/api/workspaces/%s/load$" % _NAME), self.load_workspace),
             ("GET", r(r"^/api/befehle$"), self.list_commands),
             ("POST", r(r"^/api/befehle/%s$" % _CMD), self.run_command),
+            ("GET", r(r"^/api/suche$"), self.get_suche),
+            ("GET", r(r"^/api/suche/zustand$"), self.get_suche_zustand),
         ]
+        # Rolle "suche": nur diese Pfade (Befehle zusätzlich nur aus suche.BEFEHLE)
+        self.suche_routes = (self.run_command, self.get_suche, self.get_suche_zustand)
 
-    def handle(self, method, path, query, body):
+    def handle(self, method, path, query, body, role="admin"):
         allowed = False
         for m, rx, fn in self.routes:
             mt = rx.match(path)
             if mt:
                 allowed = True
                 if m == method:
+                    if role == "suche" and (fn not in self.suche_routes or
+                                            (fn == self.run_command and mt.group("cmd") not in suche.BEFEHLE)):
+                        return 403, {"error": {"code": "forbidden", "message": "für die Suche nicht erlaubt"}}
                     try:
                         return fn(mt.groupdict(), query, body)
                     except ApiError as e:
@@ -151,6 +165,27 @@ class Api:
     def run_command(self, p, _q, body):
         return 200, self._need_reg().call(p["cmd"], body)
 
+    # --- Suche ------------------------------------------------------------
+    def get_suche(self, _p, query, _b):
+        q = query.get("q", "")
+        if len(q) > suche.MAX_ANFRAGE:
+            raise bad_request("bad_query", "Suchtext zu lang (max. %d Zeichen)" % suche.MAX_ANFRAGE)
+        favs = self.core.extra_state.get("favoriten", lambda: {"liste": []})()["liste"]
+        quellen = {
+            "kacheln": self.core.tile_list(),
+            "favoriten": [dict(f, nummer=i) for i, f in enumerate(favs, 1)],
+            "raeume": self.ws.list() if self.ws is not None else [],
+            "suchmaschine": suche.STANDARD_SUCHMASCHINE,
+        }
+        return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port)}
+
+    def get_suche_zustand(self, _p, query, _b):
+        try:
+            seit = int(query.get("seit", "-1"))
+        except ValueError:
+            raise bad_request("bad_since", "seit muss eine Zahl sein")
+        return 200, self.core.wait_search(seit, timeout=0 if seit < 0 else 25.0)
+
 
 def _only(body, allowed, required=()):
     if not isinstance(body, dict):
@@ -220,7 +255,7 @@ class _Handler(BaseHTTPRequestHandler):
                     return self._reject(400, "bad_json", "ungültiges JSON: %s" % e)
             else:
                 body = {}
-        status, obj = self.server.api.handle(method, path, query, body)
+        status, obj = self.server.api.handle(method, path, query, body, getattr(self, "role", "admin"))
         self._send_json(status, obj)
 
     def _static(self, method, path):
@@ -288,9 +323,13 @@ class TcpHandler(_Handler):
         if method == "OPTIONS":
             return 403, "no_cors", "CORS wird nicht unterstützt"
         token = (self.headers.get(TOKEN_HEADER) or "").encode("utf-8", "replace")
-        if not secrets.compare_digest(token, srv.token):
+        self.role = None
+        for role, tok in srv.tokens.items():  # alle vergleichen, gleiche Laufzeit
+            if secrets.compare_digest(token, tok):
+                self.role = role
+        if self.role is None:
             return 401, "bad_token", "Token fehlt oder ist falsch"
-        if path.startswith("/api/state"):
+        if self.role == "shell" and path.startswith("/api/state"):
             srv.api.core.note_shell_request()
         return None
 
@@ -302,8 +341,13 @@ class TcpServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, port, token, api, shell_dir):
-        self.token = token.encode("ascii")
+    def __init__(self, port, tokens, api, shell_dir):
+        """tokens: {"shell": token, "suche": token} (oder nur das Shell-Token als Text)."""
+        if isinstance(tokens, str):
+            tokens = {"shell": tokens}
+        if set(tokens) - set(ROLES) or len(set(tokens.values())) != len(tokens):
+            raise ValueError("ungültige Tokens")
+        self.tokens = {r: t.encode("ascii") for r, t in tokens.items()}
         self.api = api
         self.shell_dir = shell_dir
         self.expected_host = "127.0.0.1:%d" % port

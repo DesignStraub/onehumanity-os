@@ -61,9 +61,21 @@ class Shell:
         self.restarts = []
 
 
+class SystemView:
+    """System-Webview ohne festen Platz (die Suche): liegt versteckt bereit, erscheint auf Befehl."""
+
+    def __init__(self, key):
+        self.key = key
+        self.proc = None
+        self.win = None
+        self.offen = False
+        self.restarts = []
+
+
 class Core(EventHandler):
-    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0):
-        """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid."""
+    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None):
+        """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
+        suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
         self.comp = comp
         self.make_process = make_process
         self.api_port = api_port
@@ -86,6 +98,9 @@ class Core(EventHandler):
         # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
         self.extra_state = {}
+        self.suche_url = suche_url
+        self.suche = None            # SystemView, sobald gestartet
+        self.suche_seq = 0           # zählt jedes Öffnen (die Such-Seite wartet darauf)
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -209,6 +224,36 @@ class Core(EventHandler):
         s.proc.start()
         log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
 
+    def _start_suche(self):
+        v = self.suche or SystemView("suche")
+        self.suche = v
+        v.win = None
+        v.offen = False
+        # Transparenter Hintergrund: die Seite zeichnet abgedunkelte Fläche und runde Karte selbst.
+        v.proc = self.make_process("suche", self.suche_url(), "#00000000", self._on_process_exit)
+        v.proc.start()
+        log.info("Suche gestartet (PID %s)", v.proc.pid)
+
+    def _suche_rect(self):
+        """Über der aktiven Kachel; ohne Kachel über der Fläche der aktiven Ausgabe."""
+        t = self.tiles.get(self.focused_tile)
+        if t is not None and t.win is not None and t.applied and t.applied[1]:
+            return Rect(*t.applied[0])
+        name = self._focused_output_name()
+        return self._area(self._get_output(name)) if name else None
+
+    def _close_suche(self, refocus=True):
+        v = self.suche
+        if v is None or not v.offen:
+            return False
+        v.offen = False
+        if v.win is not None:
+            self.comp.hide(v.win)
+        if refocus and self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+            self.comp.focus(self.tiles[self.focused_tile].win)
+        self._bump()
+        return True
+
     def _on_url(self, proc, url):
         """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen."""
         try:
@@ -232,6 +277,16 @@ class Core(EventHandler):
                     self._remove_tile(t)
                     self._bump()
                     return
+            v = self.suche
+            if v is not None and v.proc is proc and not proc.stopping:
+                now = time.monotonic()
+                v.restarts = [r for r in v.restarts if now - r < 60] + [now]
+                if len(v.restarts) > 3:
+                    log.error("Suche stürzt wiederholt ab – kein Neustart")
+                    return
+                log.warning("Suche beendet (Code %s) – Neustart", proc.proc.returncode)
+                self._start_suche()
+                return
             for name, s in list(self.shells.items()):
                 if s.proc is proc and not proc.stopping and name in self._output_names():
                     now = time.monotonic()
@@ -269,6 +324,10 @@ class Core(EventHandler):
                     self._apply(t.output)
                     if self.focus_pending == t.id:
                         self._focus(t)
+                    elif self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+                        # Sway fokussiert jedes neue Fenster. Erscheint eine früher geöffnete Kachel
+                        # erst nach einer späteren, bleibt der Fokus bei der zuletzt gewählten.
+                        self.comp.focus(self.tiles[self.focused_tile].win)
                     self._bump()
                     return
             for s in self.shells.values():
@@ -279,6 +338,14 @@ class Core(EventHandler):
                     if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
                         self.comp.focus(self.tiles[self.focused_tile].win)
                     return
+            v = self.suche
+            if v is not None and v.proc and v.proc.pid == pid:
+                v.win = win
+                self.comp.hide(win)  # liegt versteckt bereit
+                v.offen = False
+                if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+                    self.comp.focus(self.tiles[self.focused_tile].win)
+                return
         log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
         self.comp.close(win)
 
@@ -292,9 +359,15 @@ class Core(EventHandler):
                 if s.win == win:
                     s.win = None
                     s.applied = None
+            if self.suche is not None and self.suche.win == win:
+                self.suche.win = None
+                self.suche.offen = False
 
     def on_window_focus(self, win):
         with self.lock:
+            # Fokusverlust schließt die Suche sofort (Klick auf eine andere Kachel oder die Leiste)
+            if self.suche is not None and self.suche.offen and win != self.suche.win:
+                self._close_suche(refocus=False)
             for t in self.tiles.values():
                 if t.win == win:
                     if self.focused_tile != t.id:
@@ -339,6 +412,8 @@ class Core(EventHandler):
                     log.info("Ausgabe %s getrennt – Kacheln auf %s gestapelt", name, target)
                 self.active.pop(name, None)
             # Neue Ausgaben: Shell starten, heimatliche Kacheln zurückholen.
+            if self.suche is None and self.suche_url is not None and new_names:
+                self._start_suche()
             for name in added:
                 self._start_shell(name)
                 for t in self.tiles.values():
@@ -398,6 +473,7 @@ class Core(EventHandler):
                 "layouts": list(L.LAYOUT_NAMES),
                 "slot_counts": {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
                 "focused_tile": self.focused_tile,
+                "suche_offen": bool(self.suche and self.suche.offen),
                 "outputs": outs,
             }
 
@@ -557,6 +633,48 @@ class Core(EventHandler):
             self.comp.focus(s.win)
             return {"output": name}
 
+    # --- Suche ------------------------------------------------------------
+    def open_search(self):
+        with self.lock:
+            v = self.suche
+            if v is None or v.win is None:
+                raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")
+            rect = self._suche_rect()
+            if rect is None:
+                raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
+            self.comp.show(v.win, rect)
+            self.comp.focus(v.win)
+            v.offen = True
+            self.suche_seq += 1
+            self._bump()
+            return {"offen": True, "rect": list(rect)}
+
+    def close_search(self):
+        with self.lock:
+            return {"offen": False, "geschlossen": self._close_suche()}
+
+    def toggle_search(self):
+        with self.lock:
+            if self.suche is not None and self.suche.offen:
+                return self.close_search()
+            return self.open_search()
+
+    def wait_search(self, since, timeout=25.0):
+        """Long-Poll für die Such-Seite: kehrt zurück, sobald die Suche erneut geöffnet wurde."""
+        deadline = time.monotonic() + timeout
+        with self.cond:
+            while self.suche_seq <= since:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            return {"seq": self.suche_seq, "offen": bool(self.suche and self.suche.offen)}
+
+    def tile_list(self):
+        with self.lock:
+            return [{"id": t.id, "url": t.current_url, "aktiv": t.id == self.focused_tile}
+                    for t in self.tiles.values()]
+
     def load_workspace(self, ws):
         """Ersetzt alle Kacheln durch die eines (bereits geprüften) Arbeitsraums.
 
@@ -598,4 +716,6 @@ class Core(EventHandler):
             for s in self.shells.values():
                 if s.proc:
                     s.proc.stop()
+            if self.suche is not None and self.suche.proc:
+                self.suche.proc.stop()
             self._bump()

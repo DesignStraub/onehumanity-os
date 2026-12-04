@@ -20,7 +20,7 @@ import time
 from .compositor import Compositor, Output
 from .sway_ipc import IpcError, SwayIPC, walk
 
-_KEYS_RE = re.compile(r"^[A-Za-z0-9_+]+$")
+_KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 HEADLESS_OUTPUTS = [

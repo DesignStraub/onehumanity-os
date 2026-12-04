@@ -148,8 +148,33 @@ def windows():
 
 
 def shell_pids():
-    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*#token="])
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/#token="])
     return [int(p) for p in out.split()]
+
+
+def suche_pid():
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/suche#token="])
+    pids = [int(p) for p in out.split()]
+    return pids[0] if pids else None
+
+
+def suche_token():
+    pid = suche_pid()
+    if pid is None:
+        return None
+    with open("/proc/%d/cmdline" % pid, "rb") as f:
+        for a in f.read().split(b"\0"):
+            if b"/suche#token=" in a:
+                return a.split(b"#token=", 1)[1].decode()
+    return None
+
+
+def suche_window():
+    pid = suche_pid()
+    for w in windows():
+        if w["pid"] == pid:
+            return w
+    return None
 
 
 def shell_windows():

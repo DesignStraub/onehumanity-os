@@ -47,6 +47,12 @@ def bindings():
     for i, name in enumerate(L.LAYOUT_NAMES, 1):
         b("Mod4+Ctrl+%d" % i, "layout.setzen", name)
         b("Ctrl+Alt+%d" % i, "layout.setzen", name)
+    # Zentrale Suche: Super antippen (Sway löst --release nur aus, wenn keine andere Taste dazwischen kam),
+    # Super+Leertaste wie Cmd+Leertaste, Ctrl+Alt+Leertaste als Ersatz. Tab allein bleibt frei (Formulare).
+    b("--release Super_L", "suche.umschalten")
+    b("--release Super_R", "suche.umschalten")
+    b("Mod4+space", "suche.umschalten")
+    b("Ctrl+Alt+space", "suche.umschalten")
     for mod in ("Mod4", "Ctrl+Alt"):
         for n in range(1, 10):
             b("%s+Shift+%d" % (mod, n), "favorit.oeffnen", str(n))
@@ -96,6 +102,8 @@ def main():
 
     # Token je Sitzung: 256 Bit aus dem Betriebssystem-Zufall.
     token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Such-Seite: darf nur Vorschläge holen und die Befehle aus suche.BEFEHLE.
+    suche_token = secrets.token_urlsafe(32)
 
     comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
     comp.start()
@@ -118,7 +126,10 @@ def main():
     if gap < 0 or gap > 64 or gap % 2:
         log.error("ONEHUMANITY_GAP muss eine gerade Zahl 0..64 sein")
         return 2
-    core = Core(comp, make_process, port, shell_url, gap=gap,
+    def suche_url():
+        return "http://127.0.0.1:%d/suche#token=%s" % (port, suche_token)
+
+    core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
     from . import commands
@@ -130,7 +141,7 @@ def main():
     core.extra_state["favoriten"] = favorites.state
     registry = commands.build(core, workspaces, favorites)
     api = Api(core, workspaces, registry)
-    tcp = TcpServer(port, token, api, shell_dir)
+    tcp = TcpServer(port, {"shell": token, "suche": suche_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

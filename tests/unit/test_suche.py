@@ -1,0 +1,85 @@
+import unittest
+
+from onehumanity_os import suche as S
+
+QUELLEN = {
+    "kacheln": [{"id": "t1", "url": "https://www.debian.org/intro/", "aktiv": True},
+                {"id": "t2", "url": "https://example.com/", "aktiv": False}],
+    "favoriten": [{"nummer": 1, "typ": "kachel", "url": "https://wiki.debian.org/", "titel": "Debian-Wiki"},
+                  {"nummer": 2, "typ": "raum", "name": "arbeit"}],
+    "raeume": ["arbeit", "freizeit"],
+}
+
+
+def befehle(v):
+    return [(x["befehl"], x["args"]) for x in v]
+
+
+class Vorschlaege(unittest.TestCase):
+    def test_leer_zeigt_kacheln_und_favoriten_ohne_web(self):
+        v = S.vorschlaege("", QUELLEN)
+        self.assertEqual([x["art"] for x in v], ["kachel", "kachel", "favorit", "favorit"])
+
+    def test_favorit_finden(self):
+        v = S.vorschlaege("wiki", QUELLEN)
+        self.assertEqual(v[0]["befehl"], "favorit.oeffnen")
+        self.assertEqual(v[0]["args"], {"nummer": 1})
+        self.assertEqual(v[-1]["art"], "web")
+
+    def test_offene_kachel_finden(self):
+        v = S.vorschlaege("debian.org", QUELLEN)
+        self.assertIn(("kachel.zeigen", {"id": "t1"}), befehle(v))
+
+    def test_adresse_zuerst(self):
+        v = S.vorschlaege("example.org/x", QUELLEN)
+        self.assertEqual(befehle(v)[0], ("kachel.oeffnen", {"url": "https://example.org/x"}))
+
+    def test_websuche_duckduckgo_kodiert(self):
+        v = S.vorschlaege("a&b c", QUELLEN)
+        self.assertEqual(v[-1]["args"]["url"], "https://duckduckgo.com/?q=a%26b+c")
+
+    def test_systembefehl_finden(self):
+        v = S.vorschlaege("viertel", QUELLEN)
+        self.assertEqual(befehle(v)[0], ("layout.setzen", {"name": "quarters"}))
+
+    def test_raum_laden_nur_mit_eingabe(self):
+        self.assertNotIn("raum", [x["art"] for x in S.vorschlaege("", QUELLEN)])
+        self.assertIn(("raum.laden", {"name": "freizeit"}), befehle(S.vorschlaege("frei", QUELLEN)))
+
+    def test_ungueltige_schemata_sind_keine_adresse(self):
+        for a in ("javascript:alert(1)", "file:///etc/passwd", "data:text/html,x", "about:blank",
+                  "ftp://example.org/", "http://127.0.0.1:7777/"):
+            v = S.vorschlaege(a, QUELLEN, api_port=7777)
+            self.assertNotIn("adresse", [x["art"] for x in v], a)
+            # Websuche bleibt erlaubt: die Eingabe landet nur als Suchtext in der https-Adresse
+            self.assertTrue(v[-1]["args"]["url"].startswith("https://duckduckgo.com/?q="))
+
+    def test_hoechstens_acht(self):
+        viele = {"kacheln": [{"id": "t%d" % i, "url": "https://x%d.example/" % i} for i in range(20)]}
+        self.assertEqual(len(S.vorschlaege("x", viele)), S.MAX_TREFFER)
+        self.assertEqual(len(S.vorschlaege("", viele)), S.MAX_TREFFER)
+
+    def test_speichern(self):
+        v = S.vorschlaege("speichern projekt-x", QUELLEN)
+        self.assertEqual(befehle(v)[0], ("raum.speichern", {"name": "projekt-x"}))
+        v = S.vorschlaege("speichern ../x", QUELLEN)
+        self.assertEqual(v[0]["art"], "hinweis")
+        self.assertIsNone(v[0]["befehl"])
+
+    def test_favorit_entfernen(self):
+        v = S.vorschlaege("entfernen wiki", QUELLEN)
+        self.assertEqual(befehle(v)[0], ("favorit.entfernen", {"nummer": 1}))
+
+    def test_alle_befehle_erlaubt(self):
+        for a in ("", "wiki", "debian.org", "viertel", "frei", "speichern x", "entfernen", "a b"):
+            for x in S.vorschlaege(a, QUELLEN):
+                if x["befehl"]:
+                    self.assertIn(x["befehl"], S.BEFEHLE, x)
+
+    def test_kein_text(self):
+        with self.assertRaises(ValueError):
+            S.vorschlaege(None, QUELLEN)
+
+
+if __name__ == "__main__":
+    unittest.main()

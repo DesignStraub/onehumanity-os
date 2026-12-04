@@ -70,6 +70,8 @@ class Base(unittest.TestCase):
         """Simuliert: jeder gestartete Prozess bekommt ein Fenster."""
         known = {t.proc.pid for t in self.core.tiles.values() if t.win is not None}
         known |= {s.proc.pid for s in self.core.shells.values() if s.win is not None}
+        if self.core.suche is not None and self.core.suche.win is not None:
+            known.add(self.core.suche.proc.pid)
         for p in self.procs:
             if p.pid not in known and not p.stopping:
                 self.core.on_window_new(next(self._win), p.pid)
@@ -224,6 +226,85 @@ class CurrentUrlTest(Base):
         tid = self.open("https://a.example/")
         self.assertEqual(self.core.active_tile()["id"], tid)
 
+
+
+class FokusBeimErscheinen(Base):
+    def test_spaet_erscheinende_kachel_stiehlt_keinen_fokus(self):
+        ra = self.core.open_tile("https://a.example/")
+        rb = self.core.open_tile("https://b.example/")
+        b = self.core.tiles[rb["id"]]
+        a = self.core.tiles[ra["id"]]
+        self.core.on_window_new(901, b.proc.pid)   # B erscheint zuerst
+        self.core.on_window_focus(901)
+        self.core.on_window_new(902, a.proc.pid)   # A erscheint später; Sway würde A fokussieren
+        self.assertEqual(self.comp.focused, 901)
+        self.assertEqual(self.core.focused_tile, rb["id"])
+
+
+class Suche(Base):
+    def setUp(self):
+        Base.setUp(self)
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core._start_suche()
+        self.map_all()
+        self.v = self.core.suche
+
+    def test_startet_versteckt_mit_transparentem_hintergrund(self):
+        self.assertIn(self.v.win, self.comp.hidden)
+        p = [x for x in self.procs if x.key == "suche"][0]
+        self.assertTrue(p.url.endswith("#token=s"))
+
+    def test_oeffnet_ueber_der_aktiven_kachel(self):
+        a = self.open("https://a.example/")
+        self.open("https://b.example/")
+        self.core.focus_tile(a)
+        r = self.core.open_search()
+        self.assertTrue(r["offen"])
+        self.assertEqual(self.comp.shown[self.v.win], self.rect(a))
+        self.assertEqual(self.comp.focused, self.v.win)
+        self.assertTrue(self.core.snapshot()["suche_offen"])
+
+    def test_ohne_kachel_ueber_der_flaeche(self):
+        self.core.open_search()
+        self.assertEqual(self.comp.shown[self.v.win], (0, BAR_HEIGHT, 1280, 800 - BAR_HEIGHT))
+
+    def test_schliessen_gibt_fokus_zurueck(self):
+        a = self.open("https://a.example/")
+        self.core.open_search()
+        self.core.close_search()
+        self.assertIn(self.v.win, self.comp.hidden)
+        self.assertEqual(self.comp.focused, self.core.tiles[a].win)
+        self.assertFalse(self.core.snapshot()["suche_offen"])
+
+    def test_fokusverlust_schliesst(self):
+        a = self.open("https://a.example/")
+        self.core.open_search()
+        self.core.on_window_focus(self.core.tiles[a].win)
+        self.assertFalse(self.v.offen)
+        self.assertIn(self.v.win, self.comp.hidden)
+
+    def test_eigener_fokus_schliesst_nicht(self):
+        self.core.open_search()
+        self.core.on_window_focus(self.v.win)
+        self.assertTrue(self.v.offen)
+
+    def test_umschalten_und_warten(self):
+        self.assertEqual(self.core.wait_search(0, timeout=0)["seq"], 0)
+        self.core.toggle_search()
+        self.assertEqual(self.core.wait_search(0, timeout=0), {"seq": 1, "offen": True})
+        self.core.toggle_search()
+        self.assertFalse(self.v.offen)
+
+    def test_absturz_startet_neu(self):
+        old = self.v.proc
+        old.proc = type("P", (), {"returncode": -11})()
+        self.core._on_process_exit(old)
+        self.assertIsNot(self.core.suche.proc, old)
+
+    def test_nicht_bereit(self):
+        self.v.win = None
+        with self.assertRaises(ApiError):
+            self.core.open_search()
 
 
 if __name__ == "__main__":

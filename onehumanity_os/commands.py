@@ -171,6 +171,17 @@ def build(core, workspaces, favorites):
                  lambda richtung: core.move_tile("focused", direction=RICHTUNGEN[richtung]))
     reg.register("kachel.wechseln", "Zeigt den nächsten Reiter im Feld der aktiven Kachel.", [],
                  lambda: core.cycle_tab("focused"))
+    reg.register("kachel.zeigen", "Holt eine offene Kachel nach vorn und gibt ihr den Fokus.",
+                 [Param("id", "text", "Kennung der Kachel (z. B. t3)", max_len=64)],
+                 lambda id: core.focus_tile(id))
+
+    # Suche
+    reg.register("suche.oeffnen", "Öffnet die zentrale Suche über der aktiven Kachel.", [],
+                 lambda: core.open_search())
+    reg.register("suche.schliessen", "Schließt die zentrale Suche.", [],
+                 lambda: core.close_search())
+    reg.register("suche.umschalten", "Öffnet die Suche oder schließt sie, wenn sie offen ist.", [],
+                 lambda: core.toggle_search())
 
     # Layout und Leiste
     reg.register("layout.setzen", "Setzt das Layout eines Bildschirms.",
