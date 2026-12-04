@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Testserver für die VM-Tests (nur 127.0.0.1).
+
+/A.html … /D.html   einfarbige Testseiten
+/probe.html         Kachel-Seite, die versucht, die Daemon-API zu erreichen
+/report?…           Ergebnisse der Probe (merkt sich der Server)
+/reports            alle Berichte als JSON (für die Tests)
+"""
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlsplit
+
+API = sys.argv[2] if len(sys.argv) > 2 else "7777"
+COLORS = {"A": "#f6c560", "B": "#62b6f0", "C": "#c49bf2", "D": "#8fe08a", "E": "#f08a8a"}
+REPORTS = []
+
+PROBE_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>probe</title>
+<script src="/probe.js"></script></head>
+<body style="margin:0;background:#333;color:#fff;font:28px sans-serif"><h1>Probe: Kachel greift API an</h1><pre id="out"></pre></body></html>"""
+
+PROBE_JS = """
+const API = "http://127.0.0.1:%(api)s";
+const results = {};
+async function t(name, fn) {
+  try {
+    const r = await fn();
+    let body = "";
+    try { body = (await r.text()).slice(0, 40); } catch (e) {}
+    results[name] = "ANTWORT:" + r.status + ":" + r.type + ":" + body;
+  } catch (e) { results[name] = "BLOCKIERT:" + e.name; }
+}
+window.addEventListener("load", async () => {
+  await t("get_state", () => fetch(API + "/api/state"));
+  await t("get_state_token", () => fetch(API + "/api/state", {headers: {"X-Raster-Token": "geraten"}}));
+  await t("get_localhost", () => fetch("http://localhost:%(api)s/api/state"));
+  await t("post_json", () => fetch(API + "/api/tiles", {method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-json"})}));
+  await t("post_nocors", () => fetch(API + "/api/tiles", {method: "POST", mode: "no-cors",
+    headers: {"Content-Type": "text/plain"}, body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-nocors"})}));
+  await t("delete_nocors", () => fetch(API + "/api/tiles/t2", {method: "DELETE", mode: "no-cors"}));
+  await t("shell_page", () => fetch(API + "/"));
+  document.getElementById("out").textContent = JSON.stringify(results, null, 1);
+  await fetch("/report?" + new URLSearchParams(results));
+});
+"""
+
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype):
+        data = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        u = urlsplit(self.path)
+        name = u.path.strip("/").replace(".html", "")
+        if name in COLORS:
+            self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
+                            '<h1 style="margin:20px">Kachel %s</h1></body></html>' % (COLORS[name], name), "text/html")
+        elif u.path == "/probe.html":
+            self._send(200, PROBE_HTML, "text/html")
+        elif u.path == "/probe.js":
+            self._send(200, PROBE_JS % {"api": API}, "text/javascript")
+        elif u.path == "/report":
+            REPORTS.append(dict(parse_qsl(u.query)))
+            self._send(200, "ok", "text/plain")
+        elif u.path == "/reports":
+            self._send(200, json.dumps(REPORTS), "application/json")
+        else:
+            self._send(404, "nicht gefunden", "text/plain")
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()

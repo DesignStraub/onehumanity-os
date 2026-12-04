@@ -1,0 +1,554 @@
+"""Kern des Daemons: Zustand von Ausgaben, Layouts und Kacheln.
+
+Kennt nur die Compositor-Schnittstelle (compositor.py), nie Sway direkt.
+Alle öffentlichen Methoden sind thread-sicher (ein Lock für alles).
+"""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+
+from . import layout as L
+from .compositor import EventHandler
+from .layout import Rect
+from .urlcheck import UrlError, check_url
+
+log = logging.getLogger("rasterd.core")
+
+BAR_HEIGHT = 40
+MAX_TILES = 16
+DIRECTIONS = ("next", "prev", "other-output")
+
+
+class ApiError(Exception):
+    def __init__(self, status, code, message):
+        Exception.__init__(self, message)
+        self.status = status
+        self.code = code
+        self.message = message
+
+
+def bad_request(code, msg):
+    return ApiError(400, code, msg)
+
+
+def not_found(msg):
+    return ApiError(404, "not_found", msg)
+
+
+class Tile:
+    def __init__(self, tid, url, output, slot):
+        self.id = tid
+        self.url = url
+        self.output = output        # aktuelle Ausgabe
+        self.home_output = output   # Ausgabe, auf die die Kachel zurückkehrt
+        self.slot = slot            # gespeichertes Feld
+        self.proc = None
+        self.win = None
+        self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
+
+
+class Shell:
+    def __init__(self, output):
+        self.output = output
+        self.proc = None
+        self.win = None
+        self.applied = None
+        self.restarts = []
+
+
+class Raster(EventHandler):
+    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves"):
+        """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid."""
+        self.comp = comp
+        self.make_process = make_process
+        self.api_port = api_port
+        self.shell_url = shell_url
+        self.default_layout = default_layout
+        self.lock = threading.RLock()
+        self.cond = threading.Condition(self.lock)
+        self.version = 0
+        self.outputs = []            # [compositor.Output]
+        self.layouts = {}            # Ausgabe -> Layout-Name
+        self.active = {}             # Ausgabe -> {feld: tile_id}
+        self.tiles = {}              # tile_id -> Tile (Einfügereihenfolge = Öffnungsreihenfolge)
+        self.shells = {}             # Ausgabe -> Shell
+        self.focused_tile = None
+        self.focus_pending = None
+        self.shutting_down = False
+        self.first_shell_request = None
+        self._seq = 0
+
+    # ------------------------------------------------------------------
+    # Hilfen (Aufrufer hält das Lock)
+    # ------------------------------------------------------------------
+    def _bump(self):
+        self.version += 1
+        self.cond.notify_all()
+
+    def _output_names(self):
+        return [o.name for o in self.outputs]
+
+    def _get_output(self, name):
+        for o in self.outputs:
+            if o.name == name:
+                return o
+        raise not_found("Ausgabe %r gibt es nicht" % (name,))
+
+    def _focused_output_name(self):
+        try:
+            for o in self.comp.outputs():
+                if o.focused:
+                    return o.name
+        except Exception:  # Compositor-Abfrage fehlgeschlagen: erste Ausgabe nehmen
+            log.exception("Fokus-Abfrage fehlgeschlagen")
+        if self.focused_tile in self.tiles:
+            return self.tiles[self.focused_tile].output
+        return self.outputs[0].name if self.outputs else None
+
+    def _resolve_output(self, name):
+        if name in (None, "", "focused"):
+            name = self._focused_output_name()
+            if name is None:
+                raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
+        if not isinstance(name, str):
+            raise bad_request("bad_output", "Ausgabe muss ein Name sein")
+        self._get_output(name)
+        return name
+
+    def _get_tile(self, tid):
+        if tid == "focused":
+            tid = self.focused_tile
+            if tid not in self.tiles:
+                raise not_found("keine Kachel hat den Fokus")
+        if tid not in self.tiles:
+            raise not_found("Kachel %r gibt es nicht" % (tid,))
+        return self.tiles[tid]
+
+    def _tiles_on(self, name):
+        return [t for t in self.tiles.values() if t.output == name]
+
+    def _area(self, o):
+        return Rect(o.x, o.y + BAR_HEIGHT, o.w, o.h - BAR_HEIGHT)
+
+    def _eff(self, t):
+        return L.effective_slot(self.layouts[t.output], t.slot)
+
+    def _apply(self, name):
+        """Legt alle Kacheln einer Ausgabe gemäß Layout an den Compositor."""
+        try:
+            o = self._get_output(name)
+        except ApiError:
+            return
+        tiles = self._tiles_on(name)
+        place = L.arrange(self.layouts[name], self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(name))
+        # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
+        for t in tiles:
+            p = place[t.id]
+            if t.win is not None and not p.visible and t.applied != (None, False):
+                self.comp.hide(t.win)
+                t.applied = (None, False)
+        for t in tiles:
+            p = place[t.id]
+            want = (tuple(p.rect), True)
+            if t.win is not None and p.visible and t.applied != want:
+                self.comp.show(t.win, p.rect)
+                t.applied = want
+
+    def _apply_all(self):
+        for name in self._output_names():
+            self._apply(name)
+
+    def _place_shell(self, s):
+        try:
+            o = self._get_output(s.output)
+        except ApiError:
+            return
+        want = (o.x, o.y, o.w, BAR_HEIGHT)
+        if s.win is not None and s.applied != want:
+            self.comp.show(s.win, Rect(*want))
+            s.applied = want
+
+    def _focus(self, t):
+        self.active.setdefault(t.output, {})[self._eff(t)] = t.id
+        self._apply(t.output)
+        self.focused_tile = t.id
+        if t.win is not None:
+            self.comp.focus(t.win)
+            self.focus_pending = None
+        else:
+            self.focus_pending = t.id
+
+    def _new_id(self):
+        self._seq += 1
+        return "t%d" % self._seq
+
+    # ------------------------------------------------------------------
+    # Prozesse
+    # ------------------------------------------------------------------
+    def _start_tile(self, t):
+        t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit)
+        t.proc.start()
+        log.info("Kachel %s gestartet (PID %s): %s", t.id, t.proc.pid, t.url)
+
+    def _start_shell(self, name):
+        s = self.shells.get(name) or Shell(name)
+        self.shells[name] = s
+        s.win = None
+        s.applied = None
+        s.proc = self.make_process("shell-" + name, self.shell_url(name), "#1b2330", self._on_process_exit)
+        s.proc.start()
+        log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
+
+    def _on_process_exit(self, proc):
+        with self.lock:
+            if self.shutting_down:
+                return
+            for t in list(self.tiles.values()):
+                if t.proc is proc:
+                    log.info("Kachel %s beendet (Code %s)", t.id, proc.proc.returncode)
+                    self._remove_tile(t)
+                    self._bump()
+                    return
+            for name, s in list(self.shells.items()):
+                if s.proc is proc and not proc.stopping and name in self._output_names():
+                    now = time.monotonic()
+                    s.restarts = [r for r in s.restarts if now - r < 60] + [now]
+                    if len(s.restarts) > 3:
+                        log.error("Shell für %s stürzt wiederholt ab – kein Neustart", name)
+                        return
+                    log.warning("Shell für %s beendet (Code %s) – Neustart", name, proc.proc.returncode)
+                    self._start_shell(name)
+                    return
+
+    def _remove_tile(self, t, refocus=True):
+        self.tiles.pop(t.id, None)
+        for slots in self.active.values():
+            for k in [k for k, v in slots.items() if v == t.id]:
+                del slots[k]
+        if self.focused_tile == t.id:
+            self.focused_tile = None
+        self._apply(t.output)
+        # Fokus auf den neuen obersten Reiter im selben Feld, sonst irgendeine Kachel der Ausgabe.
+        rest = self._tiles_on(t.output)
+        if refocus and rest and self.focused_tile is None and not self.shutting_down:
+            same = [x for x in rest if self._eff(x) == L.effective_slot(self.layouts[t.output], t.slot)]
+            self._focus((same or rest)[-1])
+
+    # ------------------------------------------------------------------
+    # Compositor-Ereignisse
+    # ------------------------------------------------------------------
+    def on_window_new(self, win, pid):
+        with self.lock:
+            for t in self.tiles.values():
+                if t.proc and t.proc.pid == pid:
+                    t.win = win
+                    t.applied = None
+                    self._apply(t.output)
+                    if self.focus_pending == t.id:
+                        self._focus(t)
+                    self._bump()
+                    return
+            for s in self.shells.values():
+                if s.proc and s.proc.pid == pid:
+                    s.win = win
+                    self._place_shell(s)
+                    # Fokus zurück auf die Kachel, die ihn hatte
+                    if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+                        self.comp.focus(self.tiles[self.focused_tile].win)
+                    return
+        log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
+        self.comp.close(win)
+
+    def on_window_close(self, win):
+        with self.lock:
+            for t in self.tiles.values():
+                if t.win == win:
+                    t.win = None
+                    t.applied = None
+            for s in self.shells.values():
+                if s.win == win:
+                    s.win = None
+                    s.applied = None
+
+    def on_window_focus(self, win):
+        with self.lock:
+            for t in self.tiles.values():
+                if t.win == win:
+                    if self.focused_tile != t.id:
+                        self.focused_tile = t.id
+                        self._bump()
+                    return
+
+    def on_outputs_changed(self):
+        with self.lock:
+            self.sync_outputs()
+
+    def on_shutdown(self):
+        log.info("Compositor meldet Ende")
+
+    def sync_outputs(self):
+        """Gleicht Ausgaben mit dem Compositor ab (Start, Anstecken, Trennen)."""
+        with self.lock:
+            new = self.comp.outputs()
+            old_names = set(self._output_names())
+            new_names = [o.name for o in new]
+            same_geometry = [tuple(o[:5]) for o in new] == [tuple(o[:5]) for o in self.outputs]
+            if set(new_names) == old_names and same_geometry:
+                self.outputs = new
+                return
+            self.outputs = new
+            removed = old_names - set(new_names)
+            added = [n for n in new_names if n not in old_names]
+            for name in new_names:
+                self.layouts.setdefault(name, self.default_layout)
+                self.active.setdefault(name, {})
+            # Getrennte Ausgaben: Shell beenden, Kacheln als Reiter auf die erste verbleibende Ausgabe.
+            for name in removed:
+                s = self.shells.pop(name, None)
+                if s and s.proc:
+                    s.proc.stop()
+                if new_names:
+                    target = new_names[0]
+                    for t in self._tiles_on(name):
+                        t.output = target
+                        t.slot = min(t.slot, L.slot_count(self.layouts[target]) - 1)
+                        t.applied = None
+                    log.info("Ausgabe %s getrennt – Kacheln auf %s gestapelt", name, target)
+                self.active.pop(name, None)
+            # Neue Ausgaben: Shell starten, heimatliche Kacheln zurückholen.
+            for name in added:
+                self._start_shell(name)
+                for t in self.tiles.values():
+                    if t.home_output == name and t.output != name:
+                        t.output = name
+                        t.applied = None
+                        log.info("Kachel %s kehrt auf %s zurück", t.id, name)
+            for t in self.tiles.values():
+                t.applied = None
+            for s in self.shells.values():
+                s.applied = None
+                self._place_shell(s)
+            self._apply_all()
+            self._bump()
+
+    # ------------------------------------------------------------------
+    # System-API (von server.py aufgerufen)
+    # ------------------------------------------------------------------
+    def snapshot(self):
+        with self.lock:
+            outs = []
+            for o in self.outputs:
+                lay = self.layouts[o.name]
+                tiles = self._tiles_on(o.name)
+                place = L.arrange(lay, self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(o.name))
+                outs.append({
+                    "name": o.name,
+                    "rect": {"x": o.x, "y": o.y, "w": o.w, "h": o.h},
+                    "layout": lay,
+                    "slots": L.slot_count(lay),
+                    "tiles": [{
+                        "id": t.id,
+                        "url": t.url,
+                        "slot": place[t.id].slot,
+                        "stored_slot": t.slot,
+                        "visible": place[t.id].visible,
+                        "home_output": t.home_output,
+                        "ready": t.win is not None,
+                        "rect": dict(zip("xywh", place[t.id].rect)),
+                    } for t in tiles],
+                })
+            return {
+                "version": self.version,
+                "layouts": list(L.LAYOUT_NAMES),
+                "slot_counts": {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
+                "focused_tile": self.focused_tile,
+                "outputs": outs,
+            }
+
+    def wait_for_change(self, since, timeout=25.0):
+        deadline = time.monotonic() + timeout
+        with self.cond:
+            while self.version <= since:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            return self.snapshot()
+
+    def note_shell_request(self):
+        """Misst die Startzeit: wann die erste Shell die API erreicht."""
+        if self.first_shell_request is not None:
+            return
+        try:
+            with open("/proc/uptime") as f:
+                up = f.read().split()[0]
+        except OSError:
+            up = "?"
+        self.first_shell_request = up
+        log.info("Erste Shell-Anfrage an die API: %s s nach Systemstart", up)
+
+    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None):
+        with self.lock:
+            try:
+                url = check_url(url, blocked_ports=(self.api_port,))
+            except UrlError as e:
+                raise bad_request("bad_url", str(e))
+            if len(self.tiles) >= MAX_TILES:
+                raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
+            name = self._resolve_output(output)
+            lay = self.layouts[name]
+            if slot is None:
+                slot = L.next_free_slot(lay, [t.slot for t in self._tiles_on(name)])
+                if slot is None:  # alles belegt: als Reiter zum Feld der fokussierten Kachel
+                    ft = self.tiles.get(self.focused_tile)
+                    slot = self._eff(ft) if ft and ft.output == name else L.slot_count(lay) - 1
+            else:
+                self._check_slot(lay, slot)
+            t = Tile(self._new_id(), url, name, slot)
+            if home_output:
+                t.home_output = home_output
+            self.tiles[t.id] = t
+            self._start_tile(t)
+            if focus:
+                self._focus(t)
+            else:
+                self.active.setdefault(name, {})[self._eff(t)] = t.id
+            self._bump()
+            return {"id": t.id, "output": name, "slot": self._eff(t), "url": url}
+
+    def _check_slot(self, lay, slot):
+        if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot < L.slot_count(lay):
+            raise bad_request("bad_slot", "Feld muss 0..%d sein" % (L.slot_count(lay) - 1))
+
+    def close_tile(self, tid):
+        with self.lock:
+            t = self._get_tile(tid)
+            if t.win is not None:
+                self.comp.close(t.win)
+            t.proc.stop(polite=2.0)
+            self._remove_tile(t)
+            self._bump()
+            return {"closed": t.id}
+
+    def focus_tile(self, tid):
+        with self.lock:
+            t = self._get_tile(tid)
+            self._focus(t)
+            self._bump()
+            return {"focused": t.id}
+
+    def cycle_tab(self, tid):
+        with self.lock:
+            t = self._get_tile(tid)
+            same = [x for x in self._tiles_on(t.output) if self._eff(x) == self._eff(t)]
+            nxt = same[(same.index(t) + 1) % len(same)]
+            self._focus(nxt)
+            self._bump()
+            return {"focused": nxt.id}
+
+    def set_layout(self, output, layout):
+        with self.lock:
+            name = self._resolve_output(output)
+            if layout not in L.LAYOUTS:
+                raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.LAYOUT_NAMES))
+            self.layouts[name] = layout
+            self._apply(name)
+            if self.focused_tile in self.tiles:
+                self._focus(self.tiles[self.focused_tile])
+            self._bump()
+            return {"output": name, "layout": layout}
+
+    def move_tile(self, tid, output=None, slot=None, direction=None):
+        with self.lock:
+            t = self._get_tile(tid)
+            old = t.output
+            if direction is not None:
+                if direction not in DIRECTIONS:
+                    raise bad_request("bad_direction", "Richtung muss eines von %s sein" % ", ".join(DIRECTIONS))
+                target, tslot = self._neighbour(t, direction)
+            else:
+                target = self._resolve_output(output if output is not None else t.output)
+                lay = self.layouts[target]
+                if slot is None:
+                    others = [x.slot for x in self._tiles_on(target) if x is not t]
+                    tslot = L.next_free_slot(lay, others)
+                    if tslot is None:
+                        tslot = L.slot_count(lay) - 1
+                else:
+                    self._check_slot(lay, slot)
+                    tslot = slot
+            t.output = target
+            t.home_output = target
+            t.slot = tslot
+            t.applied = None
+            self._apply(old)
+            self._focus(t)
+            self._bump()
+            return {"id": t.id, "output": target, "slot": self._eff(t)}
+
+    def _neighbour(self, t, direction):
+        names = self._output_names()
+        if direction == "other-output":
+            if len(names) < 2:
+                return t.output, t.slot
+            target = names[(names.index(t.output) + 1) % len(names)]
+            lay = self.layouts[target]
+            free = L.next_free_slot(lay, [x.slot for x in self._tiles_on(target)])
+            return target, free if free is not None else min(self._eff(t), L.slot_count(lay) - 1)
+        fields = [(n, s) for n in names for s in range(L.slot_count(self.layouts[n]))]
+        i = fields.index((t.output, self._eff(t)))
+        return fields[(i + (1 if direction == "next" else -1)) % len(fields)]
+
+    def focus_shell(self, output):
+        with self.lock:
+            name = self._resolve_output(output)
+            s = self.shells.get(name)
+            if not s or s.win is None:
+                raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
+            self.comp.focus(s.win)
+            return {"output": name}
+
+    def load_workspace(self, ws):
+        """Ersetzt alle Kacheln durch die eines (bereits geprüften) Arbeitsraums.
+
+        Fehlt eine gespeicherte Ausgabe, landen ihre Kacheln als Reiter auf der
+        ersten vorhandenen Ausgabe und kehren zurück, sobald sie erscheint.
+        """
+        with self.lock:
+            if not self.outputs:
+                raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
+            for t in list(self.tiles.values()):
+                if t.win is not None:
+                    self.comp.close(t.win)
+                t.proc.stop(polite=2.0)
+                self._remove_tile(t, refocus=False)
+            self.focused_tile = None
+            names = self._output_names()
+            opened = 0
+            for o in ws["outputs"]:
+                self.layouts[o["name"]] = o["layout"]
+                target = o["name"] if o["name"] in names else names[0]
+                for t in o["tiles"]:
+                    tile = Tile(self._new_id(), t["url"], target, t["slot"])
+                    tile.home_output = o["name"]
+                    self.tiles[tile.id] = tile
+                    self._start_tile(tile)
+                    opened += 1
+            first = next(iter(self.tiles.values()), None)
+            if first is not None:
+                self._focus(first)
+            self._apply_all()
+            self._bump()
+            return {"loaded": True, "tiles": opened}
+
+    def shutdown(self):
+        with self.lock:
+            self.shutting_down = True
+            for t in self.tiles.values():
+                t.proc.stop()
+            for s in self.shells.values():
+                if s.proc:
+                    s.proc.stop()
+            self._bump()

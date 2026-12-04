@@ -5,7 +5,7 @@ DEBIAN_BUILD ?= 20261130-2678
 SSH_PORT     ?= 2222
 export DEBIAN_BUILD SSH_PORT
 
-.PHONY: help test vm-image vm-seed vm-up vm-ssh vm-test vm-down vm-destroy
+.PHONY: help test vm-image vm-seed vm-up vm-ssh vm-test vm-deploy vm-down vm-destroy
 
 help:
 	@echo "make test        Unit-Tests auf dem Host (ohne VM)"
@@ -34,6 +34,9 @@ vm-ssh:
 vm-test:
 	./tests/vm/test_m1_base.sh
 	./tests/vm/test_m1_reboot.sh
+	./vm/deploy.sh
+	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m4.py
+	./vm/ssh.sh "sudo tar -C /var/tmp/raster-artifacts -cf - ." | tar -C artifacts -xf -
 
 vm-down:
 	./vm/qemu-down.sh
@@ -41,3 +44,6 @@ vm-down:
 vm-destroy: vm-down
 	rm -f build/vm/disk.qcow2 build/vm/efivars.fd build/vm/seed.iso build/vm/known_hosts build/vm/serial.log
 	rm -rf build/vm/seed
+
+vm-deploy:
+	./vm/deploy.sh

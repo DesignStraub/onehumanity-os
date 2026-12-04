@@ -1,0 +1,330 @@
+"""System-API des Daemons: HTTP auf 127.0.0.1 (Shell) und Unix-Socket (CLI/Tests).
+
+TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
+              /api/*: Origin – falls vorhanden – muss http://127.0.0.1:PORT sein,
+              Token im Header X-Raster-Token (Vergleich mit secrets.compare_digest).
+              Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
+Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
+Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import secrets
+import socket
+import socketserver
+import struct
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from .core import ApiError, bad_request
+
+log = logging.getLogger("rasterd.api")
+
+MAX_BODY = 64 * 1024
+TOKEN_HEADER = "X-Raster-Token"
+
+CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+    "img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+STATIC = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
+    "/shell.css": ("shell.css", "text/css; charset=utf-8"),
+}
+_ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
+_NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
+
+
+class Api:
+    """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
+
+    def __init__(self, core, workspaces=None):
+        self.core = core
+        self.ws = workspaces
+        r = re.compile
+        self.routes = [
+            ("GET", r(r"^/api/state$"), self.get_state),
+            ("POST", r(r"^/api/tiles$"), self.post_tile),
+            ("DELETE", r(r"^/api/tiles/%s$" % _ID), self.delete_tile),
+            ("POST", r(r"^/api/tiles/%s/focus$" % _ID), self.focus_tile),
+            ("POST", r(r"^/api/tiles/%s/cycle$" % _ID), self.cycle_tile),
+            ("POST", r(r"^/api/tiles/%s/move$" % _ID), self.move_tile),
+            ("POST", r(r"^/api/outputs/%s/layout$" % _NAME), self.set_layout),
+            ("POST", r(r"^/api/outputs/%s/shell-focus$" % _NAME), self.shell_focus),
+            ("GET", r(r"^/api/workspace$"), self.get_workspace),
+            ("PUT", r(r"^/api/workspace$"), self.put_workspace),
+            ("GET", r(r"^/api/workspaces$"), self.list_workspaces),
+            ("POST", r(r"^/api/workspaces/%s$" % _NAME), self.save_workspace),
+            ("POST", r(r"^/api/workspaces/%s/load$" % _NAME), self.load_workspace),
+        ]
+
+    def handle(self, method, path, query, body):
+        allowed = False
+        for m, rx, fn in self.routes:
+            mt = rx.match(path)
+            if mt:
+                allowed = True
+                if m == method:
+                    try:
+                        return fn(mt.groupdict(), query, body)
+                    except ApiError as e:
+                        return e.status, {"error": {"code": e.code, "message": e.message}}
+        if allowed:
+            return 405, {"error": {"code": "method_not_allowed", "message": "Methode nicht erlaubt"}}
+        return 404, {"error": {"code": "not_found", "message": "Unbekannter Pfad"}}
+
+    # --- Endpunkte ---------------------------------------------------------
+    def get_state(self, _p, query, _b):
+        since = query.get("since")
+        if since is not None:
+            try:
+                since = int(since)
+            except ValueError:
+                raise bad_request("bad_since", "since muss eine Zahl sein")
+            return 200, self.core.wait_for_change(since)
+        return 200, self.core.snapshot()
+
+    def post_tile(self, _p, _q, body):
+        _only(body, {"url", "output"}, required={"url"})
+        return 201, self.core.open_tile(body["url"], body.get("output"))
+
+    def delete_tile(self, p, _q, _b):
+        return 200, self.core.close_tile(p["id"])
+
+    def focus_tile(self, p, _q, _b):
+        return 200, self.core.focus_tile(p["id"])
+
+    def cycle_tile(self, p, _q, _b):
+        return 200, self.core.cycle_tab(p["id"])
+
+    def move_tile(self, p, _q, body):
+        _only(body, {"output", "slot", "direction"})
+        if "direction" in body and ("output" in body or "slot" in body):
+            raise bad_request("bad_body", "entweder direction oder output/slot")
+        return 200, self.core.move_tile(p["id"], body.get("output"), body.get("slot"), body.get("direction"))
+
+    def set_layout(self, p, _q, body):
+        _only(body, {"layout"}, required={"layout"})
+        return 200, self.core.set_layout(p["name"], body["layout"])
+
+    def shell_focus(self, p, _q, _b):
+        return 200, self.core.focus_shell(p["name"])
+
+    def _need_ws(self):
+        if self.ws is None:
+            raise ApiError(501, "not_available", "Arbeitsräume nicht verfügbar")
+        return self.ws
+
+    def get_workspace(self, _p, _q, _b):
+        return 200, self._need_ws().export()
+
+    def put_workspace(self, _p, _q, body):
+        return 200, self._need_ws().load(body)
+
+    def list_workspaces(self, _p, _q, _b):
+        return 200, {"workspaces": self._need_ws().list()}
+
+    def save_workspace(self, p, _q, _b):
+        return 200, self._need_ws().save(p["name"])
+
+    def load_workspace(self, p, _q, _b):
+        return 200, self._need_ws().load_saved(p["name"])
+
+
+def _only(body, allowed, required=()):
+    if not isinstance(body, dict):
+        raise bad_request("bad_body", "JSON-Objekt erwartet")
+    extra = set(body) - set(allowed)
+    if extra:
+        raise bad_request("bad_body", "unbekannte Felder: %s" % ", ".join(sorted(extra)))
+    missing = set(required) - set(body)
+    if missing:
+        raise bad_request("bad_body", "fehlende Felder: %s" % ", ".join(sorted(missing)))
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server_version = "rasterd"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    # Von Unterklassen gesetzt
+    def check_request(self, path):  # -> None oder (status, code, message)
+        raise NotImplementedError
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_PUT(self):
+        self._dispatch("PUT")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def do_OPTIONS(self):
+        self._dispatch("OPTIONS")
+
+    def do_HEAD(self):
+        self._send_error(405, "method_not_allowed", "Methode nicht erlaubt")
+
+    def _dispatch(self, method):
+        parts = urlsplit(self.path)
+        path = unquote(parts.path)
+        query = {k: v[-1] for k, v in parse_qs(parts.query).items()}
+        problem = self.check_request(method, path)
+        if problem:
+            self._reject(*problem)
+            return
+        if not path.startswith("/api/"):
+            self._static(method, path)
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._reject(400, "bad_length", "ungültige Content-Length")
+        if length < 0 or length > MAX_BODY:
+            return self._reject(413, "too_large", "Anfrage zu groß (max. %d Byte)" % MAX_BODY)
+        body = None
+        if method in ("POST", "PUT"):
+            raw = self.rfile.read(length) if length else b""
+            if raw:
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+                if ctype != "application/json":
+                    return self._reject(415, "bad_content_type", "Content-Type muss application/json sein")
+                try:
+                    body = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_duplicates)
+                except (ValueError, UnicodeDecodeError) as e:
+                    return self._reject(400, "bad_json", "ungültiges JSON: %s" % e)
+            else:
+                body = {}
+        status, obj = self.server.api.handle(method, path, query, body)
+        self._send_json(status, obj)
+
+    def _static(self, method, path):
+        if method != "GET" or path not in STATIC:
+            return self._send_error(404, "not_found", "Unbekannter Pfad")
+        fname, ctype = STATIC[path]
+        with open(os.path.join(self.server.shell_dir, fname), "rb") as f:
+            data = f.read()
+        self._send(200, data, ctype)
+
+    def _reject(self, status, code, message):
+        log.warning("abgelehnt %s %s %s: %s", self.command, self.path.split("?")[0], status, code)
+        self.close_connection = True  # ungelesenen Body nicht als nächste Anfrage deuten
+        self._send_error(status, code, message)
+
+    def _send_error(self, status, code, message):
+        self._send_json(status, {"error": {"code": code, "message": message}})
+
+    def _send_json(self, status, obj):
+        self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+
+    def _send(self, status, data, ctype):
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, fmt, *args):
+        log.debug("%s " + fmt, self.client_tag(), *args)
+
+    def client_tag(self):
+        return "?"
+
+
+def _no_duplicates(pairs):
+    out = {}
+    for k, v in pairs:
+        if k in out:
+            raise ValueError("doppelter Schlüssel %r" % k)
+        out[k] = v
+    return out
+
+
+class TcpHandler(_Handler):
+    def check_request(self, method, path):
+        srv = self.server
+        hosts = self.headers.get_all("Host") or []
+        if len(hosts) != 1 or hosts[0] != srv.expected_host:
+            return 403, "bad_host", "Host nicht erlaubt"
+        if not path.startswith("/api/"):
+            return None  # statische Shell-Dateien enthalten keine Geheimnisse
+        origins = self.headers.get_all("Origin") or []
+        if len(origins) > 1 or (origins and origins[0] != srv.expected_origin):
+            return 403, "bad_origin", "Origin nicht erlaubt"
+        site = self.headers.get("Sec-Fetch-Site")
+        if site is not None and site not in ("same-origin", "none"):
+            return 403, "bad_origin", "Anfrage von fremder Seite"
+        if method == "OPTIONS":
+            return 403, "no_cors", "CORS wird nicht unterstützt"
+        token = (self.headers.get(TOKEN_HEADER) or "").encode("utf-8", "replace")
+        if not secrets.compare_digest(token, srv.token):
+            return 401, "bad_token", "Token fehlt oder ist falsch"
+        if path.startswith("/api/state"):
+            srv.api.core.note_shell_request()
+        return None
+
+    def client_tag(self):
+        return "tcp"
+
+
+class TcpServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, port, token, api, shell_dir):
+        self.token = token.encode("ascii")
+        self.api = api
+        self.shell_dir = shell_dir
+        self.expected_host = "127.0.0.1:%d" % port
+        self.expected_origin = "http://127.0.0.1:%d" % port
+        ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), TcpHandler)
+
+
+class UnixHandler(_Handler):
+    def check_request(self, method, path):
+        if not path.startswith("/api/"):
+            return 404, "not_found", "Unbekannter Pfad"
+        so_peercred = getattr(socket, "SO_PEERCRED", None)
+        if so_peercred is not None:
+            creds = self.request.getsockopt(socket.SOL_SOCKET, so_peercred, struct.calcsize("3i"))
+            _pid, uid, _gid = struct.unpack("3i", creds)
+            if uid != os.getuid():
+                return 403, "bad_peer", "falscher Benutzer"
+        return None
+
+    def address_string(self):
+        return "unix"
+
+    def client_tag(self):
+        return "unix"
+
+
+class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+
+    def __init__(self, path, api):
+        self.api = api
+        self.shell_dir = None
+        if os.path.exists(path):
+            os.unlink(path)
+        old = os.umask(0o177)
+        try:
+            socketserver.UnixStreamServer.__init__(self, path, UnixHandler)
+        finally:
+            os.umask(old)
+        os.chmod(path, 0o600)

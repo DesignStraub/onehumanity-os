@@ -1,0 +1,44 @@
+[Unit]
+Description=Raster-OS ohne Bildschirm (automatische Tests)
+Conflicts=raster-session.service
+After=systemd-user-sessions.service
+
+[Service]
+Type=simple
+User=raster
+Group=raster
+WorkingDirectory=/usr/local/lib/raster
+# -E: PYTHON*-Variablen ignorieren, -s: kein Benutzer-site, -B: keine .pyc schreiben
+ExecStart=/usr/bin/python3 -E -s -B -m rasterd
+RuntimeDirectory=raster
+RuntimeDirectoryMode=0700
+StateDirectory=raster
+StateDirectoryMode=0700
+Environment=XDG_RUNTIME_DIR=/run/raster
+Environment=RASTER_HEADLESS=1
+Environment=RASTER_STATE_DIR=/var/lib/raster/workspaces
+Environment=RASTER_SHELL_DIR=/usr/local/lib/raster/shell
+Environment=RASTER_CTL=/usr/local/bin/rasterctl
+Environment=LANG=C.UTF-8
+Restart=no
+
+# Härtung (Browser-Sandbox bwrap braucht unprivilegierte User-Namespaces – daher kein RestrictNamespaces)
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+# Bewusst NICHT gesetzt, weil sie die WebKit-Sandbox (bwrap) brechen – in der VM
+# per Ausschlussverfahren ermittelt (siehe docs/security.md):
+#   ProtectKernelTunables, ProtectKernelLogs,
+#   ProtectHostname (überdecken Teile von /proc) -> "bwrap: Can't mount proc on /proc"
+#   RestrictSUIDSGID                          -> "bwrap: Can't open source /etc"
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

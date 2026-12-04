@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""M4: Daemon, Sway-Adapter, System-API, Shell, Sicherheit. Läuft als root in der VM."""
+import os
+import stat
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import (PORT, RT, SERVICE, TEST, bad, check, ctl, finish, http, info, ok, reports,  # noqa: E402
+                 restart_service, screenshot, sh, unpainted_tiles, wait_painted, shell_token, shell_windows, start_probe_server,
+                 state, tiles, visible_overlaps, wait_tile_rect, wait_until, window_of_tile, windows)
+
+H = 40  # Höhe der Shell-Leiste
+AREA_Y, AREA_H = H, 800 - H
+HALF_L = (0, AREA_Y, 640, AREA_H)
+HALF_R = (640, AREA_Y, 640, AREA_H)
+QUARTERS = [(0, 40, 640, 380), (640, 40, 640, 380), (0, 420, 640, 380), (640, 420, 640, 380)]
+COLUMNS = [(0, 40, 426, 760), (426, 40, 427, 760), (853, 40, 427, 760)]
+FULL = (0, 40, 1280, 760)
+WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
+
+
+def key(*args):
+    sh(["wtype"] + list(args), user="raster", env=WL, check_rc=True)
+
+
+def layout_of(output="HEADLESS-1"):
+    return [o["layout"] for o in state()["outputs"] if o["name"] == output][0]
+
+
+def journal_since(t0):
+    return sh(["journalctl", "-u", SERVICE, "-o", "cat", "--since", "@%d" % int(t0)])[1]
+
+
+def main():
+    t0 = time.time() - 1
+    print("M4 – Daemon, API, Shell")
+    start_probe_server()
+    restart_service()
+
+    # --- Shell --------------------------------------------------------------
+    sw = shell_windows()
+    check("Shell-Fenster oben auf HEADLESS-1 (0,0,1280,%d)" % H,
+          len(sw) == 1 and sw[0]["rect"] == (0, 0, 1280, H) and sw[0]["output"] == "HEADLESS-1", sw)
+    check("Shell hat die API mit Token erreicht",
+          wait_until(lambda: "Erste Shell-Anfrage" in journal_since(t0), 15))
+
+    # --- Kacheln öffnen: nächstes freies Feld ---------------------------------
+    rc, a = ctl("open", TEST + "/A.html")
+    check("Kachel A geöffnet", rc == 0 and a.get("slot") == 0, a)
+    check("A rastet ins linke Feld ein %s" % (HALF_L,), wait_tile_rect(a["id"], HALF_L))
+    rc, b = ctl("open", TEST + "/B.html")
+    check("Kachel B rastet ins nächste freie Feld ein %s" % (HALF_R,), rc == 0 and wait_tile_rect(b["id"], HALF_R), b)
+    check("Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
+    screenshot("m4-1-haelften")
+
+    rc, c = ctl("open", TEST + "/C.html")
+    check("Kachel C (Raster voll) wird Reiter im Feld der fokussierten Kachel",
+          rc == 0 and c["slot"] == 1 and wait_tile_rect(c["id"], HALF_R), c)
+    wb = window_of_tile(b["id"])
+    check("verdeckter Reiter B liegt im Scratchpad (nicht sichtbar)", wb and wb["scratch"], wb)
+    check("keine zwei sichtbaren Fenster überlappen", not visible_overlaps(), visible_overlaps())
+    check("jede Kachel ist ein eigener Prozess",
+          len({w["pid"] for w in windows()}) == len(windows()))
+
+    # --- Layout per CLI, Tastenkürzel, Shell-API ------------------------------
+    ctl("layout", "quarters")
+    check("Layout quarters per rasterctl", layout_of() == "quarters"
+          and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(c["id"], QUARTERS[1]))
+    check("nach Layoutwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
+    check("Viertel: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
+    screenshot("m4-2-viertel")
+
+    key("-M", "logo", "4", "-m", "logo")
+    check("Tastenkürzel Super+4 -> columns", wait_until(lambda: layout_of() == "columns", 5)
+          and wait_tile_rect(a["id"], COLUMNS[0]))
+    key("-M", "ctrl", "-M", "alt", "1", "-m", "alt", "-m", "ctrl")
+    check("Tastenkürzel Strg+Alt+1 -> full", wait_until(lambda: layout_of() == "full", 5))
+    vis = [w for w in windows() if not w["scratch"] and w["rect"] != (0, 0, 1280, H)]
+    check("full: genau eine Kachel sichtbar, Vollfläche", len(vis) == 1 and vis[0]["rect"] == FULL, vis)
+
+    token = shell_token()
+    hdr = {"X-Raster-Token": token, "Content-Type": "application/json", "Host": "127.0.0.1:%d" % PORT}
+    st, _, body = http("POST", "/api/outputs/HEADLESS-1/layout", hdr, b'{"layout": "halves"}')
+    check("Layout per Shell-API (Token) -> halves", st == 200 and wait_until(lambda: layout_of() == "halves", 5), body)
+    check("nach Layoutfolge columns->full->halves: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
+
+    # --- Shell bedienen: URL tippen ------------------------------------------
+    n_before = len(tiles())
+    key("-M", "logo", "-k", "Return", "-m", "logo")
+    time.sleep(1)
+    key(TEST + "/D.html")
+    key("-k", "Return")
+    d = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/D.html")], 10)
+    check("URL in der Shell eingetippt -> Kachel D geöffnet", d and len(tiles()) == n_before + 1, tiles())
+    if d:
+        check("Kachel D ist sichtbar platziert", wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10))
+    check("nach Shell-Eingabe: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
+    screenshot("m4-3-shell-eingabe")
+
+    # --- Kachel schließen ----------------------------------------------------
+    w = window_of_tile(a["id"])
+    rc, _ = ctl("close", a["id"])
+    gone = wait_until(lambda: not os.path.exists("/proc/%d" % w["pid"]), 10) if w else False
+    check("Kachel schließen beendet den Prozess", rc == 0 and gone)
+    check("Profil der Kachel ist gelöscht", wait_until(lambda: not os.path.exists(RT + "/profiles/tile-" + a["id"]), 5))
+
+    # === Sicherheit ==========================================================
+    print("M4 – Sicherheit")
+    n = len(tiles())
+    for url in ["file:///etc/passwd", "file://localhost/etc/passwd", "javascript:alert(1)",
+                "data:text/html,<b>x</b>", "about:blank", "ftp://example.org/", "view-source:http://example.org/",
+                "http://127.0.0.1:%d/" % PORT, "http://localhost:%d/api/state" % PORT, " http://example.org"]:
+        rc, out = ctl("open", url)
+        code = (out or {}).get("error", {}).get("code")
+        check("rasterctl lehnt ab: %r" % url, rc != 0 and code == "bad_url", out)
+        st, _, body = http("POST", "/api/tiles", hdr, ('{"url": "%s"}' % url.replace('"', '\\"')).encode())
+        check("Shell-API lehnt ab: %r" % url, st == 400 and b"bad_url" in body, body)
+    check("keine Kachel durch abgelehnte URLs entstanden", len(tiles()) == n)
+
+    # Shell-Injektion: Sonderzeichen in der URL werden nie von einer Shell ausgewertet
+    marker = "/tmp/raster-pwned"
+    rc, inj = ctl("open", TEST + "/E.html?x=$(touch${IFS}%s)&y=`id`;rm" % marker)
+    time.sleep(3)
+    found = sh(["sh", "-c", "ls /tmp/raster-pwned /tmp/systemd-private-*/tmp/raster-pwned 2>/dev/null"])[1]
+    check("Sonderzeichen in URL lösen keine Shell-Befehle aus", rc == 0 and not found, (inj, found))
+    if rc == 0:
+        ctl("close", inj["id"])
+
+    # TCP-API: Token, Host, Origin
+    base = {"Host": "127.0.0.1:%d" % PORT}
+    cases = [
+        ("ohne Token -> 401", "GET", "/api/state", {}, 401),
+        ("falsches Token -> 401", "GET", "/api/state", {"X-Raster-Token": "A" * len(token)}, 401),
+        ("Token mit Präfix -> 401", "GET", "/api/state", {"X-Raster-Token": token[:-1]}, 401),
+        ("richtiges Token -> 200", "GET", "/api/state", {"X-Raster-Token": token}, 200),
+        ("fremder Host (DNS-Rebinding) -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Host": "evil.example:%d" % PORT}, 403),
+        ("Host localhost -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Host": "localhost:%d" % PORT}, 403),
+        ("fremder Origin -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "http://127.0.0.1:8099"}, 403),
+        ("Origin null -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "null"}, 403),
+        ("Sec-Fetch-Site cross-site -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Sec-Fetch-Site": "cross-site"}, 403),
+        ("eigener Origin -> 200", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "http://127.0.0.1:%d" % PORT}, 200),
+        ("CORS-Preflight -> 403", "OPTIONS", "/api/tiles", {"Origin": "http://127.0.0.1:8099"}, 403),
+        ("POST text/plain -> 415", "POST", "/api/outputs/HEADLESS-1/layout", {"X-Raster-Token": token, "Content-Type": "text/plain"}, 415),
+        ("Shell-Seite ohne Token -> 200", "GET", "/", {}, 200),
+        ("Shell-Seite mit fremdem Host -> 403", "GET", "/", {"Host": "evil.example"}, 403),
+    ]
+    for name, method, path, h, want in cases:
+        hh = dict(base)
+        hh.update(h)
+        body = b'{"layout": "full"}' if method == "POST" else None
+        st, _, _ = http(method, path, hh, body)
+        check("TCP: " + name, st == want, "Status %s" % st)
+    check("Layout durch abgelehntes POST unverändert", layout_of() == "halves")
+
+    st, headers, page = http("GET", "/", base)
+    csp = headers.get("Content-Security-Policy", "")
+    check("Shell-Seite: CSP ohne 'unsafe-inline', nur 'self'",
+          "script-src 'self'" in csp and "unsafe" not in csp and "default-src 'none'" in csp, csp)
+    check("Shell-Seite enthält kein Inline-Script", b"<script>" not in page and b"<script src=" in page)
+    check("Token >= 128 Bit (>= 22 Zeichen base64url; hier %d)" % len(token), len(token) >= 43)
+    rc, out, _ = sh(["sh", "-c", "pgrep -u raster -a -f '^cog .*token='"])
+    check("Token steht im URL-Fragment, nicht im Query-String", "#token=" in out and "?token=" not in out)
+
+    rc, out, _ = sh(["ss", "-Hltn"])
+    api_listen = [l.split()[3] for l in out.splitlines() if l.split()[3].endswith(":%d" % PORT)]
+    check("API lauscht nur auf 127.0.0.1:%d" % PORT, api_listen == ["127.0.0.1:%d" % PORT], api_listen)
+
+    s = os.stat(RT + "/rasterd.sock")
+    check("Unix-Socket: Rechte 0600, Eigentümer raster",
+          stat.S_IMODE(s.st_mode) == 0o600 and s.st_uid == int(sh(["id", "-u", "raster"])[1]), oct(s.st_mode))
+    rc, out, err = sh(["env", "XDG_RUNTIME_DIR=" + RT, "/usr/local/bin/rasterctl", "state"], user="admin")
+    check("anderer Benutzer (admin) erreicht den Unix-Socket nicht", rc != 0, out[:80])
+
+    # Kachel versucht die API zu erreichen
+    t_probe = time.time() - 1
+    rc, probe = ctl("open", TEST + "/probe.html")
+    rep = wait_until(lambda: reports(), 20)
+    if not rep:
+        bad("Probe-Kachel hat Ergebnisse gemeldet")
+    else:
+        r = rep[-1]
+        info("Probe: " + ", ".join("%s=%s" % kv for kv in sorted(r.items())))
+        leaked = {k: v for k, v in r.items() if v.startswith("ANTWORT:2")}
+        check("Kachel bekommt keine erfolgreiche API-Antwort", not leaked, leaked)
+        check("Kachel kann Zustand nicht lesen (kein Kachel-JSON in Antworten)",
+              not any('"outputs"' in v or '"version"' in v for v in r.values()), r)
+    time.sleep(1)
+    check("Kachel konnte per API keine Kachel anlegen",
+          not [t for t in tiles().values() if "pwned" in t["url"]], list(tiles()))
+    check("Kachel konnte per API keine Kachel schließen (%s existiert noch)" % b["id"], b["id"] in tiles())
+    j = journal_since(t_probe)
+    check("Daemon hat Anfragen der Kachel selbst abgewiesen (bad_origin/no_cors im Log seit Probe)",
+          "bad_origin" in j or "no_cors" in j, j[-300:])
+
+    # Sandbox und Profile
+    rc, out, _ = sh(["ps", "-u", "raster", "-o", "args="])
+    check("keine Webview mit --no-sandbox", "--no-sandbox" not in out)
+    check("Web-Inhalte laufen in bwrap", "bwrap" in out and "WPEWebProcess" in out)
+    fstype = sh(["stat", "-f", "-c", "%T", RT + "/profiles"])[1].strip()
+    check("Profile liegen auf tmpfs (%s)" % fstype, fstype == "tmpfs")
+    rc, out, _ = sh(["sh", "-c", "find /home/raster -mindepth 1 -newer /etc/hostname 2>/dev/null | head -5"])
+    check("nichts im Home des Benutzers geschrieben", not out.strip(), out)
+
+    # Fremde Fenster werden nicht geduldet
+    sh(["systemd-run", "--quiet", "--uid=raster", "--unit=raster-fremd", "-p", "PrivateTmp=yes",
+        "-E", "HOME=/tmp", "-E", "XDG_RUNTIME_DIR=/tmp",
+        "-E", "WAYLAND_DISPLAY=" + RT + "/wayland-1", "cog", "-P", "wl", TEST + "/E.html"])
+    time.sleep(6)
+    rc, out, _ = sh(["systemctl", "is-active", "raster-fremd"])
+    check("fremdes Fenster (nicht vom Daemon gestartet) wird geschlossen", out.strip() != "active", out)
+    sh(["systemctl", "stop", "raster-fremd"])
+    sh(["systemctl", "reset-failed", "raster-fremd"])
+    check("Shell-Log ohne Fehler", "ERROR" not in journal_since(t0))
+    finish()
+
+
+if __name__ == "__main__":
+    main()

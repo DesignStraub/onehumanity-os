@@ -1,0 +1,78 @@
+"""Schnittstelle zum Compositor.
+
+Der Rest des Daemons kennt nur diese Schnittstelle. Heute implementiert sie
+compositor_sway.SwayCompositor; später ersetzt sie ein eigener wlroots-Compositor.
+"""
+from __future__ import annotations
+
+from collections import namedtuple
+
+# Ausgabe in Layout-Koordinaten (Pixel). focused: hat den Tastaturfokus.
+Output = namedtuple("Output", "name x y w h focused")
+
+
+class EventHandler:
+    """Wird vom Compositor aus seinem Ereignis-Thread aufgerufen."""
+
+    def on_window_new(self, win, pid):
+        pass
+
+    def on_window_close(self, win):
+        pass
+
+    def on_window_focus(self, win):
+        pass
+
+    def on_outputs_changed(self):
+        pass
+
+    def on_shutdown(self):
+        pass
+
+
+class Compositor:
+    """Tastenkürzel bekommt der Compositor beim Erzeugen als Liste
+    (Tasten, [rasterctl-Argumente]); er bindet sie an einen Aufruf des
+    CLI-Clients, der mit dem Daemon spricht."""
+
+    def start(self):
+        """Startet den Compositor und wartet, bis er bereit ist."""
+        raise NotImplementedError
+
+    def wait(self):
+        """Blockiert, bis der Compositor beendet ist. Rückgabe: Exit-Code."""
+        raise NotImplementedError
+
+    def stop(self):
+        raise NotImplementedError
+
+    def client_env(self):
+        """Umgebungsvariablen, mit denen Clients (Webviews) sich verbinden."""
+        raise NotImplementedError
+
+    def outputs(self):
+        """Aktive Ausgaben als Liste von Output, links nach rechts sortiert."""
+        raise NotImplementedError
+
+    def windows(self):
+        """{win: pid} aller Client-Fenster."""
+        raise NotImplementedError
+
+    def show(self, win, rect):
+        """Fenster sichtbar exakt auf rect (x, y, w, h) legen."""
+        raise NotImplementedError
+
+    def hide(self, win):
+        """Fenster unsichtbar machen (verdeckter Reiter). Nicht minimieren."""
+        raise NotImplementedError
+
+    def focus(self, win):
+        raise NotImplementedError
+
+    def close(self, win):
+        """Fenster höflich schließen lassen."""
+        raise NotImplementedError
+
+    def run_events(self, handler):
+        """Blockiert und ruft handler-Methoden für Ereignisse auf."""
+        raise NotImplementedError

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""rasterctl – Kommandozeile für den Raster-Daemon (über den Unix-Socket).
+
+  rasterctl state
+  rasterctl open URL [--output NAME]
+  rasterctl close [ID]                 (ohne ID: fokussierte Kachel)
+  rasterctl focus ID
+  rasterctl tab [ID]                   nächster Reiter im Feld
+  rasterctl layout NAME [--output NAME]
+  rasterctl move next|prev|other-output [ID]
+  rasterctl move-to ID OUTPUT [SLOT]
+  rasterctl shell [--output NAME]      Fokus in die Shell (URL-Feld)
+  rasterctl workspace export
+  rasterctl workspace import DATEI
+  rasterctl workspace save NAME
+  rasterctl workspace load NAME
+  rasterctl workspace list
+Nur Standardbibliothek.
+"""
+import http.client
+import json
+import os
+import socket
+import sys
+from urllib.parse import quote
+
+
+class UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, path, timeout=30):
+        http.client.HTTPConnection.__init__(self, "localhost", timeout=timeout)
+        self.unix_path = path
+
+    def connect(self):
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(self.timeout)
+        s.connect(self.unix_path)
+        self.sock = s
+
+
+def call(method, path, body=None):
+    sock = os.environ.get("RASTER_SOCKET") or os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/raster"), "rasterd.sock")
+    conn = UnixHTTPConnection(sock)
+    headers = {}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    conn.request(method, path, body=data, headers=headers)
+    resp = conn.getresponse()
+    out = json.loads(resp.read().decode("utf-8") or "null")
+    return resp.status, out
+
+
+def opt(args, name):
+    if name in args:
+        i = args.index(name)
+        val = args[i + 1]
+        del args[i:i + 2]
+        return val
+    return None
+
+
+def q(s):
+    return quote(s, safe="")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 0
+    cmd, args = argv[0], list(argv[1:])
+    output = opt(args, "--output")
+    if cmd == "state":
+        r = call("GET", "/api/state")
+    elif cmd == "open":
+        body = {"url": args[0]}
+        if output:
+            body["output"] = output
+        r = call("POST", "/api/tiles", body)
+    elif cmd == "close":
+        r = call("DELETE", "/api/tiles/" + q(args[0] if args else "focused"))
+    elif cmd == "focus":
+        r = call("POST", "/api/tiles/%s/focus" % q(args[0]))
+    elif cmd == "tab":
+        r = call("POST", "/api/tiles/%s/cycle" % q(args[0] if args else "focused"))
+    elif cmd == "layout":
+        r = call("POST", "/api/outputs/%s/layout" % q(output or "focused"), {"layout": args[0]})
+    elif cmd == "move":
+        tid = args[1] if len(args) > 1 else "focused"
+        r = call("POST", "/api/tiles/%s/move" % q(tid), {"direction": args[0]})
+    elif cmd == "move-to":
+        body = {"output": args[1]}
+        if len(args) > 2:
+            body["slot"] = int(args[2])
+        r = call("POST", "/api/tiles/%s/move" % q(args[0]), body)
+    elif cmd == "shell":
+        r = call("POST", "/api/outputs/%s/shell-focus" % q(output or "focused"))
+    elif cmd == "workspace":
+        sub = args[0]
+        if sub == "export":
+            r = call("GET", "/api/workspace")
+        elif sub == "import":
+            with open(args[1], "rb") as f:
+                raw = f.read(64 * 1024 + 1)
+            try:
+                body = json.loads(raw.decode("utf-8"))
+            except ValueError as e:
+                print(json.dumps({"error": {"code": "bad_json", "message": str(e)}}, ensure_ascii=False))
+                return 1
+            r = call("PUT", "/api/workspace", body)
+        elif sub == "save":
+            r = call("POST", "/api/workspaces/" + q(args[1]))
+        elif sub == "load":
+            r = call("POST", "/api/workspaces/%s/load" % q(args[1]))
+        elif sub == "list":
+            r = call("GET", "/api/workspaces")
+        else:
+            print("unbekannt: workspace %s" % sub, file=sys.stderr)
+            return 2
+    else:
+        print("unbekannter Befehl: %s" % cmd, file=sys.stderr)
+        return 2
+    status, out = r
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0 if status < 400 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

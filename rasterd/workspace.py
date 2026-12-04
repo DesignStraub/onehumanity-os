@@ -1,0 +1,71 @@
+"""Arbeitsräume speichern und laden (im MVP lokal als JSON-Datei)."""
+from __future__ import annotations
+
+import json
+import os
+
+from . import schema
+from .core import ApiError, not_found
+
+
+class Workspaces:
+    def __init__(self, core, directory):
+        self.core = core
+        self.dir = directory
+
+    def _path(self, name):
+        if not schema.valid_name(name):
+            raise ApiError(400, "bad_name", "ungültiger Name (A-Z, a-z, 0-9, _ . -, max. 64)")
+        return os.path.join(self.dir, name + ".json")
+
+    def export(self):
+        snap = self.core.snapshot()
+        return {
+            "version": schema.VERSION,
+            "outputs": [{
+                "name": o["name"],
+                "layout": o["layout"],
+                "tiles": [{"url": t["url"], "slot": min(t["stored_slot"], o["slots"] - 1)} for t in o["tiles"]],
+            } for o in snap["outputs"]],
+        }
+
+    def load(self, obj):
+        try:
+            ws = schema.validate(obj, blocked_ports=(self.core.api_port,))
+        except schema.SchemaError as e:
+            raise ApiError(400, "bad_workspace", "Arbeitsraum ungültig – %s" % e)
+        return self.core.load_workspace(ws)
+
+    def save(self, name):
+        path = self._path(name)
+        data = json.dumps(self.export(), indent=2, ensure_ascii=False).encode("utf-8")
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
+        tmp = path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+        return {"saved": name}
+
+    def load_saved(self, name):
+        path = self._path(name)
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            raise not_found("Arbeitsraum %r gibt es nicht" % name)
+        except OSError as e:
+            raise ApiError(400, "bad_workspace", "Datei nicht lesbar: %s" % e.strerror)
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(schema.MAX_BYTES + 1)
+        try:
+            ws = schema.parse(raw, blocked_ports=(self.core.api_port,))
+        except schema.SchemaError as e:
+            raise ApiError(400, "bad_workspace", "Arbeitsraum %r ungültig – %s" % (name, e))
+        return self.core.load_workspace(ws)
+
+    def list(self):
+        try:
+            names = os.listdir(self.dir)
+        except FileNotFoundError:
+            return []
+        return sorted(n[:-5] for n in names if n.endswith(".json") and schema.valid_name(n[:-5]))

@@ -1,0 +1,255 @@
+"""Hilfen für VM-Tests. Laufen als root in der VM (python3 …)."""
+import glob
+import itertools
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+RT = "/run/raster"
+PORT = 7777
+SERVICE = "raster-headless"
+ARTIFACTS = "/var/tmp/raster-artifacts"
+TEST = "http://127.0.0.1:8099"
+
+_results = []
+
+
+def ok(name):
+    _results.append((True, name))
+    print("  OK    " + name, flush=True)
+
+
+def bad(name, detail=""):
+    _results.append((False, name))
+    print("  FEHLT %s%s" % (name, (" – " + str(detail)) if detail else ""), flush=True)
+
+
+def check(name, cond, detail=""):
+    if cond:
+        ok(name)
+    else:
+        bad(name, detail)
+    return bool(cond)
+
+
+def info(text):
+    print("  INFO  " + text, flush=True)
+
+
+def finish():
+    failed = [n for good, n in _results if not good]
+    print("%d Prüfungen, %d fehlgeschlagen" % (len(_results), len(failed)))
+    sys.exit(1 if failed else 0)
+
+
+def sh(args, user=None, env=None, check_rc=False, timeout=60):
+    cmd = list(args)
+    if user:
+        e = ["env", "XDG_RUNTIME_DIR=" + RT] + ["%s=%s" % kv for kv in (env or {}).items()]
+        cmd = ["runuser", "-u", user, "--"] + e + cmd
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if check_rc and p.returncode != 0:
+        raise RuntimeError("%s: %s" % (cmd, p.stderr.decode()))
+    return p.returncode, p.stdout.decode(), p.stderr.decode()
+
+
+def wait_until(fn, timeout=20.0, step=0.25):
+    end = time.monotonic() + timeout
+    while True:
+        try:
+            v = fn()
+            if v:
+                return v
+        except Exception:
+            v = None
+        if time.monotonic() > end:
+            return v
+        time.sleep(step)
+
+
+# --- Dienst ----------------------------------------------------------------
+def restart_service():
+    sh(["systemctl", "stop", SERVICE])
+    shutil.rmtree(RT, ignore_errors=True)
+    sh(["systemctl", "start", SERVICE], check_rc=True)
+    if not wait_until(lambda: shell_windows(), 30):
+        raise RuntimeError("Shell erscheint nicht")
+
+
+def start_probe_server():
+    sh(["systemctl", "stop", "raster-probe"])
+    sh(["systemctl", "reset-failed", "raster-probe"])
+    sh(["systemd-run", "--quiet", "--unit=raster-probe", "-p", "DynamicUser=yes",
+        "python3", "/usr/local/lib/raster-tests/probe_server.py", "8099", str(PORT)], check_rc=True)
+    up = wait_until(lambda: b"Kachel A" in urllib.request.urlopen(TEST + "/A.html", timeout=2).read(), 10)
+    if not up:
+        raise RuntimeError("Testserver auf 8099 startet nicht (Port belegt?)")
+
+
+def reports():
+    with urllib.request.urlopen(TEST + "/reports", timeout=5) as r:
+        return json.loads(r.read())
+
+
+# --- CLI -------------------------------------------------------------------
+def ctl(*args):
+    rc, out, err = sh(["/usr/local/bin/rasterctl"] + list(args), user="raster")
+    try:
+        data = json.loads(out) if out.strip() else None
+    except ValueError:
+        data = {"raw": out, "stderr": err}
+    return rc, data
+
+
+def state():
+    return ctl("state")[1]
+
+
+def tiles():
+    s = state()
+    return {t["id"]: dict(t, output=o["name"]) for o in s["outputs"] for t in o["tiles"]}
+
+
+# --- Sway (nur zur Prüfung von außen, wie im Auftrag: swaymsg -t get_tree) ----
+def swaysock():
+    return glob.glob(RT + "/sway-ipc.*.sock")[0]
+
+
+def swaymsg(*args):
+    rc, out, err = sh(["swaymsg", "-s", swaysock()] + list(args), user="raster")
+    if rc != 0:
+        raise RuntimeError(err or out)
+    return json.loads(out) if out.strip().startswith(("{", "[")) else out
+
+
+def windows():
+    """[{id, pid, output, rect, scratch}] aller Client-Fenster."""
+    out = []
+
+    def walk(n, output, scratch):
+        if n.get("type") == "output":
+            output = n["name"]
+            scratch = output == "__i3"
+        if n.get("pid"):
+            r = n["rect"]
+            out.append({"id": n["id"], "pid": n["pid"], "output": output, "scratch": scratch,
+                        "rect": (r["x"], r["y"], r["width"], r["height"]), "focused": n.get("focused")})
+        for c in n.get("nodes", []) + n.get("floating_nodes", []):
+            walk(c, output, scratch)
+
+    walk(swaymsg("-t", "get_tree"), None, False)
+    return out
+
+
+def shell_pids():
+    rc, out, _ = sh(["pgrep", "-u", "raster", "-f", "^cog .*#token="])
+    return [int(p) for p in out.split()]
+
+
+def shell_windows():
+    pids = set(shell_pids())
+    return [w for w in windows() if w["pid"] in pids]
+
+
+def visible_overlaps():
+    vis = [w for w in windows() if not w["scratch"]]
+    bad_pairs = []
+    for a, b in itertools.combinations(vis, 2):
+        ax, ay, aw, ah = a["rect"]
+        bx, by, bw, bh = b["rect"]
+        if ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
+            bad_pairs.append((a["id"], b["id"]))
+    return bad_pairs
+
+
+def window_of_tile(tid):
+    t = tiles().get(tid)
+    if not t:
+        return None
+    rc, out, _ = sh(["pgrep", "-u", "raster", "-f", "^cog -P wl " + t["url"] + "$"])
+    pids = {int(p) for p in out.split()}
+    for w in windows():
+        if w["pid"] in pids:
+            return w
+    return None
+
+
+def wait_tile_rect(tid, rect, timeout=15):
+    def f():
+        w = window_of_tile(tid)
+        return w and not w["scratch"] and w["rect"] == tuple(rect)
+    return wait_until(f, timeout)
+
+
+# --- HTTP (Shell-API über TCP) ---------------------------------------------
+def shell_token():
+    for pid in shell_pids():
+        with open("/proc/%d/cmdline" % pid, "rb") as f:
+            args = f.read().split(b"\0")
+        for a in args:
+            if b"#token=" in a:
+                frag = a.split(b"#", 1)[1].decode()
+                return dict(p.split("=", 1) for p in frag.split("&"))["token"]
+    return None
+
+
+def http(method, path, headers=None, body=None, host=None):
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (PORT, path), method=method, data=body)
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    if host is not None:
+        req.add_header("Host", host)
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+# --- Screenshots -----------------------------------------------------------
+def screenshot(name, output="HEADLESS-1"):
+    os.makedirs(ARTIFACTS, exist_ok=True)
+    tmp = RT + "/shot.png"
+    sh(["grim", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": RT + "/wayland-1"}, check_rc=True)
+    dst = os.path.join(ARTIFACTS, name + ".png")
+    shutil.copy(tmp, dst)
+    os.unlink(tmp)
+    info("Screenshot: artifacts/%s.png" % name)
+
+
+def _pixels(output="HEADLESS-1"):
+    tmp = RT + "/px.ppm"
+    sh(["grim", "-t", "ppm", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": RT + "/wayland-1"}, check_rc=True)
+    with open(tmp, "rb") as f:
+        data = f.read()
+    os.unlink(tmp)
+    magic, dims, maxval, raw = data.split(b"\n", 3)
+    w, h = map(int, dims.split())
+    return w, h, raw
+
+
+def unpainted_tiles(output="HEADLESS-1", ox=0):
+    """Sichtbare Kachel-Fenster, deren Feld am rechten/unteren Rand schwarz ist
+    (Inhalt nicht auf die Feldgröße gezeichnet). Testseiten sind nie schwarz."""
+    w, h, raw = _pixels(output)
+    out = []
+    for win in windows():
+        if win["scratch"] or win["output"] != output or win["rect"][3] <= 40:
+            continue
+        x, y, ww, hh = win["rect"]
+        for px, py in ((x + ww - 4, y + hh // 2), (x + ww // 2, y + hh - 4)):
+            px -= ox
+            i = (py * w + px) * 3
+            if raw[i:i + 3] == b"\x00\x00\x00":
+                out.append(win["id"])
+                break
+    return out
+
+
+def wait_painted(output="HEADLESS-1", ox=0, timeout=5):
+    return wait_until(lambda: not unpainted_tiles(output, ox), timeout) or not unpainted_tiles(output, ox)

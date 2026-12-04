@@ -1,0 +1,186 @@
+"""Sway-Adapter: der EINZIGE Ort im Daemon, der Sway kennt.
+
+- startet Sway mit einer erzeugten Konfiguration,
+- legt Fenster per IPC exakt auf Rechtecke (schwebend, ohne Rahmen),
+- versteckt verdeckte Reiter im Scratchpad (keine Überlappung),
+- liefert Fenster-, Fokus- und Ausgabe-Ereignisse.
+
+Sway-Befehle enthalten nur Zahlen (con_id, Pixel) und Konstanten – nie Eingaben
+von Nutzern oder Webseiten.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import subprocess
+import threading
+import time
+
+from .compositor import Compositor, Output
+from .sway_ipc import IpcError, SwayIPC, walk
+
+_KEYS_RE = re.compile(r"^[A-Za-z0-9_+]+$")
+_ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+
+HEADLESS_OUTPUTS = [
+    ("HEADLESS-1", 1280, 800, 0, 0),
+    ("HEADLESS-2", 1280, 800, 1280, 0),
+]
+
+
+class SwayCompositor(Compositor):
+    def __init__(self, runtime_dir, bindings, ctl_path, headless=False, log_path=None):
+        self.rt = runtime_dir
+        self.bindings = list(bindings)
+        self.ctl_path = ctl_path
+        self.headless = headless
+        self.log_path = log_path
+        self.proc = None
+        self.ipc = None
+        self.socket_path = None
+        self.wayland_display = None
+        self._hidden = set()
+        self._lock = threading.Lock()
+
+    # --- Konfiguration -------------------------------------------------
+    def config_text(self):
+        lines = [
+            "# erzeugt von rasterd (compositor_sway.py) – nicht von Hand ändern",
+            "xwayland disable",
+            "default_border none",
+            "default_floating_border none",
+            "floating_minimum_size 1 x 1",
+            "floating_maximum_size -1 x -1",
+            "focus_follows_mouse no",
+            "focus_on_window_activation none",
+            "mouse_warping none",
+            "for_window [all] floating enable, border none",
+        ]
+        if self.headless:
+            for name, w, h, x, y in HEADLESS_OUTPUTS:
+                lines.append("output %s resolution %dx%d position %d %d" % (name, w, h, x, y))
+        for keys, args in self.bindings:
+            if not _KEYS_RE.match(keys) or not all(_ARG_RE.match(a) for a in args):
+                raise ValueError("ungültiges Tastenkürzel: %r %r" % (keys, args))
+            cmd = " ".join(shlex.quote(a) for a in [self.ctl_path] + list(args))
+            lines.append("bindsym %s exec %s" % (keys, cmd))
+        return "\n".join(lines) + "\n"
+
+    # --- Lebenszyklus --------------------------------------------------
+    def start(self, timeout=30.0):
+        cfg = os.path.join(self.rt, "sway.conf")
+        fd = os.open(cfg, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(self.config_text())
+
+        env = {k: v for k, v in os.environ.items() if k not in ("WAYLAND_DISPLAY", "SWAYSOCK", "DISPLAY")}
+        env["XDG_RUNTIME_DIR"] = self.rt
+        if self.headless:
+            env.update(WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1")
+        before = set(os.listdir(self.rt))
+        log = open(self.log_path, "ab") if self.log_path else subprocess.DEVNULL
+        self.proc = subprocess.Popen(
+            ["sway", "-c", cfg], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log, close_fds=True
+        )
+        self.socket_path = os.path.join(self.rt, "sway-ipc.%d.%d.sock" % (os.getuid(), self.proc.pid))
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError("Sway ist beim Start beendet worden (Code %s)" % self.proc.returncode)
+            if os.path.exists(self.socket_path):
+                try:
+                    self.ipc = SwayIPC(self.socket_path)
+                    self.ipc.get_version()
+                    break
+                except (OSError, IpcError):
+                    self.ipc = None
+            time.sleep(0.1)
+        if self.ipc is None:
+            raise RuntimeError("Sway-IPC nicht erreichbar")
+        new = sorted(n for n in set(os.listdir(self.rt)) - before if n.startswith("wayland-") and not n.endswith(".lock"))
+        if not new:
+            raise RuntimeError("kein Wayland-Socket gefunden")
+        self.wayland_display = new[0]
+
+    def wait(self):
+        return self.proc.wait()
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            try:
+                self.ipc.command("exit")
+            except (OSError, IpcError):
+                self.proc.terminate()
+
+    def client_env(self):
+        # Absoluter Pfad: Clients brauchen keinen Zugriff auf unser XDG_RUNTIME_DIR.
+        return {"WAYLAND_DISPLAY": os.path.join(self.rt, self.wayland_display)}
+
+    # --- Abfragen ------------------------------------------------------
+    def outputs(self):
+        outs = []
+        for o in self.ipc.get_outputs():
+            if not o.get("active"):
+                continue
+            r = o["rect"]
+            outs.append(Output(o["name"], r["x"], r["y"], r["width"], r["height"], bool(o.get("focused"))))
+        outs.sort(key=lambda o: (o.x, o.y, o.name))
+        return outs
+
+    def windows(self):
+        return {n["id"]: n["pid"] for n in walk(self.ipc.get_tree()) if n.get("pid") and n.get("type") in ("con", "floating_con")}
+
+    # --- Befehle -------------------------------------------------------
+    def _cmd(self, win, text):
+        self.ipc.command("[con_id=%d] %s" % (int(win), text))
+
+    def show(self, win, rect):
+        x, y, w, h = (int(v) for v in rect)
+        with self._lock:
+            if win in self._hidden:
+                self._cmd(win, "scratchpad show")
+                self._hidden.discard(win)
+            # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
+            self._cmd(win, "floating enable, border none, resize set %d px %d px, move absolute position %d px %d px" % (w, h, x, y))
+
+    def hide(self, win):
+        with self._lock:
+            if win not in self._hidden:
+                self._cmd(win, "move scratchpad")
+                self._hidden.add(win)
+
+    def focus(self, win):
+        self._cmd(win, "focus")
+
+    def close(self, win):
+        try:
+            self._cmd(win, "kill")
+        except IpcError:
+            pass
+
+    # --- Ereignisse ----------------------------------------------------
+    def run_events(self, handler):
+        ev = SwayIPC(self.socket_path)
+        try:
+            for name, obj in ev.subscribe(["window", "output", "shutdown"]):
+                if name == "window":
+                    con = obj.get("container") or {}
+                    change = obj.get("change")
+                    if change == "new" and con.get("pid"):
+                        handler.on_window_new(con["id"], con["pid"])
+                    elif change == "close":
+                        with self._lock:
+                            self._hidden.discard(con.get("id"))
+                        handler.on_window_close(con.get("id"))
+                    elif change == "focus":
+                        handler.on_window_focus(con.get("id"))
+                elif name == "output":
+                    handler.on_outputs_changed()
+                elif name == "shutdown":
+                    handler.on_shutdown()
+                    return
+        except (OSError, IpcError):
+            handler.on_shutdown()
+        finally:
+            ev.close()
