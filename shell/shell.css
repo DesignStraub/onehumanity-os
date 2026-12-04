@@ -34,14 +34,14 @@ input:focus, select:focus { border-color: var(--accent); outline: none; }
 
 #tiles { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
 .tile {
-  display: flex; align-items: center; height: 28px; max-width: 220px;
+  display: flex; align-items: center; height: 28px; max-width: 170px; flex: 0 1 auto; min-width: 0;
   border: 1px solid var(--line); border-radius: 4px; background: #232d3d;
 }
 .tile.visible { border-color: #3d4f6a; }
 .tile.focused { border-color: var(--accent); }
 .tile.hidden-tab { opacity: .6; }
-.tile button { border: 0; background: transparent; height: 26px; padding: 0 6px; }
-.tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; }
+.tile button { border: 0; background: transparent; height: 26px; padding: 0 4px; }
+.tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 4em; flex: 1 1 auto; text-align: left; }
 .tile .slot { color: var(--dim); font-size: 11px; padding-left: 6px; }
 
 #ws { display: flex; gap: 4px; }

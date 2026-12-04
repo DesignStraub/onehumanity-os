@@ -1,0 +1,202 @@
+"""Kern-Logik mit einem Schein-Compositor (ohne Sway, ohne VM)."""
+import itertools
+import unittest
+
+from rasterd.compositor import Compositor, Output
+from rasterd.core import BAR_HEIGHT, ApiError, Raster
+
+_pids = itertools.count(1000)
+
+
+class FakeProc:
+    def __init__(self, key, url, bg, on_exit):
+        self.key, self.url, self.on_exit = key, url, on_exit
+        self.pid = None
+        self.stopping = False
+
+    def start(self):
+        self.pid = next(_pids)
+
+    def stop(self, polite=0.0, grace=3.0):
+        self.stopping = True
+
+
+class FakeComp(Compositor):
+    def __init__(self, outputs):
+        self._outputs = list(outputs)
+        self.shown = {}      # win -> rect
+        self.hidden = set()
+        self.focused = None
+        self.closed = []
+
+    def outputs(self):
+        return sorted(self._outputs, key=lambda o: (o.x, o.y))
+
+    def show(self, win, rect):
+        self.hidden.discard(win)
+        self.shown[win] = tuple(rect)
+
+    def hide(self, win):
+        self.hidden.add(win)
+        self.shown.pop(win, None)
+
+    def focus(self, win):
+        self.focused = win
+
+    def close(self, win):
+        self.closed.append(win)
+
+
+OUT1 = Output("OUT-1", 0, 0, 1280, 800, True)
+OUT2 = Output("OUT-2", 1280, 0, 1280, 800, False)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.comp = FakeComp([OUT1])
+        self.procs = []
+        self._win = itertools.count(1)
+
+        def make(key, url, bg, on_exit):
+            p = FakeProc(key, url, bg, on_exit)
+            self.procs.append(p)
+            return p
+
+        self.core = Raster(self.comp, make, 7777, lambda o: "http://127.0.0.1:7777/#token=x&output=" + o)
+        self.core.sync_outputs()
+        self.map_all()
+
+    def map_all(self):
+        """Simuliert: jeder gestartete Prozess bekommt ein Fenster."""
+        known = {t.proc.pid for t in self.core.tiles.values() if t.win is not None}
+        known |= {s.proc.pid for s in self.core.shells.values() if s.win is not None}
+        for p in self.procs:
+            if p.pid not in known and not p.stopping:
+                self.core.on_window_new(next(self._win), p.pid)
+
+    def open(self, url, **kw):
+        r = self.core.open_tile(url, **kw)
+        self.map_all()
+        return r["id"]
+
+    def rect(self, tid):
+        return self.comp.shown.get(self.core.tiles[tid].win)
+
+    def visible_rects(self):
+        return [r for w, r in self.comp.shown.items() if r[3] != BAR_HEIGHT]
+
+
+class OpenAndLayout(Base):
+    def test_shell_bar_per_output(self):
+        shells = [r for r in self.comp.shown.values() if r[3] == BAR_HEIGHT]
+        self.assertEqual(shells, [(0, 0, 1280, BAR_HEIGHT)])
+
+    def test_next_free_slot_and_tabs(self):
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        self.assertEqual(self.rect(a), (0, 40, 640, 760))
+        self.assertEqual(self.rect(b), (640, 40, 640, 760))
+        c = self.open("https://c.example/")
+        self.assertEqual(self.rect(c), (640, 40, 640, 760))
+        self.assertIn(self.core.tiles[b].win, self.comp.hidden)
+
+    def test_bad_url_rejected(self):
+        for url in ("file:///etc/passwd", "javascript:alert(1)", "http://127.0.0.1:7777/"):
+            with self.assertRaises(ApiError) as e:
+                self.core.open_tile(url)
+            self.assertEqual(e.exception.code, "bad_url")
+        self.assertEqual(self.core.tiles, {})
+
+    def test_layout_switch(self):
+        ids = [self.open("https://%s.example/" % c) for c in "ab"]
+        self.core.set_layout("OUT-1", "quarters")
+        self.assertEqual(self.rect(ids[0]), (0, 40, 640, 380))
+        with self.assertRaises(ApiError):
+            self.core.set_layout("OUT-1", "hexagon")
+
+
+class TwoOutputs(Base):
+    def setUp(self):
+        Base.setUp(self)
+        self.comp._outputs.append(OUT2)
+        self.core.on_outputs_changed()
+        self.map_all()
+
+    def test_second_shell(self):
+        shells = sorted(r for r in self.comp.shown.values() if r[3] == BAR_HEIGHT)
+        self.assertEqual(shells, [(0, 0, 1280, 40), (1280, 0, 1280, 40)])
+
+    def test_open_on_output_and_move(self):
+        a = self.open("https://a.example/", output="OUT-2")
+        self.assertEqual(self.rect(a), (1280, 40, 640, 760))
+        self.core.move_tile(a, direction="other-output")
+        self.assertEqual(self.core.tiles[a].output, "OUT-1")
+        self.assertEqual(self.rect(a), (0, 40, 640, 760))
+        self.core.move_tile(a, output="OUT-2", slot=1)
+        self.assertEqual(self.rect(a), (1920, 40, 640, 760))
+
+    def test_move_next_walks_all_fields(self):
+        a = self.open("https://a.example/")
+        seen = []
+        for _ in range(4):
+            self.core.move_tile(a, direction="next")
+            t = self.core.tiles[a]
+            seen.append((t.output, t.slot))
+        self.assertEqual(seen, [("OUT-1", 1), ("OUT-2", 0), ("OUT-2", 1), ("OUT-1", 0)])
+
+    def test_unplug_stacks_as_tabs_and_returns(self):
+        a = self.open("https://a.example/", output="OUT-1")
+        b = self.open("https://b.example/", output="OUT-2")
+        c = self.open("https://c.example/", output="OUT-2")
+        shell2 = self.core.shells["OUT-2"].proc
+        self.comp._outputs.remove(OUT2)
+        self.core.on_outputs_changed()
+        self.assertTrue(shell2.stopping)
+        self.assertEqual({t.output for t in self.core.tiles.values()}, {"OUT-1"})
+        # b (Feld 0) stapelt sich auf a (Feld 0); c (Feld 1) landet im Feld 1
+        self.assertEqual(self.rect(c), (640, 40, 640, 760))
+        vis_slot0 = [t for t in (a, b) if self.core.tiles[t].win not in self.comp.hidden]
+        self.assertEqual(len(vis_slot0), 1)
+        self.assertEqual(len(set(self.visible_rects())), len(self.visible_rects()))
+        # Ausgabe kommt zurück: b und c kehren heim
+        self.comp._outputs.append(OUT2)
+        self.core.on_outputs_changed()
+        self.map_all()
+        self.assertEqual(self.core.tiles[b].output, "OUT-2")
+        self.assertEqual(self.core.tiles[c].output, "OUT-2")
+        self.assertEqual(self.rect(b), (1280, 40, 640, 760))
+        self.assertEqual(self.rect(a), (0, 40, 640, 760))
+
+    def test_unplug_all_but_one_with_full_layout(self):
+        self.core.set_layout("OUT-1", "full")
+        a = self.open("https://a.example/", output="OUT-1")
+        b = self.open("https://b.example/", output="OUT-2")
+        self.comp._outputs.remove(OUT2)
+        self.core.on_outputs_changed()
+        hidden = [t for t in (a, b) if self.core.tiles[t].win in self.comp.hidden]
+        self.assertEqual(len(hidden), 1)
+
+    def test_unknown_window_is_closed(self):
+        self.core.on_window_new(999, 424242)
+        self.assertIn(999, self.comp.closed)
+
+
+class Workspace(Base):
+    def test_load_replaces_tiles_and_missing_output_falls_back(self):
+        self.open("https://old.example/")
+        ws = {"version": 1, "outputs": [
+            {"name": "OUT-1", "layout": "quarters", "tiles": [{"url": "https://a.example/", "slot": 3}]},
+            {"name": "GONE", "layout": "halves", "tiles": [{"url": "https://b.example/", "slot": 1}]},
+        ]}
+        self.core.load_workspace(ws)
+        self.map_all()
+        urls = sorted(t.url for t in self.core.tiles.values())
+        self.assertEqual(urls, ["https://a.example/", "https://b.example/"])
+        self.assertEqual({t.output for t in self.core.tiles.values()}, {"OUT-1"})
+        b = [t for t in self.core.tiles.values() if t.url.startswith("https://b")][0]
+        self.assertEqual(b.home_output, "GONE")
+        self.assertEqual(self.core.layouts["OUT-1"], "quarters")
+
+
+if __name__ == "__main__":
+    unittest.main()

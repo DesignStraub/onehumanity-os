@@ -50,9 +50,10 @@
 
   function labelOf(url) {
     try {
+      // Kurz: letzter Pfadteil, sonst Hostname. Die volle URL steht im Tooltip.
       const u = new URL(url);
-      const path = u.pathname === "/" ? "" : u.pathname;
-      return u.host + path;
+      const parts = u.pathname.split("/").filter(Boolean);
+      return parts.length ? decodeURIComponent(parts[parts.length - 1]) : u.hostname;
     } catch (e) { return url; }
   }
 
