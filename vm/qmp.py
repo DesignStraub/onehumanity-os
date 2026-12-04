@@ -3,10 +3,13 @@
 
   qmp.py SOCKET screendump DATEI.png   Bildschirm der VM als PNG
   qmp.py SOCKET powerdown              ACPI-Ausschalten anfordern
+  qmp.py SOCKET klick X Y [B H]        echter Mausklick über das USB-Tablet der VM (libinput-Weg),
+                                       X/Y in Pixeln eines Bildschirms B × H (Standard 1280 × 800)
 """
 import json
 import socket
 import sys
+import time
 
 
 def call(sock_path, command, arguments=None):
@@ -34,6 +37,19 @@ def main(argv):
         call(sock, "screendump", {"filename": argv[2], "format": "png"})
     elif action == "powerdown":
         call(sock, "system_powerdown")
+    elif action == "klick":
+        x, y = int(argv[2]), int(argv[3])
+        w, h = (int(argv[4]), int(argv[5])) if len(argv) > 5 else (1280, 800)
+
+        def ev(*events):
+            call(sock, "input-send-event", {"events": list(events)})
+        for dx in (-3, 0):   # erst daneben, dann aufs Ziel (Bewegung über der Fläche)
+            ev({"type": "abs", "data": {"axis": "x", "value": (x + dx) * 32767 // (w - 1)}},
+               {"type": "abs", "data": {"axis": "y", "value": y * 32767 // (h - 1)}})
+            time.sleep(0.08)
+        ev({"type": "btn", "data": {"down": True, "button": "left"}})
+        time.sleep(0.08)
+        ev({"type": "btn", "data": {"down": False, "button": "left"}})
     else:
         raise SystemExit("unbekannte Aktion")
 

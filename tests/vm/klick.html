@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><head><style>html,body{margin:0;height:100%;font:24px sans-serif}
+.z{height:25%;display:flex;align-items:center;justify-content:center;width:100%;border:0;font:inherit}
+#b{background:#f6c560}#d{background:#c49bf2}#a{background:#62b6f0;color:#000}#i{background:#8fe08a}</style></head><body>
+<button id="b" class="z" type="button">button</button><div id="d" class="z">div</div><a id="a" class="z" href="#x">a</a><input id="i" class="z" type="button" value="input-button">
+<script>
+const r=(k,v)=>fetch("/report?"+new URLSearchParams({[k]:v}));
+for (const t of ["pointerdown","pointerup","mousedown","mouseup","click","auxclick","contextmenu"])
+  document.addEventListener(t,(e)=>r(t,(e.target.id||e.target.tagName)+" b="+e.button+" d="+e.detail+" bs="+e.buttons),true);
+document.getElementById("a").addEventListener("click",(e)=>e.preventDefault());
+</script></body></html>

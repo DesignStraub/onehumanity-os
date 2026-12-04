@@ -22,10 +22,10 @@ def main(argv):
     mgr = c.bind("zwlr_virtual_pointer_manager_v1", 1)
     vp = c.new_id()
     c.send(mgr, W.VPM_CREATE_VIRTUAL_POINTER, W.enc_uint(0) + W.enc_uint(vp))  # seat: Standard
-    t0 = time.monotonic()
-
     def ms():
-        return int((time.monotonic() - t0) * 1000)
+        # Wie echte Eingabegeräte (libinput): Millisekunden der Monotonic-Uhr. Mit Zeiten ab 0
+        # erzeugt WebKit aus Drücken+Loslassen kein click (Klickzählung über die Zeit).
+        return int(time.monotonic() * 1000) & 0xFFFFFFFF
 
     def move(x, y, w, h):
         c.send(vp, W.VP_MOTION_ABSOLUTE, W.enc_uint(ms()) + W.enc_uint(x) + W.enc_uint(y) + W.enc_uint(w) + W.enc_uint(h))
@@ -58,8 +58,15 @@ def main(argv):
         c.roundtrip()
     elif cmd == "klick":
         x, y, w, h = map(int, argv[1:5])
+        move(x - 4, y - 4, w, h)      # Bewegung über der Fläche vor dem Druck (siehe "ziehen")
+        c.roundtrip()
+        time.sleep(0.05)
         move(x, y, w, h)
+        c.roundtrip()
+        time.sleep(0.05)
         button(True)
+        c.roundtrip()
+        time.sleep(0.06)              # wie ein echter Klick: Drücken und Loslassen nicht im selben Augenblick
         button(False)
         c.roundtrip()
     else:
