@@ -9,6 +9,8 @@ Format (Version 1):
                {"art": "vorlage", "slot": 1}]}
   ]
 }
+Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster 12 × 12), die der
+Arbeitsraum nutzt; geprüft mit denselben Regeln wie im Editor.
 Eine Kachel hat entweder "url" (Web-Kachel) oder "art": "vorlage" (Vorlagen-Kachel, E4) – nie beides.
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
 werden mit einer Meldung abgelehnt, die die Stelle nennt.
@@ -57,9 +59,19 @@ def valid_name(name):
 
 def validate(obj, blocked_ports=()):
     """Prüft ein bereits geparstes Objekt. Gibt eine bereinigte Kopie zurück."""
-    _keys(obj, "Arbeitsraum", ("version", "outputs"))
+    _keys(obj, "Arbeitsraum", ("version", "outputs"), ("layouts",))
     if not _is_int(obj["version"]) or obj["version"] != VERSION:
         _fail("version", "muss %d sein" % VERSION)
+    defs = {}
+    if "layouts" in obj:
+        if not isinstance(obj["layouts"], dict) or len(obj["layouts"]) > MAX_OUTPUTS:
+            _fail("layouts", "Objekt mit höchstens %d Einträgen erwartet" % MAX_OUTPUTS)
+        for name, rects in obj["layouts"].items():
+            try:
+                L.pruefe_name(name)
+                defs[name] = L.pruefe_felder(rects)
+            except L.LayoutFehler as e:
+                _fail("layouts.%s" % name, str(e))
     outs = obj["outputs"]
     if not isinstance(outs, list):
         _fail("outputs", "Liste erwartet")
@@ -76,11 +88,12 @@ def validate(obj, blocked_ports=()):
         if o["name"] in seen:
             _fail(w + ".name", "doppelt: %s" % o["name"])
         seen.add(o["name"])
-        if not isinstance(o["layout"], str) or o["layout"] not in L.LAYOUTS:
-            _fail(w + ".layout", "muss eines von %s sein" % ", ".join(L.LAYOUT_NAMES))
+        if not isinstance(o["layout"], str) or not (o["layout"] in defs or L.bekannt(o["layout"])):
+            _fail(w + ".layout", "unbekannt – eines von %s oder unter \"layouts\" beschrieben"
+                  % ", ".join(L.LAYOUT_NAMES))
         if not isinstance(o["tiles"], list):
             _fail(w + ".tiles", "Liste erwartet")
-        n = L.slot_count(o["layout"])
+        n = len(defs[o["layout"]]) if o["layout"] in defs else L.slot_count(o["layout"])
         tiles = []
         for j, t in enumerate(o["tiles"]):
             tw = "%s.tiles[%d]" % (w, j)
@@ -103,7 +116,12 @@ def validate(obj, blocked_ports=()):
         if total > MAX_TILES:
             _fail("outputs", "höchstens %d Kacheln insgesamt" % MAX_TILES)
         clean.append({"name": o["name"], "layout": o["layout"], "tiles": tiles})
-    return {"version": VERSION, "outputs": clean}
+    out = {"version": VERSION, "outputs": clean}
+    benutzt = {o["layout"] for o in clean}
+    defs = {n: r for n, r in defs.items() if n in benutzt}
+    if defs:
+        out["layouts"] = defs
+    return out
 
 
 def _no_duplicates(pairs):

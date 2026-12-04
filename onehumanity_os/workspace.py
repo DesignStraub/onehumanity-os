@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 
+from . import layout as L
 from . import schema
 from .core import ApiError, not_found
 
@@ -20,7 +21,9 @@ class Workspaces:
 
     def export(self):
         snap = self.core.snapshot()
-        return {
+        eigene = L.eigene()
+        defs = {o["layout"]: [list(r) for r in eigene[o["layout"]]] for o in snap["outputs"] if o["layout"] in eigene}
+        out = {
             "version": schema.VERSION,
             "outputs": [{
                 "name": o["name"],
@@ -30,6 +33,9 @@ class Workspaces:
                           for t in o["tiles"]],
             } for o in snap["outputs"]],
         }
+        if defs:
+            out["layouts"] = defs   # eigene Layouts mitnehmen: der Arbeitsraum bleibt ohne layouts.json ladbar
+        return out
 
     def load(self, obj):
         try:

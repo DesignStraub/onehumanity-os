@@ -36,6 +36,8 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
     ("Vorlage bearbeiten", "vorlage variablen text platzhalter bearbeiten", "vorlage.bearbeiten", {}),
+    # Nur in der Such-Seite: Layout-Editor (Raster 12 × 12)
+    ("Neues Layout entwerfen", "layout editor raster eigenes neu entwerfen aufteilung", "layout.bearbeiten", {}),
 ]
 
 
@@ -43,7 +45,7 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
-                     "vorlage.oeffnen", "vorlage.setzen"])
+                     "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen"])
 
 
 def _norm(s):
@@ -98,7 +100,7 @@ def als_url(anfrage, api_port=None):
 def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     """anfrage: Text aus dem Suchfeld.
     quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name", "titel"}],
-              "raeume": [name], "suchmaschine": schlüssel}
+              "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel}
     Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"} – beste zuerst.
     """
     if not isinstance(anfrage, str):
@@ -133,6 +135,13 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         add(_punkte(q, name, "raum arbeitsraum laden") if q else 0, 3,
             {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Kacheln",
              "befehl": "raum.laden", "args": {"name": name}})
+    for name in quellen.get("layouts", []):
+        add(_punkte(q, "Layout: " + name, "layout raster anordnung eigenes") if q else 0, 4,
+            {"art": "system", "titel": "Layout: " + name, "detail": "Eigenes Layout", "befehl": "layout.setzen",
+             "args": {"name": name}})
+        add(_punkte(q, "Layout bearbeiten: " + name, "layout editor ändern") if q else 0, 5,
+            {"art": "system", "titel": "Layout bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
+             "befehl": "layout.bearbeiten", "args": {"name": name}})
     for titel, stichwoerter, befehl, args in SYSTEM:
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,
             {"art": "system", "titel": titel, "detail": "Systembefehl", "befehl": befehl, "args": dict(args)})
@@ -157,6 +166,11 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                 treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Favorit entfernen: " + titel,
                                                       "detail": "Favorit %d" % f["nummer"],
                                                       "befehl": "favorit.entfernen", "args": {"nummer": f["nummer"]}}))
+        for name in quellen.get("layouts", []):
+            if not rest or rest in _norm(name) or rest in "layout":
+                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Layout löschen: " + name,
+                                                      "detail": "Bildschirme damit wechseln auf Hälften",
+                                                      "befehl": "layout.loeschen", "args": {"name": name}}))
 
     treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
     out = [t[3] for t in treffer][:limit - 1 if anfrage.strip() else limit]

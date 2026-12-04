@@ -23,6 +23,7 @@ import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import layout as L
 from . import suche
 from .core import ApiError, bad_request
 
@@ -55,9 +56,10 @@ _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
 class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
-    def __init__(self, core, workspaces=None, registry=None, vorlage=None):
+    def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None):
         self.core = core
         self.vorlage = vorlage
+        self.eigene_layouts = eigene_layouts
         self.ws = workspaces
         self.reg = registry
         r = re.compile
@@ -81,11 +83,12 @@ class Api:
             ("GET", r(r"^/api/suche/zustand$"), self.get_suche_zustand),
             ("GET", r(r"^/api/vorlage$"), self.get_vorlage),
             ("GET", r(r"^/api/variablen$"), self.get_variablen),
+            ("GET", r(r"^/api/layouts$"), self.get_layouts),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
         self.role_routes = {
-            "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage),
+            "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
             "vorlage": (self.get_variablen,),
         }
 
@@ -119,6 +122,11 @@ class Api:
 
     def get_variablen(self, _p, _q, _b):
         return 200, self._need_vorlage().fuer_kachel()
+
+    def get_layouts(self, _p, _q, _b):
+        if self.eigene_layouts is None:
+            raise ApiError(501, "not_available", "Eigene Layouts nicht verfügbar")
+        return 200, self.eigene_layouts.liste()
 
     def get_state(self, _p, query, _b):
         since = query.get("since")
@@ -198,6 +206,7 @@ class Api:
             "kacheln": self.core.tile_list(),
             "favoriten": [dict(f, nummer=i) for i, f in enumerate(favs, 1)],
             "raeume": self.ws.list() if self.ws is not None else [],
+            "layouts": [n for n in L.namen() if n not in L.STANDARD],
             "suchmaschine": suche.STANDARD_SUCHMASCHINE,
         }
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port)}

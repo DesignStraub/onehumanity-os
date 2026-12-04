@@ -38,6 +38,11 @@ def main(argv):
     cmd = argv[0]
     if cmd == "ziehen":
         x1, y1, x2, y2, w, h = map(int, argv[1:7])
+        # Erst knapp daneben, dann aufs Ziel: wie eine echte Maus kommt eine Bewegung *über* der Fläche an
+        # (WPE wertet einen Druck sonst an der letzten Position vor dem Eintreten aus).
+        move(x1 - 4, y1 - 4, w, h)
+        c.roundtrip()
+        time.sleep(0.05)
         move(x1, y1, w, h)
         c.roundtrip()
         time.sleep(0.1)

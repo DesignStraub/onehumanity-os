@@ -10,7 +10,7 @@ AREAS = [
     Rect(1280, 36, 1920, 1044), # zweite Ausgabe rechts daneben
     Rect(0, 0, 1279, 799),      # ungerade Größen
     Rect(7, 3, 1001, 997),
-    Rect(0, 0, 4, 4),           # kleinste erlaubte Fläche
+    Rect(0, 0, 12, 12),         # kleinste erlaubte Fläche (Raster 12)
 ]
 
 

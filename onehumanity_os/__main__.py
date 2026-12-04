@@ -145,6 +145,10 @@ def main():
     from .favorites import Favorites
     from .workspace import Workspaces
 
+    from .eigene_layouts import EigeneLayouts
+    eigene_layouts = EigeneLayouts(core, state_dir)   # vor dem Wiederherstellen: zuletzt.json kann sie nutzen
+    if eigene_layouts.fehler:
+        log.error("%s", eigene_layouts.fehler)
     workspaces = Workspaces(core, ws_dir)
     favorites = Favorites(state_dir, blocked_ports=(port,), on_change=core.notify)
     core.extra_state["favoriten"] = favorites.state
@@ -167,8 +171,8 @@ def main():
     vorlage = Vorlage(core, state_dir)
     if vorlage.fehler:
         log.error("%s", vorlage.fehler)
-    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage)
-    api = Api(core, workspaces, registry, vorlage)
+    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):

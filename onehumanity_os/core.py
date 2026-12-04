@@ -111,6 +111,7 @@ class Core(EventHandler):
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
+        self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
 
@@ -543,10 +544,11 @@ class Core(EventHandler):
                 })
             return {
                 "version": self.version,
-                "layouts": list(L.LAYOUT_NAMES),
+                "layouts": L.namen(),
+                "layouts_standard": list(L.LAYOUT_NAMES),
                 # Felder je Layout als Bruchteile (x0, y0, x1, y1): daraus zeichnet die Leiste ihre Symbole
-                "layout_felder": {n: [[float(v) for v in f] for f in L.LAYOUTS[n]] for n in L.LAYOUT_NAMES},
-                "slot_counts": {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
+                "layout_felder": {n: L.bruchteile(n) for n in L.namen()},
+                "slot_counts": {n: L.slot_count(n) for n in L.namen()},
                 "focused_tile": self.focused_tile,
                 "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
@@ -656,14 +658,34 @@ class Core(EventHandler):
     def set_layout(self, output, layout):
         with self.lock:
             name = self._resolve_output(output)
-            if layout not in L.LAYOUTS:
-                raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.LAYOUT_NAMES))
+            if not L.bekannt(layout):
+                raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.namen()))
             self.layouts[name] = layout
             self._apply(name)
             if self.focused_tile in self.tiles:
                 self._focus(self.tiles[self.focused_tile])
             self._bump()
             return {"output": name, "layout": layout}
+
+    def layouts_geaendert(self):
+        """Ein eigenes Layout wurde angelegt oder geändert: alle Ausgaben neu anordnen."""
+        with self.lock:
+            if self.shutting_down:
+                return
+            self._apply_all()
+            self._bump()
+
+    def layout_entfernen(self, name):
+        """Eigenes Layout löschen; Ausgaben, die es nutzen, wechseln auf "halves". Rückgabe: diese Ausgaben."""
+        with self.lock:
+            betroffen = sorted(o for o, lay in self.layouts.items() if lay == name)
+            for o in betroffen:
+                self.layouts[o] = "halves"
+            L.entfernen(name)
+            if not self.shutting_down:
+                self._apply_all()
+                self._bump()
+            return betroffen
 
     def move_tile(self, tid, output=None, slot=None, direction=None):
         with self.lock:
@@ -827,6 +849,12 @@ class Core(EventHandler):
         with self.lock:
             if not self.outputs:
                 raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
+            # Eigene Layouts, die der Arbeitsraum mitbringt und die hier fehlen, übernehmen (E5)
+            neu = [(n, r) for n, r in ws.get("layouts", {}).items() if not L.bekannt(n)]
+            if len(L.eigene()) + len(neu) > L.MAX_EIGENE:
+                raise ApiError(409, "too_many_layouts", "zu viele eigene Layouts (höchstens %d)" % L.MAX_EIGENE)
+            for n, r in neu:
+                L.registrieren(n, r)
             for t in list(self.tiles.values()):
                 if t.win is not None:
                     self.comp.close(t.win)
@@ -855,7 +883,9 @@ class Core(EventHandler):
                 self._focus(first)
             self._apply_all()
             self._bump()
-            return {"loaded": True, "tiles": opened}
+        if neu and self.eigene_layouts is not None:
+            self.eigene_layouts.schreiben()
+        return {"loaded": True, "tiles": opened}
 
     def shutdown(self):
         with self.lock:

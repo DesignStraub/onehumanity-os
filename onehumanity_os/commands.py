@@ -40,11 +40,16 @@ class Param:
         self.typ = typ
         self.beschreibung = beschreibung
         self.pflicht = pflicht
-        self.werte = tuple(werte) if werte else None
+        self._werte = werte if callable(werte) else (tuple(werte) if werte else None)
         self.min = min
         self.max = max
         self.max_len = max_len
         self.zeilen = zeilen  # Zeilenumbrüche erlaubt (sonst gilt \n als Steuerzeichen)
+
+    @property
+    def werte(self):
+        """Feste Werte oder – bei einer Funktion – die aktuellen (z. B. Layout-Namen inkl. eigener)."""
+        return tuple(self._werte()) if callable(self._werte) else self._werte
 
     def describe(self):
         d = {"name": self.name, "typ": self.typ, "pflicht": self.pflicht, "beschreibung": self.beschreibung}
@@ -147,7 +152,7 @@ RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-outp
 MAX_FAV_NUMMER = 50
 
 
-def build(core, workspaces, favorites, zuletzt=None, vorlage=None):
+def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -188,8 +193,21 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None):
 
     # Layout und Leiste
     reg.register("layout.setzen", "Setzt das Layout eines Bildschirms.",
-                 [Param("name", "wahl", "Layout", werte=list(L.LAYOUT_NAMES)), ausgabe],
+                 [Param("name", "wahl", "Layout", werte=L.namen), ausgabe],
                  lambda name, ausgabe=None: core.set_layout(ausgabe, name))
+
+    def eig():
+        if eigene_layouts is None:
+            raise ApiError(501, "not_available", "Eigene Layouts nicht verfügbar")
+        return eigene_layouts
+    reg.register("layout.speichern", "Speichert ein eigenes Layout im Raster 12 × 12 (Felder x,y,Breite,Höhe; "
+                 "mit ; getrennt; je Feld mindestens 2 × 2; 1–9 Felder; keine Überlappung).",
+                 [Param("name", "text", "Name des Layouts (A-Z, a-z, 0-9, _ . -)", max_len=64),
+                  Param("felder", "text", "Felder, z. B. 0,0,8,12;8,0,4,6;8,6,4,6", max_len=200)],
+                 lambda name, felder: eig().speichern(name, felder))
+    reg.register("layout.loeschen", "Löscht ein eigenes Layout. Bildschirme, die es nutzen, wechseln auf Hälften.",
+                 [Param("name", "text", "Name des eigenen Layouts", max_len=64)],
+                 lambda name: eig().loeschen(name))
     reg.register("leiste.fokus", "Setzt den Fokus auf die Leiste (Adresszeile) eines Bildschirms.", [ausgabe],
                  lambda ausgabe=None: core.focus_shell(ausgabe))
 

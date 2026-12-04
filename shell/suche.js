@@ -75,6 +75,7 @@
     // Vor dem Verstecken leeren: beim nächsten Öffnen blitzt kein alter Text auf.
     anfrageNr++;
     editorZu();
+    layoutZu();
     q.value = "";
     items = [];
     zeichnen();
@@ -165,10 +166,204 @@
   $("vspeichern").addEventListener("click", () => speichern(false));
   $("vkachel").addEventListener("click", () => speichern(true));
 
+  // --- Layout-Editor (E5): Raster 12 × 12 ---------------------------------
+  const R = 12;
+  const raster = $("lraster");
+  const lname = $("lname");
+  let lfelder = [];      // [[x, y, b, h], …] in Einheiten
+  let lsel = -1;
+  let lregeln = { min_seite: 2, max_felder: 9 };
+  let lstandard = [];
+  let zug = null;        // laufendes Aufziehen: {x0, y0, x1, y1}
+  const NAME_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$/;
+
+  function ueberlappt(a, b) {
+    return a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  }
+
+  function zelle(ev) {
+    const r = raster.getBoundingClientRect();
+    const cx = Math.floor((ev.clientX - r.left) / r.width * R);
+    const cy = Math.floor((ev.clientY - r.top) / r.height * R);
+    return [Math.max(0, Math.min(R - 1, cx)), Math.max(0, Math.min(R - 1, cy))];
+  }
+
+  function zugRect() {
+    const x = Math.min(zug.x0, zug.x1), y = Math.min(zug.y0, zug.y1);
+    return [x, y, Math.abs(zug.x1 - zug.x0) + 1, Math.abs(zug.y1 - zug.y0) + 1];
+  }
+
+  function fehlerVon(r) {
+    if (r[2] < lregeln.min_seite || r[3] < lregeln.min_seite) return "Feld mindestens " + lregeln.min_seite + " × " + lregeln.min_seite;
+    const i = lfelder.findIndex((f) => ueberlappt(f, r));
+    if (i >= 0) return "überlappt Feld " + (i + 1);
+    if (lfelder.length >= lregeln.max_felder) return "höchstens " + lregeln.max_felder + " Felder";
+    return null;
+  }
+
+  function platz(e, r) {
+    e.style.left = (r[0] / R * 100) + "%";
+    e.style.top = (r[1] / R * 100) + "%";
+    e.style.width = (r[2] / R * 100) + "%";
+    e.style.height = (r[3] / R * 100) + "%";
+  }
+
+  function lzeichnen() {
+    raster.replaceChildren();
+    lfelder.forEach((f, i) => {
+      const x = el("button", { type: "button", className: "x", title: "Feld löschen", tabIndex: -1 }, ["×"]);
+      x.addEventListener("mousedown", (ev) => { ev.stopPropagation(); ev.preventDefault(); });
+      x.addEventListener("click", (ev) => { ev.stopPropagation(); lfelder.splice(i, 1); lsel = -1; lzeichnen(); });
+      const d = el("div", { className: "f" + (i === lsel ? " sel" : "") }, [String(i + 1), x]);
+      platz(d, f);
+      // preventDefault: kein Markieren/Ziehen durch WebKit (hielte sonst die Maus fest und schluckte Tasten)
+      d.addEventListener("mousedown", (ev) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+        lsel = i;
+        lzeichnen();
+        raster.focus();
+      });
+      raster.appendChild(d);
+    });
+    if (zug) {
+      const r = zugRect();
+      const g = el("div", { className: "geist" + (fehlerVon(r) ? " schlecht" : "") });
+      platz(g, r);
+      raster.appendChild(g);
+    }
+    lstatusSetzen(zug ? fehlerVon(zugRect()) : null);
+  }
+
+  function lstatusSetzen(fehler) {
+    const st = $("lstatus");
+    const name = lname.value.trim();
+    const nameOk = NAME_RE.test(name) && lstandard.indexOf(name.toLowerCase()) < 0;
+    lname.setAttribute("aria-invalid", name && !nameOk ? "true" : "false");
+    let text;
+    if (fehler) text = fehler;
+    else if (name && !nameOk) { fehler = true; text = lstandard.indexOf(name.toLowerCase()) >= 0 ? "Name eines Standard-Layouts" : "Name: A–Z, 0–9, _ . - (max. 64)"; }
+    else if (!lfelder.length) text = "Im Raster Felder aufziehen (mind. " + lregeln.min_seite + " × " + lregeln.min_seite + ")";
+    else {
+      const frei = R * R - lfelder.reduce((s, f) => s + f[2] * f[3], 0);
+      text = lfelder.length + (lfelder.length === 1 ? " Feld" : " Felder") +
+        (frei ? " · " + frei + " Einheiten frei (Lücken erlaubt)" : " · Raster voll");
+    }
+    st.textContent = text;
+    st.classList.toggle("fehler", !!fehler);
+    const bereit = nameOk && lfelder.length > 0;
+    $("lspeichern").disabled = !bereit;
+    $("lanwenden").disabled = !bereit;
+  }
+
+  raster.addEventListener("mousedown", (ev) => {
+    if (ev.button !== 0) return;
+    const [x, y] = zelle(ev);
+    zug = { x0: x, y0: y, x1: x, y1: y };
+    lsel = -1;
+    raster.focus();
+    lzeichnen();
+    ev.preventDefault();
+  });
+  window.addEventListener("mousemove", (ev) => {
+    if (!zug) return;
+    const [x, y] = zelle(ev);
+    if (x !== zug.x1 || y !== zug.y1) { zug.x1 = x; zug.y1 = y; lzeichnen(); }
+  });
+  window.addEventListener("mouseup", () => {
+    if (!zug) return;
+    const r = zugRect();
+    const f = fehlerVon(r);
+    zug = null;
+    if (!f) { lfelder.push(r); lsel = lfelder.length - 1; }
+    lzeichnen();
+    if (f && !(r[2] === 1 && r[3] === 1)) lstatusSetzen(f);  // ein einzelner Klick ist kein Fehler
+  });
+  raster.addEventListener("keydown", (ev) => {
+    if ((ev.key === "Delete" || ev.key === "Backspace") && lsel >= 0) {
+      lfelder.splice(lsel, 1);
+      lsel = Math.min(lsel, lfelder.length - 1);
+      lzeichnen();
+      ev.preventDefault();
+    } else if (ev.key === "z" && (ev.ctrlKey || ev.metaKey) && lfelder.length) {
+      lfelder.pop();
+      lsel = -1;
+      lzeichnen();
+      ev.preventDefault();
+    }
+  });
+  lname.addEventListener("input", () => lstatusSetzen(null));
+
+  async function layoutEditor(name) {
+    try {
+      const li = await api("GET", "/api/layouts");
+      lregeln = li;
+      lstandard = li.layouts.filter((l) => l.standard).map((l) => l.name.toLowerCase());
+      const start = $("lstart");
+      start.replaceChildren();
+      li.layouts.filter((l) => l.standard).forEach((l) => {
+        const ikon = el("span", { className: "ikon" });
+        l.felder.forEach((f) => { const i = el("i"); platz(i, f); ikon.appendChild(i); });
+        const b = el("button", { type: "button", title: "Ausgangspunkt: " + l.name }, [ikon]);
+        b.addEventListener("click", () => { lfelder = l.felder.map((f) => f.slice()); lsel = -1; lzeichnen(); });
+        start.appendChild(b);
+      });
+      const vorhanden = name && li.layouts.find((l) => l.name === name && !l.standard);
+      lfelder = vorhanden ? vorhanden.felder.map((f) => f.slice()) : [];
+      lname.value = vorhanden ? name : "";
+      lsel = -1;
+      zug = null;
+      $("karte").classList.add("layout");
+      document.body.classList.add("layout");
+      $("leditor").hidden = false;
+      q.value = vorhanden ? "Layout bearbeiten: " + name : "Neues Layout";
+      q.readOnly = true;
+      lzeichnen();
+      if (li.fehler) lstatusSetzen(li.fehler);
+      (vorhanden ? raster : lname).focus();
+    } catch (e) {
+      items = [{ art: "hinweis", titel: "Layout-Editor nicht verfügbar", detail: e.message, befehl: null, args: {} }];
+      sel = 0;
+      zeichnen();
+    }
+  }
+
+  function layoutZu() {
+    $("karte").classList.remove("layout");
+    document.body.classList.remove("layout");
+    $("leditor").hidden = true;
+    zug = null;
+    q.readOnly = false;
+  }
+
+  async function layoutSpeichern(anwenden) {
+    const name = lname.value.trim();
+    try {
+      await api("POST", "/api/befehle/layout.speichern",
+        { name: name, felder: lfelder.map((f) => f.join(",")).join(";") });
+      if (anwenden) await api("POST", "/api/befehle/layout.setzen", { name: name });
+      layoutZu();
+      await schliessen();
+    } catch (e) {
+      lstatusSetzen(e.message);
+    }
+  }
+  $("lspeichern").addEventListener("click", () => layoutSpeichern(false));
+  $("lanwenden").addEventListener("click", () => layoutSpeichern(true));
+  $("lleeren").addEventListener("click", () => { lfelder = []; lsel = -1; lzeichnen(); raster.focus(); });
+  $("leditor").addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { layoutZu(); q.value = ""; laden(); q.focus(); ev.preventDefault(); }
+    else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
+      if (!$("lanwenden").disabled) layoutSpeichern(true);
+      ev.preventDefault();
+    }
+  });
+
   async function ausfuehren() {
     const it = items[sel];
     if (!it || !it.befehl) return;
     if (it.befehl === "vorlage.bearbeiten") { bearbeiten(); return; }  // nur in der Seite, kein Daemon-Befehl
+    if (it.befehl === "layout.bearbeiten") { layoutEditor(it.args && it.args.name); return; }
     try {
       await api("POST", "/api/befehle/" + encodeURIComponent(it.befehl), it.args || {});
       await schliessen();

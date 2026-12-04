@@ -69,13 +69,14 @@
 
   function renderHinweis() {
     const z = state.zuletzt || {};
-    const zeigen = !!(z.sicherer_start || z.fehler);
+    const lf = (state.eigene_layouts || {}).fehler;
+    const zeigen = !!(z.sicherer_start || z.fehler || lf);
     $("hinweis").hidden = !zeigen;
     if (!zeigen) return;
     $("hinweis-text").textContent = z.sicherer_start
       ? "Sicherer Start: " + z.fehlstarts + " Starts nacheinander gescheitert – leeres Raster."
-      : "Letzter Zustand nicht geladen: " + z.fehler;
-    $("hinweis-laden").hidden = !z.ladbar;
+      : z.fehler ? "Letzter Zustand nicht geladen: " + z.fehler : lf;
+    $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
   }
 
   function render() {

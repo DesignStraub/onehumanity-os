@@ -1,40 +1,139 @@
 """Layout-Engine: reine Funktionen, kennt keinen Compositor.
 
+Ein Format für alle Layouts (E5): Jede Ausgabe hat ein Raster von 12 × 12 Einheiten.
+Ein Layout ist eine Liste von Rechtecken (x, y, Breite, Höhe) in ganzen Einheiten.
+Die fünf Standard-Layouts sind so beschrieben; eigene Layouts (Editor) kommen dazu.
+
 Eingabe: Layout-Name, Fläche (Rechteck in Pixeln), Kacheln (id + Feld).
-Ausgabe: Rechteck je Kachel. Felder überlappen nie und decken die Fläche lückenlos ab.
+Ausgabe: Rechteck je Kachel. Felder überlappen nie. Eigene Layouts dürfen Lücken haben.
 
 Mehrere Kacheln im selben Feld sind "Reiter": sie bekommen dasselbe Rechteck,
 genau eine davon ist sichtbar (oben).
+
+Darstellung: Kacheln sind schwebende Fenster mit exakter Position, die nur der Daemon setzt
+(compositor_sway.py). Sways Tiling kann nur Anordnungen abbilden, die durch fortlaufendes
+Teilen entstehen (z. B. kein "Windrad" aus vier Rechtecken um ein Mittelfeld); mit exakten
+Positionen geht jede gültige Rechteck-Anordnung. Nutzer können Fenster nicht frei ziehen oder
+in der Größe ändern – nur Kacheln zwischen Feldern tauschen (Alt+Ziehen).
 """
 from __future__ import annotations
 
+import re
 from collections import namedtuple
 from fractions import Fraction as F
+
+RASTER = 12
+MIN_SEITE = 2       # jedes Feld mindestens 2 × 2 Einheiten
+MAX_SLOTS = 9       # höchstens 9 Felder pro Layout
+MAX_EIGENE = 32     # höchstens so viele eigene Layouts
 
 Rect = namedtuple("Rect", "x y w h")
 Placement = namedtuple("Placement", "rect slot visible")
 
-_H = F(1, 2)
-_T = F(1, 3)
-_TT = F(2, 3)
-
-# Felder je Layout als Bruchteile der Fläche: (x0, y0, x1, y1).
-# Reihenfolge = Füllreihenfolge für "nächstes freies Feld".
-LAYOUTS = {
-    "full": [(0, 0, 1, 1)],
-    "halves": [(0, 0, _H, 1), (_H, 0, 1, 1)],
-    "thirds": [(0, 0, _T, 1), (_T, 0, 1, 1)],  # 1/3 + 2/3
-    "columns": [(0, 0, _T, 1), (_T, 0, _TT, 1), (_TT, 0, 1, 1)],
-    "quarters": [(0, 0, _H, _H), (_H, 0, 1, _H), (0, _H, _H, 1), (_H, _H, 1, 1)],
+# Standard-Layouts in Einheiten (x, y, w, h). Reihenfolge = Füllreihenfolge für "nächstes freies Feld".
+STANDARD = {
+    "full": [(0, 0, 12, 12)],
+    "halves": [(0, 0, 6, 12), (6, 0, 6, 12)],
+    "thirds": [(0, 0, 4, 12), (4, 0, 8, 12)],  # 1/3 + 2/3
+    "columns": [(0, 0, 4, 12), (4, 0, 4, 12), (8, 0, 4, 12)],
+    "quarters": [(0, 0, 6, 6), (6, 0, 6, 6), (0, 6, 6, 6), (6, 6, 6, 6)],
 }
+LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…5)
 
-LAYOUT_NAMES = tuple(LAYOUTS)
-MAX_SLOTS = max(len(v) for v in LAYOUTS.values())
+_eigene = {}                      # eigene Layouts: Name -> [(x, y, w, h)] (vom Daemon registriert)
+_NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$")
+
+
+class LayoutFehler(ValueError):
+    pass
+
+
+def felder(layout):
+    """Rechtecke (Einheiten) eines bekannten Layouts."""
+    if isinstance(layout, str):
+        if layout in STANDARD:
+            return STANDARD[layout]
+        if layout in _eigene:
+            return _eigene[layout]
+    raise ValueError("unbekanntes Layout: %r" % (layout,))
+
+
+def bekannt(layout):
+    return isinstance(layout, str) and (layout in STANDARD or layout in _eigene)
+
+
+def namen():
+    """Alle Layout-Namen: Standard zuerst, dann eigene alphabetisch."""
+    return list(LAYOUT_NAMES) + sorted(_eigene)
+
+
+def eigene():
+    return {n: list(v) for n, v in _eigene.items()}
+
+
+def pruefe_felder(rects):
+    """Prüfregeln für ein Layout. Rückgabe: bereinigte Liste von Tupeln. Wirft LayoutFehler."""
+    if not isinstance(rects, (list, tuple)):
+        raise LayoutFehler("Felder: Liste erwartet")
+    if not 1 <= len(rects) <= MAX_SLOTS:
+        raise LayoutFehler("1 bis %d Felder erlaubt (sind %d)" % (MAX_SLOTS, len(rects)))
+    out = []
+    for i, r in enumerate(rects):
+        if not isinstance(r, (list, tuple)) or len(r) != 4 or \
+                not all(isinstance(v, int) and not isinstance(v, bool) for v in r):
+            raise LayoutFehler("Feld %d: vier ganze Zahlen (x, y, Breite, Höhe) erwartet" % (i + 1))
+        x, y, w, h = r
+        if x < 0 or y < 0 or x + w > RASTER or y + h > RASTER:
+            raise LayoutFehler("Feld %d liegt nicht im Raster %d × %d" % (i + 1, RASTER, RASTER))
+        if w < MIN_SEITE or h < MIN_SEITE:
+            raise LayoutFehler("Feld %d ist kleiner als %d × %d Einheiten" % (i + 1, MIN_SEITE, MIN_SEITE))
+        for j, (ox, oy, ow, oh) in enumerate(out):
+            if x < ox + ow and ox < x + w and y < oy + oh and oy < y + h:
+                raise LayoutFehler("Feld %d überlappt Feld %d" % (i + 1, j + 1))
+        out.append((x, y, w, h))
+    return out
+
+
+def luecken(rects):
+    """Zahl der Einheiten, die kein Feld abdeckt (Hinweis im Editor; erlaubt)."""
+    return RASTER * RASTER - sum(w * h for _, _, w, h in rects)
+
+
+def felder_aus_text(text):
+    """"x,y,w,h;x,y,w,h" -> [(x, y, w, h)] (Befehlsparameter des Editors). Prüft das Format, nicht die Regeln."""
+    if not isinstance(text, str) or not re.match(r"^\d{1,2}(,\d{1,2}){3}(;\d{1,2}(,\d{1,2}){3}){0,8}$", text):
+        raise LayoutFehler("Felder als \"x,y,b,h;x,y,b,h…\" (höchstens %d) erwartet" % MAX_SLOTS)
+    return [tuple(int(v) for v in t.split(",")) for t in text.split(";")]
+
+
+def pruefe_name(name):
+    if not isinstance(name, str) or not _NAME_RE.match(name):
+        raise LayoutFehler("ungültiger Name (A-Z, a-z, 0-9, _ . -, max. 64)")
+    if name in STANDARD or name.lower() in {n.lower() for n in STANDARD}:
+        raise LayoutFehler("%r ist ein Standard-Layout" % name)
+    return name
+
+
+def registrieren(name, rects):
+    """Eigenes Layout anmelden (Aufrufer hält das Lock des Kerns)."""
+    pruefe_name(name)
+    rects = pruefe_felder(rects)
+    if name not in _eigene and len(_eigene) >= MAX_EIGENE:
+        raise LayoutFehler("höchstens %d eigene Layouts" % MAX_EIGENE)
+    _eigene[name] = rects
+
+
+def entfernen(name):
+    _eigene.pop(name, None)
+
+
+def bruchteile(layout):
+    """Felder als Bruchteile [x0, y0, x1, y1] (für die Symbole der Leiste)."""
+    return [[x / RASTER, y / RASTER, (x + w) / RASTER, (y + h) / RASTER] for x, y, w, h in felder(layout)]
 
 
 def _check_layout(layout):
-    if layout not in LAYOUTS:
-        raise ValueError("unbekanntes Layout: %r" % (layout,))
+    felder(layout)
 
 
 def _check_area(area):
@@ -42,19 +141,18 @@ def _check_area(area):
     for v in (x, y, w, h):
         if not isinstance(v, int) or isinstance(v, bool):
             raise ValueError("Fläche muss aus ganzen Zahlen bestehen")
-    if w < MAX_SLOTS or h < MAX_SLOTS:
+    if w < RASTER or h < RASTER:
         raise ValueError("Fläche zu klein")
 
 
 def slot_count(layout):
-    _check_layout(layout)
-    return len(LAYOUTS[layout])
+    return len(felder(layout))
 
 
 def _check_gap(gap, area):
     if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0 or gap % 2:
         raise ValueError("Abstand muss eine gerade ganze Zahl >= 0 sein")
-    need = MAX_SLOTS + gap * (MAX_SLOTS + 1)  # jedes Feld mindestens 1 Pixel
+    need = RASTER + gap * (RASTER // MIN_SEITE + 1)  # jede Einheit mindestens 1 Pixel
     if area[2] < need or area[3] < need:
         raise ValueError("Abstand zu groß für die Fläche")
 
@@ -62,7 +160,7 @@ def _check_gap(gap, area):
 def slot_rects(layout, area, gap=0):
     """Rechtecke aller Felder eines Layouts in der Fläche `area` (x, y, w, h).
 
-    Kanten werden aus Bruchteilen mit Abrunden berechnet. Benachbarte Felder
+    Kanten werden aus Einheiten/12 mit Abrunden berechnet. Benachbarte Felder
     teilen sich dieselbe Kante, daher entstehen weder Lücken noch Überlappungen.
     gap (gerade): Abstand in Pixeln zwischen den Feldern und zum Rand. Dazu wird
     die Fläche um gap/2 verkleinert und danach jedes Feld um gap/2 – so sind
@@ -74,15 +172,15 @@ def slot_rects(layout, area, gap=0):
     g = gap // 2
     ax, ay, aw, ah = area[0] + g, area[1] + g, area[2] - gap, area[3] - gap
 
-    def ex(f):
-        return ax + int(F(f) * aw)  # int() rundet positive Brüche ab
+    def ex(u):
+        return ax + int(F(u, RASTER) * aw)  # int() rundet positive Brüche ab
 
-    def ey(f):
-        return ay + int(F(f) * ah)
+    def ey(u):
+        return ay + int(F(u, RASTER) * ah)
 
     out = []
-    for x0, y0, x1, y1 in LAYOUTS[layout]:
-        left, top, right, bottom = ex(x0), ey(y0), ex(x1), ey(y1)
+    for x, y, w, h in felder(layout):
+        left, top, right, bottom = ex(x), ey(y), ex(x + w), ey(y + h)
         out.append(Rect(left + g, top + g, right - left - gap, bottom - top - gap))
     return out
 

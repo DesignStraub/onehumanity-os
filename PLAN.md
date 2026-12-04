@@ -128,11 +128,11 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 - Shell: Textfeld + klickbare Variablenliste; unbekannte Platzhalter als Fehler markiert.
 - Tests: Web-Kachel liest weder Variablen noch Befehle; Vorlagen-Token öffnet keine Befehle; Script-Injektion im Vorlagentext bleibt Text.
 
-**E5 – Layout-Format 12 × 12 und Editor**
+**E5 – Layout-Format 12 × 12 und Editor** (erledigt)
 - Layout = Liste von Rechtecken (x, y, b, h) in Einheiten; die fünf Standard-Layouts im selben Format (`thirds` = 0,0,4,12 + 4,0,8,12 usw.).
 - Regeln (Unit-Tests): im Raster, keine Überlappung, ≥ 2 × 2, ≤ 9 Felder; Lücken erlaubt (Hinweis).
 - Tiling oder Floating: Der Daemon setzt schon seit M4 jede Kachel als **Floating-Fenster mit exakter Position**. Damit geht jede Rechteck-Anordnung, auch solche, die Sways Tiling nicht abbilden kann. Ziehen/Größe ändern durch den Nutzer ist bereits unterbunden – bleibt so, wird dokumentiert.
-- Editor in der Shell (Rechtecke aufziehen/löschen/speichern), eigene Layouts als `layouts/<name>.json` mit Schema-Prüfung.
+- Editor in der Suche (Rechtecke aufziehen/löschen/speichern), eigene Layouts in einer Datei `layouts.json` mit Prüfung; Arbeitsräume bringen genutzte eigene Layouts mit.
 
 **E6 – Doku und Messwerte** (RAM 0/1/4 Kacheln, Startzeit; Vergleich mit MVP).
 

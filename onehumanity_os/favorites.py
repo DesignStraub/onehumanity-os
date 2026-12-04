@@ -27,7 +27,7 @@ from .urlcheck import UrlError, check_url
 VERSION = 1
 MAX_FAVS = 50
 MAX_TITLE = 80
-MAX_FELD = max(L.slot_count(n) for n in L.LAYOUT_NAMES) - 1
+MAX_FELD = L.MAX_SLOTS - 1
 FILENAME = "favoriten.json"
 
 

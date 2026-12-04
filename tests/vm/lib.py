@@ -74,11 +74,11 @@ def wait_until(fn, timeout=20.0, step=0.25):
 
 # --- Dienst ----------------------------------------------------------------
 STATE_DIR = "/home/one/.local/state/onehumanity-os"
-ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json")
+ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json", "layouts.json", "layouts-ungueltig.json")
 
 
 def clear_zuletzt():
-    """E3: letzten Zustand und Startzähler löschen, damit jeder Test leer beginnt."""
+    """E3/E5: letzten Zustand, Startzähler und eigene Layouts löschen, damit jeder Test leer beginnt."""
     for n in ZUSTAND:
         try:
             os.unlink(os.path.join(STATE_DIR, n))

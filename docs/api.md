@@ -20,7 +20,7 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    - `Sec-Fetch-Site`, falls vorhanden, muss `same-origin` oder `none` sein, sonst **403 `bad_origin`**.
    - `OPTIONS` (CORS-Preflight) wird immer mit **403 `no_cors`** abgelehnt. Die API sendet nie `Access-Control-*`-Header.
    - Header `X-OneHumanity-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
-3. **Rollen:** Es gibt drei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`). Das Vorlagen-Token (Rolle `vorlage`) darf nur `GET /api/variablen`. Alles andere: **403 `forbidden`**.
+3. **Rollen:** Es gibt drei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `layout.speichern`, `layout.loeschen`) sowie `GET /api/layouts`. Das Vorlagen-Token (Rolle `vorlage`) darf nur `GET /api/variablen`. Alles andere: **403 `forbidden`**.
 4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
@@ -70,7 +70,9 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 ```
 `url` = Start-URL. `current_url` = zuletzt festgeschriebene Navigation in der Kachel (siehe "Aktuelle URL" unten). `favoriten.fehler` enthält die Meldung, wenn `favoriten.json` ungültig ist (dann ist die Liste leer).
 
-`layouts` / `layout_felder`: alle Layout-Namen und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
+`layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
+
+`eigene_layouts` (E5): `{"fehler": text|null}` – Meldung, wenn `layouts.json` ungültig war (dann beiseitegelegt als `layouts-ungueltig.json`); die Leiste zeigt sie als Hinweis.
 
 `zuletzt` (E3): `{"sicherer_start": bool, "fehlstarts": n, "fehler": text|null, "ladbar": bool}`. `sicherer_start` = die letzten zwei Starts sind gescheitert, das Raster startete leer. `fehler` = der gespeicherte Zustand war ungültig. `ladbar` = es gibt einen beiseitegelegten Zustand (`zuletzt-gescheitert.json`), den `zustand.laden` lädt.
 
@@ -104,7 +106,22 @@ Entweder `{"direction": "next" | "prev" | "other-output"}` oder `{"output": "HEA
 `next`/`prev` laufen durch alle Felder aller Ausgaben (links nach rechts). Antwort `{"id", "output", "slot"}`.
 
 ### `POST /api/outputs/{name}/layout`
-Eingabe `{"layout": "full" | "halves" | "thirds" | "columns" | "quarters"}`.
+Eingabe `{"layout": NAME}` – ein Standard-Layout (`full`, `halves`, `thirds`, `columns`, `quarters`) oder ein eigenes.
+
+### Layouts (E5): ein Format, Raster 12 × 12
+Jedes Layout ist eine Liste von Feldern `[x, y, b, h]` in ganzen Einheiten eines Rasters von 12 × 12 je Bildschirm. Die Standard-Layouts sind im selben Format beschrieben (`thirds` = `[0,0,4,12]` + `[4,0,8,12]`, `columns` = 3 × `[·,0,4,12]`, `quarters` = 4 × 6 × 6). Pixel: Kante = Fläche × Einheit / 12, abgerundet; benachbarte Felder teilen sich die Kante.
+
+Regeln (geprüft im Daemon, Editor zeigt sie vorher): im Raster; keine Überlappung (Berühren erlaubt); jedes Feld mindestens 2 × 2; 1–9 Felder; Lücken erlaubt (der Editor nennt die freien Einheiten). Name `[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}`, kein Standard-Name (auch nicht in anderer Schreibweise); höchstens 32 eigene Layouts.
+
+- `GET /api/layouts` (Shell, Suche) → `{"layouts": [{"name", "felder": [[x,y,b,h]…], "luecken": n, "standard": bool}], "raster": 12, "min_seite": 2, "max_felder": 9, "max_eigene": 32, "fehler": text|null}`
+- Befehl `layout.speichern` `{"name", "felder": "x,y,b,h;x,y,b,h…"}` → legt an oder überschreibt; Bildschirme mit diesem Layout ordnen sich sofort neu an. Fehler: **400 `bad_layout`** mit Grund (z. B. `Feld 2 überlappt Feld 1`).
+- Befehl `layout.loeschen` `{"name"}` → `{"geloescht", "umgestellt": [Ausgaben]}`; Bildschirme mit diesem Layout wechseln auf `halves`. Standard-Layouts: **409 `standard_layout`**.
+
+Datei `~/.local/state/onehumanity-os/layouts.json` (`0600`, atomar geschrieben): `{"version": 1, "layouts": {"NAME": [[x,y,b,h], …]}}`. Vor dem Laden vollständig geprüft; eine ungültige Datei wird abgelehnt, beiseitegelegt und gemeldet, der Start geht mit den Standard-Layouts weiter.
+
+**Darstellung:** Kacheln sind schwebende Fenster mit exakter Position, die nur der Daemon setzt. Sways Tiling kann nur Anordnungen abbilden, die durch fortgesetztes Teilen entstehen – ein "Windrad" (vier Rechtecke um ein Mittelfeld) zum Beispiel nicht. Mit exakten Positionen geht jede gültige Rechteck-Anordnung (`test_e5.py` prüft das Windrad). Nutzer ziehen oder vergrößern Fenster nicht frei; sie tauschen Kacheln zwischen Feldern (Alt+Ziehen).
+
+**Editor:** in der Suche "Neues Layout entwerfen" bzw. "Layout bearbeiten: NAME". Felder im Raster mit der Maus aufziehen, anklicken + Entf löscht (oder ×), Strg+Z nimmt das letzte zurück; Ausgangspunkt per Klick auf ein Standard-Layout. Strg+Enter speichert und wendet an, Escape zurück. Löschen: "löschen NAME" in der Suche.
 
 ### `POST /api/outputs/{name}/shell-focus`
 Tastaturfokus auf die Leiste (Dock) dieser Ausgabe.
@@ -126,6 +143,7 @@ Format (Version 1):
  "outputs": [{"name": "HEADLESS-1", "layout": "halves",
               "tiles": [{"url": "https://example.org/", "slot": 0}]}]}
 ```
+Nutzt ein Bildschirm ein eigenes Layout, steht dessen Beschreibung unter `"layouts": {"NAME": [[x,y,b,h], …]}` mit im Arbeitsraum (gleiche Regeln). So bleibt er auch dort ladbar, wo das Layout fehlt; beim Laden wird es dann angelegt.
 Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
 
 ### Vorlagen-Kachel (E4)
@@ -173,7 +191,9 @@ Parameter-Typen: `text` (keine Steuerzeichen, Längengrenze), `zahl` (ganze Zahl
 | `kachel.schliessen` | – | aktive Kachel schließen |
 | `kachel.verschieben` | `richtung`: `weiter` \| `zurueck` \| `andere-ausgabe` | aktive Kachel verschieben |
 | `kachel.wechseln` | – | nächster Reiter im Feld der aktiven Kachel |
-| `layout.setzen` | `name`: Layout, `ausgabe`? | Layout eines Bildschirms |
+| `layout.setzen` | `name`: Layout (Standard oder eigenes), `ausgabe`? | Layout eines Bildschirms |
+| `layout.speichern` | `name`, `felder` (`x,y,b,h;…`) | eigenes Layout im Raster 12 × 12 anlegen oder ändern |
+| `layout.loeschen` | `name` | eigenes Layout löschen (Bildschirme damit → Hälften) |
 | `leiste.fokus` | `ausgabe`? | Fokus ins URL-Feld der Leiste |
 | `raum.speichern` | `name` | offene Kacheln + Layout als Arbeitsraum speichern (mit aktueller URL jeder Kachel) |
 | `raum.laden` | `name` | gespeicherten Arbeitsraum laden |
