@@ -9,6 +9,7 @@
 /hits               alle angefragten Pfade (zeigt, ob überhaupt eine Verbindung ankam)
 /popup.html         F3: oberes Drittel window.open, Mitte Knopf (meldet nur), unten Link mit target=_blank
 /datei.html         F3: ganze Seite ist ein Dateiauswahl-Feld
+/download.bin       F6: Anhang (Content-Disposition: attachment)
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -161,6 +162,15 @@ class H(BaseHTTPRequestHandler):
             self._send(200, NETZ_HTML, "text/html")
         elif u.path == "/netz.js":
             self._send(200, NETZ_JS, "text/javascript")
+        elif u.path == "/download.bin":
+            # F6: Wie behandelt cog Downloads? (Anhang, unbekannter Typ)
+            data = b"DOWNLOAD-INHALT\n"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", 'attachment; filename="bericht.bin"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
         elif u.path == "/klick.html":
             self._send(200, KLICK_HTML, "text/html")
         elif u.path in ("/popup.html", "/datei.html"):

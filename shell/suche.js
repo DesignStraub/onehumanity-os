@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const q = $("q");
   const liste = $("liste");
-  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i" };
+  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤" };
   let items = [];
   let sel = 0;
   let anfrageNr = 0;

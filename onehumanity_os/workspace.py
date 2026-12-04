@@ -28,7 +28,7 @@ class Workspaces:
             "outputs": [{
                 "name": o["name"],
                 "layout": o["layout"],
-                "tiles": [({"art": "vorlage"} if t.get("art") == "vorlage" else
+                "tiles": [({"art": t["art"]} if t.get("art", "web") != "web" else
                            {"url": t.get("current_url") or t["url"]}) | {"slot": min(t["stored_slot"], o["slots"] - 1)}
                           for t in o["tiles"]],
             } for o in snap["outputs"]],

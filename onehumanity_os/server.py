@@ -3,8 +3,9 @@
 TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               /api/*: Origin – falls vorhanden – muss http://127.0.0.1:PORT sein,
               Token im Header X-OneHumanity-Token (Vergleich mit secrets.compare_digest).
-              Jedes Token gehört zu einer Rolle: "shell" (alles) oder "suche" (nur
-              Vorschläge und die Befehle aus suche.BEFEHLE).
+              Jedes Token gehört zu einer Rolle: "shell" (alles), "suche" (nur
+              Vorschläge und die Befehle aus suche.BEFEHLE), "vorlage" (nur Variablen lesen),
+              "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE).
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
 Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
@@ -46,8 +47,23 @@ STATIC = {
     "/vorlage": ("vorlage.html", "text/html; charset=utf-8"),
     "/vorlage.js": ("vorlage.js", "text/javascript; charset=utf-8"),
     "/vorlage.css": ("vorlage.css", "text/css; charset=utf-8"),
+    "/dateien": ("dateien.html", "text/html; charset=utf-8"),
+    "/dateien.js": ("dateien.js", "text/javascript; charset=utf-8"),
+    "/dateien.css": ("dateien.css", "text/css; charset=utf-8"),
 }
-ROLES = ("shell", "suche", "vorlage")
+# Die Dateien-Seite zeigt Bildvorschauen als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
+CSP_SEITE = {"/dateien": CSP.replace("img-src 'self'", "img-src 'self' blob:")}
+ROLES = ("shell", "suche", "vorlage", "dateien")
+# Nur diese Befehle darf die Dateien-Kachel ausführen.
+DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
+                             "datei.wiederherstellen"])
+
+
+class Roh:
+    """Antwort ohne JSON (Vorschau): Bytes mit festem Content-Type."""
+
+    def __init__(self, data, ctype):
+        self.data, self.ctype = data, ctype
 _ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
 _NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
 _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
@@ -56,8 +72,9 @@ _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
 class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
-    def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None):
+    def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None):
         self.core = core
+        self.dateien = dateien
         self.vorlage = vorlage
         self.eigene_layouts = eigene_layouts
         self.ws = workspaces
@@ -84,13 +101,17 @@ class Api:
             ("GET", r(r"^/api/vorlage$"), self.get_vorlage),
             ("GET", r(r"^/api/variablen$"), self.get_variablen),
             ("GET", r(r"^/api/layouts$"), self.get_layouts),
+            ("GET", r(r"^/api/dateien$"), self.get_dateien),
+            ("GET", r(r"^/api/dateien/inhalt$"), self.get_datei_inhalt),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
         self.role_routes = {
             "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
             "vorlage": (self.get_variablen,),
+            "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
         }
+        self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -100,8 +121,8 @@ class Api:
                 allowed = True
                 if m == method:
                     erlaubt = self.role_routes.get(role)
-                    if erlaubt is not None and (fn not in erlaubt or
-                                                (fn == self.run_command and mt.group("cmd") not in suche.BEFEHLE)):
+                    if erlaubt is not None and (fn not in erlaubt or (fn == self.run_command and mt.group("cmd")
+                                                                      not in self.role_befehle.get(role, ()))):
                         return 403, {"error": {"code": "forbidden", "message": "für diese Seite nicht erlaubt"}}
                     try:
                         return fn(mt.groupdict(), query, body)
@@ -122,6 +143,39 @@ class Api:
 
     def get_variablen(self, _p, _q, _b):
         return 200, self._need_vorlage().fuer_kachel()
+
+    def _need_dateien(self):
+        if self.dateien is None:
+            raise ApiError(501, "not_available", "Dateien nicht verfügbar")
+        return self.dateien
+
+    def get_dateien(self, _p, query, _b):
+        """Liste, Papierkorb und Auswahl. Mit seit=<version>: wartet bis zu 25 s auf eine Änderung."""
+        try:
+            seit = int(query.get("seit", "-1"))
+        except ValueError:
+            raise bad_request("bad_since", "seit muss eine Zahl sein")
+        return 200, self._need_dateien().warte(seit, timeout=0 if seit < 0 else 25.0)
+
+    def get_datei_inhalt(self, _p, query, _b):
+        """Vorschau: Bilder als Bytes (fester Bild-Typ, nie SVG), Text als JSON (höchstens 256 KB)."""
+        from . import dateien as D
+        d = self._need_dateien()
+        ordner, name = query.get("ordner"), query.get("name")
+        if ordner is None or name is None:
+            raise bad_request("bad_params", "ordner und name erwartet")
+        D.pruefe_name(ordner, "Ordner")
+        typ = D.typ(D.pruefe_name(name))
+        if typ == "bild":
+            data, _t, mime, ab = d.inhalt(ordner, name, limit=D.MAX_BILD)
+            if ab or mime is None:
+                raise ApiError(413, "too_large", "Bild zu groß für die Vorschau")
+            return 200, Roh(data, mime)
+        if typ == "text":
+            data, _t, _m, ab = d.inhalt(ordner, name)
+            return 200, {"text": data.decode("utf-8", "replace"), "abgeschnitten": ab}
+        d.inhalt(ordner, name, limit=0)     # erst Pfad prüfen (Ordner, Datei, kein Symlink), dann 415
+        raise ApiError(415, "no_preview", "Keine Vorschau für diesen Dateityp")
 
     def get_layouts(self, _p, _q, _b):
         if self.eigene_layouts is None:
@@ -207,6 +261,7 @@ class Api:
             "favoriten": [dict(f, nummer=i) for i, f in enumerate(favs, 1)],
             "raeume": self.ws.list() if self.ws is not None else [],
             "layouts": [n for n in L.namen() if n not in L.STANDARD],
+            "dateien": self.dateien.liste()["dateien"] if self.dateien is not None else [],
             "suchmaschine": suche.STANDARD_SUCHMASCHINE,
         }
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port)}
@@ -288,7 +343,10 @@ class _Handler(BaseHTTPRequestHandler):
             else:
                 body = {}
         status, obj = self.server.api.handle(method, path, query, body, getattr(self, "role", "admin"))
-        self._send_json(status, obj)
+        if isinstance(obj, Roh):
+            self._send(status, obj.data, obj.ctype)
+        else:
+            self._send_json(status, obj)
 
     def _static(self, method, path):
         if method != "GET" or path not in STATIC:
@@ -296,7 +354,7 @@ class _Handler(BaseHTTPRequestHandler):
         fname, ctype = STATIC[path]
         with open(os.path.join(self.server.shell_dir, fname), "rb") as f:
             data = f.read()
-        self._send(200, data, ctype)
+        self._send(200, data, ctype, CSP_SEITE.get(path, CSP))
 
     def _reject(self, status, code, message):
         log.warning("abgelehnt %s %s %s: %s", self.command, self.path.split("?")[0], status, code)
@@ -309,11 +367,11 @@ class _Handler(BaseHTTPRequestHandler):
     def _send_json(self, status, obj):
         self._send(status, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _send(self, status, data, ctype):
+    def _send(self, status, data, ctype, csp=CSP):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("Content-Security-Policy", csp)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")

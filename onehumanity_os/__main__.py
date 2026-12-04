@@ -23,6 +23,7 @@ import secrets
 import signal
 import sys
 import threading
+import time
 from urllib.parse import quote
 
 from . import layout as L
@@ -110,6 +111,8 @@ def main():
     suche_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Vorlagen-Kachel: darf nur GET /api/variablen (lesen).
     vorlage_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Dateien-Kachel: Liste, Vorschau und nur die Datei-Befehle (server.DATEIEN_BEFEHLE).
+    dateien_token = secrets.token_urlsafe(32)
 
     comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
     comp.start()
@@ -138,7 +141,11 @@ def main():
     def vorlage_url():
         return "http://127.0.0.1:%d/vorlage#token=%s" % (port, vorlage_token)
 
+    def dateien_url():
+        return "http://127.0.0.1:%d/dateien#token=%s" % (port, dateien_token)
+
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
+                dateien_url=dateien_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
     from . import commands
@@ -171,9 +178,26 @@ def main():
     vorlage = Vorlage(core, state_dir)
     if vorlage.fehler:
         log.error("%s", vorlage.fehler)
-    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts)
-    api = Api(core, workspaces, registry, vorlage, eigene_layouts)
-    tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token}, api, shell_dir)
+    from .dateien import Dateien
+    # Papierkorb im selben Mount wie ~/Dateien (rename über Mount-Grenzen geht nicht), als versteckter Ordner:
+    # erscheint nie in der Liste und ist über die API nicht erreichbar (Namen mit Punkt sind ungültig).
+    wurzel = os.environ.get("ONEHUMANITY_DATEIEN") or os.path.join(os.path.expanduser("~"), "Dateien")
+    dateien = Dateien(wurzel, os.path.join(wurzel, ".papierkorb"))
+
+    def aufraeumen():
+        while True:
+            try:
+                n = dateien.aufraeumen()
+                if n:
+                    log.info("Papierkorb: %d Datei(en) nach 30 Tagen endgültig gelöscht", n)
+            except OSError as e:
+                log.error("Papierkorb aufräumen: %s", e)
+            time.sleep(6 * 3600)
+    threading.Thread(target=aufraeumen, name="papierkorb", daemon=True).start()
+    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien)
+    tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token},
+                    api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

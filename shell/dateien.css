@@ -1,0 +1,149 @@
+/* Dateien-Kachel: hell, ruhig, wie die übrige Oberfläche. Seitenleiste ab 640 px, Vorschau daneben ab 900 px. */
+:root {
+  --bg: #ffffff; --seite: #f5f5f7; --fg: #1d1d1f; --dim: #6e6e73; --linie: rgba(0, 0, 0, .08);
+  --accent: #0071e3; --accent-hell: rgba(0, 113, 227, .10); --warn: #b25000; --gefahr: #d70015;
+  --r: 10px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  font: 400 13px/1.35 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased;
+}
+button, select, input { font: inherit; color: inherit; }
+button {
+  border: 0; border-radius: 8px; height: 28px; padding: 0 12px; cursor: pointer; white-space: nowrap;
+  background: rgba(0, 0, 0, .05); transition: background-color .12s ease;
+}
+button:hover { background: rgba(0, 0, 0, .09); }
+button.leise { background: transparent; color: var(--dim); }
+button.leise:hover { background: rgba(0, 0, 0, .06); color: var(--fg); }
+button.gefahr { color: var(--gefahr); }
+button:focus-visible, select:focus-visible, input:focus-visible, li:focus-visible, #liste:focus-visible {
+  outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .30);
+}
+/* Auswahlfelder ohne System-Aussehen; Pfeil als gedrehte Kante (keine Bilder, CSP-konform) */
+.sel { position: relative; display: inline-flex; }
+.sel[hidden] { display: none; }
+.sel::after {
+  content: ""; position: absolute; right: 11px; top: 10px; width: 5px; height: 5px; pointer-events: none;
+  border-right: 1.5px solid var(--dim); border-bottom: 1.5px solid var(--dim); transform: rotate(45deg);
+}
+select {
+  -webkit-appearance: none; appearance: none; height: 28px; border: 0; border-radius: 8px;
+  padding: 0 28px 0 10px; background: rgba(0, 0, 0, .05); cursor: pointer; max-width: 100%;
+  text-overflow: ellipsis;
+}
+select:hover { background: rgba(0, 0, 0, .09); }
+select:disabled { opacity: .5; cursor: default; }
+
+#app { display: flex; height: 100%; }
+
+/* Seitenleiste */
+#seite {
+  flex: none; width: 196px; background: var(--seite); border-right: 1px solid var(--linie);
+  display: flex; flex-direction: column; padding: 14px 10px 10px;
+}
+.kopf { font-weight: 650; font-size: 12px; color: var(--dim); padding: 2px 10px 8px; letter-spacing: .02em; }
+#ordner { list-style: none; margin: 0; padding: 0; flex: 1; overflow-y: auto; }
+#ordner li {
+  display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 10px; border-radius: 8px;
+  cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+#ordner li:hover { background: rgba(0, 0, 0, .05); }
+#ordner li[aria-selected="true"] { background: rgba(0, 0, 0, .08); font-weight: 600; }
+#ordner li .sym { flex: none; width: 16px; height: 12px; border-radius: 3px; background: #8e8e93; position: relative; }
+#ordner li .sym::before {   /* Reiter des Ordnersymbols */
+  content: ""; position: absolute; left: 0; top: -3px; width: 7px; height: 4px; border-radius: 2px 2px 0 0; background: inherit;
+}
+#ordner li.eingang .sym { background: var(--accent); }
+#ordner li.korb .sym { width: 12px; height: 13px; border-radius: 2px 2px 4px 4px; margin: 0 2px; }
+#ordner li.korb .sym::before { left: -2px; top: -3px; width: 16px; height: 2px; border-radius: 1px; }
+#ordner li .n { overflow: hidden; text-overflow: ellipsis; }
+#ordner li .zahl { margin-left: auto; color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
+#ordner li.trenner { height: 1px; padding: 0; margin: 8px 10px; background: var(--linie); cursor: default; }
+#neu-ordner { align-self: flex-start; margin-top: 6px; display: flex; align-items: center; gap: 8px; padding-left: 10px; }
+.plus { position: relative; width: 12px; height: 12px; }
+.plus::before, .plus::after { content: ""; position: absolute; background: currentColor; border-radius: 1px; }
+.plus::before { left: 5px; top: 0; width: 2px; height: 12px; }
+.plus::after { left: 0; top: 5px; width: 12px; height: 2px; }
+
+/* Hauptbereich */
+#haupt { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+#leiste {
+  flex: none; display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 14px 0 18px;
+  border-bottom: 1px solid var(--linie);
+}
+#titel { margin: 0; font-size: 15px; font-weight: 650; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#leiste > .sel { display: none; }
+#filter {
+  width: 180px; max-width: 34%; height: 28px; border: 0; border-radius: 8px; padding: 0 10px;
+  background: rgba(0, 0, 0, .05);
+}
+#filter::placeholder { color: var(--dim); }
+
+#inhalt { flex: 1; min-height: 0; display: flex; }
+#liste { list-style: none; margin: 0; padding: 6px 8px 14px; flex: 1; min-width: 0; overflow-y: auto; }
+#liste li {
+  display: grid; grid-template-columns: 28px 1fr auto; align-items: center; column-gap: 12px;
+  height: 44px; padding: 0 10px; border-radius: 9px; cursor: default;
+}
+#liste li:hover { background: rgba(0, 0, 0, .035); }
+#liste li[aria-selected="true"] { background: var(--accent-hell); }
+#liste li .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#liste li .m { color: var(--dim); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }
+#liste .leer { display: block; height: auto; padding: 40px 10px; color: var(--dim); text-align: center; }
+
+/* Typsymbol: rundes Quadrat mit Kürzel */
+.typ {
+  width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+  font-size: 9px; font-weight: 700; color: #fff; letter-spacing: .02em; background: #8e8e93;
+}
+.typ.bild { background: #34c759; } .typ.pdf { background: #ff3b30; } .typ.text { background: #5e5ce6; }
+.typ.audio { background: #ff2d55; } .typ.video { background: #af52de; } .typ.archiv { background: #a2845e; }
+.typ.dokument { background: var(--accent); }
+
+/* Vorschau: daneben (breit) oder über der Liste (schmal) */
+#vorschau { flex: none; width: 44%; min-width: 320px; border-left: 1px solid var(--linie); display: flex; flex-direction: column; background: var(--bg); }
+#vorschau[hidden] { display: none; }
+.vkopf { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+#zurueck { display: none; font-size: 20px; width: 32px; padding: 0; }
+.vtitel { min-width: 0; }
+#v-name { font-weight: 650; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#v-info { color: var(--dim); font-size: 12px; }
+#v-flaeche {
+  flex: 1; min-height: 0; margin: 4px 14px; border-radius: var(--r); background: var(--seite);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+#v-flaeche img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; }
+#v-flaeche pre {
+  align-self: stretch; flex: 1; margin: 0; padding: 14px 16px; overflow: auto; white-space: pre-wrap;
+  overflow-wrap: anywhere; font: 12px/1.5 "DejaVu Sans Mono", monospace; background: var(--bg);
+  border: 1px solid var(--linie); border-radius: var(--r);
+}
+#v-flaeche .keine { color: var(--dim); text-align: center; padding: 20px; }
+#v-flaeche .keine .typ { width: 56px; height: 56px; border-radius: 14px; font-size: 14px; margin: 0 auto 12px; }
+#v-aktionen { flex: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px 14px; }
+#v-aktionen [hidden] { display: none; }
+#v-aktionen select { max-width: 180px; }
+input.umbenennen { height: 28px; border: 0; border-radius: 8px; padding: 0 8px; background: var(--bg); box-shadow: 0 0 0 2px var(--accent); width: 100%; }
+
+#meldung {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 28px);
+  background: rgba(29, 29, 31, .92); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
+  opacity: 0; transition: opacity .18s ease;
+}
+#meldung.sichtbar { opacity: 1; }
+
+/* Schmal: keine Seitenleiste (Ordner als Auswahl), Vorschau ersetzt die Liste */
+@media (max-width: 639px) {
+  #seite { display: none; }
+  #leiste > .sel { display: inline-flex; max-width: 40%; }
+  #titel { display: none; }
+  #filter { flex: 1; max-width: none; }
+}
+@media (max-width: 899px) {
+  #inhalt.mit-vorschau #liste { display: none; }
+  #vorschau { width: 100%; min-width: 0; border-left: 0; }
+  #zurueck { display: block; }
+}

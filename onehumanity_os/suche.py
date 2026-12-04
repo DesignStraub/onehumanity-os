@@ -33,6 +33,7 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Reiter im Feld", "reiter tab wechseln", "kachel.wechseln", {}),
+    ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
     ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
     ("Vorlage bearbeiten", "vorlage variablen text platzhalter bearbeiten", "vorlage.bearbeiten", {}),
@@ -45,7 +46,8 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
-                     "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen"])
+                     "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
+                     "dateien.oeffnen"])
 
 
 def _norm(s):
@@ -118,8 +120,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         treffer.append((100, 0, 0, {"art": "adresse", "titel": "Öffnen: " + _kurz(url), "detail": url,
                                     "befehl": "kachel.oeffnen", "args": {"url": url}}))
     for k in quellen.get("kacheln", []):
-        titel = "Vorlage" if k.get("art") == "vorlage" else _kurz(k["url"])
-        add(_punkte(q, titel, k["url"] if k.get("art") != "vorlage" else "vorlage"), 1,
+        system = k.get("art", "web") != "web"
+        titel = {"vorlage": "Vorlage", "dateien": "Dateien"}.get(k.get("art"), "System") if system else _kurz(k["url"])
+        add(_punkte(q, titel, k["art"] if system else k["url"]), 1,
             {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
     for f in quellen.get("favoriten", []):
@@ -142,6 +145,14 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         add(_punkte(q, "Layout bearbeiten: " + name, "layout editor ändern") if q else 0, 5,
             {"art": "system", "titel": "Layout bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
              "befehl": "layout.bearbeiten", "args": {"name": name}})
+    # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an)
+    n_dateien = 0
+    for d in quellen.get("dateien", []) if q else []:
+        p = _punkte(q, d["anzeige"], d["name"], d["ordner"])
+        if p > 0 and n_dateien < 8:
+            n_dateien += 1
+            add(p, 3, {"art": "datei", "titel": d["anzeige"], "detail": "Datei · %s · %s" % (d["ordner"], d["typ"]),
+                       "befehl": "dateien.oeffnen", "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,
             {"art": "system", "titel": titel, "detail": "Systembefehl", "befehl": befehl, "args": dict(args)})

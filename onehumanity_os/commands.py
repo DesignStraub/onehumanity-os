@@ -152,7 +152,7 @@ RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-outp
 MAX_FAV_NUMMER = 50
 
 
-def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None):
+def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -223,6 +223,42 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [Param("text", "text", "Vorlagentext mit Platzhaltern", max_len=2000, zeilen=True)],
                  lambda text: vorl().setzen(text))
 
+    # Dateien-Kachel (F6). Namen prüft dateien.pruefe_name (eine Ebene, keine / .. Steuerzeichen).
+    def dat():
+        if dateien is None:
+            raise ApiError(501, "not_available", "Dateien nicht verfügbar")
+        return dateien
+    ordner = Param("ordner", "text", "Ordner in Dateien (z. B. Eingang)", max_len=255)
+    dname = Param("name", "text", "Dateiname mit Endung", max_len=255)
+
+    def dateien_oeffnen(ordner=None, name=None, ausgabe=None):
+        if (ordner is None) != (name is None):
+            raise bad_params("ordner und name nur zusammen")
+        if ordner is not None:
+            dat().waehlen(ordner, name)
+        offen = [t for t in core.tile_list() if t.get("art") == "dateien"]
+        if offen:
+            return core.focus_tile(offen[0]["id"])
+        dat()
+        return core.open_tile(None, ausgabe, art="dateien")
+    reg.register("dateien.oeffnen", "Öffnet die Dateien-Kachel (oder holt sie nach vorn); mit ordner und name "
+                 "zeigt sie diese Datei.",
+                 [Param("ordner", "text", "Ordner", pflicht=False, max_len=255),
+                  Param("name", "text", "Dateiname", pflicht=False, max_len=255), ausgabe], dateien_oeffnen)
+    reg.register("ordner.anlegen", "Legt in Dateien einen Ordner (Projekt) an. Nur eine Ebene.",
+                 [Param("name", "text", "Name des Ordners", max_len=255)], lambda name: dat().ordner_anlegen(name))
+    reg.register("datei.umbenennen", "Benennt eine Datei um; die Endung bleibt.",
+                 [ordner, dname, Param("neu", "text", "Neuer Name ohne Endung", max_len=255)],
+                 lambda ordner, name, neu: dat().umbenennen(ordner, name, neu))
+    reg.register("datei.verschieben", "Verschiebt eine Datei in einen anderen Ordner.",
+                 [ordner, dname, Param("ziel", "text", "Zielordner", max_len=255)],
+                 lambda ordner, name, ziel: dat().verschieben(ordner, name, ziel))
+    reg.register("datei.loeschen", "Legt eine Datei in den Papierkorb (endgültig gelöscht nach 30 Tagen).",
+                 [ordner, dname], lambda ordner, name: dat().loeschen(ordner, name))
+    reg.register("datei.wiederherstellen", "Holt eine Datei aus dem Papierkorb zurück.",
+                 [Param("kennung", "text", "Kennung im Papierkorb", max_len=16)],
+                 lambda kennung: dat().wiederherstellen(kennung))
+
     # Letzter Zustand (E3)
     def zustand_laden():
         if zuletzt is None:
@@ -243,8 +279,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             ws().load_check(raum)
             return favs().add_workspace(raum)
         t = core.active_tile()
-        if t.get("art") == "vorlage":
-            raise ApiError(409, "not_a_web_tile", "Die Vorlagen-Kachel lässt sich nicht als Favorit merken")
+        if t.get("art", "web") != "web":
+            raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
         return favs().add_tile(t["current_url"], feld=t["slot"])
 
     def fav_open(nummer):

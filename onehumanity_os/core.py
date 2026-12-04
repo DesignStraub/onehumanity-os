@@ -23,6 +23,9 @@ AKZENT = "#0071e3"
 ECKEN_RADIUS = 10               # runde Kachelecken (zeichnet die System-Ebene, ebene.py)
 MAX_TILES = 16
 VORLAGE_URL = "vorlage:"        # interne Kennung der Vorlagen-Kachel (keine Web-Adresse, nie an cog)
+DATEIEN_URL = "dateien:"        # interne Kennung der Dateien-Kachel (F6)
+SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL}   # System-Kacheln: Seite vom Daemon
+SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien"}
 DIRECTIONS = ("next", "prev", "other-output")
 
 
@@ -53,7 +56,7 @@ class Tile:
         self.proc = None
         self.win = None
         self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
-        self.art = "web"            # "web" oder "vorlage" (System-Kachel des Daemons, E4)
+        self.art = "web"            # "web" oder eine System-Kachel des Daemons (SYSTEM_ARTEN: vorlage E4, dateien F6)
 
 
 class Shell:
@@ -78,7 +81,7 @@ class SystemView:
 
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
-                 vorlage_url=None):
+                 vorlage_url=None, dateien_url=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
         suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
         self.comp = comp
@@ -105,6 +108,7 @@ class Core(EventHandler):
         self.extra_state = {}
         self.suche_url = suche_url
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
+        self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne
         self.raum = None             # zuletzt geladener oder gespeicherter Arbeitsraum (Variable {arbeitsraum})
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
@@ -281,12 +285,16 @@ class Core(EventHandler):
     # ------------------------------------------------------------------
     # Prozesse
     # ------------------------------------------------------------------
+    def _system_url(self, art):
+        return {"vorlage": self.vorlage_url, "dateien": self.dateien_url}.get(art)
+
     def _start_tile(self, t):
-        if t.art == "vorlage":
+        if t.art in SYSTEM_ARTEN:
             # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
-            t.proc = self.make_process("sys-vorlage-" + t.id, self.vorlage_url(), DESKTOP_BG, self._on_process_exit)
+            t.proc = self.make_process("sys-%s-%s" % (t.art, t.id), self._system_url(t.art)(), DESKTOP_BG,
+                                       self._on_process_exit)
             t.proc.start()
-            log.info("Vorlagen-Kachel %s gestartet (PID %s)", t.id, t.proc.pid)
+            log.info("System-Kachel %s (%s) gestartet (PID %s)", t.id, t.art, t.proc.pid)
             return
         t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit, self._on_url)
         t.proc.start()
@@ -612,10 +620,12 @@ class Core(EventHandler):
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web"):
         with self.lock:
-            if art == "vorlage":
-                if self.vorlage_url is None:
-                    raise ApiError(501, "not_available", "Vorlagen-Kachel nicht verfügbar")
-                url = VORLAGE_URL
+            if art in SYSTEM_ARTEN:
+                if self._system_url(art) is None:
+                    raise ApiError(501, "not_available", "%s-Kachel nicht verfügbar" % SYSTEM_TITEL[art])
+                url = SYSTEM_ARTEN[art]
+            elif art != "web":
+                raise bad_request("bad_art", "unbekannte Kachel-Art")
             else:
                 try:
                     url = check_url(url, blocked_ports=(self.api_port,))
@@ -900,11 +910,12 @@ class Core(EventHandler):
                 self.layouts[o["name"]] = o["layout"]
                 target = o["name"] if o["name"] in names else names[0]
                 for t in o["tiles"]:
-                    if t.get("art") == "vorlage" and self.vorlage_url is not None:
-                        tile = Tile(self._new_id(), VORLAGE_URL, target, t["slot"])
-                        tile.art = "vorlage"
-                    elif t.get("art") == "vorlage":
-                        continue  # ohne Vorlagen-Seite (Tests): weglassen
+                    art = t.get("art")
+                    if art in SYSTEM_ARTEN and self._system_url(art) is not None:
+                        tile = Tile(self._new_id(), SYSTEM_ARTEN[art], target, t["slot"])
+                        tile.art = art
+                    elif art is not None:
+                        continue  # ohne passende System-Seite (Tests): weglassen
                     else:
                         tile = Tile(self._new_id(), t["url"], target, t["slot"])
                     tile.home_output = o["name"]

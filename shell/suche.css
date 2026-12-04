@@ -54,6 +54,7 @@ body { display: flex; justify-content: center; align-items: flex-start; padding:
 .v.adresse .ic, .v.web .ic { background: var(--accent); }
 .v.raum .ic { background: #af52de; }
 .v.system .ic { background: #5e5ce6; }
+.v.datei .ic { background: #0a84ff; }
 .v.hinweis { opacity: .7; }
 .v .txt { min-width: 0; flex: 1; }
 .v .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -36,10 +36,12 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 | Link mit `target="_blank"` | lädt im selben Fenster | wie oben |
 | `<input type="file">` | **kein Dialog.** Das Feld bekommt `click` und sofort `cancel`. | Hochladen ist in cog nicht möglich. Kein Fenster entsteht. |
 | Alt+← / Alt+→ | in cog eingebaut: zurück / vor | Weg zurück zur Ausgangsseite nach einem „Popup“ |
+| Download (`Content-Disposition: attachment`, unbekannter Typ) | **kein Download.** cog bricht ab („Frame load interrupted“), es wird nichts gespeichert (geprüft: keine neue Datei im System). | „Downloads nach Eingang“ (F6) ist mit cog nicht machbar. |
 
 **Anpassung der Popup-Regel:** Weil cog nie ein zweites Fenster öffnet, gibt es nichts zu teilen; ein Popup überlagert nie etwas und belegt nie ein Feld. Die Teilung 60/40 und der Reiter-Fallback aus dem Auftrag sind deshalb **nicht gebaut** (sie wären nicht testbar). Damit das so bleibt, auch wenn eine spätere cog-Version doch Fenster öffnet: Ein zweites Fenster aus dem Prozess einer Kachel wird vom Daemon sofort geschlossen und protokolliert (Zuordnung über die PID; `test_core.Popup`). Erst wenn das je auftritt, lohnt die Teilung – die Zuordnung über die PID ist dann schon da.
 
 **Grenzen, die Nutzer merken:**
 - Anmelde-Popups, die über `window.opener.postMessage` an die Ausgangsseite zurückmelden (manche „Mit X anmelden“-Knöpfe), funktionieren nicht. Anmeldungen per Weiterleitung (die meisten) funktionieren.
+- Downloads sind nicht möglich (siehe Tabelle). Dateien kommen heute nur über andere Wege nach `~/Dateien` (z. B. später ein USB-Import im Einstellungs-Dienst).
 - Datei-Uploads sind nicht möglich. Ein eigener Auswahldialog bräuchte eine Änderung an cog (C, eigener Build) – nicht ohne Rückfrage.
 - Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt das Dock links im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.

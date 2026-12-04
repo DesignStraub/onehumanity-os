@@ -142,7 +142,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **F5 – Einstellungen** – eigener kleiner root-Dienst mit festen Befehlen nur über Unix-Socket (nur der Daemon darf verbinden). Backends nach Prüfung in der VM: WLAN `iwd` (D-Bus-API, Passwort nie als Argument), Ton ALSA oder PipeWire (schlankste, die funktioniert), Helligkeit `/sys/class/backlight`, Energie `systemctl`/sysfs. Test-Backend für "nicht verfügbar". Auf echter Hardware ungetestet – wird gekennzeichnet.
 
-**F6 – Dateien** – System-Kachel, Wurzel `~/Dateien` mit "Eingang", Pfad-Prüfung (keine `/`, `..`, Steuerzeichen; aufgelöster Pfad innerhalb, `O_NOFOLLOW`/`openat`), Papierkorb 30 Tage, Vorschau Bild/PDF/Text. Downloads der Kacheln nach "Eingang" (prüfen, wie `cog` Downloads behandelt).
+**F6 – Dateien** (erledigt, `test_dateien.py`, `test_dateien_api.py`, `test_f6.py`; Downloads und Uploads gehen mit cog nicht, PDF ohne Vorschau – siehe `docs/webview.md`) – System-Kachel, Wurzel `~/Dateien` mit "Eingang", Pfad-Prüfung (keine `/`, `..`, Steuerzeichen; aufgelöster Pfad innerhalb, `O_NOFOLLOW`/`openat`), Papierkorb 30 Tage, Vorschau Bild/PDF/Text. Downloads der Kacheln nach "Eingang" (prüfen, wie `cog` Downloads behandelt).
 
 **F7 – Doku, Messwerte, offene Sicherheitspunkte.**
 

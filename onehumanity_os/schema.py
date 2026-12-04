@@ -11,7 +11,8 @@ Format (Version 1):
 }
 Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster 12 × 12), die der
 Arbeitsraum nutzt; geprüft mit denselben Regeln wie im Editor.
-Eine Kachel hat entweder "url" (Web-Kachel) oder "art": "vorlage" (Vorlagen-Kachel, E4) – nie beides.
+Eine Kachel hat entweder "url" (Web-Kachel) oder "art": "vorlage" (Vorlagen-Kachel, E4) bzw. "dateien"
+(Dateien-Kachel, F6) – nie beides.
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
 werden mit einer Meldung abgelehnt, die die Stelle nennt.
 """
@@ -99,9 +100,9 @@ def validate(obj, blocked_ports=()):
             tw = "%s.tiles[%d]" % (w, j)
             if isinstance(t, dict) and "art" in t:
                 _keys(t, tw, ("art", "slot"))
-                if t["art"] != "vorlage":
-                    _fail(tw + ".art", "nur \"vorlage\" erlaubt")
-                eintrag = {"art": "vorlage"}
+                if t["art"] not in ("vorlage", "dateien"):
+                    _fail(tw + ".art", "nur \"vorlage\" oder \"dateien\" erlaubt")
+                eintrag = {"art": t["art"]}
             else:
                 _keys(t, tw, ("url", "slot"))
                 try:

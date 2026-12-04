@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Dateien</title>
+<link rel="stylesheet" href="/dateien.css">
+<script src="/dateien.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <nav id="seite" aria-label="Ordner">
+    <div class="kopf">Dateien</div>
+    <ul id="ordner" role="listbox" aria-label="Ordner"></ul>
+    <button id="neu-ordner" type="button" class="leise"><span class="plus" aria-hidden="true"></span>Neuer Ordner</button>
+  </nav>
+  <main id="haupt">
+    <header id="leiste">
+      <span class="sel"><select id="ordner-wahl" aria-label="Ordner"></select></span>
+      <h1 id="titel"></h1>
+      <input id="filter" type="search" placeholder="Suchen" aria-label="In diesem Ordner suchen" autocomplete="off" spellcheck="false">
+      <button id="sortierung" type="button" class="leise" title="Sortierung wechseln">Neueste</button>
+    </header>
+    <div id="inhalt">
+      <ul id="liste" role="listbox" aria-label="Dateien" tabindex="0"></ul>
+      <section id="vorschau" hidden aria-label="Vorschau">
+        <header class="vkopf">
+          <button id="zurueck" type="button" class="leise" aria-label="Zurück zur Liste">‹</button>
+          <div class="vtitel"><div id="v-name"></div><div id="v-info"></div></div>
+        </header>
+        <div id="v-flaeche"></div>
+        <footer id="v-aktionen">
+          <button id="a-umbenennen" type="button">Umbenennen</button>
+          <span class="sel"><select id="a-verschieben" aria-label="Verschieben nach"></select></span>
+          <button id="a-loeschen" type="button" class="gefahr">In den Papierkorb</button>
+          <button id="a-wiederherstellen" type="button" hidden>Wiederherstellen</button>
+        </footer>
+      </section>
+    </div>
+    <div id="meldung" role="status"></div>
+  </main>
+</div>
+</body>
+</html>

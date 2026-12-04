@@ -92,8 +92,8 @@
         unsicher = u.protocol !== "https:";
         voll = u.origin;
       } catch (e) { host = ""; }
-    } else if (t && t.art === "vorlage") {
-      host = "Vorlage";
+    } else if (t) {
+      host = { vorlage: "Vorlage", dateien: "Dateien" }[t.art] || "";
     }
     const k = host + "|" + unsicher;
     if (k === adrKey) return;
