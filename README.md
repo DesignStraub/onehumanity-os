@@ -93,3 +93,7 @@ Siehe `docs/security.md`, Abschnitt "Offene Punkte". Kurz:
 - `cog` stürzt bei SIGTERM ab.
 - `grim` und `wtype` sind nur Test-Werkzeuge.
 - Kein eigenes Image: Das MVP baut auf dem Debian-Cloud-Image auf.
+
+## Lizenz
+
+GNU General Public License v3.0 (GPL-3.0-only), siehe [LICENSE](LICENSE).
