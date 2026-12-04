@@ -1,4 +1,4 @@
-# Raster-OS MVP – Projektregeln
+# One Humanity OS MVP – Projektregeln
 
 Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen Raster. Plan und Meilensteine: `PLAN.md`.
 
@@ -26,7 +26,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Kein `sudo` auf dem Host ohne Bestätigung. Jede Host-Installation vorher nennen.
 - Keine Geheimnisse im Repo. SSH-Schlüssel und alle VM-Dateien liegen in `build/` (gitignored).
 - VM-Netz nur NAT; SSH-Weiterleitung nur auf 127.0.0.1. In der VM: nftables mit policy drop eingehend, SSH nur mit Schlüssel, kein Root-Login, kein Passwort-Login.
-- Benutzer `raster` (Oberfläche) hat kein sudo und keinen SSH-Zugang. `admin` ist nur für Verwaltung und Tests da.
+- Benutzer `one` (Oberfläche) hat kein sudo und keinen SSH-Zugang. `admin` ist nur für Verwaltung und Tests da.
 - Daemon-HTTP nur auf 127.0.0.1. Token pro Sitzung (≥128 Bit, `secrets`), Übergabe im URL-Fragment, Rückgabe im eigenen Header, Vergleich mit `secrets.compare_digest`. Host- und Origin-Header prüfen.
 - Unix-Socket mit Rechten 0600 für CLI und Tests.
 - Kacheln erreichen die Daemon-API nicht (dafür gibt es einen Test).

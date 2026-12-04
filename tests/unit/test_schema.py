@@ -5,10 +5,10 @@ import stat
 import tempfile
 import unittest
 
-from rasterd import schema
-from rasterd.core import ApiError
-from rasterd.schema import SchemaError
-from rasterd.workspace import Workspaces
+from onehumanity_os import schema
+from onehumanity_os.core import ApiError
+from onehumanity_os.schema import SchemaError
+from onehumanity_os.workspace import Workspaces
 from tests.unit.test_core import Base
 
 VALID = {

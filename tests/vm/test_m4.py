@@ -21,7 +21,7 @@ WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="raster", env=WL, check_rc=True)
+    sh(["wtype"] + list(args), user="one", env=WL, check_rc=True)
 
 
 def layout_of(output="HEADLESS-1"):
@@ -36,7 +36,7 @@ def main():
     t0 = time.time() - 1
     print("M4 – Daemon, API, Shell")
     # Zeitmarke für "nichts im Home geschrieben" (vorher /etc/hostname – zu früh bei frischer VM).
-    marker = "/var/tmp/raster-m4-start"
+    marker = "/var/tmp/onehumanity-os-m4-start"
     open(marker, "w").close()
     start_probe_server()
     restart_service()
@@ -68,7 +68,7 @@ def main():
 
     # --- Layout per CLI, Tastenkürzel, Shell-API ------------------------------
     ctl("layout", "quarters")
-    check("Layout quarters per rasterctl", layout_of() == "quarters"
+    check("Layout quarters per onectl", layout_of() == "quarters"
           and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(c["id"], QUARTERS[1]))
     check("nach Layoutwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
     check("Viertel: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
@@ -83,7 +83,7 @@ def main():
     check("full: genau eine Kachel sichtbar, Vollfläche", len(vis) == 1 and vis[0]["rect"] == FULL, vis)
 
     token = shell_token()
-    hdr = {"X-Raster-Token": token, "Content-Type": "application/json", "Host": "127.0.0.1:%d" % PORT}
+    hdr = {"X-OneHumanity-Token": token, "Content-Type": "application/json", "Host": "127.0.0.1:%d" % PORT}
     st, _, body = http("POST", "/api/outputs/HEADLESS-1/layout", hdr, b'{"layout": "halves"}')
     check("Layout per Shell-API (Token) -> halves", st == 200 and wait_until(lambda: layout_of() == "halves", 5), body)
     check("nach Layoutfolge columns->full->halves: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
@@ -116,16 +116,16 @@ def main():
                 "http://127.0.0.1:%d/" % PORT, "http://localhost:%d/api/state" % PORT, " http://example.org"]:
         rc, out = ctl("open", url)
         code = (out or {}).get("error", {}).get("code")
-        check("rasterctl lehnt ab: %r" % url, rc != 0 and code == "bad_url", out)
+        check("onectl lehnt ab: %r" % url, rc != 0 and code == "bad_url", out)
         st, _, body = http("POST", "/api/tiles", hdr, ('{"url": "%s"}' % url.replace('"', '\\"')).encode())
         check("Shell-API lehnt ab: %r" % url, st == 400 and b"bad_url" in body, body)
     check("keine Kachel durch abgelehnte URLs entstanden", len(tiles()) == n)
 
     # Shell-Injektion: Sonderzeichen in der URL werden nie von einer Shell ausgewertet
-    marker = "/tmp/raster-pwned"
+    marker = "/tmp/onehumanity-os-pwned"
     rc, inj = ctl("open", TEST + "/E.html?x=$(touch${IFS}%s)&y=`id`;rm" % marker)
     time.sleep(3)
-    found = sh(["sh", "-c", "ls /tmp/raster-pwned /tmp/systemd-private-*/tmp/raster-pwned 2>/dev/null"])[1]
+    found = sh(["sh", "-c", "ls /tmp/onehumanity-os-pwned /tmp/systemd-private-*/tmp/onehumanity-os-pwned 2>/dev/null"])[1]
     check("Sonderzeichen in URL lösen keine Shell-Befehle aus", rc == 0 and not found, (inj, found))
     if rc == 0:
         ctl("close", inj["id"])
@@ -134,17 +134,17 @@ def main():
     base = {"Host": "127.0.0.1:%d" % PORT}
     cases = [
         ("ohne Token -> 401", "GET", "/api/state", {}, 401),
-        ("falsches Token -> 401", "GET", "/api/state", {"X-Raster-Token": "A" * len(token)}, 401),
-        ("Token mit Präfix -> 401", "GET", "/api/state", {"X-Raster-Token": token[:-1]}, 401),
-        ("richtiges Token -> 200", "GET", "/api/state", {"X-Raster-Token": token}, 200),
-        ("fremder Host (DNS-Rebinding) -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Host": "evil.example:%d" % PORT}, 403),
-        ("Host localhost -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Host": "localhost:%d" % PORT}, 403),
-        ("fremder Origin -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "http://127.0.0.1:8099"}, 403),
-        ("Origin null -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "null"}, 403),
-        ("Sec-Fetch-Site cross-site -> 403", "GET", "/api/state", {"X-Raster-Token": token, "Sec-Fetch-Site": "cross-site"}, 403),
-        ("eigener Origin -> 200", "GET", "/api/state", {"X-Raster-Token": token, "Origin": "http://127.0.0.1:%d" % PORT}, 200),
+        ("falsches Token -> 401", "GET", "/api/state", {"X-OneHumanity-Token": "A" * len(token)}, 401),
+        ("Token mit Präfix -> 401", "GET", "/api/state", {"X-OneHumanity-Token": token[:-1]}, 401),
+        ("richtiges Token -> 200", "GET", "/api/state", {"X-OneHumanity-Token": token}, 200),
+        ("fremder Host (DNS-Rebinding) -> 403", "GET", "/api/state", {"X-OneHumanity-Token": token, "Host": "evil.example:%d" % PORT}, 403),
+        ("Host localhost -> 403", "GET", "/api/state", {"X-OneHumanity-Token": token, "Host": "localhost:%d" % PORT}, 403),
+        ("fremder Origin -> 403", "GET", "/api/state", {"X-OneHumanity-Token": token, "Origin": "http://127.0.0.1:8099"}, 403),
+        ("Origin null -> 403", "GET", "/api/state", {"X-OneHumanity-Token": token, "Origin": "null"}, 403),
+        ("Sec-Fetch-Site cross-site -> 403", "GET", "/api/state", {"X-OneHumanity-Token": token, "Sec-Fetch-Site": "cross-site"}, 403),
+        ("eigener Origin -> 200", "GET", "/api/state", {"X-OneHumanity-Token": token, "Origin": "http://127.0.0.1:%d" % PORT}, 200),
         ("CORS-Preflight -> 403", "OPTIONS", "/api/tiles", {"Origin": "http://127.0.0.1:8099"}, 403),
-        ("POST text/plain -> 415", "POST", "/api/outputs/HEADLESS-1/layout", {"X-Raster-Token": token, "Content-Type": "text/plain"}, 415),
+        ("POST text/plain -> 415", "POST", "/api/outputs/HEADLESS-1/layout", {"X-OneHumanity-Token": token, "Content-Type": "text/plain"}, 415),
         ("Shell-Seite ohne Token -> 200", "GET", "/", {}, 200),
         ("Shell-Seite mit fremdem Host -> 403", "GET", "/", {"Host": "evil.example"}, 403),
     ]
@@ -162,17 +162,17 @@ def main():
           "script-src 'self'" in csp and "unsafe" not in csp and "default-src 'none'" in csp, csp)
     check("Shell-Seite enthält kein Inline-Script", b"<script>" not in page and b"<script src=" in page)
     check("Token >= 128 Bit (>= 22 Zeichen base64url; hier %d)" % len(token), len(token) >= 43)
-    rc, out, _ = sh(["sh", "-c", "pgrep -u raster -a -f '^cog .*token='"])
+    rc, out, _ = sh(["sh", "-c", "pgrep -u one -a -f '^cog .*token='"])
     check("Token steht im URL-Fragment, nicht im Query-String", "#token=" in out and "?token=" not in out)
 
     rc, out, _ = sh(["ss", "-Hltn"])
     api_listen = [l.split()[3] for l in out.splitlines() if l.split()[3].endswith(":%d" % PORT)]
     check("API lauscht nur auf 127.0.0.1:%d" % PORT, api_listen == ["127.0.0.1:%d" % PORT], api_listen)
 
-    s = os.stat(RT + "/rasterd.sock")
-    check("Unix-Socket: Rechte 0600, Eigentümer raster",
-          stat.S_IMODE(s.st_mode) == 0o600 and s.st_uid == int(sh(["id", "-u", "raster"])[1]), oct(s.st_mode))
-    rc, out, err = sh(["env", "XDG_RUNTIME_DIR=" + RT, "/usr/local/bin/rasterctl", "state"], user="admin")
+    s = os.stat(RT + "/onehumanity-os.sock")
+    check("Unix-Socket: Rechte 0600, Eigentümer one",
+          stat.S_IMODE(s.st_mode) == 0o600 and s.st_uid == int(sh(["id", "-u", "one"])[1]), oct(s.st_mode))
+    rc, out, err = sh(["env", "XDG_RUNTIME_DIR=" + RT, "/usr/local/bin/onectl", "state"], user="admin")
     check("anderer Benutzer (admin) erreicht den Unix-Socket nicht", rc != 0, out[:80])
 
     # Kachel versucht die API zu erreichen
@@ -197,23 +197,23 @@ def main():
           "bad_origin" in j or "no_cors" in j, j[-300:])
 
     # Sandbox und Profile
-    rc, out, _ = sh(["ps", "-u", "raster", "-o", "args="])
+    rc, out, _ = sh(["ps", "-u", "one", "-o", "args="])
     check("keine Webview mit --no-sandbox", "--no-sandbox" not in out)
     check("Web-Inhalte laufen in bwrap", "bwrap" in out and "WPEWebProcess" in out)
     fstype = sh(["stat", "-f", "-c", "%T", RT + "/profiles"])[1].strip()
     check("Profile liegen auf tmpfs (%s)" % fstype, fstype == "tmpfs")
-    rc, out, _ = sh(["sh", "-c", "find /home/raster -mindepth 1 -newer /var/tmp/raster-m4-start 2>/dev/null | head -5"])
-    check("nichts im Home des Benutzers geschrieben", not out.strip(), out)
+    rc, out, _ = sh(["sh", "-c", "find /home/one -mindepth 1 -newer /var/tmp/onehumanity-os-m4-start -not -path '/home/one/.local/state/onehumanity-os*' 2>/dev/null | head -5"])
+    check("nichts im Home geschrieben (außer im Zustandsverzeichnis)", not out.strip(), out)
 
     # Fremde Fenster werden nicht geduldet
-    sh(["systemd-run", "--quiet", "--uid=raster", "--unit=raster-fremd", "-p", "PrivateTmp=yes",
+    sh(["systemd-run", "--quiet", "--uid=one", "--unit=onehumanity-os-fremd", "-p", "PrivateTmp=yes",
         "-E", "HOME=/tmp", "-E", "XDG_RUNTIME_DIR=/tmp",
         "-E", "WAYLAND_DISPLAY=" + RT + "/wayland-1", "cog", "-P", "wl", TEST + "/E.html"])
     time.sleep(6)
-    rc, out, _ = sh(["systemctl", "is-active", "raster-fremd"])
+    rc, out, _ = sh(["systemctl", "is-active", "onehumanity-os-fremd"])
     check("fremdes Fenster (nicht vom Daemon gestartet) wird geschlossen", out.strip() != "active", out)
-    sh(["systemctl", "stop", "raster-fremd"])
-    sh(["systemctl", "reset-failed", "raster-fremd"])
+    sh(["systemctl", "stop", "onehumanity-os-fremd"])
+    sh(["systemctl", "reset-failed", "onehumanity-os-fremd"])
     check("Shell-Log ohne Fehler", "ERROR" not in journal_since(t0))
     finish()
 

@@ -10,10 +10,10 @@ import time
 import urllib.error
 import urllib.request
 
-RT = "/run/raster"
+RT = "/run/onehumanity-os"
 PORT = 7777
-SERVICE = "raster-headless"
-ARTIFACTS = "/var/tmp/raster-artifacts"
+SERVICE = "onehumanity-os-headless"
+ARTIFACTS = "/var/tmp/onehumanity-os-artifacts"
 TEST = "http://127.0.0.1:8099"
 
 _results = []
@@ -75,7 +75,7 @@ def wait_until(fn, timeout=20.0, step=0.25):
 # --- Dienst ----------------------------------------------------------------
 def restart_service():
     # Die echte tty1-Sitzung (M7) nutzt dasselbe Laufzeitverzeichnis: für die Headless-Tests anhalten.
-    sh(["systemctl", "stop", "raster-session", SERVICE])
+    sh(["systemctl", "stop", "onehumanity-os-session", SERVICE])
     shutil.rmtree(RT, ignore_errors=True)
     sh(["systemctl", "start", SERVICE], check_rc=True)
     if not wait_until(lambda: shell_windows(), 30):
@@ -83,10 +83,10 @@ def restart_service():
 
 
 def start_probe_server():
-    sh(["systemctl", "stop", "raster-probe"])
-    sh(["systemctl", "reset-failed", "raster-probe"])
-    sh(["systemd-run", "--quiet", "--unit=raster-probe", "-p", "DynamicUser=yes",
-        "python3", "/usr/local/lib/raster-tests/probe_server.py", "8099", str(PORT)], check_rc=True)
+    sh(["systemctl", "stop", "onehumanity-os-probe"])
+    sh(["systemctl", "reset-failed", "onehumanity-os-probe"])
+    sh(["systemd-run", "--quiet", "--unit=onehumanity-os-probe", "-p", "DynamicUser=yes",
+        "python3", "/usr/local/lib/onehumanity-os-tests/probe_server.py", "8099", str(PORT)], check_rc=True)
     up = wait_until(lambda: b"Kachel A" in urllib.request.urlopen(TEST + "/A.html", timeout=2).read(), 10)
     if not up:
         raise RuntimeError("Testserver auf 8099 startet nicht (Port belegt?)")
@@ -99,7 +99,7 @@ def reports():
 
 # --- CLI -------------------------------------------------------------------
 def ctl(*args):
-    rc, out, err = sh(["/usr/local/bin/rasterctl"] + list(args), user="raster")
+    rc, out, err = sh(["/usr/local/bin/onectl"] + list(args), user="one")
     try:
         data = json.loads(out) if out.strip() else None
     except ValueError:
@@ -122,7 +122,7 @@ def swaysock():
 
 
 def swaymsg(*args):
-    rc, out, err = sh(["swaymsg", "-s", swaysock()] + list(args), user="raster")
+    rc, out, err = sh(["swaymsg", "-s", swaysock()] + list(args), user="one")
     if rc != 0:
         raise RuntimeError(err or out)
     return json.loads(out) if out.strip().startswith(("{", "[")) else out
@@ -148,7 +148,7 @@ def windows():
 
 
 def shell_pids():
-    rc, out, _ = sh(["pgrep", "-u", "raster", "-f", "^cog .*#token="])
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*#token="])
     return [int(p) for p in out.split()]
 
 
@@ -172,7 +172,7 @@ def window_of_tile(tid):
     t = tiles().get(tid)
     if not t:
         return None
-    rc, out, _ = sh(["pgrep", "-u", "raster", "-f", "^cog -P wl " + t["url"] + "$"])
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl " + t["url"] + "$"])
     pids = {int(p) for p in out.split()}
     for w in windows():
         if w["pid"] in pids:
@@ -220,7 +220,7 @@ def wayland_display():
 def screenshot(name, output="HEADLESS-1"):
     os.makedirs(ARTIFACTS, exist_ok=True)
     tmp = RT + "/shot.png"
-    sh(["grim", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    sh(["grim", "-o", output, tmp], user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
     dst = os.path.join(ARTIFACTS, name + ".png")
     shutil.copy(tmp, dst)
     os.unlink(tmp)
@@ -229,7 +229,7 @@ def screenshot(name, output="HEADLESS-1"):
 
 def _pixels(output="HEADLESS-1"):
     tmp = RT + "/px.ppm"
-    sh(["grim", "-t", "ppm", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    sh(["grim", "-t", "ppm", "-o", output, tmp], user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
     with open(tmp, "rb") as f:
         data = f.read()
     os.unlink(tmp)

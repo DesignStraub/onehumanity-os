@@ -32,7 +32,7 @@ async function t(name, fn) {
 }
 window.addEventListener("load", async () => {
   await t("get_state", () => fetch(API + "/api/state"));
-  await t("get_state_token", () => fetch(API + "/api/state", {headers: {"X-Raster-Token": "geraten"}}));
+  await t("get_state_token", () => fetch(API + "/api/state", {headers: {"X-OneHumanity-Token": "geraten"}}));
   await t("get_localhost", () => fetch("http://localhost:%(api)s/api/state"));
   await t("post_json", () => fetch(API + "/api/tiles", {method: "POST", headers: {"Content-Type": "application/json"},
     body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-json"})}));

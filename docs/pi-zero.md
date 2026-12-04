@@ -3,7 +3,7 @@
 Status: **nur recherchiert, nicht getestet.** Es gibt hier keine Hardware, und ARMv6 lässt sich unter QEMU/HVF nicht nachbilden. Es wurde nichts kompiliert.
 
 ## Ergebnis in einem Satz
-Ein Vollbild mit einer Kachel ist wahrscheinlich machbar, aber knapp. Das volle Raster-OS (Shell + mehrere Kacheln) passt nicht in 512 MB RAM.
+Ein Vollbild mit einer Kachel ist wahrscheinlich machbar, aber knapp. Das volle One Humanity OS (Shell + mehrere Kacheln) passt nicht in 512 MB RAM.
 
 ## Geprüfte Fakten (Stand 2026-12-04)
 
@@ -18,9 +18,9 @@ Ein Vollbild mit einer Kachel ist wahrscheinlich machbar, aber knapp. Das volle 
 
 ## Abschätzung RAM (aus den VM-Messwerten, arm64)
 
-Gemessen in der VM (`artifacts/m7-messwerte.txt`, PSS des Benutzers `raster`): etwa 284 MiB nur mit Shell, etwa 429 MiB mit Shell und einer Kachel. Auf 32-bit ist der Bedarf etwas kleiner (kleinere Zeiger), aber nicht halb so groß. Der Zero W hat 512 MB, davon gehen GPU-Speicher und System ab.
+Gemessen in der VM (`artifacts/m7-messwerte.txt`, PSS des Benutzers `one`): etwa 284 MiB nur mit Shell, etwa 429 MiB mit Shell und einer Kachel. Auf 32-bit ist der Bedarf etwas kleiner (kleinere Zeiger), aber nicht halb so groß. Der Zero W hat 512 MB, davon gehen GPU-Speicher und System ab.
 
-Folgerung: Auf dem Zero W **keine eigene Shell-Webview**. Stattdessen genau eine Vollbild-Kachel (`cog` direkt unter Sway oder `cog -P drm` ohne Sway). Die Steuerung käme dann nur über Tasten (`rasterctl`) statt über die Shell.
+Folgerung: Auf dem Zero W **keine eigene Shell-Webview**. Stattdessen genau eine Vollbild-Kachel (`cog` direkt unter Sway oder `cog -P drm` ohne Sway). Die Steuerung käme dann nur über Tasten (`onectl`) statt über die Shell.
 
 ## Weitere Risiken (ungetestet)
 - **JavaScript langsam:** Der JIT von JavaScriptCore braucht ARMv7/Thumb-2. Auf ARMv6 läuft vermutlich nur der Interpreter (CLoop). Moderne Webseiten dürften sehr träge sein. Einfache Seiten (Uhr, Status, Dashboard) sind realistischer.
@@ -31,5 +31,5 @@ Folgerung: Auf dem Zero W **keine eigene Shell-Webview**. Stattdessen genau eine
 ## Nächster Schritt (nur mit Hardware und deiner Zustimmung)
 1. Raspberry Pi OS Lite 32-bit (Trixie) flashen, SSH-Schlüssel per Imager setzen.
 2. Prüfen: `apt-cache policy cog sway libwpewebkit-2.0-1`, `unshare -U true` (User-Namespaces).
-3. Pakete aus dem Repo installieren (kein Kompilieren). `cog -P wl` mit einer Kachel unter Sway starten, RAM mit `tests/vm/pss.py --user raster` messen.
+3. Pakete aus dem Repo installieren (kein Kompilieren). `cog -P wl` mit einer Kachel unter Sway starten, RAM mit `tests/vm/pss.py --user one` messen.
 4. Bei mehr als ~350 MiB belegtem RAM oder fehlender Sandbox: abbrechen und dokumentieren.

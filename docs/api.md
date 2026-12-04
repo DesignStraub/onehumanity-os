@@ -1,4 +1,4 @@
-# System-API des Daemons (`rasterd`)
+# System-API des Daemons (`onehumanity_os`)
 
 Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht mit Sway (über `compositor_sway.py`) und mit Linux.
 
@@ -7,7 +7,7 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 | Zugang | Adresse | Für | Schutz |
 |---|---|---|---|
 | HTTP | `http://127.0.0.1:7777` (nur Loopback) | Shell-Webview | Token, Host-, Origin-Prüfung |
-| Unix-Socket | `$XDG_RUNTIME_DIR/rasterd.sock` (`/run/raster/rasterd.sock`) | `rasterctl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
+| Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 
@@ -17,7 +17,7 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    - `Origin` ist optional (Browser senden ihn bei Same-Origin-GET nicht). **Wenn** er gesendet wird, muss er `http://127.0.0.1:7777` sein, sonst **403 `bad_origin`**. Anfragen fremder Seiten (Kacheln) tragen immer einen fremden `Origin`.
    - `Sec-Fetch-Site`, falls vorhanden, muss `same-origin` oder `none` sein, sonst **403 `bad_origin`**.
    - `OPTIONS` (CORS-Preflight) wird immer mit **403 `no_cors`** abgelehnt. Die API sendet nie `Access-Control-*`-Header.
-   - Header `X-Raster-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
+   - Header `X-OneHumanity-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
 3. Das Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 4. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 5. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
@@ -97,7 +97,7 @@ Tastaturfokus in die Shell dieser Ausgabe (URL-Feld).
 | `POST /api/workspaces/{name}` | – | `{"saved": "arbeit"}` – speichert den aktuellen Zustand |
 | `POST /api/workspaces/{name}/load` | – | `{"loaded": true, "tiles": N}` |
 
-Namen: `[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}`. Jede Datei wird vor dem Laden gegen das Schema geprüft (`rasterd/schema.py`); ungültige Dateien lehnt der Daemon mit **400 `bad_workspace`** und der genauen Stelle ab, z. B. `Arbeitsraum ungültig – outputs[0].tiles[1].url: Schema nicht erlaubt: 'file' (nur http, https)`.
+Namen: `[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}`. Jede Datei wird vor dem Laden gegen das Schema geprüft (`onehumanity_os/schema.py`); ungültige Dateien lehnt der Daemon mit **400 `bad_workspace`** und der genauen Stelle ab, z. B. `Arbeitsraum ungültig – outputs[0].tiles[1].url: Schema nicht erlaubt: 'file' (nur http, https)`.
 
 Format (Version 1):
 ```json
@@ -107,16 +107,16 @@ Format (Version 1):
 ```
 Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
 
-## Kommandozeile `rasterctl`
+## Kommandozeile `onectl`
 ```
-rasterctl state | open URL [--output N] | close [ID] | focus ID | tab [ID]
-rasterctl layout NAME [--output N] | move next|prev|other-output [ID] | move-to ID OUTPUT [SLOT]
-rasterctl shell [--output N]
-rasterctl workspace export | import DATEI | save NAME | load NAME | list
+onectl state | open URL [--output N] | close [ID] | focus ID | tab [ID]
+onectl layout NAME [--output N] | move next|prev|other-output [ID] | move-to ID OUTPUT [SLOT]
+onectl shell [--output N]
+onectl workspace export | import DATEI | save NAME | load NAME | list
 ```
 Ausgabe: JSON. Exit-Code 0 bei Erfolg, 1 bei API-Fehler.
 
-## Tastenkürzel (Sway ruft nur `rasterctl` auf)
+## Tastenkürzel (Sway ruft nur `onectl` auf)
 | Kürzel | Aktion |
 |---|---|
 | Super+1 … Super+5 (oder Strg+Alt+1 … 5) | Layout full, halves, thirds, columns, quarters |

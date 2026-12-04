@@ -1,5 +1,5 @@
 "use strict";
-// Raster-Shell: spricht nur mit der System-API des Daemons (gleicher Ursprung).
+// One-Humanity-Shell: spricht nur mit der System-API des Daemons (gleicher Ursprung).
 // Kein Framework, kein Build, keine externen Quellen, kein innerHTML.
 (function () {
   const params = new URLSearchParams(location.hash.slice(1));
@@ -25,7 +25,7 @@
   }
 
   async function api(method, path, body) {
-    const opt = { method: method, headers: { "X-Raster-Token": token }, cache: "no-store" };
+    const opt = { method: method, headers: { "X-OneHumanity-Token": token }, cache: "no-store" };
     if (body !== undefined) {
       opt.headers["Content-Type"] = "application/json";
       opt.body = JSON.stringify(body);

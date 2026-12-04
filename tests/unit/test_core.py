@@ -2,8 +2,8 @@
 import itertools
 import unittest
 
-from rasterd.compositor import Compositor, Output
-from rasterd.core import BAR_HEIGHT, ApiError, Raster
+from onehumanity_os.compositor import Compositor, Output
+from onehumanity_os.core import BAR_HEIGHT, ApiError, Core
 
 _pids = itertools.count(1000)
 
@@ -62,7 +62,7 @@ class Base(unittest.TestCase):
             self.procs.append(p)
             return p
 
-        self.core = Raster(self.comp, make, 7777, lambda o: "http://127.0.0.1:7777/#token=x&output=" + o)
+        self.core = Core(self.comp, make, 7777, lambda o: "http://127.0.0.1:7777/#token=x&output=" + o)
         self.core.sync_outputs()
         self.map_all()
 

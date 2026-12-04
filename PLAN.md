@@ -1,4 +1,4 @@
-# PLAN – Raster-OS MVP
+# PLAN – One Humanity OS MVP
 
 Stand: 2026-12-04 · Status: freigegeben · M1–M7 erledigt, M8 recherchiert (docs/pi-zero.md)
 
@@ -22,9 +22,9 @@ Folge für die Unit-Tests: Der Host hat Python **3.9**, die VM Python **3.13**. 
 
 ```
 ┌──────────── VM: Debian 13 minimal ────────────────────────────┐
-│ systemd ─► rasterd (Python, nur stdlib)                        │
+│ systemd ─► onehumanity_os (Python, nur stdlib)                        │
 │              ├─ api_http.py   127.0.0.1:PORT  (Shell, Token)   │
-│              ├─ api_unix.py   /run/raster/api.sock 0600 (CLI)  │
+│              ├─ api_unix.py   /run/onehumanity-os/api.sock 0600 (CLI)  │
 │              ├─ layout.py     reine Funktion → Rechtecke       │
 │              ├─ urlcheck.py   nur http/https                   │
 │              ├─ schema.py     Arbeitsraum-Prüfung              │
@@ -42,12 +42,12 @@ Entscheidungen:
 - **Adapter-Schnittstelle** (Entwurf): `outputs()`, `place(window_id, output, rect)`, `focus(window_id)`, `close(window_id)`, `raise(window_id)`, `events()` (neues Fenster mit PID, Ausgabe weg/neu).
 - **Shell**: eine Webview je Ausgabe als schmale Leiste oben (z. B. 36 px). Die Kachelfläche = Ausgabe minus Leiste. Statisches HTML/CSS/JS, vom Daemon ausgeliefert, strenge CSP.
 - **Reiter beim Trennen einer Ausgabe** (M5): Die Kacheln der weggefallenen Ausgabe bekommen auf der verbleibenden Ausgabe dasselbe Feld wie eine dort vorhandene Kachel (oder das nächste freie). Mehrere Kacheln pro Feld = Reiter; nur die aktive liegt oben, die Shell zeigt die Reiter an. (Kein Minimieren: verdeckte Reiter bleiben im Feld.)
-- **Tastenkürzel**: Sway-`bindsym` ruft einen kleinen CLI-Client (`rasterctl`) auf, der über den Unix-Socket mit dem Daemon spricht. So spricht auch hier nur der Daemon mit Sway.
+- **Tastenkürzel**: Sway-`bindsym` ruft einen kleinen CLI-Client (`onectl`) auf, der über den Unix-Socket mit dem Daemon spricht. So spricht auch hier nur der Daemon mit Sway.
 
 ## 2. Offene Punkte, die ich in der VM prüfe (nicht geraten)
 
 - `apt-cache policy cog` in Trixie arm64: Paket vorhanden? Startet es unter Sway (Wayland-Plattform `wl`)? Pro-Kachel-Profil steuerbar (`XDG_DATA_HOME`/`XDG_CACHE_HOME` auf tmpfs)?
-- Falls cog nicht taugt: `chromium` aus Trixie mit `--app=URL --user-data-dir=/run/raster/profiles/<id> --ozone-platform=wayland`.
+- Falls cog nicht taugt: `chromium` aus Trixie mit `--app=URL --user-data-dir=/run/onehumanity-os/profiles/<id> --ozone-platform=wayland`.
 - Bestimmen der Fenster-Zuordnung: Sway meldet `pid` je Fenster; der Daemon ordnet über die PID zu.
 - Image-Variante: `generic` vs. `genericcloud` für arm64 – ob `virtio-gpu` (Modul `virtio_gpu`) enthalten ist, prüfe ich per `modinfo` in der VM. Ziel ist eine Variante für headless **und** sichtbaren Start.
 - Für den sichtbaren Start auf macOS: QEMU-Anzeige `-display cocoa` mit `-device virtio-gpu-pci`. Ob Sway darauf ohne GPU-Beschleunigung startet (pixman-Renderer), teste ich in M7.
@@ -59,7 +59,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 **M1 – VM reproduzierbar**
 - `scripts/fetch-image.sh`: Image + `SHA512SUMS` von `cloud.debian.org/images/cloud/trixie/latest/`, Prüfsumme prüfen, bei Abweichung Abbruch.
 - SSH-Schlüssel lokal erzeugen (`build/vm/`, in `.gitignore`).
-- cloud-init (`vm/cloud-init/user-data`): Benutzer `admin` (SSH-Schlüssel, sudo) und `raster` (Oberfläche, **kein** sudo, kein SSH), `PasswordAuthentication no`, `PermitRootLogin no`, nftables mit `policy drop` eingehend (nur SSH 22 erlaubt).
+- cloud-init (`vm/cloud-init/user-data`): Benutzer `admin` (SSH-Schlüssel, sudo) und `one` (Oberfläche, **kein** sudo, kein SSH), `PasswordAuthentication no`, `PermitRootLogin no`, nftables mit `policy drop` eingehend (nur SSH 22 erlaubt).
 - QEMU: nur User-NAT, `hostfwd=tcp:127.0.0.1:2222-:22`.
 - `make vm-up`, `make vm-ssh`, `make vm-destroy`.
 - Test: SSH geht; Passwort-Login abgelehnt; `nft list ruleset` zeigt drop-Policy; Paketzahl gemessen.
@@ -77,9 +77,9 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 - `make test`.
 
 **M4 – Daemon, System-API, Shell**
-- `sway_ipc.py` (eigene IPC-Implementierung), `compositor_sway.py`, `rasterd`.
-- HTTP auf 127.0.0.1, Token (`secrets.token_urlsafe(32)` = 256 Bit) im Fragment, Header `X-Raster-Token`, Prüfung von Token (`compare_digest`), `Host` und `Origin`.
-- Unix-Socket 0600 für `rasterctl` und Tests.
+- `sway_ipc.py` (eigene IPC-Implementierung), `compositor_sway.py`, `onehumanity_os`.
+- HTTP auf 127.0.0.1, Token (`secrets.token_urlsafe(32)` = 256 Bit) im Fragment, Header `X-OneHumanity-Token`, Prüfung von Token (`compare_digest`), `Host` und `Origin`.
+- Unix-Socket 0600 für `onectl` und Tests.
 - Shell: HTML/CSS/JS, CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`.
 - `docs/api.md`.
 - VM-Tests: URL öffnen → Kachel im nächsten freien Feld (Position per `get_tree`), Layout per Kürzel und per Shell, `file:`/`javascript:`/`data:` abgelehnt, **eine Kachel ruft die API auf und scheitert**.
@@ -92,7 +92,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 - Speichern/Laden über API; ungültige Dateien mit klarer Fehlermeldung abgelehnt (VM-Test).
 
 **M7 – Autostart, sichtbarer Start, Doku**
-- systemd-Unit startet Sway auf tty1 als `raster` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis: logind reicht (PAM-Sitzung), kein `seatd`.
+- systemd-Unit startet Sway auf tty1 als `one` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis: logind reicht (PAM-Sitzung), kein `seatd`.
 - `make vm-show`: QEMU mit Fenster (cocoa) zum selbst Bedienen.
 - Messungen: RAM nach Start (0 / 1 / 4 Kacheln), Paketanzahl, Startzeit bis Shell (`systemd-analyze` + Zeitstempel des ersten Shell-Aufrufs an die API).
 - `README.md`, `docs/security.md` (Angriffsflächen, offene Punkte).
@@ -105,7 +105,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 
 ```
 Makefile  PLAN.md  CLAUDE.md  README.md  .gitignore
-daemon/      rasterd, sway_ipc.py, compositor_sway.py, layout.py, urlcheck.py, schema.py, api_*.py, tiles.py, rasterctl
+daemon/      onehumanity_os, sway_ipc.py, compositor_sway.py, layout.py, urlcheck.py, schema.py, api_*.py, tiles.py, onectl
 shell/       index.html, shell.css, shell.js
 tests/unit/  test_layout.py, test_urlcheck.py, test_schema.py, test_api_auth.py
 tests/vm/    Testskripte, die per SSH in der VM laufen

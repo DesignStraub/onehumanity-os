@@ -11,8 +11,8 @@ from lib import (PORT, TEST, check, ctl, finish, http, info, restart_service, sc
                  shell_token, start_probe_server, state, tiles, unpainted_tiles, wait_painted,
                  wait_tile_rect, wait_until)
 
-WSDIR = "/var/lib/raster/workspaces"
-RASTER = pwd.getpwnam("raster")
+WSDIR = "/home/one/.local/state/onehumanity-os/workspaces"
+ONE = pwd.getpwnam("one")
 
 
 def layout_of(output="HEADLESS-1"):
@@ -28,7 +28,7 @@ def put_file(name, content):
     path = os.path.join(WSDIR, name + ".json")
     with open(path, "wb") as f:
         f.write(content if isinstance(content, bytes) else content.encode())
-    os.chown(path, RASTER.pw_uid, RASTER.pw_gid)
+    os.chown(path, ONE.pw_uid, ONE.pw_gid)
     os.chmod(path, 0o600)
 
 
@@ -43,18 +43,33 @@ def main():
     start_probe_server()
     for f in os.listdir(WSDIR) if os.path.isdir(WSDIR) else []:
         os.unlink(os.path.join(WSDIR, f))
+    # Altes Verzeichnis aus dem Arbeitstitel "Raster-OS": wird beim Start einmalig übernommen.
+    old = "/var/lib/raster/workspaces"
+    os.makedirs(old, mode=0o700, exist_ok=True)
+    os.chown("/var/lib/raster", ONE.pw_uid, ONE.pw_gid)
+    os.chown(old, ONE.pw_uid, ONE.pw_gid)
+    with open(os.path.join(old, "altraum.json"), "w") as f:
+        json.dump({"version": 1, "outputs": [{"name": "HEADLESS-1", "layout": "full",
+                                              "tiles": [{"url": TEST + "/E.html", "slot": 0}]}]}, f)
+    os.chown(os.path.join(old, "altraum.json"), ONE.pw_uid, ONE.pw_gid)
     restart_service()
+    check("alter Zustand migriert (Datei im neuen Verzeichnis, altes Verzeichnis leer und entfernt)",
+          os.path.exists(os.path.join(WSDIR, "altraum.json")) and not os.path.exists(old))
+    rc, out = ctl("workspace", "load", "altraum")
+    check("migrierter Arbeitsraum lädt", rc == 0 and out.get("tiles") == 1, out)
+    os.unlink(os.path.join(WSDIR, "altraum.json"))
+    close_all()
 
     ctl("layout", "quarters")
     ids = [ctl("open", TEST + "/%s.html" % c)[1]["id"] for c in "ABC"]
     wait_until(lambda: all(t["ready"] for t in tiles().values()), 15)
     want = summary()
     rc, out = ctl("workspace", "save", "arbeit")
-    check("Arbeitsraum per rasterctl gespeichert", rc == 0 and out == {"saved": "arbeit"}, out)
+    check("Arbeitsraum per onectl gespeichert", rc == 0 and out == {"saved": "arbeit"}, out)
     path = os.path.join(WSDIR, "arbeit.json")
     st = os.stat(path)
-    check("Datei arbeit.json: Rechte 0600, Eigentümer raster",
-          stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == RASTER.pw_uid, oct(st.st_mode))
+    check("Datei arbeit.json: Rechte 0600, Eigentümer one",
+          stat.S_IMODE(st.st_mode) == 0o600 and st.st_uid == ONE.pw_uid, oct(st.st_mode))
     check("Verzeichnis: Rechte 0700", stat.S_IMODE(os.stat(WSDIR).st_mode) == 0o700)
     with open(path) as f:
         saved = json.load(f)
@@ -79,7 +94,7 @@ def main():
 
     # Über die Shell-API (Token)
     token = shell_token()
-    h = {"Host": "127.0.0.1:%d" % PORT, "X-Raster-Token": token}
+    h = {"Host": "127.0.0.1:%d" % PORT, "X-OneHumanity-Token": token}
     st_, _, body = http("POST", "/api/workspaces/shellraum", h)
     check("Speichern über die Shell-API", st_ == 200 and os.path.exists(os.path.join(WSDIR, "shellraum.json")), body)
     st_, _, body = http("POST", "/api/workspaces/shellraum/load", h)

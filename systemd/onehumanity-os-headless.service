@@ -1,35 +1,37 @@
 [Unit]
-Description=Raster-OS ohne Bildschirm (automatische Tests)
-Conflicts=raster-session.service
+Description=One Humanity OS ohne Bildschirm (automatische Tests)
+Conflicts=onehumanity-os-session.service
 After=systemd-user-sessions.service
 
 [Service]
 Type=simple
-User=raster
-Group=raster
-WorkingDirectory=/usr/local/lib/raster
+User=one
+Group=one
+WorkingDirectory=/usr/local/lib/onehumanity-os
 # -E: PYTHON*-Variablen ignorieren, -s: kein Benutzer-site, -B: keine .pyc schreiben
 # Fester Name im Journal: in der tty1-Sitzung landet der Prozess in der logind-Sitzung
-# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t rasterd
-SyslogIdentifier=rasterd
-ExecStart=/usr/bin/python3 -E -s -B -m rasterd
-RuntimeDirectory=raster
+# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t onehumanity-os
+SyslogIdentifier=onehumanity-os
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os
+RuntimeDirectory=onehumanity-os
 RuntimeDirectoryMode=0700
-StateDirectory=raster
-StateDirectoryMode=0700
-Environment=RASTER_RUNTIME_DIR=/run/raster
-Environment=XDG_RUNTIME_DIR=/run/raster
-Environment=RASTER_HEADLESS=1
-Environment=RASTER_STATE_DIR=/var/lib/raster/workspaces
-Environment=RASTER_SHELL_DIR=/usr/local/lib/raster/shell
-Environment=RASTER_CTL=/usr/local/bin/rasterctl
+Environment=ONEHUMANITY_RUNTIME_DIR=/run/onehumanity-os
+Environment=XDG_RUNTIME_DIR=/run/onehumanity-os
+Environment=ONEHUMANITY_HEADLESS=1
+Environment=ONEHUMANITY_STATE_DIR=/home/one/.local/state/onehumanity-os
+# Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
+Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
+Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/shell
+Environment=ONEHUMANITY_CTL=/usr/local/bin/onectl
 Environment=LANG=C.UTF-8
 Restart=no
 
 # Härtung (Browser-Sandbox bwrap braucht unprivilegierte User-Namespaces – daher kein RestrictNamespaces)
 NoNewPrivileges=yes
 ProtectSystem=strict
-ProtectHome=yes
+# Home nur lesbar; beschreibbar ist nur das Zustandsverzeichnis.
+ProtectHome=read-only
+ReadWritePaths=/home/one/.local/state/onehumanity-os -/var/lib/raster
 PrivateTmp=yes
 ProtectKernelModules=yes
 ProtectControlGroups=yes

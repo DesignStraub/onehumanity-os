@@ -1,4 +1,4 @@
-# Raster-OS MVP
+# One Humanity OS MVP
 # Host: macOS arm64 (QEMU + HVF). Voraussetzung: brew install qemu
 
 DEBIAN_BUILD ?= 20261130-2678
@@ -40,7 +40,7 @@ vm-show: vm-image vm-seed
 # Daemon, Shell und Units installieren; Oberfläche auf tty1 starten und für den Autostart aktivieren.
 vm-session:
 	./vm/deploy.sh
-	./vm/ssh.sh 'sudo systemctl enable --now raster-session.service' </dev/null
+	./vm/ssh.sh 'sudo systemctl enable --now onehumanity-os-session.service' </dev/null
 
 vm-ssh:
 	./vm/ssh.sh
@@ -49,11 +49,11 @@ vm-test:
 	./tests/vm/test_m1_base.sh
 	./tests/vm/test_m1_reboot.sh
 	./vm/deploy.sh
-	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m4.py
-	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m5.py
-	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m6.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m4.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m5.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m6.py
 	./tests/vm/test_m7.sh
-	./vm/ssh.sh "sudo tar -C /var/tmp/raster-artifacts -cf - ." | tar -C artifacts -xf -
+	./vm/ssh.sh "sudo tar -C /var/tmp/onehumanity-os-artifacts -cf - ." | tar -C artifacts -xf -
 
 vm-down:
 	./vm/qemu-down.sh

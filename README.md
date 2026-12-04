@@ -1,4 +1,4 @@
-# Raster-OS (MVP)
+# One Humanity OS (MVP)
 
 Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste oben (die **Shell**) ist selbst eine Webseite.
 
@@ -11,21 +11,21 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 ## Aufbau
 
 ```
-tty1 ─ systemd (raster-session.service, Benutzer raster, ohne Display-Manager)
-        └─ rasterd (Python 3, nur Standardbibliothek)
+tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Manager)
+        └─ onehumanity_os (Python 3, nur Standardbibliothek)
              ├─ Sway (Compositor; nur compositor_sway.py spricht mit Sway)
              ├─ Shell-Webview (cog/WPE) ──HTTP 127.0.0.1:7777 + Token──┐
              ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil)  │
              └─ System-API ◄────────────────────────────────────────────┘
-                 └─ Unix-Socket 0600 ◄── rasterctl, Tastenkürzel, Tests
+                 └─ Unix-Socket 0600 ◄── onectl, Tastenkürzel, Tests
 ```
 
 | Verzeichnis | Inhalt |
 |---|---|
-| `rasterd/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py` |
+| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py` |
 | `shell/` | Shell: HTML/CSS/JS ohne Framework |
-| `bin/rasterctl` | Kommandozeile für die API |
-| `systemd/` | `raster-session.service` (tty1), `raster-headless.service` (Tests) |
+| `bin/onectl` | Kommandozeile für die API |
+| `systemd/` | `onehumanity-os-session.service` (tty1), `onehumanity-os-headless.service` (Tests) |
 | `vm/` | QEMU/HVF, Image-Download mit SHA512, cloud-init |
 | `tests/unit/` | Host-Tests (`make test`) |
 | `tests/vm/` | Tests in der VM (`make vm-test`) |
@@ -58,7 +58,7 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
   - `Enter`: zur Shell
 
   In QEMU ist `Strg+Alt` meist bequemer, weil macOS `Super` (⌘) abfängt.
-- Kommandozeile in der VM (`make vm-ssh`, dann `sudo -u raster XDG_RUNTIME_DIR=/run/raster rasterctl state`). Siehe `docs/api.md`.
+- Kommandozeile in der VM (`make vm-ssh`, dann `sudo -u one XDG_RUNTIME_DIR=/run/onehumanity-os onectl state`). Siehe `docs/api.md`.
 
 ## Messwerte (VM: 4 vCPU, 4 GiB RAM, virtio-gpu 1280×800, pixman-Renderer)
 
@@ -73,7 +73,7 @@ Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. G
 | RAM belegt, 1 Kachel | System 580 MiB · Oberfläche 427 MiB |
 | RAM belegt, 4 Kacheln | System 1017 MiB · Oberfläche 799 MiB |
 
-"System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `raster` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 140–170 MiB, vor allem durch den eigenen WebKit-Prozess.
+"System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `one` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 140–170 MiB, vor allem durch den eigenen WebKit-Prozess.
 
 Screenshots: `artifacts/m7-1-nach-start.png`, `m7-2-eine-kachel.png`, `m7-3-vier-kacheln.png` (vom echten Bildschirm `Virtual-1` der tty1-Sitzung).
 

@@ -46,9 +46,9 @@ extra="$(echo "$listen" | tr ' ' '\n' | grep -vE '(:22|%[a-z0-9]+:68)$' | grep -
 if [ -z "$extra" ]; then ok "Nur sshd und DHCP lauschen nach außen"; else bad "Unerwartete lauschende Sockets: $extra"; fi
 
 # Benutzer der Oberfläche: existiert, ohne sudo, gesperrtes Passwort.
-check "Benutzer raster existiert" v id raster
-if v sudo -l -U raster 2>/dev/null | grep -q 'not allowed'; then ok "raster hat kein sudo"; else bad "raster hat kein sudo"; fi
-if v sudo passwd -S raster 2>/dev/null | awk '{print $2}' | grep -qx L; then ok "raster: Passwort gesperrt"; else bad "raster: Passwort gesperrt"; fi
+check "Benutzer one existiert" v id one
+if v sudo -l -U one 2>/dev/null | grep -q 'not allowed'; then ok "one hat kein sudo"; else bad "one hat kein sudo"; fi
+if v sudo passwd -S one 2>/dev/null | awk '{print $2}' | grep -qx L; then ok "one: Passwort gesperrt"; else bad "one: Passwort gesperrt"; fi
 
 # QEMU lauscht auf dem Host nur auf 127.0.0.1.
 hostl="$(lsof -nP -iTCP:"$SSH_PORT" -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $9}' | sort -u | tr '\n' ' ')"

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # M2: RAM (PSS, inkl. aller Kindprozesse) je Kachel für cog und Chromium.
-# Läuft als root in der VM, braucht eine laufende Sway-Sitzung von "raster".
+# Läuft als root in der VM, braucht eine laufende Sway-Sitzung von "one".
 #   measure_webview.sh RUNTIME_DIR URL [URL ...]
 set -uo pipefail
 RT="$1"; shift
 WAIT="${WAIT:-12}"
-R=(sudo -u raster env -i HOME=/home/raster XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY=wayland-1 PATH=/usr/bin:/bin)
+R=(sudo -u one env -i HOME=/home/one XDG_RUNTIME_DIR="$RT" WAYLAND_DISPLAY=wayland-1 PATH=/usr/bin:/bin)
 
 run() {  # name, cmd...
   local name="$1"; shift
@@ -17,7 +17,7 @@ run() {  # name, cmd...
   echo "$name PSS_MiB=$(echo "$res" | awk '{print $2}') Prozesse=$(echo "$res" | awk '{print $3}')"
   pkill -TERM -P "$sudo_pid" ; kill "$sudo_pid" 2>/dev/null
   sleep 3
-  pkill -KILL -u raster -f 'cog -P|chromium' 2>/dev/null
+  pkill -KILL -u one -f 'cog -P|chromium' 2>/dev/null
   sleep 1
 }
 

@@ -14,7 +14,7 @@ from .compositor import EventHandler
 from .layout import Rect
 from .urlcheck import UrlError, check_url
 
-log = logging.getLogger("rasterd.core")
+log = logging.getLogger("onehumanity_os.core")
 
 BAR_HEIGHT = 40
 MAX_TILES = 16
@@ -58,7 +58,7 @@ class Shell:
         self.restarts = []
 
 
-class Raster(EventHandler):
+class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves"):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid."""
         self.comp = comp

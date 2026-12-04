@@ -131,6 +131,6 @@ def walk(node):
             yield n
 
 
-if __name__ == "__main__":  # kleines Diagnosewerkzeug: python3 -m rasterd.sway_ipc SOCKET BEFEHL
+if __name__ == "__main__":  # kleines Diagnosewerkzeug: python3 -m onehumanity_os.sway_ipc SOCKET BEFEHL
     ipc = SwayIPC(sys.argv[1])
     print(json.dumps(ipc.command(" ".join(sys.argv[2:])), indent=2))

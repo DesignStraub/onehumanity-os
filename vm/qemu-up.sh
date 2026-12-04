@@ -31,7 +31,7 @@ fi
 cp "$VARS_TEMPLATE" "${OUT}/efivars.fd"
 
 ARGS=(
-  -name raster
+  -name onehumanity-os
   -machine virt -accel hvf -cpu host
   -smp "$VM_CPUS" -m "$VM_MEM"
   -drive "if=pflash,format=raw,readonly=on,file=${CODE_FD}"

@@ -46,7 +46,7 @@ class SwayCompositor(Compositor):
     # --- Konfiguration -------------------------------------------------
     def config_text(self):
         lines = [
-            "# erzeugt von rasterd (compositor_sway.py) – nicht von Hand ändern",
+            "# erzeugt von onehumanity_os (compositor_sway.py) – nicht von Hand ändern",
             "xwayland disable",
             "default_border none",
             "default_floating_border none",

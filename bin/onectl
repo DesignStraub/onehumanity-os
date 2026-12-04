@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
-"""rasterctl – Kommandozeile für den Raster-Daemon (über den Unix-Socket).
+"""onectl – Kommandozeile für den Daemon von One Humanity OS (über den Unix-Socket).
 
-  rasterctl state
-  rasterctl open URL [--output NAME]
-  rasterctl close [ID]                 (ohne ID: fokussierte Kachel)
-  rasterctl focus ID
-  rasterctl tab [ID]                   nächster Reiter im Feld
-  rasterctl layout NAME [--output NAME]
-  rasterctl move next|prev|other-output [ID]
-  rasterctl move-to ID OUTPUT [SLOT]
-  rasterctl shell [--output NAME]      Fokus in die Shell (URL-Feld)
-  rasterctl workspace export
-  rasterctl workspace import DATEI
-  rasterctl workspace save NAME
-  rasterctl workspace load NAME
-  rasterctl workspace list
+  onectl state
+  onectl open URL [--output NAME]
+  onectl close [ID]                 (ohne ID: fokussierte Kachel)
+  onectl focus ID
+  onectl tab [ID]                   nächster Reiter im Feld
+  onectl layout NAME [--output NAME]
+  onectl move next|prev|other-output [ID]
+  onectl move-to ID OUTPUT [SLOT]
+  onectl shell [--output NAME]      Fokus in die Shell (URL-Feld)
+  onectl workspace export
+  onectl workspace import DATEI
+  onectl workspace save NAME
+  onectl workspace load NAME
+  onectl workspace list
 Nur Standardbibliothek.
 """
 import http.client
@@ -38,7 +38,7 @@ class UnixHTTPConnection(http.client.HTTPConnection):
 
 
 def call(method, path, body=None):
-    sock = os.environ.get("RASTER_SOCKET") or os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/raster"), "rasterd.sock")
+    sock = os.environ.get("ONEHUMANITY_SOCKET") or os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/run/onehumanity-os"), "onehumanity-os.sock")
     conn = UnixHTTPConnection(sock)
     headers = {}
     data = None

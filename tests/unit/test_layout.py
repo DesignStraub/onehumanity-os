@@ -1,8 +1,8 @@
 import itertools
 import unittest
 
-from rasterd import layout as L
-from rasterd.layout import Rect
+from onehumanity_os import layout as L
+from onehumanity_os.layout import Rect
 
 AREAS = [
     Rect(0, 0, 1280, 800),

@@ -29,7 +29,7 @@ Die cloud-init-Seed-ISO entsteht mit dem macOS-eigenen `hdiutil makehybrid`. Es 
 
 **Stand M1: 324 Pakete installiert** (321 aus dem Image + 3).
 
-Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/apt/apt.conf.d/90-raster-schlank` mit `APT::Install-Recommends "false"`):
+Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/apt/apt.conf.d/90-onehumanity-os-schlank` mit `APT::Install-Recommends "false"`):
 
 | Paket | Meilenstein | Grund |
 |---|---|---|
@@ -41,7 +41,7 @@ Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/ap
 
 **Stand M7 (frisch aus `make vm-up`): 475 Pakete installiert.** Das sind 324 aus M1 und 151 für Sway, cog, grim und wtype samt Abhängigkeiten. Ohne die Test-Werkzeuge `grim` und `wtype` wären es weniger. Nachzählen: `dpkg-query -W -f '${db:Status-Abbrev}\n' | grep -c '^ii'`.
 
-Sway startet auf tty1 über **logind** (PAM-Sitzung aus `raster-session.service`). `seatd` ist nicht nötig und nicht installiert.
+Sway startet auf tty1 über **logind** (PAM-Sitzung aus `onehumanity-os-session.service`). `seatd` ist nicht nötig und nicht installiert.
 
 ## Abgeschaltet
 

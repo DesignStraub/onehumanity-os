@@ -2,7 +2,7 @@
 
 TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               /api/*: Origin – falls vorhanden – muss http://127.0.0.1:PORT sein,
-              Token im Header X-Raster-Token (Vergleich mit secrets.compare_digest).
+              Token im Header X-OneHumanity-Token (Vergleich mit secrets.compare_digest).
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
 Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
@@ -22,10 +22,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .core import ApiError, bad_request
 
-log = logging.getLogger("rasterd.api")
+log = logging.getLogger("onehumanity_os.api")
 
 MAX_BODY = 64 * 1024
-TOKEN_HEADER = "X-Raster-Token"
+TOKEN_HEADER = "X-OneHumanity-Token"
 
 CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
@@ -148,7 +148,7 @@ def _only(body, allowed, required=()):
 
 
 class _Handler(BaseHTTPRequestHandler):
-    server_version = "rasterd"
+    server_version = "onehumanity_os"
     sys_version = ""
     protocol_version = "HTTP/1.1"
 

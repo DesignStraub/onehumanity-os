@@ -1,6 +1,6 @@
 import unittest
 
-from rasterd.urlcheck import UrlError, check_url
+from onehumanity_os.urlcheck import UrlError, check_url
 
 API_PORT = 7777
 

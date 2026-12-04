@@ -32,7 +32,7 @@ class EventHandler:
 
 class Compositor:
     """Tastenkürzel bekommt der Compositor beim Erzeugen als Liste
-    (Tasten, [rasterctl-Argumente]); er bindet sie an einen Aufruf des
+    (Tasten, [onectl-Argumente]); er bindet sie an einen Aufruf des
     CLI-Clients, der mit dem Daemon spricht."""
 
     def start(self):

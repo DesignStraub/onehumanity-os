@@ -2,7 +2,7 @@
 """M7: Autostart auf tty1 nach einem Neustart, Messwerte. Als root in der VM.
 
 Erwartet einen frischen Systemstart (make vm-test startet die VM vorher neu).
-Schreibt Messwerte nach /var/tmp/raster-artifacts/m7-messwerte.txt.
+Schreibt Messwerte nach /var/tmp/onehumanity-os-artifacts/m7-messwerte.txt.
 """
 import os
 import re
@@ -42,32 +42,32 @@ def measure(label):
     with open("/proc/sys/vm/drop_caches", "w") as f:
         f.write("3\n")
     wait_until(lambda: False, 3)
-    pss = float(run(["python3", PSS, "--user", "raster"]))
-    note("RAM %-10s System belegt %6.0f MiB | Oberfläche (PSS Benutzer raster) %6.0f MiB" % (label, meminfo(), pss))
+    pss = float(run(["python3", PSS, "--user", "one"]))
+    note("RAM %-10s System belegt %6.0f MiB | Oberfläche (PSS Benutzer one) %6.0f MiB" % (label, meminfo(), pss))
 
 
 def main():
     print("M7 – Autostart auf tty1")
-    check("raster-session ist aktiviert (enabled)", run(["systemctl", "is-enabled", "raster-session"]) == "enabled")
-    check("raster-session läuft nach dem Neustart",
-          wait_until(lambda: run(["systemctl", "is-active", "raster-session"]) == "active", 30))
+    check("onehumanity-os-session ist aktiviert (enabled)", run(["systemctl", "is-enabled", "onehumanity-os-session"]) == "enabled")
+    check("onehumanity-os-session läuft nach dem Neustart",
+          wait_until(lambda: run(["systemctl", "is-active", "onehumanity-os-session"]) == "active", 30))
     check("keine Anmeldeaufforderung auf tty1 (getty@tty1 inaktiv)",
           run(["systemctl", "is-active", "getty@tty1"]) != "active")
     check("kein Display-Manager installiert",
           not any(os.path.exists("/usr/sbin/" + d) for d in ("gdm3", "lightdm", "sddm", "greetd")))
-    check("Headless-Testdienst läuft nicht", run(["systemctl", "is-active", "raster-headless"]) != "active")
+    check("Headless-Testdienst läuft nicht", run(["systemctl", "is-active", "onehumanity-os-headless"]) != "active")
     sess = run(["loginctl", "list-sessions", "--no-legend"])
-    check("logind-Sitzung für raster auf seat0/tty1", re.search(r"raster\s+seat0\s+\d+\s+\S+\s+tty1", sess) is not None, sess)
-    rc, out, _ = sh(["sudo", "-n", "true"], user="raster")
-    check("Benutzer raster hat kein sudo", rc != 0)
-    daemon = run(["pgrep", "-u", "raster", "-f", "python3 -E -s -B -m rasterd"])
-    check("Daemon läuft als raster", daemon != "", daemon)
+    check("logind-Sitzung für one auf seat0/tty1", re.search(r"one\s+seat0\s+\d+\s+\S+\s+tty1", sess) is not None, sess)
+    rc, out, _ = sh(["sudo", "-n", "true"], user="one")
+    check("Benutzer one hat kein sudo", rc != 0)
+    daemon = run(["pgrep", "-u", "one", "-f", "python3 -E -s -B -m onehumanity_os"])
+    check("Daemon läuft als one", daemon != "", daemon)
     wins = wait_until(lambda: shell_windows(), 30) or []
     check("Shell sichtbar auf dem echten Bildschirm (%s, 1280x40)" % OUT,
           any(w["output"] == OUT and w["rect"] == (0, 0, 1280, 40) for w in wins), wins)
 
     # Startzeit
-    log = run(["journalctl", "-b", "-t", "rasterd", "-o", "cat", "--no-pager"])
+    log = run(["journalctl", "-b", "-t", "onehumanity-os", "-o", "cat", "--no-pager"])
     m = re.search(r"Erste Shell-Anfrage an die API: ([0-9.]+) s nach Systemstart", log)
     check("Startzeit bis zur Shell im Log", m is not None)
     if m:
@@ -99,7 +99,7 @@ def main():
     for tid in list(tiles()):
         ctl("close", tid)
     ctl("layout", "halves")
-    sh(["systemctl", "stop", "raster-probe"])
+    sh(["systemctl", "stop", "onehumanity-os-probe"])
     os.makedirs(ARTIFACTS, exist_ok=True)
     with open(os.path.join(ARTIFACTS, "m7-messwerte.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")

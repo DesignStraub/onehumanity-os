@@ -1,0 +1,59 @@
+[Unit]
+Description=One Humanity OS Sitzung auf tty1 (Sway + Daemon, ohne Login-Manager)
+# Belegt tty1 statt der Anmeldeaufforderung.
+Conflicts=getty@tty1.service onehumanity-os-headless.service
+After=systemd-user-sessions.service systemd-logind.service getty@tty1.service
+Wants=systemd-logind.service
+
+[Service]
+Type=simple
+User=one
+Group=one
+# PAM-Sitzung auf tty1: logind gibt Sway (über libseat) Zugriff auf Grafik und Eingabe.
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+
+WorkingDirectory=/usr/local/lib/onehumanity-os
+# Fester Name im Journal: in der tty1-Sitzung landet der Prozess in der logind-Sitzung
+# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t onehumanity-os
+SyslogIdentifier=onehumanity-os
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os
+RuntimeDirectory=onehumanity-os
+RuntimeDirectoryMode=0700
+Environment=ONEHUMANITY_RUNTIME_DIR=/run/onehumanity-os
+Environment=XDG_SESSION_TYPE=wayland
+Environment=WLR_RENDERER=pixman
+Environment=ONEHUMANITY_STATE_DIR=/home/one/.local/state/onehumanity-os
+# Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
+Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
+Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/shell
+Environment=ONEHUMANITY_CTL=/usr/local/bin/onectl
+Environment=LANG=C.UTF-8
+Restart=always
+RestartSec=2
+
+# Härtung wie onehumanity-os-headless.service (gleiche Ausnahmen wegen der bwrap-Sandbox).
+NoNewPrivileges=yes
+ProtectSystem=strict
+# Home nur lesbar; beschreibbar ist nur das Zustandsverzeichnis.
+ProtectHome=read-only
+ReadWritePaths=/home/one/.local/state/onehumanity-os -/var/lib/raster
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
