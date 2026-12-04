@@ -85,6 +85,44 @@ class SlotRects(unittest.TestCase):
             L.slot_rects("full", Rect(0, 0, True, 100))
 
 
+class Gap(unittest.TestCase):
+    def test_halves_mit_abstand(self):
+        self.assertEqual(
+            L.slot_rects("halves", Rect(0, 40, 1280, 760), 12),
+            [Rect(12, 52, 622, 736), Rect(646, 52, 622, 736)])
+
+    def test_abstaende_gleich(self):
+        # Rand und Zwischenraum sind überall genau gap; keine Überlappung
+        for name in L.LAYOUT_NAMES:
+            for area in (Rect(0, 40, 1280, 760), Rect(1280, 0, 1919, 1081)):
+                rs = L.slot_rects(name, area, 12)
+                for r in rs:
+                    self.assertGreaterEqual(r.x - area.x, 12)
+                    self.assertGreaterEqual(r.y - area.y, 12)
+                    self.assertLessEqual(r.x + r.w, area.x + area.w - 12)
+                    self.assertLessEqual(r.y + r.h, area.y + area.h - 12)
+                for a in rs:
+                    for b in rs:
+                        if a is b:
+                            continue
+                        dx = max(b.x - (a.x + a.w), a.x - (b.x + b.w))
+                        dy = max(b.y - (a.y + a.h), a.y - (b.y + b.h))
+                        self.assertTrue(dx == 12 or dy == 12 or max(dx, dy) > 12, (name, a, b))
+
+    def test_null_wie_vorher(self):
+        for name in L.LAYOUT_NAMES:
+            self.assertEqual(L.slot_rects(name, Rect(0, 0, 1280, 800), 0), L.slot_rects(name, Rect(0, 0, 1280, 800)))
+
+    def test_ungueltig(self):
+        for g in (-2, 3, 1.0, True, 700):
+            with self.assertRaises(ValueError):
+                L.slot_rects("full", Rect(0, 0, 1280, 800), g)
+
+    def test_arrange(self):
+        p = L.arrange("full", Rect(0, 40, 1280, 760), [("a", 0)], gap=12)
+        self.assertEqual(p["a"].rect, Rect(12, 52, 1256, 736))
+
+
 class NextFree(unittest.TestCase):
     def test_empty(self):
         for name in L.LAYOUT_NAMES:

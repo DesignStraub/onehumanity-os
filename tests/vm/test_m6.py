@@ -88,7 +88,7 @@ def main():
     check("Layout wiederhergestellt (quarters)", layout_of() == "quarters")
     new = {t["url"]: t["id"] for t in tiles().values()}
     check("Kacheln sitzen wieder in ihren Feldern (get_tree)",
-          wait_tile_rect(new[TEST + "/A.html"], (0, 40, 640, 380)) and wait_tile_rect(new[TEST + "/C.html"], (0, 420, 640, 380)))
+          wait_tile_rect(new[TEST + "/A.html"], (12, 52, 622, 362)) and wait_tile_rect(new[TEST + "/C.html"], (12, 426, 622, 362)))
     check("Inhalt füllt die Felder", wait_painted(), unpainted_tiles())
     screenshot("m6-1-geladen")
 

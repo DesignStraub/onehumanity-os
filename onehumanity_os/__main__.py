@@ -111,7 +111,15 @@ def main():
         # Token im URL-Fragment: wird nie an einen Server gesendet und taucht in keinem Log auf.
         return "http://127.0.0.1:%d/#token=%s&output=%s" % (port, token, quote(output, safe=""))
 
-    core = Core(comp, make_process, port, shell_url, default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
+    try:
+        gap = int(os.environ.get("ONEHUMANITY_GAP", "12"))
+    except ValueError:
+        gap = -1
+    if gap < 0 or gap > 64 or gap % 2:
+        log.error("ONEHUMANITY_GAP muss eine gerade Zahl 0..64 sein")
+        return 2
+    core = Core(comp, make_process, port, shell_url, gap=gap,
+                default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
     from . import commands
     from .favorites import Favorites

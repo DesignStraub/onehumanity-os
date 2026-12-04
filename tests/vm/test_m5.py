@@ -10,10 +10,11 @@ from lib import (RT, TEST, check, ctl, finish, info, restart_service, screenshot
                  visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
 
 WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
-L_HALF = (0, 40, 640, 760)
-R_HALF = (640, 40, 640, 760)
-L2_HALF = (1280, 40, 640, 760)
-R2_HALF = (1920, 40, 640, 760)
+# Abstand 12 px rundum und zwischen den Kacheln
+L_HALF = (12, 52, 622, 736)
+R_HALF = (646, 52, 622, 736)
+L2_HALF = (1292, 52, 622, 736)
+R2_HALF = (1926, 52, 622, 736)
 
 
 def key(*args):

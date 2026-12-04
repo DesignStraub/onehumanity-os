@@ -38,6 +38,7 @@ Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/ap
 | `cog` | M2 | Webview je Kachel und für die Shell (WPE WebKit), siehe `docs/webview.md` |
 | `wtype` | M4 | Nur Tests: tippt Tastenkürzel über Wayland, um die Sway-Bindungen zu prüfen |
 | `dnsmasq-base` | Werbeblocker | Nur das Programm `dnsmasq` (ohne Dienst-Paket und ohne Konfiguration aus Debian). Sperrt die Domains der uBlock-Origin-Standardlisten per DNS für das ganze System, mit Subdomains, ohne Kosten je Kachel. Die Unit `onehumanity-os-dns.service` kommt von uns. |
+| `fonts-inter-variable` | Design | Schrift Inter (eine variable TTF-Datei, 1,7 MB, keine Abhängigkeiten) für eine klare, ruhige Oberfläche. Die Shell nutzt sie per CSS; Webseiten behalten ihre eigenen Schriften. |
 | `seatd` | E2 | Vergibt Grafik- und Eingabegeräte an Sway ohne PAM/logind-Sitzung. Nötig, weil die Netzsperre die eigene cgroup des Dienstes braucht (eine PAM-Sitzung verschiebt den Prozess in `session-N.scope`). Ein Paket, keine weiteren Abhängigkeiten (`libseat1` ist schon da). |
 | (147 Abhängigkeiten) | M2 | von apt aufgelöst, u. a. `libwpewebkit-2.0-1`, `libwlroots-0.18`, `bubblewrap` (Browser-Sandbox), `xdg-dbus-proxy`, Mesa, Schriften `fonts-dejavu-core` |
 

@@ -132,7 +132,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **F3 – Popups** – zuerst prüfen, was `cog` 0.18 bei `window.open` und `<input type=file>` tut (eigenes Fenster? gleiches Fenster? blockiert?). Danach Teilung 60/40 entlang der längeren Seite, Reiter-Fallback unter 640 × 480, ein Popup-Bereich je Kachel, Zuordnung über PID. Domain im Rahmen nur, wenn sicher ermittelbar.
 
-**F4 – Zentrale Suche** – zuerst prüfen: `bindsym --release Super_L` in Sway 1.10; sonst Super+Leertaste. System-Seite als einzige erlaubte Überlagerung, Quellen lokal, Enter/Shift+Enter.
+**F4 – Zentrale Suche als Dialog-Webview** (Wunsch vom 4.12., vorgezogen): Die Suchleiste der Shell wird eine eigene System-Webview (eigener Prozess, eigenes Token, außerhalb der Web-cgroup). Sie liegt unsichtbar bereit und wird per Taste in den Vordergrund geholt – zentriert über den Kacheln, wie ein Dialog (Escape oder Klick daneben schließt). Vorschläge aus Systemeinstellungen, Favoriten, offenen Kacheln und Webseiten (DuckDuckGo). Taste: Tab allein geht nicht – Webseiten brauchen Tab für Formulare; daher Super+Tab (und, wenn Sway 1.10 es zuverlässig kann, Super allein mit `--release`). Wird in der VM geprüft. Enter öffnet, Shift+Enter im aktiven Feld.
 
 **F5 – Einstellungen** – eigener kleiner root-Dienst mit festen Befehlen nur über Unix-Socket (nur der Daemon darf verbinden). Backends nach Prüfung in der VM: WLAN `iwd` (D-Bus-API, Passwort nie als Argument), Ton ALSA oder PipeWire (schlankste, die funktioniert), Helligkeit `/sys/class/backlight`, Energie `systemctl`/sysfs. Test-Backend für "nicht verfügbar". Auf echter Hardware ungetestet – wird gekennzeichnet.
 
@@ -142,9 +142,11 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **W – Werbeblocker** (erledigt): uBlock-Origin-Standardlisten (+ Peter Lowe) als DNS-Sperre mit dnsmasq vor resolved, täglich aktualisiert. Entscheidung und Messwerte (WebKit-Filter verworfen) in `onehumanity_os/adblock.py` und `docs/security.md`.
 
-**D – Design** (nächster Schritt): klarer, ruhiger Look im Apple-Stil, Abstände zwischen den Kacheln, runde Ecken (falls Sway/Paket es hergibt), saubere Schrift.
+**D – Design** (erledigt): heller, ruhiger Look im Apple-Stil, 12 px Abstand zwischen den Kacheln und zum Rand (in der reinen Layout-Funktion, `ONEHUMANITY_GAP`), Schrift Inter, runde Bedienelemente in der Shell. Runde Fensterecken gehen mit Debians Sway nicht (nur der Fork swayfx kann das, nicht in Debian) – Kacheln bleiben eckig.
 
-**Entschieden:** Standard-Suchmaschine DuckDuckGo. Reihenfolge: W, D, dann E3–E6, dann F3–F7.
+**D2 – Startbild** (Wunsch vom 4.12., nächster Schritt): statt Kernel-Meldungen das One-Humanity-Herz in der Mitte und darunter ein runder Fortschrittsbalken, ähnlich Apple. Weg: Plymouth (Debian-Paket) mit eigenem Script-Thema, `quiet splash` in der Kernel-Zeile. Logo-Datei kommt aus dem One-Humanity-Projekt.
+
+**Entschieden:** Standard-Suchmaschine DuckDuckGo. Reihenfolge: W, D, D2, F4 (Suchdialog), dann E3–E6, dann F3, F5–F7.
 
 **Offene Fragen an dich** (beantwortet: 1 = DuckDuckGo; 2 und 3 = OK)
 1. Standard-Suchmaschine für "Im Web suchen" (Vorschlag: DuckDuckGo).

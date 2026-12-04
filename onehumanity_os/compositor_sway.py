@@ -56,6 +56,8 @@ class SwayCompositor(Compositor):
             "focus_on_window_activation none",
             "mouse_warping none",
             "for_window [all] floating enable, border none",
+            # Hintergrund zwischen den Kacheln (Abstände). Ecken runden kann Debians Sway nicht.
+            "output * bg #e8e8ed solid_color",
         ]
         if self.headless:
             for name, w, h, x, y in HEADLESS_OUTPUTS:

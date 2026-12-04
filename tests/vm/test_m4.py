@@ -11,12 +11,12 @@ from lib import (PORT, RT, SERVICE, TEST, bad, check, ctl, finish, http, info, o
                  state, tiles, visible_overlaps, wait_tile_rect, wait_until, window_of_tile, windows)
 
 H = 40  # Höhe der Shell-Leiste
-AREA_Y, AREA_H = H, 800 - H
-HALF_L = (0, AREA_Y, 640, AREA_H)
-HALF_R = (640, AREA_Y, 640, AREA_H)
-QUARTERS = [(0, 40, 640, 380), (640, 40, 640, 380), (0, 420, 640, 380), (640, 420, 640, 380)]
-COLUMNS = [(0, 40, 426, 760), (426, 40, 427, 760), (853, 40, 427, 760)]
-FULL = (0, 40, 1280, 760)
+# Fläche darunter: (0, 40, 1280, 760), Abstand 12 px rundum und zwischen Kacheln
+HALF_L = (12, 52, 622, 736)
+HALF_R = (646, 52, 622, 736)
+QUARTERS = [(12, 52, 622, 362), (646, 52, 622, 362), (12, 426, 622, 362), (646, 426, 622, 362)]
+COLUMNS = [(12, 52, 410, 736), (434, 52, 411, 736), (857, 52, 411, 736)]
+FULL = (12, 52, 1256, 736)
 WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 
 
@@ -79,7 +79,10 @@ def main():
           and wait_tile_rect(a["id"], COLUMNS[0]))
     key("-M", "ctrl", "-M", "alt", "1", "-m", "alt", "-m", "ctrl")
     check("Tastenkürzel Strg+Alt+1 -> full", wait_until(lambda: layout_of() == "full", 5))
-    vis = [w for w in windows() if not w["scratch"] and w["rect"] != (0, 0, 1280, H)]
+    def visible():
+        return [w for w in windows() if not w["scratch"] and w["rect"] != (0, 0, 1280, H)]
+    wait_until(lambda: [w["rect"] for w in visible()] == [FULL], 5)  # Layout-Wechsel braucht einen Moment in Sway
+    vis = visible()
     check("full: genau eine Kachel sichtbar, Vollfläche", len(vis) == 1 and vis[0]["rect"] == FULL, vis)
 
     token = shell_token()

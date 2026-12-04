@@ -51,15 +51,28 @@ def slot_count(layout):
     return len(LAYOUTS[layout])
 
 
-def slot_rects(layout, area):
+def _check_gap(gap, area):
+    if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0 or gap % 2:
+        raise ValueError("Abstand muss eine gerade ganze Zahl >= 0 sein")
+    need = MAX_SLOTS + gap * (MAX_SLOTS + 1)  # jedes Feld mindestens 1 Pixel
+    if area[2] < need or area[3] < need:
+        raise ValueError("Abstand zu groß für die Fläche")
+
+
+def slot_rects(layout, area, gap=0):
     """Rechtecke aller Felder eines Layouts in der Fläche `area` (x, y, w, h).
 
     Kanten werden aus Bruchteilen mit Abrunden berechnet. Benachbarte Felder
     teilen sich dieselbe Kante, daher entstehen weder Lücken noch Überlappungen.
+    gap (gerade): Abstand in Pixeln zwischen den Feldern und zum Rand. Dazu wird
+    die Fläche um gap/2 verkleinert und danach jedes Feld um gap/2 – so sind
+    äußere und innere Abstände gleich groß.
     """
     _check_layout(layout)
     _check_area(area)
-    ax, ay, aw, ah = area
+    _check_gap(gap, area)
+    g = gap // 2
+    ax, ay, aw, ah = area[0] + g, area[1] + g, area[2] - gap, area[3] - gap
 
     def ex(f):
         return ax + int(F(f) * aw)  # int() rundet positive Brüche ab
@@ -70,7 +83,7 @@ def slot_rects(layout, area):
     out = []
     for x0, y0, x1, y1 in LAYOUTS[layout]:
         left, top, right, bottom = ex(x0), ey(y0), ex(x1), ey(y1)
-        out.append(Rect(left, top, right - left, bottom - top))
+        out.append(Rect(left + g, top + g, right - left - gap, bottom - top - gap))
     return out
 
 
@@ -96,7 +109,7 @@ def next_free_slot(layout, used_slots):
     return None
 
 
-def arrange(layout, area, tiles, active=None):
+def arrange(layout, area, tiles, active=None, gap=0):
     """Berechnet die Platzierung aller Kacheln einer Ausgabe.
 
     tiles:  Folge von (tile_id, slot) in Öffnungsreihenfolge.
@@ -105,7 +118,7 @@ def arrange(layout, area, tiles, active=None):
             die zuletzt geöffnete Kachel des Feldes oben.
     Rückgabe: {tile_id: Placement(rect, slot, visible)}
     """
-    rects = slot_rects(layout, area)
+    rects = slot_rects(layout, area, gap)
     active = active or {}
     groups = {}
     for tile_id, slot in tiles:

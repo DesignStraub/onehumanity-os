@@ -17,6 +17,8 @@ from .urlcheck import UrlError, check_url
 log = logging.getLogger("onehumanity_os.core")
 
 BAR_HEIGHT = 40
+# Design: heller, ruhiger Hintergrund hinter den Kacheln (auch Shell-Hintergrund)
+DESKTOP_BG = "#e8e8ed"
 MAX_TILES = 16
 DIRECTIONS = ("next", "prev", "other-output")
 
@@ -60,13 +62,14 @@ class Shell:
 
 
 class Core(EventHandler):
-    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves"):
+    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid."""
         self.comp = comp
         self.make_process = make_process
         self.api_port = api_port
         self.shell_url = shell_url
         self.default_layout = default_layout
+        self.gap = gap               # Abstand zwischen Kacheln und zum Rand (gerade Pixelzahl)
         self.lock = threading.RLock()
         self.cond = threading.Condition(self.lock)
         self.version = 0
@@ -146,7 +149,8 @@ class Core(EventHandler):
         except ApiError:
             return
         tiles = self._tiles_on(name)
-        place = L.arrange(self.layouts[name], self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(name))
+        place = L.arrange(self.layouts[name], self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(name),
+                          self.gap)
         # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
         for t in tiles:
             p = place[t.id]
@@ -201,7 +205,7 @@ class Core(EventHandler):
         self.shells[name] = s
         s.win = None
         s.applied = None
-        s.proc = self.make_process("shell-" + name, self.shell_url(name), "#1b2330", self._on_process_exit)
+        s.proc = self.make_process("shell-" + name, self.shell_url(name), DESKTOP_BG, self._on_process_exit)
         s.proc.start()
         log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
 
@@ -370,7 +374,8 @@ class Core(EventHandler):
             for o in self.outputs:
                 lay = self.layouts[o.name]
                 tiles = self._tiles_on(o.name)
-                place = L.arrange(lay, self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(o.name))
+                place = L.arrange(lay, self._area(o), [(t.id, t.slot) for t in tiles],
+                                  self.active.get(o.name), self.gap)
                 outs.append({
                     "name": o.name,
                     "rect": {"x": o.x, "y": o.y, "w": o.w, "h": o.h},

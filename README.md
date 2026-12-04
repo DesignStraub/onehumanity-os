@@ -12,6 +12,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Netzsperre: Web-Kacheln erreichen weder Loopback noch private Netze (nftables je cgroup).
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
+- Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken kann Debians Sway nicht; nur die Bedienelemente der Shell sind rund.
 
 ## Aufbau
 
@@ -90,7 +91,7 @@ Screenshots: `artifacts/m7-1-nach-start.png`, `m7-2-eine-kachel.png`, `m7-3-vier
 
 Siehe `docs/security.md`, Abschnitt "Offene Punkte". Kurz:
 - Kacheln teilen sich die UID mit Sway und dem Daemon.
-- Kacheln erreichen das LAN und Loopback (außer dem API-Port).
+- Kacheln erreichen weder Loopback noch private Netze (Netzsperre); siehe Grenzen der DNS-Sperre in `docs/security.md`.
 - `cog` stürzt bei SIGTERM ab.
 - `grim` und `wtype` sind nur Test-Werkzeuge.
 - Kein eigenes Image: Das MVP baut auf dem Debian-Cloud-Image auf.
