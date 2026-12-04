@@ -29,6 +29,15 @@ Die cloud-init-Seed-ISO entsteht mit dem macOS-eigenen `hdiutil makehybrid`. Es 
 
 **Stand M1: 324 Pakete installiert** (321 aus dem Image + 3).
 
+Ab M2 (alle mit `--no-install-recommends`):
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `sway` | M2 | Wayland-Compositor (wlroots), läuft headless für Tests und auf tty1 |
+| `grim` | M2 | Screenshots für die automatischen Tests |
+| `cog` | M2 | Webview je Kachel und für die Shell (WPE WebKit), siehe `docs/webview.md` |
+| (147 Abhängigkeiten) | M2 | von apt aufgelöst, u. a. `libwpewebkit-2.0-1`, `libwlroots-0.18`, `bubblewrap` (Browser-Sandbox), `xdg-dbus-proxy`, Mesa, Schriften `fonts-dejavu-core` |
+
 ## Abgeschaltet
 
 | Was | Grund |

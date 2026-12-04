@@ -1,0 +1,27 @@
+# Webview-Entscheidung (M2)
+
+**Entscheidung: `cog` 0.18.4 (WPE WebKit 2.0) aus Debian 13.**
+
+## Geprüft
+- `apt-cache policy cog` in Trixie arm64: Version `0.18.4-1+b1` aus dem Hauptarchiv.
+- Läuft unter Sway 1.10.1 headless (`WLR_BACKENDS=headless`, `WLR_RENDERER=pixman`), Plattform `-P wl`, ohne GPU. Screenshot: `artifacts/m2-erste-kachel.png`.
+- Fenster reagiert auf `resize set` + `move absolute position` (Reihenfolge wichtig: erst Größe, dann Position, sonst skaliert Sway um den Mittelpunkt).
+- Sway meldet die PID des cog-UI-Prozesses am Fenster. Darüber ordnet der Daemon Fenster ↔ Kachel zu.
+- **Sandbox:** Der WebProcess läuft ohne weitere Optionen in `bwrap` (Paket `bubblewrap`, kommt als Abhängigkeit mit). Ein Abschalten ist nicht vorgesehen.
+- **Profil:** cog/WebKit schreibt nach `$HOME/.local/share/wpe`, `$HOME/.cache/wpe`, `$HOME/.local/share/pki`. Der Daemon setzt daher pro Kachel `HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` auf ein eigenes Verzeichnis unter `$XDG_RUNTIME_DIR` (tmpfs).
+- **Auffällig:** cog stürzt beim Beenden per SIGTERM mit Segfault ab (reproduzierbar, 4 von 4). Für den Betrieb unkritisch – der Prozess ist danach weg –, aber unschön; offen in `docs/security.md`.
+
+## Messung: RAM je Kachel (PSS inkl. aller Kindprozesse)
+VM: 4 vCPU, 4 GiB, Sway headless 1280×800, eine einzelne Kachel, 12 s nach Start gemessen, je zwei Läufe.
+Rohdaten: `artifacts/m2-webview-ram.txt` (Skript `tests/vm/measure_webview.sh`).
+
+| Seite | cog (WPE) | Chromium 156 `--app` | Prozesse cog / Chromium |
+|---|---|---|---|
+| lokale Testseite | 276 MiB | 395 MiB | 5 / 9 |
+| de.wikipedia.org/wiki/Linux | 438 MiB | 488 MiB | 5 / 9 |
+
+Zusätzliche Pakete: cog + sway + grim = 150 Pakete; Chromium allein bringt weitere 57 Pakete und ~600 MB Plattenplatz.
+
+Hinweis: PSS einer **einzelnen** Kachel enthält die geteilten Bibliotheken fast vollständig. Weitere Kacheln teilen sie sich; den Zuwachs je Kachel misst M7 (0/1/4 Kacheln).
+
+Chromium wurde nach der Messung wieder entfernt.
