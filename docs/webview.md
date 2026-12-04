@@ -26,6 +26,18 @@ Hinweis: PSS einer **einzelnen** Kachel enthält die geteilten Bibliotheken fast
 
 Chromium wurde nach der Messung wieder entfernt.
 
+## Messwerte F7 (frische VM, `test_m7.sh`, 5.12.2026)
+
+| | MVP (M7) | jetzt (nach E1–E6, F1–F6) |
+|---|---|---|
+| Oberfläche ohne Kachel (PSS `one`) | 284 MiB | 428 MiB |
+| mit 1 Kachel | 429 MiB | 567 MiB |
+| mit 4 Kacheln | – | 958 MiB (System belegt 1226 MiB) |
+| Start bis zur Shell (ab Kernelstart) | – | 5,0 s (`systemd-analyze`: 4,7 s) |
+| Pakete | 476 (E2) | 487 (+ `alsa-utils` mit 4 Bibliotheken, `iwd`, `libell0`) |
+
+Die +144 MiB ohne Kachel sind die zwei Prozesse, die seit F4 bzw. „System-Ebene“ immer laufen: die Such-Webview (liegt versteckt bereit, damit Super sofort öffnet) und die System-Ebene (runde Ecken, Fokusrahmen, Ziehen). Je weitere Kachel kommen etwa 130 MiB dazu (eigener WebKit-Prozess je Kachel – gewollt, Abschottung). Leerlauf: zusammen etwa 3,5 % eines Kerns mit vier Kacheln (davon die Vorlagen-Kachel mit Sekundenuhr den größten Teil). Mögliche Einsparung: die Such-Webview erst beim ersten Öffnen starten (kostet beim ersten Mal ca. 1 s) – nicht umgesetzt, weil die Suche sofort da sein soll.
+
 ## Popups, neue Fenster und Dateiauswahl (F3)
 
 Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, echte Mausklicks):

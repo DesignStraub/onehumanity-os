@@ -144,7 +144,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **F6 – Dateien** (erledigt, `test_dateien.py`, `test_dateien_api.py`, `test_f6.py`; Downloads und Uploads gehen mit cog nicht, PDF ohne Vorschau – siehe `docs/webview.md`) – System-Kachel, Wurzel `~/Dateien` mit "Eingang", Pfad-Prüfung (keine `/`, `..`, Steuerzeichen; aufgelöster Pfad innerhalb, `O_NOFOLLOW`/`openat`), Papierkorb 30 Tage, Vorschau Bild/PDF/Text. Downloads der Kacheln nach "Eingang" (prüfen, wie `cog` Downloads behandelt).
 
-**F7 – Doku, Messwerte, offene Sicherheitspunkte.**
+**F7 – Doku, Messwerte, offene Sicherheitspunkte** (erledigt: Messwerte in `docs/webview.md`, Doku in `api.md`, `security.md`, `shortcuts.md`, `packages.md`, `CLAUDE.md`).
 
 **W – Werbeblocker** (erledigt): uBlock-Origin-Standardlisten (+ Peter Lowe) als DNS-Sperre mit dnsmasq vor resolved, täglich aktualisiert. Entscheidung und Messwerte (WebKit-Filter verworfen) in `onehumanity_os/adblock.py` und `docs/security.md`.
 
