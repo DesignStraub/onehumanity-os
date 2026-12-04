@@ -79,9 +79,37 @@
     $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
   }
 
+  // Domain der aktiven Kachel (Schutz vor Täuschung: cog öffnet Popups im selben Fenster).
+  // URL.hostname liefert IDN als Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf.
+  let adrKey = "";
+  function renderAdresse(o) {
+    const t = o && o.tiles.find((x) => x.id === state.focused_tile);
+    let host = "", unsicher = false, voll = "";
+    if (t && t.art === "web") {
+      try {
+        const u = new URL(t.current_url || t.url);
+        host = u.hostname.replace(/^www\./, "");
+        unsicher = u.protocol !== "https:";
+        voll = u.origin;
+      } catch (e) { host = ""; }
+    } else if (t && t.art === "vorlage") {
+      host = "Vorlage";
+    }
+    const k = host + "|" + unsicher;
+    if (k === adrKey) return;
+    adrKey = k;
+    const a = $("adresse");
+    a.textContent = host;
+    a.classList.toggle("unsicher", unsicher);
+    $("suche").classList.toggle("mit-adresse", !!host);
+    $("suche").title = (host ? (unsicher ? "Unverschlüsselt: " : "") + voll + " – " : "") +
+      "Suchen (Super antippen oder Super+Leertaste)";
+  }
+
   function render() {
     renderHinweis();
     const o = state.outputs.find((x) => x.name === output) || null;
+    renderAdresse(o);
     // Nur Aufteilungen anbieten, die zur Zahl der offenen Kacheln passen (mind. eine, aktive immer).
     const felder = state.layout_felder || {};
     const n = Math.max(1, o ? o.tiles.length : 0);

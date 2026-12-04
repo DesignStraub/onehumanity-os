@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, check, ctl, finish, reports, restart_service, screenshot, sh,  # noqa: E402
+from lib import (TEST, _pixels, check, ctl, finish, reports, restart_service, screenshot, sh,  # noqa: E402
                  start_probe_server, swaymsg, tiles, wait_painted, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,6 +48,18 @@ def neue(vorher, schluessel):
     return [x[schluessel] for x in reports()[vorher:] if schluessel in x]
 
 
+def warnfarbe_im_dock():
+    """Das Dock zeigt die Adresse der aktiven Kachel; http erscheint in Warnfarbe (#b25000)."""
+    w, h, raw = _pixels()
+    n = 0
+    for y in range(h - 44, h - 12):
+        for x in range(w // 2 - 300, w // 2 + 100):
+            i = (y * w + x) * 3
+            r, g, b = raw[i], raw[i + 1], raw[i + 2]
+            n += r > 150 and 60 < g < 130 and b < 70
+    return n > 20
+
+
 def main():
     print("F3 – Popups und Dateiauswahl")
     start_probe_server()
@@ -71,6 +83,7 @@ def main():
     time.sleep(1)
     check("kein neues Fenster in Sway", fenster() == f0, (f0, fenster()))
     check("weiterhin genau eine Kachel", len(tiles()) == 1, tiles())
+    check("Dock zeigt die Adresse (http in Warnfarbe)", wait_until(warnfarbe_im_dock, 5))
     screenshot("f3-1-window-open")
 
     # Alt+← zurück

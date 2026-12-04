@@ -29,7 +29,13 @@ button:hover { background: rgba(0, 0, 0, .06); }
 button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
 .trenner { width: 1px; height: 20px; background: rgba(0, 0, 0, .12); flex: none; }
 
-#suche { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; }
+#suche { min-width: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+#suche.mit-adresse { background: rgba(0, 0, 0, .05); padding: 0 12px 0 11px; }
+#suche.mit-adresse:hover { background: rgba(0, 0, 0, .08); }
+#adresse { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--fg); }
+#adresse:empty { display: none; }
+#adresse.unsicher { color: var(--warn); }
+#adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
 .lupe { width: 12px; height: 12px; border: 2px solid var(--dim); border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
 .lupe::after {
   content: ""; position: absolute; width: 2px; height: 5px; background: var(--dim);

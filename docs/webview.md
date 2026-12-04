@@ -42,4 +42,4 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 **Grenzen, die Nutzer merken:**
 - Anmelde-Popups, die über `window.opener.postMessage` an die Ausgangsseite zurückmelden (manche „Mit X anmelden“-Knöpfe), funktionieren nicht. Anmeldungen per Weiterleitung (die meisten) funktionieren.
 - Datei-Uploads sind nicht möglich. Ein eigener Auswahldialog bräuchte eine Änderung an cog (C, eigener Build) – nicht ohne Rückfrage.
-- Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt die Leiste die Domain der Kachel; eine eigene Anzeige im Popup-Rahmen entfällt.
+- Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt das Dock links im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.
