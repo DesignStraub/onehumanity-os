@@ -147,8 +147,11 @@ class SucheRein(unittest.TestCase):
         quellen = {"dateien": [{"ordner": "Eingang", "name": "brief%d.txt" % i, "anzeige": "brief%d" % i,
                                 "typ": "text"} for i in range(20)]}
         self.assertEqual([v for v in suche.vorschlaege("", quellen) if v["art"] == "datei"], [])
-        n = len([v for v in suche.vorschlaege("brief", quellen, limit=50) if v["art"] == "datei"])
-        self.assertEqual(n, 8)
+        v = [v for v in suche.vorschlaege("brief", quellen, limit=50) if v["art"] == "datei"]
+        self.assertEqual(len(v), 8)
+        self.assertEqual(v[0]["detail"], "Text · Eingang")
+        # Ordnername allein ist kein Treffer
+        self.assertEqual([v for v in suche.vorschlaege("eingang", quellen, limit=50) if v["art"] == "datei"], [])
         self.assertIn("dateien.oeffnen", suche.BEFEHLE)
 
 

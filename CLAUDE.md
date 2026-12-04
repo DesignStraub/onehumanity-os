@@ -18,6 +18,8 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 
 ## Architekturregel (verbindlich)
 - Shell und Apps sprechen nur mit der System-API des Daemons. Nur der Daemon spricht mit Sway oder Linux.
+- Was root braucht (Ton, Helligkeit, WLAN, Energie), macht nur der Einstellungs-Dienst (`einstellungen_dienst.py`): feste Befehle, Unix-Socket, nur der Daemon (UID `one`) darf verbinden.
+- System-Kacheln (Vorlage, Dateien, Einstellungen) sind Seiten des Daemons mit eigenem Token und eigener Rolle; sie liegen nicht in der Web-cgroup.
 - Sämtlicher Sway-Code liegt in `compositor_sway.py` hinter einer kleinen Schnittstelle.
 - Die Layout-Logik ist eine reine Funktion (Layout, Bildschirmgröße, Kacheln → Rechtecke), kennt Sway nicht, hat Unit-Tests.
 - System-API dokumentiert in `docs/api.md`.

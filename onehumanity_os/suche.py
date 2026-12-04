@@ -49,6 +49,9 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
 ]
 
 
+DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "video": "Video", "archiv": "Archiv",
+               "dokument": "Dokument"}
+
 # Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
@@ -155,10 +158,11 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an)
     n_dateien = 0
     for d in quellen.get("dateien", []) if q else []:
-        p = _punkte(q, d["anzeige"], d["name"], d["ordner"])
+        p = _punkte(q, d["anzeige"], d["name"])      # nur der Name, nicht der Ordner
         if p > 0 and n_dateien < 8:
             n_dateien += 1
-            add(p, 3, {"art": "datei", "titel": d["anzeige"], "detail": "Datei · %s · %s" % (d["ordner"], d["typ"]),
+            add(p, 3, {"art": "datei", "titel": d["anzeige"],
+                       "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"]),
                        "befehl": "dateien.oeffnen", "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,

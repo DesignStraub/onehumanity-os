@@ -148,7 +148,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **W – Werbeblocker** (erledigt): uBlock-Origin-Standardlisten (+ Peter Lowe) als DNS-Sperre mit dnsmasq vor resolved, täglich aktualisiert. Entscheidung und Messwerte (WebKit-Filter verworfen) in `onehumanity_os/adblock.py` und `docs/security.md`.
 
-**D – Design** (erledigt): heller, ruhiger Look im Apple-Stil, 12 px Abstand zwischen den Kacheln und zum Rand (in der reinen Layout-Funktion, `ONEHUMANITY_GAP`), Schrift Inter, runde Bedienelemente in der Shell. Runde Fensterecken gehen mit Debians Sway nicht (nur der Fork swayfx kann das, nicht in Debian) – Kacheln bleiben eckig.
+**D – Design** (erledigt): heller, ruhiger Look im Apple-Stil, 12 px Abstand zwischen den Kacheln und zum Rand (in der reinen Layout-Funktion, `ONEHUMANITY_GAP`), Schrift Inter, runde Bedienelemente in der Shell. Runde Fensterecken kann Debians Sway nicht (nur der Fork swayfx, nicht in Debian). Gelöst mit der eigenen System-Ebene (`ebene.py`, Layer-Shell): Sie zeichnet die runden Ecken und den Fokusrahmen über die Kacheln.
 
 **D2 – Startbild** (erledigt): Weltherz (`startbild/herz.svg`) hell auf Schwarz, darunter ein runder Fortschrittsbalken; Plymouth-Script-Thema, Bilder erzeugt `startbild/bilder.py` bei der Installation (nur Standardbibliothek). Kernel-Zeile `quiet splash … plymouth.ignore-serial-consoles` (sonst zeigt Plymouth wegen der seriellen Konsole nur Text). Die Sitzung beendet Plymouth mit `--retain-splash`: kein Konsolen-Text zwischen Startbild und Oberfläche.
 
