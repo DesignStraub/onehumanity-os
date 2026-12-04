@@ -34,7 +34,7 @@ packages:
   - nftables
   # M2: Compositor, Webview, Screenshots. wtype nur für automatische Tastatur-Tests.
   - sway
-  - cog
+  - cog   # 0.18.5 aus forky, siehe Pin oben
   # E2: Sitz-Verwaltung ohne PAM/logind-Sitzung (Netzsperre braucht die eigene cgroup)
   - seatd
   # Werbeblocker: DNS-Sperre (nur das Programm, kein Dienst-Paket; Unit kommt von uns)
@@ -56,6 +56,29 @@ write_files:
     content: |
       APT::Install-Recommends "false";
       APT::Install-Suggests "false";
+  # cog 0.18.4 (trixie) macht aus jedem Linksklick ein auxclick (Knöpfe reagieren nicht).
+  # 0.18.5 behebt das. Eng begrenzt: forky-Quelle, alles daraus gesperrt (-1) außer genau
+  # cog 0.18.5-1+b1. Alle Abhängigkeiten kommen weiter aus trixie. Begründung: docs/packages.md.
+  - path: /etc/apt/sources.list.d/onehumanity-os-forky.sources
+    owner: root:root
+    permissions: "0644"
+    content: |
+      Types: deb
+      URIs: mirror+file:///etc/apt/mirrors/debian.list
+      Suites: forky
+      Components: main
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+  - path: /etc/apt/preferences.d/onehumanity-os-forky
+    owner: root:root
+    permissions: "0644"
+    content: |
+      Package: cog
+      Pin: version 0.18.5-1+b1
+      Pin-Priority: 990
+
+      Package: *
+      Pin: release n=forky
+      Pin-Priority: -1
   # Programmpaket (Daemon, Shell, onectl, Units, install.sh; in dev auch die VM-Tests)
   - path: /var/lib/onehumanity-os-install/paket.tar.gz
     owner: root:root
