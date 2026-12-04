@@ -1,0 +1,45 @@
+# Pakete
+
+Regel: Nur Pakete aus den Debian-Repos, nur was das MVP wirklich braucht. Jedes hinzugefügte Paket hat hier eine Zeile Begründung.
+
+## Host (macOS, Homebrew)
+
+| Paket | Version | Grund |
+|---|---|---|
+| `qemu` | 11.1.4 | VM mit HVF starten (`qemu-system-aarch64`), Overlay-Disk anlegen (`qemu-img`), UEFI-Firmware (`edk2-aarch64-code.fd`) |
+
+Die cloud-init-Seed-ISO entsteht mit dem macOS-eigenen `hdiutil makehybrid`. Es ist kein weiteres Werkzeug nötig.
+
+## Basis-Image
+
+- Quelle: `https://cloud.debian.org/images/cloud/trixie/20261130-2678/debian-13-generic-arm64-20261130-2678.qcow2`
+  (cloud.debian.org leitet per HTTPS auf einen Debian-Spiegel um; die SHA512-Summe kommt direkt von cloud.debian.org).
+- SHA512: `cb7b8eeebba4ba932fbae212e4753d01ea6df1886d896ce8aee90200744bae7ef9b737de117ac9c3fd89b65a1c282f0fbaf3143769d00c619390c9c3117c052f`
+- Fest auf diesen Build gepinnt (`DEBIAN_BUILD` im Makefile), damit `make vm-up` reproduzierbar bleibt.
+- **Variante `generic` statt `genericcloud`:** `genericcloud` nutzt den Kernel `linux-image-cloud-arm64`. `generic` nutzt `linux-image-arm64`, der `virtio-gpu.ko` enthält (in der VM geprüft: `/lib/modules/6.12.118+deb13-arm64/kernel/drivers/gpu/drm/virtio/virtio-gpu.ko.xz`). Den brauchen wir für den sichtbaren Start.
+- Das Image bringt **321 Pakete** mit (laut Manifest `debian-13-generic-arm64.json`).
+
+## Von uns hinzugefügt (VM)
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `nftables` | M1 | Firewall mit Standard "eingehend verwerfen" |
+| `libnftables1` | M1 | Abhängigkeit von `nftables` |
+| `libjansson4` | M1 | Abhängigkeit von `libnftables1` |
+
+**Stand M1: 324 Pakete installiert** (321 aus dem Image + 3).
+
+## Abgeschaltet
+
+| Was | Grund |
+|---|---|
+| LLMNR und mDNS in `systemd-resolved` | Lauschten auf UDP 5355, werden nicht gebraucht |
+
+## Kandidaten zum Entfernen (später, nicht im MVP)
+
+Das Cloud-Image enthält Dinge, die ein Endgerät nicht braucht. Sie bleiben vorerst drin, weil cloud-init die VM-Einrichtung trägt und das MVP kein eigenes Image baut (siehe Auftrag: "Nicht im MVP: eigenes Image").
+
+- `cloud-init`, `cloud-guest-utils`, `cloud-image-utils`, `cloud-utils`, `cloud-initramfs-growroot`: nur für die VM-Einrichtung
+- `qemu-utils`: nicht zur Laufzeit nötig
+- `unattended-upgrades`: sinnvoll für Sicherheitsupdates, läuft aber als Dienst. Die Entscheidung kommt in `docs/security.md` (M7).
+- `openssh-server`: nur für Tests/Verwaltung, auf einem Endgerät abschaltbar
