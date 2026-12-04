@@ -17,6 +17,8 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus aufs Dock) |
 | Layout-Editor (in der Suche) | – | Raster aufziehen; Entf/× löscht ein Feld, Strg+Z das letzte, **Strg+Enter** speichert und wendet an, Escape zurück. Eigene Layouts haben keine Zifferntaste; sie liegen im Dock und in der Suche. |
+| Dateien-Kachel | – | ↑/↓ Datei wählen (Vorschau), **Entf** in den Papierkorb (im Papierkorb: wiederherstellen), **F2** umbenennen, **/** suchen, **Escape** Vorschau schließen |
+| Einstellungs-Kachel | – | Tab/Pfeiltasten wie in jeder Webseite; Neu starten und Ausschalten brauchen einen zweiten Klick innerhalb von 4 s |
 | Alt+← / Alt+→ | – | in cog eingebaut: in der aktiven Kachel zurück / vor (z. B. nach einem Popup, das cog im selben Fenster öffnet) |
 | Alt + Ziehen mit linker Maustaste | – | Kachel in ein anderes Feld ziehen; liegt dort eine Kachel, tauschen beide den Platz. Das Zielfeld wird beim Ziehen markiert. Alt+Klick erreicht Webseiten deshalb nicht. |
 
