@@ -49,16 +49,15 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 ### Bedienen (im QEMU-Fenster)
 
 - URL oben eingeben und Enter drücken: Die Kachel öffnet sich im nächsten freien Feld.
-- Tasten `Super` oder `Strg+Alt` plus:
-  - `1`–`5`: Layout
-  - `→` / `←`: Kachel ins nächste/vorige Feld
-  - `Shift+→`: auf den anderen Bildschirm
-  - `Tab`: nächster Reiter
-  - `q`: Kachel schließen
-  - `Enter`: zur Shell
+- Tastenkürzel (vollständig in `docs/shortcuts.md`):
+  - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
+  - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken
+  - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+Shift+→`: anderer Bildschirm
+  - `Super+Tab`: nächster Reiter; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste
+  - `Super+1`–`9` ist für Arbeitsräume reserviert
 
   In QEMU ist `Strg+Alt` meist bequemer, weil macOS `Super` (⌘) abfängt.
-- Kommandozeile in der VM (`make vm-ssh`, dann `sudo -u one XDG_RUNTIME_DIR=/run/onehumanity-os onectl state`). Siehe `docs/api.md`.
+- Kommandozeile in der VM (`make vm-ssh`, dann `sudo -u one XDG_RUNTIME_DIR=/run/onehumanity-os onectl befehle`). Jede Aktion ist ein Befehl, z. B. `onectl befehl kachel.oeffnen https://example.org/`. Siehe `docs/api.md`.
 
 ## Messwerte (VM: 4 vCPU, 4 GiB RAM, virtio-gpu 1280×800, pixman-Renderer)
 

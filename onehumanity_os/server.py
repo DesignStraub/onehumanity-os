@@ -38,14 +38,16 @@ STATIC = {
 }
 _ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
 _NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
+_CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
 
 
 class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
-    def __init__(self, core, workspaces=None):
+    def __init__(self, core, workspaces=None, registry=None):
         self.core = core
         self.ws = workspaces
+        self.reg = registry
         r = re.compile
         self.routes = [
             ("GET", r(r"^/api/state$"), self.get_state),
@@ -61,6 +63,8 @@ class Api:
             ("GET", r(r"^/api/workspaces$"), self.list_workspaces),
             ("POST", r(r"^/api/workspaces/%s$" % _NAME), self.save_workspace),
             ("POST", r(r"^/api/workspaces/%s/load$" % _NAME), self.load_workspace),
+            ("GET", r(r"^/api/befehle$"), self.list_commands),
+            ("POST", r(r"^/api/befehle/%s$" % _CMD), self.run_command),
         ]
 
     def handle(self, method, path, query, body):
@@ -134,6 +138,18 @@ class Api:
 
     def load_workspace(self, p, _q, _b):
         return 200, self._need_ws().load_saved(p["name"])
+
+    # --- Befehle (Registry) ---------------------------------------------
+    def _need_reg(self):
+        if self.reg is None:
+            raise ApiError(501, "not_available", "Befehle nicht verfügbar")
+        return self.reg
+
+    def list_commands(self, _p, _q, _b):
+        return 200, {"befehle": self._need_reg().list()}
+
+    def run_command(self, p, _q, body):
+        return 200, self._need_reg().call(p["cmd"], body)
 
 
 def _only(body, allowed, required=()):

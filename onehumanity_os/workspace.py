@@ -25,7 +25,8 @@ class Workspaces:
             "outputs": [{
                 "name": o["name"],
                 "layout": o["layout"],
-                "tiles": [{"url": t["url"], "slot": min(t["stored_slot"], o["slots"] - 1)} for t in o["tiles"]],
+                "tiles": [{"url": t.get("current_url") or t["url"], "slot": min(t["stored_slot"], o["slots"] - 1)}
+                          for t in o["tiles"]],
             } for o in snap["outputs"]],
         }
 
@@ -46,6 +47,11 @@ class Workspaces:
             f.write(data)
         os.replace(tmp, path)
         return {"saved": name}
+
+    def load_check(self, name):
+        """Prüft, ob ein gespeicherter Arbeitsraum existiert (ohne ihn zu laden)."""
+        if not os.path.isfile(self._path(name)):
+            raise not_found("Arbeitsraum %r gibt es nicht" % name)
 
     def load_saved(self, name):
         path = self._path(name)

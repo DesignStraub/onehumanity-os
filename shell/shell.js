@@ -37,6 +37,11 @@
     return data;
   }
 
+  // Aktionen laufen über das Befehlsmodell (dieselben Befehle wie Tastatur und onectl).
+  function befehl(name, params) {
+    return api("POST", "/api/befehle/" + encodeURIComponent(name), params || {});
+  }
+
   async function act(fn) {
     try { msg(""); await fn(); } catch (e) { msg(e.message); }
   }
@@ -72,7 +77,7 @@
       const b = el("button", { type: "button", title: LAYOUT_TITLE[name] + " – " + name }, [LAYOUT_LABEL[name] || name]);
       b.dataset.layout = name;
       b.setAttribute("aria-pressed", String(!!o && o.layout === name));
-      b.addEventListener("click", () => act(() => api("POST", "/api/outputs/" + encodeURIComponent(output) + "/layout", { layout: name })));
+      b.addEventListener("click", () => act(() => befehl("layout.setzen", { name: name, ausgabe: output })));
       lay.appendChild(b);
     });
 
@@ -81,7 +86,8 @@
     if (!o) return;
     o.tiles.slice().sort((a, b) => a.slot - b.slot).forEach((t) => {
       const path = "/api/tiles/" + encodeURIComponent(t.id);
-      const label = el("button", { type: "button", className: "label", title: t.url }, [labelOf(t.url)]);
+      const cur = t.current_url || t.url;
+      const label = el("button", { type: "button", className: "label", title: cur }, [labelOf(cur)]);
       label.addEventListener("click", () => act(() => api("POST", path + "/focus")));
       const next = el("button", { type: "button", title: "In nächstes Feld" }, ["→"]);
       next.addEventListener("click", () => act(() => api("POST", path + "/move", { direction: "next" })));
@@ -94,7 +100,38 @@
       chip.dataset.tile = t.id;
       box.appendChild(chip);
     });
+    renderFavorites();
   }
+
+  let favKey = "";
+  function renderFavorites() {
+    const f = state.favoriten || { liste: [], fehler: null };
+    const key = JSON.stringify(f);
+    if (key === favKey) return;  // Auswahl nicht bei jedem Zustand zurücksetzen
+    favKey = key;
+    const sel = $("fav-list");
+    const keep = sel.value;
+    sel.replaceChildren();
+    f.liste.forEach((fav, i) => {
+      const text = (i + 1) + " · " + (fav.typ === "raum" ? "Raum " + fav.name : (fav.titel || labelOf(fav.url)));
+      sel.appendChild(el("option", { value: String(i + 1), title: fav.typ === "raum" ? fav.name : fav.url }, [text]));
+    });
+    if (keep && Array.from(sel.options).some((o) => o.value === keep)) sel.value = keep;
+    if (f.fehler) msg(f.fehler);
+  }
+
+  function chosenFavorite() {
+    const n = parseInt($("fav-list").value, 10);
+    if (!n) throw new Error("Kein Favorit gewählt");
+    return n;
+  }
+
+  $("fav-add").addEventListener("click", () => act(async () => {
+    const r = await befehl("favorit.hinzufuegen");
+    msg((r.ergebnis.neu ? "Gemerkt als Favorit " : "Schon Favorit ") + r.ergebnis.nummer);
+  }));
+  $("fav-open").addEventListener("click", () => act(() => befehl("favorit.oeffnen", { nummer: chosenFavorite() })));
+  $("fav-del").addEventListener("click", () => act(() => befehl("favorit.entfernen", { nummer: chosenFavorite() })));
 
   async function refreshWorkspaces() {
     const r = await api("GET", "/api/workspaces");
@@ -110,7 +147,7 @@
     // Bequemlichkeit: ohne Schema https:// annehmen. Die Prüfung macht der Daemon.
     if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) url = "https://" + url;
     act(async () => {
-      await api("POST", "/api/tiles", { url: url, output: output });
+      await befehl("kachel.oeffnen", { url: url, ausgabe: output });
       $("url").value = "";
     });
   });
@@ -118,7 +155,7 @@
   $("ws-save").addEventListener("click", () => act(async () => {
     const name = $("ws-name").value.trim();
     if (!name) throw new Error("Name fehlt");
-    await api("POST", "/api/workspaces/" + encodeURIComponent(name));
+    await befehl("raum.speichern", { name: name });
     await refreshWorkspaces();
     msg("Gespeichert: " + name);
   }));
@@ -126,7 +163,7 @@
   $("ws-load").addEventListener("click", () => act(async () => {
     const name = $("ws-list").value;
     if (!name) throw new Error("Kein Arbeitsraum gewählt");
-    await api("POST", "/api/workspaces/" + encodeURIComponent(name) + "/load");
+    await befehl("raum.laden", { name: name });
   }));
 
   // Das URL-Feld hält den Fokus innerhalb der Seite. Bekommt die Shell den

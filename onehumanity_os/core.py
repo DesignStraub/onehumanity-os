@@ -40,7 +40,8 @@ def not_found(msg):
 class Tile:
     def __init__(self, tid, url, output, slot):
         self.id = tid
-        self.url = url
+        self.url = url              # Start-URL
+        self.current_url = url      # zuletzt festgeschriebene Navigation (von cog gemeldet, geprüft)
         self.output = output        # aktuelle Ausgabe
         self.home_output = output   # Ausgabe, auf die die Kachel zurückkehrt
         self.slot = slot            # gespeichertes Feld
@@ -79,6 +80,9 @@ class Core(EventHandler):
         self.shutting_down = False
         self.first_shell_request = None
         self._seq = 0
+        # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
+        # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
+        self.extra_state = {}
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -188,7 +192,7 @@ class Core(EventHandler):
     # Prozesse
     # ------------------------------------------------------------------
     def _start_tile(self, t):
-        t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit)
+        t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit, self._on_url)
         t.proc.start()
         log.info("Kachel %s gestartet (PID %s): %s", t.id, t.proc.pid, t.url)
 
@@ -200,6 +204,19 @@ class Core(EventHandler):
         s.proc = self.make_process("shell-" + name, self.shell_url(name), "#1b2330", self._on_process_exit)
         s.proc.start()
         log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
+
+    def _on_url(self, proc, url):
+        """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen."""
+        try:
+            url = check_url(url, blocked_ports=(self.api_port,))
+        except UrlError:
+            return
+        with self.lock:
+            for t in self.tiles.values():
+                if t.proc is proc and t.current_url != url:
+                    t.current_url = url
+                    self._bump()
+                    return
 
     def _on_process_exit(self, proc):
         with self.lock:
@@ -337,6 +354,17 @@ class Core(EventHandler):
     # System-API (von server.py aufgerufen)
     # ------------------------------------------------------------------
     def snapshot(self):
+        snap = self._snapshot()
+        for name, fn in self.extra_state.items():
+            snap[name] = fn()
+        return snap
+
+    def notify(self):
+        """Von außen (z. B. Favoriten geändert): Shells über Long-Poll informieren."""
+        with self.lock:
+            self._bump()
+
+    def _snapshot(self):
         with self.lock:
             outs = []
             for o in self.outputs:
@@ -351,6 +379,7 @@ class Core(EventHandler):
                     "tiles": [{
                         "id": t.id,
                         "url": t.url,
+                        "current_url": t.current_url,
                         "slot": place[t.id].slot,
                         "stored_slot": t.slot,
                         "visible": place[t.id].visible,
@@ -375,7 +404,7 @@ class Core(EventHandler):
                 if left <= 0:
                     break
                 self.cond.wait(left)
-            return self.snapshot()
+        return self.snapshot()
 
     def note_shell_request(self):
         """Misst die Startzeit: wann die erste Shell die API erreicht."""
@@ -421,6 +450,19 @@ class Core(EventHandler):
     def _check_slot(self, lay, slot):
         if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot < L.slot_count(lay):
             raise bad_request("bad_slot", "Feld muss 0..%d sein" % (L.slot_count(lay) - 1))
+
+    def active_tile(self):
+        """Die fokussierte Kachel (für Befehle ohne Kachel-Parameter)."""
+        with self.lock:
+            t = self.tiles.get(self.focused_tile)
+            if t is None:
+                raise ApiError(409, "no_tile", "Keine aktive Kachel")
+            return {"id": t.id, "url": t.url, "current_url": t.current_url,
+                    "output": t.output, "slot": self._eff(t)}
+
+    def slot_count_on(self, output=None):
+        with self.lock:
+            return L.slot_count(self.layouts[self._resolve_output(output)])
 
     def close_tile(self, tid):
         with self.lock:

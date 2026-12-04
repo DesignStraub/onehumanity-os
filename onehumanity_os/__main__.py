@@ -31,20 +31,32 @@ log = logging.getLogger("onehumanity_os")
 
 
 def bindings():
+    """Tastenkürzel -> onectl befehl ... (keine Logik in der Sway-Konfiguration).
+
+    Super (Mod4) ist die Hauptbelegung. Ctrl+Alt ist der Ersatz für Umgebungen,
+    in denen Super nicht ankommt (z. B. QEMU-Fenster auf macOS).
+    Super+1..9 ist für Arbeitsräume reserviert und deshalb hier nicht belegt.
+    Übersicht: docs/shortcuts.md
+    """
     out = []
+
+    def b(keys, *args):
+        out.append((keys, ["befehl"] + list(args)))
+
     for i, name in enumerate(L.LAYOUT_NAMES, 1):
-        for mod in ("Mod4", "Ctrl+Alt"):
-            out.append(("%s+%d" % (mod, i), ["layout", name]))
+        b("Mod4+Ctrl+%d" % i, "layout.setzen", name)
+        b("Ctrl+Alt+%d" % i, "layout.setzen", name)
     for mod in ("Mod4", "Ctrl+Alt"):
-        out += [
-            ("%s+Right" % mod, ["move", "next"]),
-            ("%s+Left" % mod, ["move", "prev"]),
-            ("%s+Shift+Right" % mod, ["move", "other-output"]),
-            ("%s+Shift+Left" % mod, ["move", "other-output"]),
-            ("%s+Tab" % mod, ["tab"]),
-            ("%s+q" % mod, ["close"]),
-            ("%s+Return" % mod, ["shell"]),
-        ]
+        for n in range(1, 10):
+            b("%s+Shift+%d" % (mod, n), "favorit.oeffnen", str(n))
+        b("%s+m" % mod, "favorit.hinzufuegen")
+        b("%s+Right" % mod, "kachel.verschieben", "weiter")
+        b("%s+Left" % mod, "kachel.verschieben", "zurueck")
+        b("%s+Shift+Right" % mod, "kachel.verschieben", "andere-ausgabe")
+        b("%s+Shift+Left" % mod, "kachel.verschieben", "andere-ausgabe")
+        b("%s+Tab" % mod, "kachel.wechseln")
+        b("%s+q" % mod, "kachel.schliessen")
+        b("%s+Return" % mod, "leiste.fokus")
     return out
 
 
@@ -77,8 +89,9 @@ def main():
     comp.start()
     log.info("Sway läuft (Wayland: %s)", comp.wayland_display)
 
-    def make_process(key, url, bg, on_exit):
-        return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg, on_exit=on_exit)
+    def make_process(key, url, bg, on_exit, on_url=None):
+        return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
+                              on_exit=on_exit, on_url=on_url)
 
     def shell_url(output):
         # Token im URL-Fragment: wird nie an einen Server gesendet und taucht in keinem Log auf.
@@ -86,9 +99,15 @@ def main():
 
     core = Core(comp, make_process, port, shell_url, default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
-    from .workspace import Workspaces  # M6
+    from . import commands
+    from .favorites import Favorites
+    from .workspace import Workspaces
 
-    api = Api(core, Workspaces(core, ws_dir))
+    workspaces = Workspaces(core, ws_dir)
+    favorites = Favorites(state_dir, blocked_ports=(port,), on_change=core.notify)
+    core.extra_state["favoriten"] = favorites.state
+    registry = commands.build(core, workspaces, favorites)
+    api = Api(core, workspaces, registry)
     tcp = TcpServer(port, token, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):

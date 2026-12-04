@@ -108,6 +108,11 @@ def _no_duplicates(pairs):
 
 def parse(raw, blocked_ports=()):
     """Prüft Datei-Inhalt (bytes): Größe, UTF-8, JSON, Schema."""
+    return validate(load_json(raw), blocked_ports=blocked_ports)
+
+
+def load_json(raw):
+    """Größe, UTF-8, JSON ohne doppelte Schlüssel. Für alle Zustandsdateien."""
     if not isinstance(raw, (bytes, bytearray)):
         raise SchemaError("Datei: Bytes erwartet")
     if len(raw) > MAX_BYTES:
@@ -122,4 +127,4 @@ def parse(raw, blocked_ports=()):
         raise
     except ValueError as e:
         raise SchemaError("Datei: ungültiges JSON (%s)" % e)
-    return validate(obj, blocked_ports=blocked_ports)
+    return obj

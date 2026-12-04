@@ -48,8 +48,10 @@ input:focus, select:focus { border-color: var(--accent); outline: none; }
 .tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 1.5em; flex: 1 1 auto; text-align: left; }
 .tile .slot { color: var(--dim); font-size: 11px; padding-left: 6px; flex: none; }
 
-#ws { display: flex; gap: 4px; }
-#ws-name { width: 90px; }
-#ws-list { max-width: 110px; }
+#fav, #ws { display: flex; gap: 4px; flex: none; }
+#fav-list { width: 120px; }
+#fav-del { width: 24px; padding: 0; }
+#ws-name { width: 70px; }
+#ws-list { width: 90px; }
 
 #msg { color: var(--warn); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

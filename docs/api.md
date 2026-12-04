@@ -55,12 +55,17 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "outputs": [{
     "name": "HEADLESS-1", "rect": {"x": 0, "y": 0, "w": 1280, "h": 800},
     "layout": "halves", "slots": 2,
-    "tiles": [{"id": "t1", "url": "https://example.org/", "slot": 0, "stored_slot": 0,
+    "tiles": [{"id": "t1", "url": "https://example.org/", "current_url": "https://example.org/seite2",
+               "slot": 0, "stored_slot": 0,
                "visible": true, "home_output": "HEADLESS-1", "ready": true,
                "rect": {"x": 0, "y": 40, "w": 640, "h": 760}}]
-  }]
+  }],
+  "favoriten": {"liste": [{"typ": "kachel", "url": "https://example.org/", "feld": 0},
+                          {"typ": "raum", "name": "arbeit"}],
+                "fehler": null}
 }
 ```
+`url` = Start-URL. `current_url` = zuletzt festgeschriebene Navigation in der Kachel (siehe "Aktuelle URL" unten). `favoriten.fehler` enthält die Meldung, wenn `favoriten.json` ungültig ist (dann ist die Liste leer).
 `slot` = Feld im aktuellen Layout. `stored_slot` = gemerktes Feld (bleibt bei einem Wechsel auf ein kleineres Layout erhalten). `visible: false` = verdeckter Reiter.
 
 ### `POST /api/tiles` – Kachel öffnen
@@ -107,23 +112,76 @@ Format (Version 1):
 ```
 Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
 
+## Befehle (Befehlsmodell)
+
+Jede Aktion ist ein Befehl mit Namen und Parametern. Tastatur (Sway → `onectl`), Shell und später Sprache lösen dieselben Befehle aus. Die Registry (`onehumanity_os/commands.py`) kennt zu jedem Befehl Name, Beschreibung, Parameter-Schema und Funktion. Jeder Aufruf wird vor der Ausführung gegen das Schema geprüft.
+
+### `GET /api/befehle`
+Liste aller Befehle mit Beschreibung und Parametern:
+```json
+{"befehle": [{"name": "layout.setzen", "beschreibung": "Setzt das Layout eines Bildschirms.",
+              "parameter": [{"name": "name", "typ": "wahl", "pflicht": true, "beschreibung": "Layout",
+                             "werte": ["full", "halves", "thirds", "columns", "quarters"]},
+                            {"name": "ausgabe", "typ": "text", "pflicht": false, "max_len": 64,
+                             "beschreibung": "Name der Ausgabe (Bildschirm); ohne Angabe die aktive"}]}]}
+```
+
+### `POST /api/befehle/{befehl}`
+Body: Parameter als JSON-Objekt (oder leer). Antwort: `{"befehl": "...", "ergebnis": {...}}`.
+
+Fehler: **404 `unknown_command`** (unbekannter Befehl), **400 `bad_params`** (unbekannter, fehlender oder ungültiger Parameter; die Meldung nennt Befehl und Parameter, z. B. `layout.setzen(name): muss eines von full, halves, thirds, columns, quarters sein`). Fehler der Ausführung kommen mit ihrem eigenen Code (`bad_url`, `not_found`, `no_tile`, `bad_favorites`, …).
+
+Parameter-Typen: `text` (keine Steuerzeichen, Längengrenze), `zahl` (ganze Zahl, kein bool, Bereich), `wahl` (feste Werte).
+
+| Befehl | Parameter | Wirkung |
+|---|---|---|
+| `kachel.oeffnen` | `url`, `ausgabe`? | Webseite als neue Kachel im nächsten freien Feld |
+| `kachel.schliessen` | – | aktive Kachel schließen |
+| `kachel.verschieben` | `richtung`: `weiter` \| `zurueck` \| `andere-ausgabe` | aktive Kachel verschieben |
+| `kachel.wechseln` | – | nächster Reiter im Feld der aktiven Kachel |
+| `layout.setzen` | `name`: Layout, `ausgabe`? | Layout eines Bildschirms |
+| `leiste.fokus` | `ausgabe`? | Fokus ins URL-Feld der Leiste |
+| `raum.speichern` | `name` | offene Kacheln + Layout als Arbeitsraum speichern (mit aktueller URL jeder Kachel) |
+| `raum.laden` | `name` | gespeicherten Arbeitsraum laden |
+| `favorit.hinzufuegen` | `raum`? | ohne Parameter: aktive Kachel (aktuelle URL + Feld) merken; mit `raum`: gespeicherten Arbeitsraum merken |
+| `favorit.oeffnen` | `nummer` (1–50) | Favorit öffnen (Kachel ins gemerkte Feld, sonst ins nächste freie; Arbeitsraum laden) |
+| `favorit.entfernen` | `nummer` (1–50) | Favorit aus der Liste entfernen |
+
+Die Namen sind kurz und sprechbar (Bereich.Tätigkeit), damit eine spätere Sprachsteuerung sie direkt nutzen kann.
+
+Die Shell nutzt die Befehle für alle Aktionen ohne Kachel-ID (URL öffnen, Layout, Arbeitsräume, Favoriten). Aktionen an einer bestimmten Kachel (Reiter-Knöpfe: fokussieren, verschieben, schließen) laufen über `/api/tiles/{id}/…`, weil die Befehle immer die aktive Kachel meinen.
+
+### Favoriten
+Datei `~/.local/state/onehumanity-os/favoriten.json` (Rechte `0600`). Ein Favorit ist eine Kachel (URL, optional Feld 0–3 und Titel) oder ein gespeicherter Arbeitsraum:
+```json
+{"version": 1,
+ "favoriten": [{"typ": "kachel", "url": "https://example.org/", "feld": 0},
+               {"typ": "raum", "name": "arbeit"}]}
+```
+Der Daemon liest und prüft die Datei bei jedem Zugriff (Schema in `onehumanity_os/favorites.py`: Version, Typen, URLs über `urlcheck`, Feld, Namen, höchstens 50 Einträge, keine unbekannten oder doppelten Schlüssel, höchstens 64 KiB, kein Symlink). Ist sie ungültig, antwortet jeder Favoriten-Befehl mit **409 `bad_favorites`** und der Stelle, und die Datei bleibt unverändert. Gleiche URL oder gleicher Arbeitsraum wird nicht doppelt angelegt.
+
+### Aktuelle URL einer Kachel
+Navigiert man in einer Kachel, weicht die aktuelle URL von der Start-URL ab. So erfährt der Daemon sie, ohne der Seite zu vertrauen:
+- `cog` schreibt bei jedem Ladeschritt eine Zeile auf stderr (`core/cog-webkit-utils.c`, `cog_handle_web_view_load_changed`), z. B. `Cog-Core-Message: 18:58:02.203: <http://…/B.html> Loading...`. Die URL kommt aus `webkit_web_view_get_uri()` im UI-Prozess, nicht aus dem Seiteninhalt.
+- Der Daemon liest stderr jeder Kachel über eine Pipe und wertet nur vollständige Zeilen in genau diesem Format aus (`Loading...` = Navigation festgeschrieben, `Loaded successfully.`). Zeilen über 8 KiB werden verworfen.
+- Jede gemeldete URL läuft erneut durch `urlcheck` (nur http/https, kein API-Port usw.). Andere Schemas (`about:`, `data:`, `file:`) werden ignoriert, die letzte gültige URL bleibt stehen.
+- Untersucht und verworfen: die D-Bus-Schnittstelle von cog (`cogctl`) bietet nur Aktionen (öffnen, zurück, neu laden), keine Abfrage der URL. Der Fenstertitel ist fest "Cog". WebDriver/Automation bräuchte ein Zusatzpaket und öffnet eine Steuerschnittstelle.
+- Grenze: Reine Verlaufsänderungen ohne Ladevorgang (`history.pushState` in Single-Page-Apps) erscheinen erst beim nächsten Ladeschritt.
+
+Das Log der Kachel (tmpfs) bekommt dieselben Zeilen, mit maskiertem Sitzungs-Token (`token=***`).
+
 ## Kommandozeile `onectl`
 ```
+onectl befehle                                  alle Befehle mit Beschreibung
+onectl befehl NAME [WERT ...] [PARAM=WERT ...]  Befehl ausführen
 onectl state | open URL [--output N] | close [ID] | focus ID | tab [ID]
 onectl layout NAME [--output N] | move next|prev|other-output [ID] | move-to ID OUTPUT [SLOT]
 onectl shell [--output N]
 onectl workspace export | import DATEI | save NAME | load NAME | list
 ```
+Bei `befehl` gelten Werte ohne `PARAM=` der Reihe nach für die Parameter des Befehls; `onectl` holt dazu die Befehlsliste und wandelt Werte für `zahl`-Parameter in Zahlen um. Beispiele: `onectl befehl kachel.oeffnen https://example.org/`, `onectl befehl favorit.oeffnen 3`, `onectl befehl favorit.hinzufuegen raum=arbeit`.
+
 Ausgabe: JSON. Exit-Code 0 bei Erfolg, 1 bei API-Fehler.
 
-## Tastenkürzel (Sway ruft nur `onectl` auf)
-| Kürzel | Aktion |
-|---|---|
-| Super+1 … Super+5 (oder Strg+Alt+1 … 5) | Layout full, halves, thirds, columns, quarters |
-| Super+→ / Super+← | fokussierte Kachel ins nächste / vorige Feld |
-| Super+Shift+→ / ← | fokussierte Kachel auf die andere Ausgabe |
-| Super+Tab | nächster Reiter im Feld |
-| Super+Q | fokussierte Kachel schließen |
-| Super+Enter | URL-Feld der Shell |
-
-Jedes Kürzel gibt es auch mit Strg+Alt statt Super (im sichtbaren QEMU-Fenster auf dem Mac fängt macOS die Cmd-Taste oft ab).
+## Tastenkürzel
+Siehe `docs/shortcuts.md`. Sway ruft für jedes Kürzel nur `onectl befehl …` auf.

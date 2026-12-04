@@ -1,0 +1,173 @@
+"""Favoriten: eine Kachel (URL + optional Feld) oder ein gespeicherter Arbeitsraum.
+
+Datei: <Zustandsverzeichnis>/favoriten.json, Rechte 0600, atomar geschrieben.
+{
+  "version": 1,
+  "favoriten": [
+    {"typ": "kachel", "url": "https://example.org/", "feld": 0, "titel": "example.org"},
+    {"typ": "raum", "name": "arbeit"}
+  ]
+}
+Die Datei wird bei jedem Zugriff gelesen und gegen das Schema geprüft. Ist sie
+ungültig, lehnt der Daemon Lesen und Schreiben mit einer klaren Meldung ab und
+lässt die Datei unverändert (kein stilles Überschreiben).
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import unicodedata
+
+from . import layout as L
+from . import schema
+from .core import ApiError, not_found
+from .urlcheck import UrlError, check_url
+
+VERSION = 1
+MAX_FAVS = 50
+MAX_TITLE = 80
+MAX_FELD = max(L.slot_count(n) for n in L.LAYOUT_NAMES) - 1
+FILENAME = "favoriten.json"
+
+
+def _fail(where, msg):
+    raise schema.SchemaError("%s: %s" % (where, msg))
+
+
+def _clean_title(t):
+    t = "".join(c for c in t if unicodedata.category(c)[0] != "C")
+    return t.strip()[:MAX_TITLE]
+
+
+def validate(obj, blocked_ports=()):
+    schema._keys(obj, "Favoriten", ("version", "favoriten"))
+    if not schema._is_int(obj["version"]) or obj["version"] != VERSION:
+        _fail("version", "muss %d sein" % VERSION)
+    favs = obj["favoriten"]
+    if not isinstance(favs, list):
+        _fail("favoriten", "Liste erwartet")
+    if len(favs) > MAX_FAVS:
+        _fail("favoriten", "höchstens %d Einträge" % MAX_FAVS)
+    clean = []
+    for i, f in enumerate(favs):
+        w = "favoriten[%d]" % i
+        if not isinstance(f, dict) or f.get("typ") not in ("kachel", "raum"):
+            _fail(w + ".typ", "muss \"kachel\" oder \"raum\" sein")
+        if f["typ"] == "kachel":
+            schema._keys(f, w, ("typ", "url"), ("feld", "titel"))
+            try:
+                url = check_url(f["url"], blocked_ports=blocked_ports)
+            except UrlError as e:
+                _fail(w + ".url", str(e))
+            item = {"typ": "kachel", "url": url}
+            if "feld" in f:
+                if not schema._is_int(f["feld"]) or not 0 <= f["feld"] <= MAX_FELD:
+                    _fail(w + ".feld", "ganze Zahl 0..%d erwartet" % MAX_FELD)
+                item["feld"] = f["feld"]
+            if "titel" in f:
+                if not isinstance(f["titel"], str) or len(f["titel"]) > MAX_TITLE:
+                    _fail(w + ".titel", "Text bis %d Zeichen erwartet" % MAX_TITLE)
+                item["titel"] = _clean_title(f["titel"])
+        else:
+            schema._keys(f, w, ("typ", "name"))
+            if not schema.valid_name(f["name"]):
+                _fail(w + ".name", "ungültiger Name (A-Z, a-z, 0-9, _ . -, max. 64)")
+            item = {"typ": "raum", "name": f["name"]}
+        clean.append(item)
+    return {"version": VERSION, "favoriten": clean}
+
+
+class Favorites:
+    def __init__(self, directory, blocked_ports=(), on_change=None):
+        self.path = os.path.join(directory, FILENAME)
+        self.dir = directory
+        self.blocked_ports = tuple(blocked_ports)
+        self.on_change = on_change or (lambda: None)
+        self.lock = threading.Lock()
+
+    # --- Datei ---------------------------------------------------------
+    def _read(self):
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return []
+        except OSError as e:
+            raise ApiError(409, "bad_favorites", "%s nicht lesbar: %s" % (FILENAME, e.strerror))
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(schema.MAX_BYTES + 1)
+        try:
+            return validate(schema.load_json(raw), self.blocked_ports)["favoriten"]
+        except schema.SchemaError as e:
+            raise ApiError(409, "bad_favorites",
+                           "%s ungültig – %s. Die Datei bleibt unverändert; bitte korrigieren oder löschen." % (FILENAME, e))
+
+    def _write(self, favs):
+        data = {"version": VERSION, "favoriten": favs}
+        validate(data, self.blocked_ports)  # nie etwas Ungültiges schreiben
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
+        tmp = self.path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8"))
+        os.replace(tmp, self.path)
+
+    # --- Zugriff -------------------------------------------------------
+    def list(self):
+        with self.lock:
+            return self._read()
+
+    def state(self):
+        """Für den Zustand der Shell: nie eine Ausnahme."""
+        try:
+            return {"liste": self.list(), "fehler": None}
+        except ApiError as e:
+            return {"liste": [], "fehler": e.message}
+
+    def get(self, nummer):
+        favs = self.list()
+        if not 1 <= nummer <= len(favs):
+            raise not_found("Favorit %d gibt es nicht (vorhanden: %d)" % (nummer, len(favs)))
+        return favs[nummer - 1]
+
+    def _add(self, item):
+        with self.lock:
+            favs = self._read()
+            for i, f in enumerate(favs, 1):
+                same = (f["typ"] == item["typ"] == "raum" and f["name"] == item["name"]) or \
+                       (f["typ"] == item["typ"] == "kachel" and f["url"] == item["url"])
+                if same:
+                    return {"nummer": i, "favorit": f, "neu": False}
+            if len(favs) >= MAX_FAVS:
+                raise ApiError(409, "too_many_favorites", "höchstens %d Favoriten" % MAX_FAVS)
+            favs.append(item)
+            self._write(favs)
+        self.on_change()  # erst nach dem Freigeben des eigenen Locks
+        return {"nummer": len(favs), "favorit": item, "neu": True}
+
+    def add_tile(self, url, feld=None, titel=None):
+        try:
+            url = check_url(url, blocked_ports=self.blocked_ports)
+        except UrlError as e:
+            raise ApiError(400, "bad_url", str(e))
+        item = {"typ": "kachel", "url": url}
+        if feld is not None:
+            item["feld"] = max(0, min(int(feld), MAX_FELD))
+        if titel:
+            item["titel"] = _clean_title(titel)
+        return self._add(item)
+
+    def add_workspace(self, name):
+        if not schema.valid_name(name):
+            raise ApiError(400, "bad_name", "ungültiger Name (A-Z, a-z, 0-9, _ . -, max. 64)")
+        return self._add({"typ": "raum", "name": name})
+
+    def remove(self, nummer):
+        with self.lock:
+            favs = self._read()
+            if not 1 <= nummer <= len(favs):
+                raise not_found("Favorit %d gibt es nicht (vorhanden: %d)" % (nummer, len(favs)))
+            gone = favs.pop(nummer - 1)
+            self._write(favs)
+        self.on_change()
+        return {"entfernt": nummer, "favorit": gone}

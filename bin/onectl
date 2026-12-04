@@ -15,6 +15,13 @@
   onectl workspace save NAME
   onectl workspace load NAME
   onectl workspace list
+  onectl befehle                    alle Befehle mit Beschreibung und Parametern
+  onectl befehl NAME [WERT ...] [PARAM=WERT ...]
+                                    Befehl ausführen. Werte ohne PARAM= gelten der Reihe
+                                    nach für die Parameter des Befehls. Beispiele:
+                                      onectl befehl kachel.oeffnen https://example.org/
+                                      onectl befehl layout.setzen quarters ausgabe=HDMI-A-1
+                                      onectl befehl favorit.oeffnen 3
 Nur Standardbibliothek.
 """
 import http.client
@@ -64,6 +71,36 @@ def q(s):
     return quote(s, safe="")
 
 
+def command_args(name, values):
+    """Ordnet Werte den Parametern zu (laut GET /api/befehle) und wandelt Zahlen um."""
+    status, listing = call("GET", "/api/befehle")
+    spec = None
+    if status == 200:
+        spec = next((c for c in listing.get("befehle", []) if c["name"] == name), None)
+    if spec is None:
+        return {}  # der Daemon meldet den unbekannten Befehl mit klarer Fehlermeldung
+    params = spec["parameter"]
+    names = [p["name"] for p in params]
+    types = {p["name"]: p["typ"] for p in params}
+    out, pos = {}, 0
+    for v in values:
+        key, sep, val = v.partition("=")
+        if sep and key in types:
+            out[key] = val
+            continue
+        while pos < len(names) and names[pos] in out:
+            pos += 1
+        if pos >= len(names):
+            out["_zu_viele_werte"] = v  # Daemon lehnt unbekannte Parameter ab
+            continue
+        out[names[pos]] = v
+        pos += 1
+    for k, v in list(out.items()):
+        if types.get(k) == "zahl" and v.lstrip("-").isdigit():
+            out[k] = int(v)
+    return out
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
@@ -95,6 +132,13 @@ def main(argv):
         r = call("POST", "/api/tiles/%s/move" % q(args[0]), body)
     elif cmd == "shell":
         r = call("POST", "/api/outputs/%s/shell-focus" % q(output or "focused"))
+    elif cmd == "befehle":
+        r = call("GET", "/api/befehle")
+    elif cmd == "befehl":
+        if not args:
+            print("onectl befehl NAME [WERT ...]", file=sys.stderr)
+            return 2
+        r = call("POST", "/api/befehle/" + q(args[0]), command_args(args[0], args[1:]))
     elif cmd == "workspace":
         sub = args[0]
         if sub == "export":

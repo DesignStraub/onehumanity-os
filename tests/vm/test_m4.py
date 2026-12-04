@@ -74,8 +74,8 @@ def main():
     check("Viertel: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
     screenshot("m4-2-viertel")
 
-    key("-M", "logo", "4", "-m", "logo")
-    check("Tastenkürzel Super+4 -> columns", wait_until(lambda: layout_of() == "columns", 5)
+    key("-M", "logo", "-M", "ctrl", "4", "-m", "ctrl", "-m", "logo")
+    check("Tastenkürzel Super+Strg+4 -> columns", wait_until(lambda: layout_of() == "columns", 5)
           and wait_tile_rect(a["id"], COLUMNS[0]))
     key("-M", "ctrl", "-M", "alt", "1", "-m", "alt", "-m", "ctrl")
     check("Tastenkürzel Strg+Alt+1 -> full", wait_until(lambda: layout_of() == "full", 5))

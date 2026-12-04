@@ -9,8 +9,8 @@ _pids = itertools.count(1000)
 
 
 class FakeProc:
-    def __init__(self, key, url, bg, on_exit):
-        self.key, self.url, self.on_exit = key, url, on_exit
+    def __init__(self, key, url, bg, on_exit, on_url=None):
+        self.key, self.url, self.on_exit, self.on_url = key, url, on_exit, on_url
         self.pid = None
         self.stopping = False
 
@@ -57,8 +57,8 @@ class Base(unittest.TestCase):
         self.procs = []
         self._win = itertools.count(1)
 
-        def make(key, url, bg, on_exit):
-            p = FakeProc(key, url, bg, on_exit)
+        def make(key, url, bg, on_exit, on_url=None):
+            p = FakeProc(key, url, bg, on_exit, on_url)
             self.procs.append(p)
             return p
 
@@ -196,6 +196,34 @@ class Workspace(Base):
         b = [t for t in self.core.tiles.values() if t.url.startswith("https://b")][0]
         self.assertEqual(b.home_output, "GONE")
         self.assertEqual(self.core.layouts["OUT-1"], "quarters")
+
+
+class CurrentUrlTest(Base):
+    def test_navigation_wird_uebernommen(self):
+        tid = self.open("https://a.example/start")
+        t = self.core.tiles[tid]
+        v = self.core.version
+        t.proc.on_url(t.proc, "https://a.example/weiter?x=1")
+        tile = self.core.snapshot()["outputs"][0]["tiles"][0]
+        self.assertEqual(tile["url"], "https://a.example/start")
+        self.assertEqual(tile["current_url"], "https://a.example/weiter?x=1")
+        self.assertGreater(self.core.version, v)
+
+    def test_ungueltige_urls_werden_ignoriert(self):
+        tid = self.open("https://a.example/start")
+        t = self.core.tiles[tid]
+        for bad in ("about:blank", "file:///etc/passwd", "javascript:alert(1)", "http://127.0.0.1:7777/api/state",
+                    "data:text/html,x"):
+            t.proc.on_url(t.proc, bad)
+        self.assertEqual(self.core.tiles[tid].current_url, "https://a.example/start")
+
+    def test_active_tile(self):
+        with self.assertRaises(ApiError) as cm:
+            self.core.active_tile()
+        self.assertEqual(cm.exception.code, "no_tile")
+        tid = self.open("https://a.example/")
+        self.assertEqual(self.core.active_tile()["id"], tid)
+
 
 
 if __name__ == "__main__":

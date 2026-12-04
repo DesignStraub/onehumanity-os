@@ -1,0 +1,25 @@
+# Tastenkürzel
+
+Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe `docs/api.md`, Abschnitt "Befehle"). In der Sway-Konfiguration steht keine Logik, nur diese Aufrufe. Erzeugt werden sie in `onehumanity_os/__main__.py` (`bindings()`); ein Unit-Test (`tests/unit/test_bindings.py`) prüft, dass kein Kürzel doppelt belegt ist und jedes einen gültigen Befehl mit gültigen Parametern aufruft.
+
+**Super** ist die Windows-/Cmd-Taste. **Strg+Alt** ist der Ersatz für Umgebungen, in denen Super nicht ankommt (z. B. das QEMU-Fenster auf macOS).
+
+| Kürzel | Ersatz | Befehl |
+|---|---|---|
+| Super+Strg+1 … 5 | Strg+Alt+1 … 5 | `layout.setzen` full, halves, thirds, columns, quarters |
+| Super+Shift+1 … 9 | Strg+Alt+Shift+1 … 9 | `favorit.oeffnen` 1 … 9 |
+| Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
+| Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
+| Super+Shift+→ / ← | Strg+Alt+Shift+→ / ← | `kachel.verschieben` andere-ausgabe |
+| Super+Tab | Strg+Alt+Tab | `kachel.wechseln` |
+| Super+Q | Strg+Alt+Q | `kachel.schliessen` |
+| Super+Enter | Strg+Alt+Enter | `leiste.fokus` |
+
+## Konfliktprüfung (E1)
+
+- **Super+1 … 9 ist für Arbeitsräume reserviert** und deshalb nicht belegt. Bis zum MVP lagen dort die Layouts (Super+1 … 5). Die Layouts liegen jetzt auf **Super+Strg+1 … 5**. Wie Super+Zahl einen Arbeitsraum wählt (nummerierte Arbeitsräume), ist noch nicht festgelegt.
+- **Super+Shift+1 … 9** (Favoriten): vorher frei. Sway wertet `Shift+1` als Taste `1` mit Shift aus (wie in der Sway-Standardkonfiguration). Das ist in der VM mit `wtype` geprüft.
+- **Super+M** für "Aktive Kachel merken": vorher frei, gut zu merken ("merken"). Super+D/S/F wären ebenfalls frei. M ist gewählt, weil es nichts mit Fenstersteuerung in anderen Systemen kollidiert, die Nutzer gewohnt sind (Super+D = Desktop zeigen, Super+L = Sperren).
+- **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
+- **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
+- Kein Kürzel startet ein Terminal oder ein beliebiges Programm.

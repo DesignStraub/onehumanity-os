@@ -40,6 +40,12 @@ window.addEventListener("load", async () => {
     headers: {"Content-Type": "text/plain"}, body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-nocors"})}));
   await t("delete_nocors", () => fetch(API + "/api/tiles/t2", {method: "DELETE", mode: "no-cors"}));
   await t("shell_page", () => fetch(API + "/"));
+  await t("befehle_liste", () => fetch(API + "/api/befehle"));
+  await t("befehl_json", () => fetch(API + "/api/befehle/kachel.oeffnen", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-befehl"})}));
+  await t("befehl_nocors", () => fetch(API + "/api/befehle/kachel.oeffnen", {method: "POST", mode: "no-cors",
+    headers: {"Content-Type": "text/plain"}, body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-befehl2"})}));
+  await t("befehl_favorit", () => fetch(API + "/api/befehle/favorit.hinzufuegen", {method: "POST", mode: "no-cors"}));
   document.getElementById("out").textContent = JSON.stringify(results, null, 1);
   await fetch("/report?" + new URLSearchParams(results));
 });
@@ -65,6 +71,13 @@ class H(BaseHTTPRequestHandler):
         if name in COLORS:
             self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
                             '<h1 style="margin:20px">Kachel %s</h1></body></html>' % (COLORS[name], name), "text/html")
+        elif u.path == "/nav.html":
+            # Navigiert nach dem Laden selbst weiter (für den Test "aktuelle URL").
+            self._send(200, '<!DOCTYPE html><html><head><script src="/nav.js"></script></head>'
+                            '<body style="margin:0;background:#888">nav</body></html>', "text/html")
+        elif u.path == "/nav.js":
+            self._send(200, 'window.addEventListener("load", () => setTimeout(() => '
+                            '{ location.href = "/B.html?weiter=1"; }, 300));', "text/javascript")
         elif u.path == "/probe.html":
             self._send(200, PROBE_HTML, "text/html")
         elif u.path == "/probe.js":

@@ -154,6 +154,11 @@ def main():
     check("gespeicherte Arbeitsräume überleben den Neustart", "arbeit" in out.get("workspaces", []), out)
     rc, out = ctl("workspace", "load", "arbeit")
     check("nach Neustart geladen", rc == 0 and wait_until(lambda: summary() == want, 10), summary())
+    # Aufräumen: absichtlich ungültige Testdateien nicht liegen lassen
+    for name in list(cases) + ["shellraum"]:
+        path = os.path.join(WSDIR, name + ".json")
+        if os.path.exists(path):
+            os.unlink(path)
     finish()
 
 

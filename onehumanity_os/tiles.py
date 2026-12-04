@@ -3,17 +3,42 @@ Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste."""
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import signal
 import subprocess
 import threading
 
 WEBVIEW = ["cog", "-P", "wl"]
+MAX_LINE = 8192
+
+# cog meldet jeden Ladeschritt auf stderr (core/cog-webkit-utils.c,
+# cog_handle_web_view_load_changed): "<URI> Loading..." beim Festschreiben der
+# Navigation. Die URI stammt aus webkit_web_view_get_uri() im UI-Prozess, nicht
+# aus dem Seiteninhalt. Der Daemon prüft sie trotzdem erneut (urlcheck).
+_LOAD_RE = re.compile(r"^Cog-Core-Message: (?:[0-9:.]+: )?<(.+)> (Loading\.\.\.|Loaded successfully\.)$")
+
+
+_TOKEN_RE = re.compile(rb"token=[A-Za-z0-9_-]+")
+
+
+def redact(raw):
+    """Sitzungs-Token nie ins Log schreiben (steht in der Start-URL der Shell)."""
+    return _TOKEN_RE.sub(b"token=***", raw)
+
+
+def parse_load_line(line):
+    """Gibt die URL einer festgeschriebenen Navigation zurück, sonst None."""
+    if len(line) > MAX_LINE:
+        return None
+    m = _LOAD_RE.match(line.rstrip("\r\n"))
+    return m.group(1) if m else None
 
 
 class WebviewProcess:
-    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None):
+    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None):
         self.key = key
+        self.on_url = on_url
         self.url = url
         self.profile = profile_dir
         self.client_env = dict(client_env)
@@ -50,12 +75,31 @@ class WebviewProcess:
         # Ausgaben der Webview landen auf tmpfs (Fehlersuche), nie im Profil.
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
-        with open(os.path.join(logdir, self.key + ".log"), "ab") as log:
-            self.proc = subprocess.Popen(
-                args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
-                stdout=log, stderr=log, close_fds=True, start_new_session=True,
-            )
+        log = open(os.path.join(logdir, self.key + ".log"), "ab")
+        self.proc = subprocess.Popen(
+            args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
+            stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
+        )
+        threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
+
+    def _read_stderr(self, log):
+        """stderr ins Log schreiben und Navigationen melden (aktuelle URL)."""
+        fresh = True  # nur Zeilen auswerten, die am Zeilenanfang beginnen
+        with log:
+            for raw in iter(lambda: self.proc.stderr.readline(MAX_LINE + 1), b""):
+                log.write(redact(raw))
+                log.flush()
+                whole = fresh and raw.endswith(b"\n")
+                fresh = raw.endswith(b"\n")
+                if self.on_url and whole:
+                    url = parse_load_line(raw.decode("utf-8", "replace"))
+                    if url:
+                        try:
+                            self.on_url(self, url)
+                        except Exception:  # Meldung darf den Leser nie beenden
+                            pass
+            self.proc.stderr.close()
 
     def _reap(self):
         self.proc.wait()
