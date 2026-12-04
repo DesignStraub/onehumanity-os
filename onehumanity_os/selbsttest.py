@@ -94,8 +94,12 @@ def checks(p):
     check("Werbeblocker aktiv (DNS)", active("onehumanity-os-dns.service") and n > 0, "%d Domains" % n)
     cmd = read("/proc/cmdline").split()
     thema = [l for l in read("/etc/plymouth/plymouthd.conf").splitlines() if l.startswith("Theme=")]
-    check("Startbild statt Kernel-Meldungen", "splash" in cmd and "quiet" in cmd and thema == ["Theme=onehumanity"],
-          " ".join(c for c in cmd if c in ("quiet", "splash")) + " " + ",".join(thema))
+    aktiv = "splash" in cmd and "quiet" in cmd
+    # Erster Start: install.sh schreibt die GRUB-Zeile erst während dieses Starts – sie wirkt ab dem nächsten.
+    vorbereitet = "quiet splash" in read("/etc/default/grub.d/90-onehumanity-os.cfg")
+    check("Startbild statt Kernel-Meldungen", (aktiv or vorbereitet) and thema == ["Theme=onehumanity"],
+          ("aktiv" if aktiv else "eingerichtet, wirkt ab dem nächsten Start" if vorbereitet else "fehlt")
+          + " " + ",".join(thema))
     end = time.monotonic() + 120
     ok = False
     while time.monotonic() < end and not ok:
