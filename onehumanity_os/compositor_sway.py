@@ -160,12 +160,21 @@ class SwayCompositor(Compositor):
     def show(self, win, rect, frame=False):
         x, y, w, h = (int(v) for v in rect)
         border = "border pixel %d" % FRAME if frame else "border none"
+        # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
+        place = "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y)
         with self._lock:
             if win in self._hidden:
                 self._cmd(win, "scratchpad show")
                 self._hidden.discard(win)
-            # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
-            self._cmd(win, "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y))
+            try:
+                self._cmd(win, place)
+            except IpcError as e:
+                # Sway hat das Fenster selbst wieder versteckt (scratchpad show schaltet um, wenn es
+                # schon sichtbar war). Einmal zeigen und erneut platzieren.
+                if "scratchpad" not in str(e):
+                    raise
+                self._cmd(win, "scratchpad show")
+                self._cmd(win, place)
 
     def hide(self, win):
         with self._lock:
@@ -174,6 +183,11 @@ class SwayCompositor(Compositor):
                 self._hidden.add(win)
 
     def focus(self, win):
+        with self._lock:
+            # "focus" auf ein verstecktes Fenster würde es in Sway einblenden (an seiner alten Stelle,
+            # über den Kacheln) – und der Daemon hielte es weiter für versteckt. Daher nie.
+            if win in self._hidden:
+                return
         self._cmd(win, "focus")
 
     def close(self, win):
