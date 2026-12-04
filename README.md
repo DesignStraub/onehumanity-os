@@ -11,6 +11,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Favoriten (Kachel oder Arbeitsraum), aktuelle URL jeder Kachel.
 - Netzsperre: Web-Kacheln erreichen weder Loopback noch private Netze (nftables je cgroup).
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
+- Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
 
 ## Aufbau
 

@@ -1,0 +1,25 @@
+[Unit]
+Description=One Humanity OS Werbeblocker: uBlock-Filterlisten laden und Sperrliste erneuern
+Wants=network-online.target
+After=network-online.target onehumanity-os-dns.service
+
+[Service]
+Type=oneshot
+User=onehumanity-filter
+Group=onehumanity-filter
+WorkingDirectory=/usr/local/lib/onehumanity-os
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.adblock aktualisieren /var/lib/onehumanity-os-werbeblocker/sperrliste.conf
+# Nur nach erfolgreichem Laden: dnsmasq übernimmt die neue Liste
+ExecStartPost=+/bin/systemctl reload onehumanity-os-dns.service
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/onehumanity-os-werbeblocker
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+TimeoutStartSec=10min

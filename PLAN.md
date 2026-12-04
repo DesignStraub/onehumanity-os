@@ -140,7 +140,13 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **F7 – Doku, Messwerte, offene Sicherheitspunkte.**
 
-**Offene Fragen an dich**
+**W – Werbeblocker** (erledigt): uBlock-Origin-Standardlisten (+ Peter Lowe) als DNS-Sperre mit dnsmasq vor resolved, täglich aktualisiert. Entscheidung und Messwerte (WebKit-Filter verworfen) in `onehumanity_os/adblock.py` und `docs/security.md`.
+
+**D – Design** (nächster Schritt): klarer, ruhiger Look im Apple-Stil, Abstände zwischen den Kacheln, runde Ecken (falls Sway/Paket es hergibt), saubere Schrift.
+
+**Entschieden:** Standard-Suchmaschine DuckDuckGo. Reihenfolge: W, D, dann E3–E6, dann F3–F7.
+
+**Offene Fragen an dich** (beantwortet: 1 = DuckDuckGo; 2 und 3 = OK)
 1. Standard-Suchmaschine für "Im Web suchen" (Vorschlag: DuckDuckGo).
 2. F5 braucht neue Pakete (`iwd`; für Ton ggf. `alsa-utils` oder `pipewire`/`wireplumber`) und einen Dienst, der als root läuft. Einverstanden, wenn jedes Paket in `docs/packages.md` begründet ist?
 3. Reihenfolge wie oben: E3–E6 zuerst, dann F3–F7?

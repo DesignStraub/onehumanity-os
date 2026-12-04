@@ -89,6 +89,9 @@ def checks(p):
     check("Sitzung aktiv", active("onehumanity-os-session.service"))
     check("seatd aktiv", active("seatd.service"))
     check("Netzsperre geladen", run(["nft", "list", "table", "inet", "onehumanity_os"])[0] == 0)
+    n = sum(1 for l in read("/var/lib/onehumanity-os-werbeblocker/sperrliste.conf").splitlines()
+            if l.startswith("server=/"))
+    check("Werbeblocker aktiv (DNS)", active("onehumanity-os-dns.service") and n > 0, "%d Domains" % n)
     end = time.monotonic() + 120
     ok = False
     while time.monotonic() < end and not ok:

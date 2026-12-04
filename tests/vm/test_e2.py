@@ -142,7 +142,7 @@ def main():
                 "fe80::/10", "fc00::/7"):
         check("gesperrt: %s" % net, net in rules)
     check("gesperrt: ::1 (in ::/127 zusammengefasst)", "::/127" in rules or "::1" in rules)
-    check("Loopback nur Resolver 127.0.0.53:53 (+ dev-Testserver 8099)",
+    check("Loopback nur Resolver 127.0.0.53:53 (dnsmasq mit Werbeblocker; + dev-Testserver 8099)",
           "127.0.0.53 udp dport 53 accept" in rules and "127.0.0.53 tcp dport 53 accept" in rules)
 
     # Shell bleibt außerhalb, erreicht den Daemon
@@ -200,7 +200,7 @@ try:
 except Exception as e:
     r["dns"] = "FEHLER " + repr(e)
 for name, addr in [("api", ("127.0.0.1", %d)), ("lo2", ("127.0.0.1", 8098)), ("priv", ("%s", 8097)),
-                   ("resolver_54", ("127.0.0.54", 53)), ("public", ("example.com", 80))]:
+                   ("resolver_54", ("127.0.0.54", 53)), ("resolved_3", ("127.0.0.3", 53)), ("public", ("example.com", 80))]:
     s = socket.socket(); s.settimeout(5)
     try:
         s.connect(addr); r[name] = "OFFEN"
@@ -214,7 +214,7 @@ print(json.dumps(r))
     info("Sockets in der Web-cgroup: " + (json.dumps(raw) if raw else err[-300:]))
     check("Namensauflösung in der Web-cgroup", raw.get("dns", "").count(".") == 3, raw.get("dns"))
     check("Socket → öffentliche Adresse offen", raw.get("public") == "OFFEN", raw.get("public"))
-    for n in ("api", "lo2", "priv", "resolver_54"):
+    for n in ("api", "lo2", "priv", "resolver_54", "resolved_3"):
         check("Socket → %s gesperrt" % n, raw.get(n) not in (None, "OFFEN"), raw.get(n))
 
     # Fail-closed

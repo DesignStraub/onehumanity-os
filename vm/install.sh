@@ -19,7 +19,7 @@ install -d -o root -g root -m 0755 "$LIB"
 rm -rf "$LIB/onehumanity_os" "$LIB/shell"
 cp -r "$SRC/onehumanity_os" "$SRC/shell" "$LIB/"
 install -o root -g root -m 0755 "$SRC/bin/onectl" /usr/local/bin/onectl
-install -o root -g root -m 0644 "$SRC"/systemd/*.service /etc/systemd/system/
+install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
 chown -R root:root "$LIB"
 chmod -R a+rX,go-w "$LIB"
 if [ "$PROFIL" = dev ] && [ -d "$SRC/tests/vm" ]; then
@@ -81,6 +81,31 @@ else
   rm -f /etc/systemd/logind.conf.d/10-onehumanity-os.conf
 fi
 
+# --- Werbeblocker: DNS-Sperre mit den uBlock-Standardlisten -----------------
+# Programme -> dnsmasq 127.0.0.53:53 (Sperrliste) -> systemd-resolved 127.0.0.3:53 -> Internet
+command -v dnsmasq >/dev/null || { echo "install.sh: Paket dnsmasq-base fehlt" >&2; exit 1; }
+getent passwd onehumanity-filter >/dev/null || \
+  useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin onehumanity-filter
+WB=/var/lib/onehumanity-os-werbeblocker
+install -d -o onehumanity-filter -g onehumanity-filter -m 0755 "$WB"
+[ -f "$WB/sperrliste.conf" ] || install -o onehumanity-filter -g onehumanity-filter -m 0644 /dev/null "$WB/sperrliste.conf"
+# resolved gibt 127.0.0.53 an dnsmasq ab und lauscht selbst nur noch auf 127.0.0.3.
+# /etc/resolv.conf zeigt auf resolveds feste Datei /usr/lib/systemd/resolv.conf (Modus "static":
+# nameserver 127.0.0.53). Eine eigene Datei übernähme resolved als Upstream ("foreign"-Modus,
+# Schleife); stub-resolv.conf enthält ohne Stub die echten Upstream-Server (Modus "uplink", umgeht die Sperre).
+install -d -m 0755 /etc/systemd/resolved.conf.d
+printf '[Resolve]\nDNSStubListener=no\nDNSStubListenerExtra=127.0.0.3\n' > /etc/systemd/resolved.conf.d/20-onehumanity-os-werbeblocker.conf
+ln -sfn ../usr/lib/systemd/resolv.conf /etc/resolv.conf
+# Nur noch über DNS (dnsmasq) auflösen, nicht direkt über resolved (nss-resolve):
+# sonst ginge jede Anfrage an der Sperrliste vorbei.
+sed -i -E 's/^hosts:.*/hosts:          files myhostname dns/' /etc/nsswitch.conf
+systemctl restart systemd-resolved.service
+
 systemctl daemon-reload
-systemctl enable seatd.service onehumanity-os-selbsttest.service >/dev/null
+systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns.service \
+  onehumanity-os-werbeblocker.timer >/dev/null
+systemctl restart onehumanity-os-dns.service
+systemctl start onehumanity-os-werbeblocker.timer
+# Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)
+systemctl start onehumanity-os-werbeblocker.service || echo "install.sh: Filterlisten noch nicht geladen, Timer versucht es erneut" >&2
 echo "Installiert (Profil $PROFIL)"

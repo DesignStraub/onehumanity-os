@@ -1,0 +1,35 @@
+[Unit]
+Description=One Humanity OS DNS mit Werbeblocker (dnsmasq vor systemd-resolved)
+Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/adblock.py
+# Programme fragen 127.0.0.53:53 (/etc/resolv.conf). dnsmasq beantwortet gesperrte Domains
+# mit NXDOMAIN und reicht alles andere an resolved weiter (Stub dort: 127.0.0.3, siehe vm/install.sh).
+Wants=systemd-resolved.service nss-lookup.target
+After=systemd-resolved.service
+Before=nss-lookup.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --pid-file= \
+  --listen-address=127.0.0.53 --bind-interfaces --port=53 \
+  --no-resolv --no-hosts --server=127.0.0.3 --cache-size=2000 \
+  --servers-file=/var/lib/onehumanity-os-werbeblocker/sperrliste.conf
+# SIGHUP: dnsmasq liest die Sperrliste neu
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=One Humanity OS Werbeblocker: Filterlisten täglich aktualisieren
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1d
+RandomizedDelaySec=30min
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

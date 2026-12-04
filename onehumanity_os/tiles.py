@@ -58,7 +58,7 @@ class WebviewProcess:
         if os.path.exists(self.profile):
             shutil.rmtree(self.profile)
         os.makedirs(self.profile, mode=0o700)
-        for sub in ("data", "cache", "config", "run"):
+        for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
         env = {
             "PATH": "/usr/bin:/bin",
@@ -69,6 +69,8 @@ class WebviewProcess:
             "XDG_CONFIG_HOME": os.path.join(self.profile, "config"),
             # Eigenes Laufzeitverzeichnis: kein Zugriff auf die Sockets von Sway und Daemon nötig.
             "XDG_RUNTIME_DIR": os.path.join(self.profile, "run"),
+            # /tmp ist im Dienst nur lesbar; WebKit braucht Zwischendateien (u. a. Werbeblocker).
+            "TMPDIR": os.path.join(self.profile, "tmp"),
         }
         env.update(self.client_env)
         args = list(WEBVIEW)

@@ -37,6 +37,8 @@ packages:
   - cog
   # E2: Sitz-Verwaltung ohne PAM/logind-Sitzung (Netzsperre braucht die eigene cgroup)
   - seatd
+  # Werbeblocker: DNS-Sperre (nur das Programm, kein Dienst-Paket; Unit kommt von uns)
+  - dnsmasq-base
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim

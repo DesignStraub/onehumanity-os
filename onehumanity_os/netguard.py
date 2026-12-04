@@ -26,7 +26,7 @@ import sys
 TABLE = "onehumanity_os"
 WEB = "web"
 CGROOT = "/sys/fs/cgroup"
-RESOLVER = "127.0.0.53"
+RESOLVER = "127.0.0.53"  # dnsmasq mit Werbeblocker (resolved dahinter auf 127.0.0.3, für Kacheln gesperrt)
 
 BLOCK4 = ("0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 BLOCK6 = ("::/128", "::1/128", "fe80::/10", "fc00::/7")

@@ -103,9 +103,9 @@ def main():
 
     def make_process(key, url, bg, on_exit, on_url=None):
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
-        cg = web_cgroup if key.startswith("tile-") else None
+        web = key.startswith("tile-")
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
-                              on_exit=on_exit, on_url=on_url, cgroup_dir=cg)
+                              on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None)
 
     def shell_url(output):
         # Token im URL-Fragment: wird nie an einen Server gesendet und taucht in keinem Log auf.
