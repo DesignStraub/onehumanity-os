@@ -45,6 +45,8 @@ ARGS=(
   -device virtio-gpu-pci,xres=1280,yres=800
   -device qemu-xhci -device usb-kbd -device usb-tablet
   -pidfile "${OUT}/qemu.pid"
+  # Steuerung vom Host (Bildschirmfoto, Ausschalten) – Unix-Socket im Build-Ordner (0700)
+  -qmp "unix:${OUT}/qmp.sock,server=on,wait=off"
 )
 
 if [ "$DISPLAY_MODE" = "cocoa" ]; then

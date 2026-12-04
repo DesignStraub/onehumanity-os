@@ -37,11 +37,14 @@ Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/ap
 | `grim` | M2 | Screenshots für die automatischen Tests |
 | `cog` | M2 | Webview je Kachel und für die Shell (WPE WebKit), siehe `docs/webview.md` |
 | `wtype` | M4 | Nur Tests: tippt Tastenkürzel über Wayland, um die Sway-Bindungen zu prüfen |
+| `seatd` | E2 | Vergibt Grafik- und Eingabegeräte an Sway ohne PAM/logind-Sitzung. Nötig, weil die Netzsperre die eigene cgroup des Dienstes braucht (eine PAM-Sitzung verschiebt den Prozess in `session-N.scope`). Ein Paket, keine weiteren Abhängigkeiten (`libseat1` ist schon da). |
 | (147 Abhängigkeiten) | M2 | von apt aufgelöst, u. a. `libwpewebkit-2.0-1`, `libwlroots-0.18`, `bubblewrap` (Browser-Sandbox), `xdg-dbus-proxy`, Mesa, Schriften `fonts-dejavu-core` |
 
-**Stand M7 (frisch aus `make vm-up`): 475 Pakete installiert.** Das sind 324 aus M1 und 151 für Sway, cog, grim und wtype samt Abhängigkeiten. Ohne die Test-Werkzeuge `grim` und `wtype` wären es weniger. Nachzählen: `dpkg-query -W -f '${db:Status-Abbrev}\n' | grep -c '^ii'`.
+**Stand M7 (frisch aus `make vm-up`): 475 Pakete installiert; Stand E2 (Profil dev): 476 (+ `seatd`).** Das sind 324 aus M1 und 151 für Sway, cog, grim und wtype samt Abhängigkeiten. Ohne die Test-Werkzeuge `grim` und `wtype` wären es weniger. Nachzählen: `dpkg-query -W -f '${db:Status-Abbrev}\n' | grep -c '^ii'`.
 
-Sway startet auf tty1 über **logind** (PAM-Sitzung aus `onehumanity-os-session.service`). `seatd` ist nicht nötig und nicht installiert.
+Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in Gruppe `video`), nicht mehr über eine logind-Sitzung.
+
+**Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet
 

@@ -1,0 +1,125 @@
+"""Selbsttest beim Start (als root, Ausgabe auf die Konsole).
+
+Im Profil user gibt es weder SSH noch Konsolen-Login. Damit der Zustand trotzdem
+von außen prüfbar ist, schreibt dieser Dienst einmal nach dem Start je Prüfung
+eine Zeile auf die Konsole (in der VM: serielle Konsole -> build/vm-user/serial.log):
+
+  ONEHUMANITY-SELBSTTEST OK|FEHLT <name> (<detail>)
+  ONEHUMANITY-SELBSTTEST ENDE profil=<p> ok=<n> fehlt=<m>
+
+Er liest nur, ändert nichts und nimmt keine Eingaben entgegen.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+
+TAG = "ONEHUMANITY-SELBSTTEST"
+HOME = "/home/one"
+WRITABLE = (HOME + "/Dateien", HOME + "/.local/state/onehumanity-os", HOME + "/.cache")
+TERMINALS = ("x-terminal-emulator", "foot", "xterm", "alacritty", "kitty", "gnome-terminal", "konsole",
+             "lxterminal", "urxvt", "rxvt", "st", "terminator", "sakura", "wezterm", "xfce4-terminal", "uxterm")
+
+
+def mount_options(mountinfo_text):
+    """Mountpunkt -> Menge der Optionen (pro Mount und Superblock). Reine Funktion."""
+    out = {}
+    for line in mountinfo_text.splitlines():
+        parts = line.split()
+        if " - " not in line or len(parts) < 6:
+            continue
+        left, right = line.split(" - ", 1)
+        lp, rp = left.split(), right.split()
+        opts = set(lp[5].split(","))
+        if len(rp) >= 3:
+            opts |= set(rp[2].split(","))
+        out[lp[4].replace("\\040", " ")] = opts  # spätere Mounts überdecken frühere
+    return out
+
+
+def listening_ports(proc_net_text):
+    """Ports im Zustand LISTEN aus /proc/net/tcp bzw. tcp6. Reine Funktion."""
+    ports = set()
+    for line in proc_net_text.splitlines()[1:]:
+        f = line.split()
+        if len(f) > 3 and f[3] == "0A":
+            ports.add(int(f[1].rsplit(":", 1)[1], 16))
+    return ports
+
+
+def run(args):
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+    return p.returncode, p.stdout.decode(errors="replace").strip()
+
+
+def read(path):
+    try:
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def profil():
+    for line in read("/etc/onehumanity-os/profil").splitlines():
+        if line.startswith("ONEHUMANITY_PROFIL="):
+            return line.split("=", 1)[1].strip()
+    return "?"
+
+
+def checks(p):
+    res = []
+
+    def check(name, ok, detail=""):
+        res.append((name, bool(ok), str(detail)))
+
+    active = lambda u: run(["systemctl", "is-active", u])[1] == "active"  # noqa: E731
+    ports = listening_ports(read("/proc/net/tcp")) | listening_ports(read("/proc/net/tcp6"))
+    if p == "user":
+        check("kein SSH-Dienst aktiv", not active("ssh.service") and not active("ssh.socket"))
+        check("kein Port 22 offen", 22 not in ports, sorted(ports))
+        rc, out = run(["systemctl", "list-units", "--no-legend", "--plain", "--state=active",
+                       "getty@*", "autovt@*", "serial-getty@*"])
+        check("keine Konsolen-Anmeldung (getty)", out == "", out)
+    else:
+        check("Profil dev: SSH aktiv", active("ssh.service") or active("ssh.socket"))
+
+    check("Sitzung aktiv", active("onehumanity-os-session.service"))
+    check("seatd aktiv", active("seatd.service"))
+    check("Netzsperre geladen", run(["nft", "list", "table", "inet", "onehumanity_os"])[0] == 0)
+    end = time.monotonic() + 120
+    ok = False
+    while time.monotonic() < end and not ok:
+        rc, out = run(["journalctl", "-b", "-t", "onehumanity-os", "-o", "cat", "--no-pager"])
+        ok = "Erste Shell-Anfrage an die API" in out
+        if not ok:
+            time.sleep(2)
+    check("Shell erreicht den Daemon", ok)
+
+    mi = mount_options(read("/proc/self/mountinfo"))
+    for m in WRITABLE:
+        o = mi.get(m, set())
+        check("%s noexec,nosuid,nodev" % m, {"noexec", "nosuid", "nodev"} <= o, ",".join(sorted(o)))
+    st = os.stat(HOME)
+    check("Home gehört root (one kann dort nichts anlegen)", st.st_uid == 0 and not st.st_mode & 0o022)
+    rc, out = run(["sudo", "-n", "-l", "-U", "one"])
+    check("one hat kein sudo", "not allowed" in out or "nicht erlaubt" in out, out[-80:])
+    found = [t for t in TERMINALS for d in ("/usr/bin", "/usr/local/bin", "/bin") if os.path.exists(os.path.join(d, t))]
+    check("kein Terminal-Programm installiert", not found, found)
+    return res
+
+
+def main():
+    p = profil()
+    res = checks(p)
+    for name, ok, detail in res:
+        print("%s %s %s%s" % (TAG, "OK   " if ok else "FEHLT", name, (" (%s)" % detail) if detail else ""), flush=True)
+    bad = sum(1 for _, ok, _ in res if not ok)
+    print("%s ENDE profil=%s ok=%d fehlt=%d" % (TAG, p, len(res) - bad, bad), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

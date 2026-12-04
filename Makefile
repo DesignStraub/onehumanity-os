@@ -5,13 +5,14 @@ DEBIAN_BUILD ?= 20261130-2678
 SSH_PORT     ?= 2222
 export DEBIAN_BUILD SSH_PORT
 
-.PHONY: help test vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
+.PHONY: help test vm-test-user vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
 
 help:
 	@echo "make test        Unit-Tests auf dem Host (ohne VM)"
 	@echo "make vm-up       Image laden+prüfen, Seed bauen, VM starten, Oberfläche installieren (ohne Fenster)"
 	@echo "make vm-show     wie vm-up, aber mit sichtbarem QEMU-Fenster (Oberfläche auf tty1)"
 	@echo "make vm-test     Tests in der VM"
+	@echo "make vm-test-user  frische VM im Profil user (ohne SSH) bauen und von außen prüfen"
 	@echo "make vm-ssh      SSH in die VM (admin)"
 	@echo "make vm-down     VM anhalten (Disk bleibt)"
 	@echo "make vm-destroy  VM anhalten und Disk, Seed, known_hosts löschen (Image + Schlüssel bleiben)"
@@ -53,8 +54,13 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m5.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m6.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e1.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e2.py
 	./tests/vm/test_m7.sh
 	./vm/ssh.sh "sudo tar -C /var/tmp/onehumanity-os-artifacts -cf - ." | tar -C artifacts -xf -
+
+# Profil user: eigene VM (build/vm-user, Port 2223), wird für jeden Lauf frisch gebaut.
+vm-test-user: vm-image
+	./tests/vm/test_user_profil.sh
 
 vm-down:
 	./vm/qemu-down.sh

@@ -9,6 +9,7 @@ Umgebung:
   ONEHUMANITY_OLD_STATE_DIR altes Arbeitsraum-Verzeichnis, wird einmalig migriert
   ONEHUMANITY_CTL           Pfad zu onectl (für Tastenkürzel)
   ONEHUMANITY_LAYOUT        Standard-Layout neuer Ausgaben (Standard halves)
+  ONEHUMANITY_NETSPERRE     1 = Web-Kacheln nur in der gesperrten cgroup starten (sonst Abbruch)
 """
 from __future__ import annotations
 
@@ -82,6 +83,17 @@ def main():
     profiles = os.path.join(rt, "profiles")
     os.makedirs(profiles, mode=0o700, exist_ok=True)
 
+    # Netzsperre (E2): Web-Kacheln laufen in <eigene cgroup>/web, die nft-Regeln
+    # hat ExecStartPre (root) geladen. Gefordert, aber nicht vorhanden -> nicht starten.
+    web_cgroup = None
+    if os.environ.get("ONEHUMANITY_NETSPERRE") == "1":
+        from .netguard import CGROOT, WEB, own_cgroup
+        web_cgroup = os.path.join(CGROOT, own_cgroup(), WEB)
+        if not os.access(os.path.join(web_cgroup, "cgroup.procs"), os.W_OK):
+            log.error("Netzsperre gefordert, aber %s fehlt oder ist nicht beschreibbar – Abbruch", web_cgroup)
+            return 3
+        log.info("Netzsperre: Web-Kacheln in %s", web_cgroup)
+
     # Token je Sitzung: 256 Bit aus dem Betriebssystem-Zufall.
     token = secrets.token_urlsafe(32)
 
@@ -90,8 +102,10 @@ def main():
     log.info("Sway läuft (Wayland: %s)", comp.wayland_display)
 
     def make_process(key, url, bg, on_exit, on_url=None):
+        # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
+        cg = web_cgroup if key.startswith("tile-") else None
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
-                              on_exit=on_exit, on_url=on_url)
+                              on_exit=on_exit, on_url=on_url, cgroup_dir=cg)
 
     def shell_url(output):
         # Token im URL-Fragment: wird nie an einen Server gesendet und taucht in keinem Log auf.

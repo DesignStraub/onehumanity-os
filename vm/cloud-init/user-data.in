@@ -1,6 +1,9 @@
 #cloud-config
-# One Humanity OS MVP – VM-Grundeinrichtung (M1).
-# @SSH_PUBKEY@ wird von vm/make-seed.sh durch den lokal erzeugten Schlüssel ersetzt.
+# One Humanity OS MVP – VM-Grundeinrichtung.
+# vm/make-seed.sh macht daraus die user-data für ein Profil (PROFIL=dev|user):
+#   Zeilen zwischen "# >>> nur dev" und "# <<< nur dev" bleiben nur im Profil dev,
+#   Zeilen zwischen "# >>> nur user" und "# <<< nur user" nur im Profil user.
+#   @SSH_PUBKEY@ (nur dev) = lokal erzeugter Schlüssel, @PAKET_B64@ = Programmpaket, @PROFIL@ = Profil.
 
 hostname: onehumanity
 preserve_hostname: false
@@ -9,6 +12,7 @@ ssh_pwauth: false
 disable_root: true
 
 users:
+# >>> nur dev
   # Verwaltung und automatische Tests. Nur SSH-Schlüssel, kein Passwort.
   - name: admin
     shell: /bin/bash
@@ -16,10 +20,13 @@ users:
     sudo: "ALL=(ALL) NOPASSWD:ALL"
     ssh_authorized_keys:
       - @SSH_PUBKEY@
-  # Benutzer der Oberfläche. Kein sudo, kein SSH-Zugang, kein Passwort.
+# <<< nur dev
+  # Benutzer der Oberfläche. Kein sudo, kein SSH-Zugang, kein Passwort, keine Login-Shell.
+  # Gruppe video: Grafik und Eingabe über seatd.
   - name: one
-    shell: /bin/bash
+    shell: /usr/sbin/nologin
     lock_passwd: true
+    groups: [video]
 
 package_update: true
 package_upgrade: false
@@ -28,8 +35,13 @@ packages:
   # M2: Compositor, Webview, Screenshots. wtype nur für automatische Tastatur-Tests.
   - sway
   - cog
+  # E2: Sitz-Verwaltung ohne PAM/logind-Sitzung (Netzsperre braucht die eigene cgroup)
+  - seatd
+# >>> nur dev
+  # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim
   - wtype
+# <<< nur dev
 
 write_files:
   # Schlank: nur harte Abhängigkeiten installieren. Ohne defer wird die Datei
@@ -40,6 +52,13 @@ write_files:
     content: |
       APT::Install-Recommends "false";
       APT::Install-Suggests "false";
+  # Programmpaket (Daemon, Shell, onectl, Units, install.sh; in dev auch die VM-Tests)
+  - path: /var/lib/onehumanity-os-install/paket.tar.gz
+    owner: root:root
+    permissions: "0600"
+    encoding: b64
+    content: @PAKET_B64@
+# >>> nur dev
   - path: /etc/ssh/sshd_config.d/10-onehumanity-os.conf
     owner: root:root
     permissions: "0644"
@@ -51,6 +70,7 @@ write_files:
       AuthenticationMethods publickey
       AllowUsers admin
       X11Forwarding no
+# <<< nur dev
   # Schlank: keine Namensauflösung per Multicast (LLMNR lauscht sonst auf 5355).
   - path: /etc/systemd/resolved.conf.d/10-onehumanity-os.conf
     owner: root:root
@@ -77,7 +97,9 @@ write_files:
           iif "lo" accept
           # IPv6-Nachbarerkennung, sonst bricht IPv6 auf dem Link
           icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+# >>> nur dev
           tcp dport 22 accept
+# <<< nur dev
         }
         chain forward {
           type filter hook forward priority filter; policy drop;
@@ -90,9 +112,19 @@ write_files:
 runcmd:
   # cloud-init legt für jeden Benutzer ~/.ssh an. one hat keinen SSH-Zugang: weg damit.
   - [rm, -rf, /home/one/.ssh]
-  # Zustandsverzeichnis der Oberfläche
-  - [install, -d, -o, one, -g, one, -m, "0700", /home/one/.local, /home/one/.local/state, /home/one/.local/state/onehumanity-os]
   - [systemctl, enable, --now, nftables.service]
   - [nft, -f, /etc/nftables.conf]
-  - [systemctl, restart, ssh.service]
   - [systemctl, restart, systemd-resolved.service]
+  # Programm installieren (Home-Aufteilung, noexec-Mounts, Profil; siehe vm/install.sh)
+  - [mkdir, -m, "0700", /var/lib/onehumanity-os-install/src]
+  - [tar, -xzf, /var/lib/onehumanity-os-install/paket.tar.gz, -C, /var/lib/onehumanity-os-install/src]
+  - [sh, /var/lib/onehumanity-os-install/src/vm/install.sh, /var/lib/onehumanity-os-install/src, "@PROFIL@"]
+  - [rm, -rf, /var/lib/onehumanity-os-install]
+# >>> nur dev
+  - [systemctl, restart, ssh.service]
+# <<< nur dev
+# >>> nur user
+  # Oberfläche starten; im Profil dev macht das "make vm-session" nach dem Deploy.
+  - [systemctl, enable, onehumanity-os-session.service]
+  - [systemctl, start, --no-block, onehumanity-os-session.service, onehumanity-os-selbsttest.service]
+# <<< nur user

@@ -92,7 +92,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 - Speichern/Laden über API; ungültige Dateien mit klarer Fehlermeldung abgelehnt (VM-Test).
 
 **M7 – Autostart, sichtbarer Start, Doku**
-- systemd-Unit startet Sway auf tty1 als `one` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis: logind reicht (PAM-Sitzung), kein `seatd`.
+- systemd-Unit startet Sway auf tty1 als `one` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis M7: logind reichte (PAM-Sitzung). Seit E2 seatd ohne PAM, siehe `docs/packages.md`.
 - `make vm-show`: QEMU mit Fenster (cocoa) zum selbst Bedienen.
 - Messungen: RAM nach Start (0 / 1 / 4 Kacheln), Paketanzahl, Startzeit bis Shell (`systemd-analyze` + Zeitstempel des ersten Shell-Aufrufs an die API).
 - `README.md`, `docs/security.md` (Angriffsflächen, offene Punkte).
@@ -100,6 +100,12 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 **M8 – Pi Zero W (optional, zuletzt)**
 - Erst recherchieren: welches Raspberry Pi OS Lite 32-bit (armhf) den Zero W noch unterstützt, ob `cog`/WPE für ARMv6 gebaut ist. Chromium für ARMv6 gilt als nicht mehr verfügbar – das prüfe ich, bevor ich es behaupte.
 - Ziel nur eine Vollbild-Kachel. Kein Kompilieren ohne Rückfrage. Bei Misserfolg: dokumentieren und abbrechen.
+
+**E0 – Umbenennung** (erledigt): One Humanity OS / `onehumanity-os` / `onectl`, Zustand in `~/.local/state/onehumanity-os/` mit einmaliger Migration. Details: `docs/umbenennung.md`.
+
+**E1 – Befehle, Favoriten, aktuelle URL** (erledigt): Befehls-Register mit Schema-Prüfung, `onectl befehl`, Liste `/api/befehle`; Tastenkürzel rufen nur `onectl` auf; Favoriten in `favoriten.json`; aktuelle URL aus der `cog`-Ausgabe. Nicht umgesetzt, weil der Auftragstext fehlte: letzter Zustand, Vorlagen-Kachel, Layout-Editor.
+
+**E2 – Sicherheits-Basis, Netzsperre** (Teil 1–2 erledigt): Profile dev/user, noexec-Mounts, kein Terminal/sudo, Sitzung über seatd, Netzsperre per cgroup + nftables. Bewertung eigener Kachel-Benutzer und Sway-IPC: `docs/security.md`. Nicht umgesetzt, weil der Auftragstext fehlte: Popups, zentrale Suche, Einstellungen, Dateien.
 
 ## 4. Repo-Struktur (geplant)
 

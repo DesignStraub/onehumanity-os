@@ -56,8 +56,14 @@ def main():
     check("kein Display-Manager installiert",
           not any(os.path.exists("/usr/sbin/" + d) for d in ("gdm3", "lightdm", "sddm", "greetd")))
     check("Headless-Testdienst läuft nicht", run(["systemctl", "is-active", "onehumanity-os-headless"]) != "active")
-    sess = run(["loginctl", "list-sessions", "--no-legend"])
-    check("logind-Sitzung für one auf seat0/tty1", re.search(r"one\s+seat0\s+\d+\s+\S+\s+tty1", sess) is not None, sess)
+    # E2: Sitzung ohne PAM/logind, Grafik und Eingabe über seatd (eigene cgroup für die Netzsperre).
+    check("seatd läuft", run(["systemctl", "is-active", "seatd"]) == "active")
+    sway = run(["pgrep", "-u", "one", "-x", "sway"]).split()
+    with open("/proc/%s/environ" % (sway[0] if sway else "self"), "rb") as f:
+        env = f.read().split(b"\0")
+    check("Sway nutzt seatd (LIBSEAT_BACKEND=seatd)", sway and b"LIBSEAT_BACKEND=seatd" in env)
+    check("Sway auf dem echten Bildschirm über DRM (kein headless)",
+          sway and b"WLR_BACKENDS=headless" not in env)
     rc, out, _ = sh(["sudo", "-n", "true"], user="one")
     check("Benutzer one hat kein sudo", rc != 0)
     daemon = run(["pgrep", "-u", "one", "-f", "python3 -E -s -B -m onehumanity_os"])

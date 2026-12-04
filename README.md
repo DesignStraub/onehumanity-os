@@ -7,44 +7,53 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Zwei Bildschirme: Jede Ausgabe hat ihr eigenes Layout und ihre eigene Shell.
 - Arbeitsräume speichern URL und Feld jeder Kachel als JSON (mit Schema-Prüfung).
 - Browser-Profile liegen nur im RAM (tmpfs) und sind nach dem Schließen weg.
+- Jede Aktion ist ein Befehl (`kachel.oeffnen`, `layout.setzen`, `favorit.oeffnen` …) – für Shell, Tastatur und `onectl` gleich.
+- Favoriten (Kachel oder Arbeitsraum), aktuelle URL jeder Kachel.
+- Netzsperre: Web-Kacheln erreichen weder Loopback noch private Netze (nftables je cgroup).
+- Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 
 ## Aufbau
 
 ```
-tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Manager)
+tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Manager, seatd)
+        ├─ ExecStartPre (root): cgroup "web" + nft-Netzsperre laden
         └─ onehumanity_os (Python 3, nur Standardbibliothek)
              ├─ Sway (Compositor; nur compositor_sway.py spricht mit Sway)
              ├─ Shell-Webview (cog/WPE) ──HTTP 127.0.0.1:7777 + Token──┐
-             ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil)  │
+             ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil,  │
+             │   in cgroup "web": kein Loopback, kein privates Netz)   │
              └─ System-API ◄────────────────────────────────────────────┘
                  └─ Unix-Socket 0600 ◄── onectl, Tastenkürzel, Tests
 ```
 
 | Verzeichnis | Inhalt |
 |---|---|
-| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py` |
+| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `commands.py` (Befehle), `favorites.py`, `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py`, `state.py`; Netzsperre: `netguard.py`, `cgexec.py`; `selbsttest.py` |
 | `shell/` | Shell: HTML/CSS/JS ohne Framework |
 | `bin/onectl` | Kommandozeile für die API |
-| `systemd/` | `onehumanity-os-session.service` (tty1), `onehumanity-os-headless.service` (Tests) |
-| `vm/` | QEMU/HVF, Image-Download mit SHA512, cloud-init |
+| `systemd/` | `onehumanity-os-session.service` (tty1), `onehumanity-os-headless.service` (Tests), `onehumanity-os-selbsttest.service` |
+| `vm/` | QEMU/HVF, Image-Download mit SHA512, cloud-init mit Profilen, `install.sh` |
 | `tests/unit/` | Host-Tests (`make test`) |
 | `tests/vm/` | Tests in der VM (`make vm-test`) |
-| `docs/` | `api.md`, `security.md`, `packages.md`, `webview.md` |
+| `docs/` | `api.md`, `shortcuts.md`, `security.md`, `packages.md`, `webview.md`, `umbenennung.md`, `pi-zero.md` |
 
 ## Schnellstart (macOS, Apple Silicon)
 
 Voraussetzung: `brew install qemu` (die einzige Host-Installation).
 
 ```bash
-make test        # 55 Unit-Tests, ohne VM
+make test        # Unit-Tests, ohne VM
 make vm-show     # VM mit sichtbarem Fenster: Oberfläche startet auf tty1
 make vm-up       # dasselbe ohne Fenster
-make vm-test     # alle VM-Tests (M1–M7), Screenshots nach artifacts/
+make vm-test     # alle VM-Tests im Profil dev (M1–M7, E1, E2), Screenshots nach artifacts/
+make vm-test-user  # frische VM im Profil user (ohne SSH) bauen und von außen prüfen
 make vm-down     # VM anhalten
 make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 ```
 
 `make vm-up` lädt beim ersten Mal das Debian-13-Image (arm64, gepinnter Build) von cloud.debian.org und prüft es per SHA512. Danach baut es den cloud-init-Seed (mit einem lokal erzeugten SSH-Schlüssel in `build/vm/`), startet die VM, wartet auf cloud-init und installiert Daemon und Shell.
+
+**Profile:** `PROFIL=dev` (Standard) hat den Benutzer `admin` mit SSH-Schlüssel – alle automatischen Tests laufen darüber. `PROFIL=user` hat weder `admin` noch SSH noch Konsolen-Login; das Programm kommt als Paket im cloud-init-Seed mit (`vm/install.sh`), und ein Selbsttest schreibt den Zustand nach jedem Start auf die serielle Konsole. `make vm-test-user` baut so eine VM in `build/vm-user/` (eigener Port 2223) und prüft sie von außen.
 
 ### Bedienen (im QEMU-Fenster)
 
@@ -61,16 +70,16 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 
 ## Messwerte (VM: 4 vCPU, 4 GiB RAM, virtio-gpu 1280×800, pixman-Renderer)
 
-Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. Gemessen mit lokalen Testseiten nach einem Neustart.
+Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. Gemessen mit lokalen Testseiten nach einem Neustart (Stand E2: Profil dev, Netzsperre aktiv).
 
 | Messung | Wert |
 |---|---|
-| Start bis zur Shell (erste API-Anfrage der Shell, ab Kernelstart) | **3,1 s** |
-| `systemd-analyze` | 0,5 s Kernel + 2,3 s Userspace = 2,8 s |
-| Pakete installiert | **475** (Cloud-Image 321 + 154) |
-| RAM belegt, 0 Kacheln (nur Shell) | System 419 MiB · Oberfläche 283 MiB |
-| RAM belegt, 1 Kachel | System 580 MiB · Oberfläche 427 MiB |
-| RAM belegt, 4 Kacheln | System 1017 MiB · Oberfläche 799 MiB |
+| Start bis zur Shell (erste API-Anfrage der Shell, ab Kernelstart) | **3,6 s** |
+| `systemd-analyze` | 0,5 s Kernel + 2,8 s Userspace = 3,3 s |
+| Pakete installiert | **476** (Cloud-Image 321 + 155; seit E2 mit `seatd`, Profil dev mit `grim`/`wtype`) |
+| RAM belegt, 0 Kacheln (nur Shell) | System 435 MiB · Oberfläche 284 MiB |
+| RAM belegt, 1 Kachel | System 568 MiB · Oberfläche 420 MiB |
+| RAM belegt, 4 Kacheln | System 1028 MiB · Oberfläche 820 MiB |
 
 "System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `one` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 140–170 MiB, vor allem durch den eigenen WebKit-Prozess.
 

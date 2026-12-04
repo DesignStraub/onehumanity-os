@@ -1,48 +1,58 @@
 [Unit]
 Description=One Humanity OS ohne Bildschirm (automatische Tests)
 Conflicts=onehumanity-os-session.service
-After=systemd-user-sessions.service
+After=systemd-user-sessions.service nftables.service
 
 [Service]
 Type=simple
 User=one
 Group=one
+Environment=XDG_RUNTIME_DIR=/run/onehumanity-os
+Environment=ONEHUMANITY_HEADLESS=1
+Restart=no
 WorkingDirectory=/usr/local/lib/onehumanity-os
-# -E: PYTHON*-Variablen ignorieren, -s: kein Benutzer-site, -B: keine .pyc schreiben
-# Fester Name im Journal: in der tty1-Sitzung landet der Prozess in der logind-Sitzung
-# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t onehumanity-os
+# Fester Name im Journal. Lesen mit: journalctl -t onehumanity-os
 SyslogIdentifier=onehumanity-os
+# Profil (dev/user) und ggf. Ausnahmen der Netzsperre für den Testserver (nur dev).
+EnvironmentFile=-/etc/onehumanity-os/profil
+# Netzsperre: als root die cgroup "web" anlegen und die nft-Regeln dafür laden.
+# Schlägt das fehl, startet der Dienst nicht (fail-closed).
+ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard setup --user one $NETZSPERRE_ARGS
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os
+# Eigener cgroup-Teilbaum für den Daemon (Web-Kacheln -> Unter-cgroup "web").
+Delegate=yes
 RuntimeDirectory=onehumanity-os
 RuntimeDirectoryMode=0700
 Environment=ONEHUMANITY_RUNTIME_DIR=/run/onehumanity-os
-Environment=XDG_RUNTIME_DIR=/run/onehumanity-os
-Environment=ONEHUMANITY_HEADLESS=1
+Environment=ONEHUMANITY_NETSPERRE=1
 Environment=ONEHUMANITY_STATE_DIR=/home/one/.local/state/onehumanity-os
 # Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
 Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
 Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/shell
 Environment=ONEHUMANITY_CTL=/usr/local/bin/onectl
 Environment=LANG=C.UTF-8
-Restart=no
 
-# Härtung (Browser-Sandbox bwrap braucht unprivilegierte User-Namespaces – daher kein RestrictNamespaces)
+# Härtung. Bewusst NICHT gesetzt (brechen die WebKit-Sandbox bwrap, in der VM per
+# Ausschlussverfahren ermittelt, siehe docs/security.md): ProtectKernelTunables,
+# ProtectKernelLogs, ProtectHostname ("bwrap: Can't mount proc on /proc"),
+# RestrictSUIDSGID ("bwrap: Can't open source /etc").
+# Ebenfalls nicht: ProtectControlGroups – der Daemon schreibt Web-Kacheln in seine
+# delegierte cgroup "web" (Netzsperre, E2).
 NoNewPrivileges=yes
 ProtectSystem=strict
-# Home nur lesbar; beschreibbar ist nur das Zustandsverzeichnis.
+# Home nur lesbar; beschreibbar sind nur die drei Bereiche des Nutzers.
 ProtectHome=read-only
-ReadWritePaths=/home/one/.local/state/onehumanity-os -/var/lib/raster
+ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/var/lib/raster
+# /tmp und /var/tmp: privat und nur lesbar. Beschreibbar bleiben außerdem nur das
+# Laufzeitverzeichnis (tmpfs, Kachel-Profile, Sockets) und /dev/shm (Wayland-Puffer).
 PrivateTmp=yes
+ReadOnlyPaths=/tmp /var/tmp
+# Nirgends, wo der Nutzer schreiben kann, darf etwas ausgeführt werden.
+NoExecPaths=/home /tmp /var/tmp /dev/shm /run/onehumanity-os
 ProtectKernelModules=yes
-ProtectControlGroups=yes
 ProtectClock=yes
 LockPersonality=yes
 RestrictRealtime=yes
-# Bewusst NICHT gesetzt, weil sie die WebKit-Sandbox (bwrap) brechen – in der VM
-# per Ausschlussverfahren ermittelt (siehe docs/security.md):
-#   ProtectKernelTunables, ProtectKernelLogs,
-#   ProtectHostname (überdecken Teile von /proc) -> "bwrap: Can't mount proc on /proc"
-#   RestrictSUIDSGID                          -> "bwrap: Can't open source /etc"
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 UMask=0077
 

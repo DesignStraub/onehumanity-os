@@ -5,6 +5,10 @@
 /probe.html         Kachel-Seite, die versucht, die Daemon-API zu erreichen
 /report?…           Ergebnisse der Probe (merkt sich der Server)
 /reports            alle Berichte als JSON (für die Tests)
+/netz.html          E2: Kachel versucht Loopback, private Netze und eine öffentliche Seite
+/hits               alle angefragten Pfade (zeigt, ob überhaupt eine Verbindung ankam)
+
+Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
 import json
 import sys
@@ -14,6 +18,27 @@ from urllib.parse import parse_qsl, urlsplit
 API = sys.argv[2] if len(sys.argv) > 2 else "7777"
 COLORS = {"A": "#f6c560", "B": "#62b6f0", "C": "#c49bf2", "D": "#8fe08a", "E": "#f08a8a"}
 REPORTS = []
+HITS = []
+
+# E2: no-cors-Anfragen. Erreichbarer Server -> Antwort "opaque"; Netzsperre -> TypeError.
+NETZ_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>netz</title>
+<script src="/netz.js"></script></head>
+<body style="margin:0;background:#235;color:#fff;font:24px sans-serif"><h1>Netzsperre</h1><pre id="out"></pre></body></html>"""
+
+NETZ_JS = """
+const ziele = new URLSearchParams(location.search);
+const results = {};
+window.addEventListener("load", async () => {
+  for (const [name, url] of ziele) {
+    try {
+      const r = await fetch(url, {mode: "no-cors", cache: "no-store"});
+      results[name] = "ERREICHT:" + r.type;
+    } catch (e) { results[name] = "BLOCKIERT:" + e.name; }
+  }
+  document.getElementById("out").textContent = JSON.stringify(results, null, 1);
+  await fetch("/report?" + new URLSearchParams(Object.assign({seite: "netz"}, results)));
+});
+"""
 
 PROBE_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>probe</title>
 <script src="/probe.js"></script></head>
@@ -67,6 +92,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self):
         u = urlsplit(self.path)
+        HITS.append(u.path)
         name = u.path.strip("/").replace(".html", "")
         if name in COLORS:
             self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
@@ -85,6 +111,12 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/report":
             REPORTS.append(dict(parse_qsl(u.query)))
             self._send(200, "ok", "text/plain")
+        elif u.path == "/netz.html":
+            self._send(200, NETZ_HTML, "text/html")
+        elif u.path == "/netz.js":
+            self._send(200, NETZ_JS, "text/javascript")
+        elif u.path == "/hits":
+            self._send(200, json.dumps(HITS), "application/json")
         elif u.path == "/reports":
             self._send(200, json.dumps(REPORTS), "application/json")
         else:
@@ -92,4 +124,5 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), H).serve_forever()
+    addr = sys.argv[3] if len(sys.argv) > 3 else "127.0.0.1"
+    ThreadingHTTPServer((addr, int(sys.argv[1])), H).serve_forever()

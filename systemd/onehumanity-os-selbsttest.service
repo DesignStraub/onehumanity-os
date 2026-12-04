@@ -1,0 +1,18 @@
+[Unit]
+Description=One Humanity OS Selbsttest (einmal nach dem Start, Ausgabe auf die Konsole)
+After=onehumanity-os-session.service seatd.service nftables.service
+
+[Service]
+# exec statt oneshot: der Systemstart (multi-user.target) wartet nicht auf den Test.
+Type=exec
+WorkingDirectory=/usr/local/lib/onehumanity-os
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.selbsttest
+StandardOutput=journal+console
+StandardError=journal+console
+# Liest nur.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

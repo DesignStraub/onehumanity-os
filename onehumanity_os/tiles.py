@@ -7,9 +7,11 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 
 WEBVIEW = ["cog", "-P", "wl"]
+CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
 MAX_LINE = 8192
 
 # cog meldet jeden Ladeschritt auf stderr (core/cog-webkit-utils.c,
@@ -36,8 +38,9 @@ def parse_load_line(line):
 
 
 class WebviewProcess:
-    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None):
+    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None):
         self.key = key
+        self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
         self.on_url = on_url
         self.url = url
         self.profile = profile_dir
@@ -72,6 +75,8 @@ class WebviewProcess:
         if self.bg:
             args += ["--bg-color=" + self.bg]
         args.append(self.url)
+        if self.cgroup_dir:
+            args = [sys.executable, "-E", "-s", "-B", CGEXEC, self.cgroup_dir] + args
         # Ausgaben der Webview landen auf tmpfs (Fehlersuche), nie im Profil.
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)

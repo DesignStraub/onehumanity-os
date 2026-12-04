@@ -11,6 +11,8 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 
+**Wer die API erreicht (E2):** Die Shell (System-Kachel) läuft in der cgroup des Dienstes und erreicht `127.0.0.1:7777`. Web-Kacheln laufen in der cgroup `web`; für sie verwirft nftables jede Verbindung nach Loopback (außer dem DNS-Resolver `127.0.0.53:53`) und in private Netze. Eine Webseite kommt also schon auf Netzebene nicht an den Daemon – die Prüfungen unten (Token, Host, Origin) sind die zweite Schicht. Details: `docs/security.md`.
+
 ### Regeln für HTTP (Shell)
 1. `Host` muss genau `127.0.0.1:7777` sein, sonst **403 `bad_host`** (Schutz gegen DNS-Rebinding). Das gilt auch für die statischen Shell-Dateien.
 2. Für `/api/*`:
