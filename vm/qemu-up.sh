@@ -49,7 +49,8 @@ ARGS=(
 
 if [ "$DISPLAY_MODE" = "cocoa" ]; then
   ARGS+=(-display cocoa,zoom-to-fit=on -serial "file:${OUT}/serial.log" -monitor none)
-  qemu-system-aarch64 "${ARGS[@]}" &
+  # Ausgabe in eine Datei: sonst hält QEMU die Pipe des Aufrufers (make, tail) offen.
+  qemu-system-aarch64 "${ARGS[@]}" </dev/null >"${OUT}/qemu.log" 2>&1 &
   disown
 else
   ARGS+=(-display none -serial "file:${OUT}/serial.log" -monitor none -daemonize)

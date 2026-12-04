@@ -59,7 +59,7 @@ vm-down:
 	./vm/qemu-down.sh
 
 vm-destroy: vm-down
-	rm -f build/vm/disk.qcow2 build/vm/efivars.fd build/vm/seed.iso build/vm/known_hosts build/vm/serial.log
+	rm -f build/vm/disk.qcow2 build/vm/efivars.fd build/vm/seed.iso build/vm/known_hosts build/vm/serial.log build/vm/qemu.log build/vm/instance-id
 	rm -rf build/vm/seed
 
 vm-deploy:

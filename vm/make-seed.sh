@@ -29,7 +29,10 @@ text = text.replace("      - @SSH_PUBKEY@", "      - " + key)
 open(dst, "w").write(text)
 PY
 
-printf 'instance-id: raster-%s\nlocal-hostname: raster\n' "$(date +%s)" > "$SEED_DIR/meta-data"
+# instance-id bleibt für eine Disk gleich. Eine neue ID ließe cloud-init beim nächsten
+# Start alles erneut ausführen (u. a. neue SSH-Host-Schlüssel). vm-destroy löscht die Datei.
+[ -f "${OUT}/instance-id" ] || printf 'raster-%s\n' "$(date +%s)" > "${OUT}/instance-id"
+printf 'instance-id: %s\nlocal-hostname: raster\n' "$(cat "${OUT}/instance-id")" > "$SEED_DIR/meta-data"
 
 rm -f "${OUT}/seed.iso"
 hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o "${OUT}/seed.iso" "$SEED_DIR"
