@@ -1,0 +1,193 @@
+"""Vorlagen-Kachel (E4): Text mit Platzhaltern wie {zeit}, die das System ersetzt.
+
+- Feste Liste der Variablen (Whitelist, nur lesbar). Geheimes (Token, Pfade, URLs) steht nie darauf.
+- Unbekannte Platzhalter bleiben Text; die Suche (Bearbeiten) markiert sie als Fehler.
+- Die Kachel setzt alles mit textContent. Diese Datei liefert nur Daten, nie HTML.
+- zeit: bei jeder Abfrage frisch; alle anderen höchstens alle 5 s neu ermittelt.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+
+from .core import ApiError
+
+VARIABLEN = (
+    ("zeit", "Uhrzeit (HH:MM:SS)"),
+    ("datum", "Datum (TT.MM.JJJJ)"),
+    ("akku", "Ladestand des Akkus"),
+    ("netz", "Netzverbindung"),
+    ("arbeitsraum", "zuletzt geladener oder gespeicherter Arbeitsraum"),
+    ("layout", "Aufteilung des aktiven Bildschirms"),
+    ("kacheln_anzahl", "Zahl der offenen Kacheln"),
+)
+NAMEN = tuple(n for n, _ in VARIABLEN)
+FEHLT = "–"
+MAX_TEXT = 2000
+STANDARD_TEXT = "Es ist {zeit}. Akku: {akku}. Netz: {netz}. Raum: {arbeitsraum}"
+_PLATZHALTER = re.compile(r"\{([A-Za-z0-9_]{1,32})\}")
+LAYOUT_TITEL = {"full": "Voll", "halves": "Hälften", "thirds": "Drittel", "columns": "Spalten", "quarters": "Viertel"}
+
+
+def zerlegen(text):
+    """Text -> [["text", s] | ["var", name] | ["unbekannt", "{name}"]]. Reine Funktion."""
+    out = []
+    pos = 0
+    for m in _PLATZHALTER.finditer(text):
+        if m.start() > pos:
+            out.append(["text", text[pos:m.start()]])
+        name = m.group(1)
+        out.append(["var", name] if name in NAMEN else ["unbekannt", m.group(0)])
+        pos = m.end()
+    if pos < len(text):
+        out.append(["text", text[pos:]])
+    return out
+
+
+def unbekannte(text):
+    return sorted({s for k, s in zerlegen(text) if k == "unbekannt"})
+
+
+def pruefe_text(text):
+    """Vorlagentext: Text, höchstens MAX_TEXT Zeichen, keine Steuerzeichen außer Zeilenumbruch."""
+    if not isinstance(text, str):
+        raise ApiError(400, "bad_text", "Vorlage muss Text sein")
+    if len(text) > MAX_TEXT:
+        raise ApiError(400, "bad_text", "Vorlage zu lang (höchstens %d Zeichen)" % MAX_TEXT)
+    if any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 for c in text):
+        raise ApiError(400, "bad_text", "Steuerzeichen sind nicht erlaubt")
+    return text.replace("\t", " ")
+
+
+# --- Werte aus dem System (Wurzelpfad für Tests austauschbar) ------------------
+def _lies(pfad, limit=256):
+    try:
+        with open(pfad) as f:
+            return f.read(limit).strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def akku(sys_root="/sys"):
+    """Erster Akku aus /sys/class/power_supply: "85 %" oder "85 % (lädt)"; ohne Akku None."""
+    base = os.path.join(sys_root, "class", "power_supply")
+    try:
+        namen = sorted(os.listdir(base))
+    except OSError:
+        return None
+    for n in namen:
+        d = os.path.join(base, n)
+        if _lies(os.path.join(d, "type")) != "Battery":
+            continue
+        cap = _lies(os.path.join(d, "capacity"))
+        if cap is None or not cap.isdigit() or int(cap) > 100:
+            continue
+        status = _lies(os.path.join(d, "status"))
+        return "%d %%%s" % (int(cap), " (lädt)" if status == "Charging" else "")
+    return None
+
+
+def netz(proc_root="/proc", sys_root="/sys"):
+    """"verbunden" bei Standardroute über ein Gerät im Zustand up, sonst "getrennt"."""
+    route = _lies(os.path.join(proc_root, "net", "route"), 64 * 1024) or ""
+    for line in route.splitlines()[1:]:
+        f = line.split()
+        if len(f) >= 4 and f[1] == "00000000" and re.match(r"^[A-Za-z0-9_.-]{1,15}$", f[0]):
+            state = _lies(os.path.join(sys_root, "class", "net", f[0], "operstate"))
+            if state in ("up", "unknown"):
+                return "verbunden"
+    return "getrennt"
+
+
+class Vorlage:
+    """Vorlagentext (Datei vorlage.json im Zustandsverzeichnis) und Variablenwerte."""
+
+    def __init__(self, core, state_dir, sys_root="/sys", proc_root="/proc", uhr=time.time):
+        self.core = core
+        self.path = os.path.join(state_dir, "vorlage.json")
+        self.sys_root, self.proc_root = sys_root, proc_root
+        self.uhr = uhr
+        self._lock = threading.Lock()
+        self._cache = None
+        self._cache_t = -1e9
+        self.text = STANDARD_TEXT
+        self.fehler = None
+        self._laden()
+
+    def _laden(self):
+        try:
+            fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            self.fehler = "vorlage.json nicht lesbar: %s" % e.strerror
+            return
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(16 * 1024 + 1)
+        try:
+            obj = json.loads(raw.decode("utf-8"))
+            if not isinstance(obj, dict) or set(obj) != {"text"}:
+                raise ValueError("nur {\"text\": …} erlaubt")
+            self.text = pruefe_text(obj["text"])
+        except (ValueError, UnicodeDecodeError, ApiError) as e:
+            self.fehler = "vorlage.json ungültig – %s" % (getattr(e, "message", None) or e)
+
+    def setzen(self, text):
+        text = pruefe_text(text)
+        data = json.dumps({"text": text}, ensure_ascii=False).encode("utf-8")
+        tmp = self.path + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, self.path)
+        with self._lock:
+            self.text = text
+            self.fehler = None
+        self.core.notify()
+        return {"gespeichert": True, "unbekannt": unbekannte(text)}
+
+    def _langsam(self):
+        """Alles außer zeit/datum: höchstens alle 5 s neu."""
+        now = time.monotonic()
+        with self._lock:
+            if self._cache is not None and now - self._cache_t < 5.0:
+                return self._cache
+        snap = self.core.snapshot()
+        aktiv = None
+        for o in snap["outputs"]:
+            if any(t["id"] == snap.get("focused_tile") for t in o["tiles"]):
+                aktiv = o
+        aktiv = aktiv or (snap["outputs"][0] if snap["outputs"] else None)
+        werte = {
+            "akku": akku(self.sys_root),
+            "netz": netz(self.proc_root, self.sys_root),
+            "arbeitsraum": snap.get("arbeitsraum"),
+            "layout": LAYOUT_TITEL.get(aktiv["layout"], aktiv["layout"]) if aktiv else None,
+            "kacheln_anzahl": str(sum(len(o["tiles"]) for o in snap["outputs"])),
+        }
+        with self._lock:
+            self._cache, self._cache_t = werte, now
+        return werte
+
+    def werte(self):
+        t = time.localtime(self.uhr())
+        w = dict(self._langsam())
+        w["zeit"] = time.strftime("%H:%M:%S", t)
+        w["datum"] = time.strftime("%d.%m.%Y", t)
+        return {n: (w.get(n) if w.get(n) not in (None, "") else FEHLT) for n in NAMEN}
+
+    def fuer_kachel(self):
+        """Antwort für die Vorlagen-Kachel (Rolle vorlage): nur Text-Teile und Werte."""
+        with self._lock:
+            text = self.text
+        return {"teile": zerlegen(text), "werte": self.werte()}
+
+    def fuer_bearbeiten(self):
+        """Antwort für die Suche (Bearbeiten): Text, Variablenliste, unbekannte Platzhalter."""
+        with self._lock:
+            text, fehler = self.text, self.fehler
+        return {"text": text, "variablen": [{"name": n, "beschreibung": b} for n, b in VARIABLEN],
+                "unbekannt": unbekannte(text), "fehler": fehler, "max": MAX_TEXT}

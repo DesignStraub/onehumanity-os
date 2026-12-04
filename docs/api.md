@@ -20,13 +20,13 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    - `Sec-Fetch-Site`, falls vorhanden, muss `same-origin` oder `none` sein, sonst **403 `bad_origin`**.
    - `OPTIONS` (CORS-Preflight) wird immer mit **403 `no_cors`** abgelehnt. Die API sendet nie `Access-Control-*`-Header.
    - Header `X-OneHumanity-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
-3. **Rollen:** Es gibt zwei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`); alles andere: **403 `forbidden`**.
+3. **Rollen:** Es gibt drei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`). Das Vorlagen-Token (Rolle `vorlage`) darf nur `GET /api/variablen`. Alles andere: **403 `forbidden`**.
 4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /suche`, `GET /suche.js`, `GET /suche.css`. Sie enthalten keine Geheimnisse.
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /suche`, `GET /suche.js`, `GET /suche.css`, `GET /vorlage`, `GET /vorlage.js`, `GET /vorlage.css`. Sie enthalten keine Geheimnisse.
 
 ## Fehlerformat
 ```json
@@ -127,6 +127,17 @@ Format (Version 1):
               "tiles": [{"url": "https://example.org/", "slot": 0}]}]}
 ```
 Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
+
+### Vorlagen-Kachel (E4)
+
+Text mit Platzhaltern, den das System ersetzt, z. B. `Es ist {zeit}. Akku: {akku}.` Feste Liste (nur lesbar): `zeit` (HH:MM:SS), `datum` (TT.MM.JJJJ), `akku` (erster Akku in `/sys/class/power_supply`, sonst "–"), `netz` ("verbunden"/"getrennt": Standardroute über ein Gerät, das `up` ist), `arbeitsraum` (zuletzt geladen/gespeichert), `layout` (aktiver Bildschirm), `kacheln_anzahl`. Fehlt ein Wert: "–". Unbekannte Platzhalter bleiben Text.
+
+- `GET /api/variablen` (nur Rolle `vorlage`) → `{"teile": [["text", s] | ["var", name] | ["unbekannt", "{x}"]], "werte": {name: text}}`. `zeit`/`datum` bei jeder Anfrage frisch, alles andere höchstens alle 5 s neu ermittelt. Die Seite fragt jede Sekunde und setzt alles mit `textContent`.
+- `GET /api/vorlage` (Shell, Suche) → `{"text", "variablen": [{"name", "beschreibung"}], "unbekannt": ["{x}"], "fehler", "max": 2000}`.
+- Befehle `vorlage.oeffnen [ausgabe]` (System-Kachel im nächsten freien Feld) und `vorlage.setzen TEXT` (höchstens 2000 Zeichen, Zeilenumbrüche erlaubt, keine anderen Steuerzeichen). Gespeichert in `~/.local/state/onehumanity-os/vorlage.json` (`0600`, nur `{"text": …}`).
+- Bearbeiten: in der Suche "vorlage" tippen → "Vorlage bearbeiten": Textfeld, Variablen zum Anklicken, unbekannte Platzhalter rot markiert, Strg+Enter speichert.
+- Im Arbeitsraum steht die Kachel als `{"art": "vorlage", "slot": n}` – ohne URL und ohne Token. `GET /api/state` nennt je Kachel `art` (`web`/`vorlage`).
+- Die Vorlagen-Kachel ist eine System-Kachel: eigener `cog`-Prozess, eigenes Profil, **nicht** in der cgroup `web` (sie muss den Daemon erreichen). Als Favorit lässt sie sich nicht merken (409 `not_a_web_tile`).
 
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.

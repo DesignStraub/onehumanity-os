@@ -33,13 +33,17 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Reiter im Feld", "reiter tab wechseln", "kachel.wechseln", {}),
+    ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
+    # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
+    ("Vorlage bearbeiten", "vorlage variablen text platzhalter bearbeiten", "vorlage.bearbeiten", {}),
 ]
 
 
 # Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
-                     "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen"])
+                     "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
+                     "vorlage.oeffnen", "vorlage.setzen"])
 
 
 def _norm(s):
@@ -112,8 +116,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         treffer.append((100, 0, 0, {"art": "adresse", "titel": "Öffnen: " + _kurz(url), "detail": url,
                                     "befehl": "kachel.oeffnen", "args": {"url": url}}))
     for k in quellen.get("kacheln", []):
-        add(_punkte(q, _kurz(k["url"]), k["url"]), 1,
-            {"art": "kachel", "titel": _kurz(k["url"]), "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
+        titel = "Vorlage" if k.get("art") == "vorlage" else _kurz(k["url"])
+        add(_punkte(q, titel, k["url"] if k.get("art") != "vorlage" else "vorlage"), 1,
+            {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
     for f in quellen.get("favoriten", []):
         if f.get("typ") == "raum":

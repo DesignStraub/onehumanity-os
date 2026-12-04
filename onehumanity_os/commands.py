@@ -30,7 +30,8 @@ def bad_params(msg):
 
 
 class Param:
-    def __init__(self, name, typ, beschreibung, pflicht=True, werte=None, min=None, max=None, max_len=256):
+    def __init__(self, name, typ, beschreibung, pflicht=True, werte=None, min=None, max=None, max_len=256,
+                 zeilen=False):
         if typ not in TYPES:
             raise ValueError("unbekannter Typ %r" % typ)
         if typ == "wahl" and not werte:
@@ -43,6 +44,7 @@ class Param:
         self.min = min
         self.max = max
         self.max_len = max_len
+        self.zeilen = zeilen  # Zeilenumbrüche erlaubt (sonst gilt \n als Steuerzeichen)
 
     def describe(self):
         d = {"name": self.name, "typ": self.typ, "pflicht": self.pflicht, "beschreibung": self.beschreibung}
@@ -72,7 +74,8 @@ class Param:
             raise bad_params("%s: darf nicht leer sein" % where)
         if len(value) > self.max_len:
             raise bad_params("%s: höchstens %d Zeichen" % (where, self.max_len))
-        if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp") for c in value):
+        if any(unicodedata.category(c) in ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+               and not (self.zeilen and c == "\n") for c in value):
             raise bad_params("%s: enthält Steuerzeichen" % where)
         return value
 
@@ -144,7 +147,7 @@ RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-outp
 MAX_FAV_NUMMER = 50
 
 
-def build(core, workspaces, favorites, zuletzt=None):
+def build(core, workspaces, favorites, zuletzt=None, vorlage=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -190,6 +193,18 @@ def build(core, workspaces, favorites, zuletzt=None):
     reg.register("leiste.fokus", "Setzt den Fokus auf die Leiste (Adresszeile) eines Bildschirms.", [ausgabe],
                  lambda ausgabe=None: core.focus_shell(ausgabe))
 
+    # Vorlagen-Kachel (E4)
+    def vorl():
+        if vorlage is None:
+            raise ApiError(501, "not_available", "Vorlage nicht verfügbar")
+        return vorlage
+    reg.register("vorlage.oeffnen", "Öffnet die Vorlagen-Kachel (Text mit Systemvariablen) im nächsten freien Feld.",
+                 [ausgabe], lambda ausgabe=None: core.open_tile(None, ausgabe, art="vorlage"))
+    reg.register("vorlage.setzen", "Setzt den Text der Vorlage. Platzhalter: {zeit} {datum} {akku} {netz} "
+                 "{arbeitsraum} {layout} {kacheln_anzahl}.",
+                 [Param("text", "text", "Vorlagentext mit Platzhaltern", max_len=2000, zeilen=True)],
+                 lambda text: vorl().setzen(text))
+
     # Letzter Zustand (E3)
     def zustand_laden():
         if zuletzt is None:
@@ -210,6 +225,8 @@ def build(core, workspaces, favorites, zuletzt=None):
             ws().load_check(raum)
             return favs().add_workspace(raum)
         t = core.active_tile()
+        if t.get("art") == "vorlage":
+            raise ApiError(409, "not_a_web_tile", "Die Vorlagen-Kachel lässt sich nicht als Favorit merken")
         return favs().add_tile(t["current_url"], feld=t["slot"])
 
     def fav_open(nummer):

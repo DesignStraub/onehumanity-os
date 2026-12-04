@@ -74,6 +74,7 @@
   function leeren() {
     // Vor dem Verstecken leeren: beim nächsten Öffnen blitzt kein alter Text auf.
     anfrageNr++;
+    editorZu();
     q.value = "";
     items = [];
     zeichnen();
@@ -84,9 +85,90 @@
     return api("POST", "/api/befehle/suche.schliessen", {}).catch(() => {});
   }
 
+  // --- Vorlage bearbeiten (E4) -------------------------------------------
+  const vtext = $("vtext");
+  let namen = [];
+  const PLATZHALTER = /\{([A-Za-z0-9_]{1,32})\}/g;
+
+  function pruefen() {
+    const unbekannt = [];
+    let m;
+    PLATZHALTER.lastIndex = 0;
+    while ((m = PLATZHALTER.exec(vtext.value))) {
+      if (namen.indexOf(m[1]) < 0 && unbekannt.indexOf(m[0]) < 0) unbekannt.push(m[0]);
+    }
+    const f = $("vfehler");
+    f.classList.toggle("fehler", unbekannt.length > 0);
+    vtext.setAttribute("aria-invalid", unbekannt.length ? "true" : "false");
+    f.textContent = unbekannt.length ? "Unbekannt: " + unbekannt.join(" ") + " (bleibt als Text stehen)"
+      : vtext.value.length + " Zeichen · Platzhalter anklicken zum Einfügen";
+  }
+
+  function einfuegen(name) {
+    const a = vtext.selectionStart, b = vtext.selectionEnd, ins = "{" + name + "}";
+    vtext.value = vtext.value.slice(0, a) + ins + vtext.value.slice(b);
+    vtext.focus();
+    vtext.selectionStart = vtext.selectionEnd = a + ins.length;
+    pruefen();
+  }
+
+  async function bearbeiten() {
+    try {
+      const v = await api("GET", "/api/vorlage");
+      namen = v.variablen.map((x) => x.name);
+      vtext.maxLength = v.max;
+      vtext.value = v.text;
+      const chips = $("chips");
+      chips.replaceChildren();
+      v.variablen.forEach((x) => {
+        const b = el("button", { type: "button", title: x.beschreibung }, ["{" + x.name + "}"]);
+        b.addEventListener("mousedown", (ev) => ev.preventDefault());  // Cursor im Textfeld behalten
+        b.addEventListener("click", () => einfuegen(x.name));
+        chips.appendChild(b);
+      });
+      $("karte").classList.add("bearbeiten");
+      $("editor").hidden = false;
+      q.value = "Vorlage bearbeiten";
+      q.readOnly = true;
+      pruefen();
+      vtext.focus();
+    } catch (e) {
+      items = [{ art: "hinweis", titel: "Vorlage nicht verfügbar", detail: e.message, befehl: null, args: {} }];
+      sel = 0;
+      zeichnen();
+    }
+  }
+
+  function editorZu() {
+    $("karte").classList.remove("bearbeiten");
+    $("editor").hidden = true;
+    q.readOnly = false;
+  }
+
+  async function speichern(oeffnen) {
+    try {
+      await api("POST", "/api/befehle/vorlage.setzen", { text: vtext.value });
+      if (oeffnen) await api("POST", "/api/befehle/vorlage.oeffnen", {});
+      editorZu();
+      await schliessen();
+    } catch (e) {
+      $("vfehler").classList.add("fehler");
+      $("vfehler").textContent = e.message;
+    }
+  }
+
+  vtext.addEventListener("input", pruefen);
+  vtext.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") { editorZu(); q.value = ""; laden(); q.focus(); ev.preventDefault(); }
+    else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) { speichern(false); ev.preventDefault(); }
+  });
+  $("vspeichern").addEventListener("click", () => speichern(false));
+  $("vkachel").addEventListener("click", () => speichern(true));
+
   async function ausfuehren() {
     const it = items[sel];
     if (!it || !it.befehl) return;
+    if (it.befehl === "vorlage.bearbeiten") { bearbeiten(); return; }  // nur in der Seite, kein Daemon-Befehl
     try {
       await api("POST", "/api/befehle/" + encodeURIComponent(it.befehl), it.args || {});
       await schliessen();

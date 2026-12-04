@@ -108,6 +108,8 @@ def main():
     token = secrets.token_urlsafe(32)
     # Eigenes Token für die Such-Seite: darf nur Vorschläge holen und die Befehle aus suche.BEFEHLE.
     suche_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Vorlagen-Kachel: darf nur GET /api/variablen (lesen).
+    vorlage_token = secrets.token_urlsafe(32)
 
     comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
     comp.start()
@@ -133,7 +135,10 @@ def main():
     def suche_url():
         return "http://127.0.0.1:%d/suche#token=%s" % (port, suche_token)
 
-    core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url,
+    def vorlage_url():
+        return "http://127.0.0.1:%d/vorlage#token=%s" % (port, vorlage_token)
+
+    core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
     from . import commands
@@ -158,9 +163,13 @@ def main():
                       aktiv=comp.running)
     zuletzt.beim_start()
     core.extra_state["zuletzt"] = zuletzt.state
-    registry = commands.build(core, workspaces, favorites, zuletzt)
-    api = Api(core, workspaces, registry)
-    tcp = TcpServer(port, {"shell": token, "suche": suche_token}, api, shell_dir)
+    from .vorlage import Vorlage
+    vorlage = Vorlage(core, state_dir)
+    if vorlage.fehler:
+        log.error("%s", vorlage.fehler)
+    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage)
+    api = Api(core, workspaces, registry, vorlage)
+    tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

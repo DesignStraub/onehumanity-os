@@ -5,9 +5,11 @@ Format (Version 1):
   "version": 1,
   "outputs": [
     {"name": "HEADLESS-1", "layout": "halves",
-     "tiles": [{"url": "https://example.org/", "slot": 0}]}
+     "tiles": [{"url": "https://example.org/", "slot": 0},
+               {"art": "vorlage", "slot": 1}]}
   ]
 }
+Eine Kachel hat entweder "url" (Web-Kachel) oder "art": "vorlage" (Vorlagen-Kachel, E4) – nie beides.
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
 werden mit einer Meldung abgelehnt, die die Stelle nennt.
 """
@@ -82,14 +84,21 @@ def validate(obj, blocked_ports=()):
         tiles = []
         for j, t in enumerate(o["tiles"]):
             tw = "%s.tiles[%d]" % (w, j)
-            _keys(t, tw, ("url", "slot"))
-            try:
-                url = check_url(t["url"], blocked_ports=blocked_ports)
-            except UrlError as e:
-                _fail(tw + ".url", str(e))
+            if isinstance(t, dict) and "art" in t:
+                _keys(t, tw, ("art", "slot"))
+                if t["art"] != "vorlage":
+                    _fail(tw + ".art", "nur \"vorlage\" erlaubt")
+                eintrag = {"art": "vorlage"}
+            else:
+                _keys(t, tw, ("url", "slot"))
+                try:
+                    eintrag = {"url": check_url(t["url"], blocked_ports=blocked_ports)}
+                except UrlError as e:
+                    _fail(tw + ".url", str(e))
             if not _is_int(t["slot"]) or not 0 <= t["slot"] < n:
                 _fail(tw + ".slot", "ganze Zahl 0..%d erwartet (Layout %s)" % (n - 1, o["layout"]))
-            tiles.append({"url": url, "slot": t["slot"]})
+            eintrag["slot"] = t["slot"]
+            tiles.append(eintrag)
         total += len(tiles)
         if total > MAX_TILES:
             _fail("outputs", "höchstens %d Kacheln insgesamt" % MAX_TILES)

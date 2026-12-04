@@ -22,6 +22,7 @@ DESKTOP_BG = "#e8e8ed"
 AKZENT = "#0071e3"
 ECKEN_RADIUS = 10               # runde Kachelecken (zeichnet die System-Ebene, ebene.py)
 MAX_TILES = 16
+VORLAGE_URL = "vorlage:"        # interne Kennung der Vorlagen-Kachel (keine Web-Adresse, nie an cog)
 DIRECTIONS = ("next", "prev", "other-output")
 
 
@@ -52,6 +53,7 @@ class Tile:
         self.proc = None
         self.win = None
         self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
+        self.art = "web"            # "web" oder "vorlage" (System-Kachel des Daemons, E4)
 
 
 class Shell:
@@ -75,7 +77,8 @@ class SystemView:
 
 
 class Core(EventHandler):
-    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None):
+    def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
+                 vorlage_url=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
         suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
         self.comp = comp
@@ -101,6 +104,8 @@ class Core(EventHandler):
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
         self.extra_state = {}
         self.suche_url = suche_url
+        self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
+        self.raum = None             # zuletzt geladener oder gespeicherter Arbeitsraum (Variable {arbeitsraum})
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
@@ -266,6 +271,12 @@ class Core(EventHandler):
     # Prozesse
     # ------------------------------------------------------------------
     def _start_tile(self, t):
+        if t.art == "vorlage":
+            # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
+            t.proc = self.make_process("sys-vorlage-" + t.id, self.vorlage_url(), DESKTOP_BG, self._on_process_exit)
+            t.proc.start()
+            log.info("Vorlagen-Kachel %s gestartet (PID %s)", t.id, t.proc.pid)
+            return
         t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit, self._on_url)
         t.proc.start()
         log.info("Kachel %s gestartet (PID %s): %s", t.id, t.proc.pid, t.url)
@@ -519,6 +530,7 @@ class Core(EventHandler):
                     "slots": L.slot_count(lay),
                     "tiles": [{
                         "id": t.id,
+                        "art": t.art,
                         "url": t.url,
                         "current_url": t.current_url,
                         "slot": place[t.id].slot,
@@ -536,6 +548,7 @@ class Core(EventHandler):
                 "layout_felder": {n: [[float(v) for v in f] for f in L.LAYOUTS[n]] for n in L.LAYOUT_NAMES},
                 "slot_counts": {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
                 "focused_tile": self.focused_tile,
+                "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
                 "outputs": outs,
             }
@@ -562,12 +575,17 @@ class Core(EventHandler):
         self.first_shell_request = up
         log.info("Erste Shell-Anfrage an die API: %s s nach Systemstart", up)
 
-    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None):
+    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web"):
         with self.lock:
-            try:
-                url = check_url(url, blocked_ports=(self.api_port,))
-            except UrlError as e:
-                raise bad_request("bad_url", str(e))
+            if art == "vorlage":
+                if self.vorlage_url is None:
+                    raise ApiError(501, "not_available", "Vorlagen-Kachel nicht verfügbar")
+                url = VORLAGE_URL
+            else:
+                try:
+                    url = check_url(url, blocked_ports=(self.api_port,))
+                except UrlError as e:
+                    raise bad_request("bad_url", str(e))
             if len(self.tiles) >= MAX_TILES:
                 raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
             name = self._resolve_output(output)
@@ -580,6 +598,7 @@ class Core(EventHandler):
             else:
                 self._check_slot(lay, slot)
             t = Tile(self._new_id(), url, name, slot)
+            t.art = art
             if home_output:
                 t.home_output = home_output
             self.tiles[t.id] = t
@@ -601,7 +620,7 @@ class Core(EventHandler):
             t = self.tiles.get(self.focused_tile)
             if t is None:
                 raise ApiError(409, "no_tile", "Keine aktive Kachel")
-            return {"id": t.id, "url": t.url, "current_url": t.current_url,
+            return {"id": t.id, "art": t.art, "url": t.url, "current_url": t.current_url,
                     "output": t.output, "slot": self._eff(t)}
 
     def slot_count_on(self, output=None):
@@ -796,7 +815,7 @@ class Core(EventHandler):
 
     def tile_list(self):
         with self.lock:
-            return [{"id": t.id, "url": t.current_url, "aktiv": t.id == self.focused_tile}
+            return [{"id": t.id, "url": t.current_url, "art": t.art, "aktiv": t.id == self.focused_tile}
                     for t in self.tiles.values()]
 
     def load_workspace(self, ws):
@@ -820,7 +839,13 @@ class Core(EventHandler):
                 self.layouts[o["name"]] = o["layout"]
                 target = o["name"] if o["name"] in names else names[0]
                 for t in o["tiles"]:
-                    tile = Tile(self._new_id(), t["url"], target, t["slot"])
+                    if t.get("art") == "vorlage" and self.vorlage_url is not None:
+                        tile = Tile(self._new_id(), VORLAGE_URL, target, t["slot"])
+                        tile.art = "vorlage"
+                    elif t.get("art") == "vorlage":
+                        continue  # ohne Vorlagen-Seite (Tests): weglassen
+                    else:
+                        tile = Tile(self._new_id(), t["url"], target, t["slot"])
                     tile.home_output = o["name"]
                     self.tiles[tile.id] = tile
                     self._start_tile(tile)

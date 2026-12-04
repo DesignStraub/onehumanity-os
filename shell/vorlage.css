@@ -1,0 +1,11 @@
+/* Vorlagen-Kachel: ruhige große Schrift, Werte in Akzentfarbe */
+:root { --bg: #ffffff; --fg: #1d1d1f; --dim: #6e6e73; --accent: #0071e3; --warn: #b25000; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 500 clamp(18px, 4.2vmin, 44px)/1.35 "Inter Variable", "Inter", "DejaVu Sans", sans-serif;
+  -webkit-font-smoothing: antialiased; overflow: hidden; }
+#karte { height: 100%; display: flex; align-items: center; justify-content: center; padding: 6vmin; }
+#text { margin: 0; max-width: 32em; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: -0.01em; }
+.wert { color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+.fehlt { color: var(--dim); }
+.fehler { color: var(--dim); font-size: .45em; display: block; margin-top: 1em; }

@@ -42,8 +42,11 @@ STATIC = {
     "/suche": ("suche.html", "text/html; charset=utf-8"),
     "/suche.js": ("suche.js", "text/javascript; charset=utf-8"),
     "/suche.css": ("suche.css", "text/css; charset=utf-8"),
+    "/vorlage": ("vorlage.html", "text/html; charset=utf-8"),
+    "/vorlage.js": ("vorlage.js", "text/javascript; charset=utf-8"),
+    "/vorlage.css": ("vorlage.css", "text/css; charset=utf-8"),
 }
-ROLES = ("shell", "suche")
+ROLES = ("shell", "suche", "vorlage")
 _ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
 _NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
 _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
@@ -52,8 +55,9 @@ _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
 class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
-    def __init__(self, core, workspaces=None, registry=None):
+    def __init__(self, core, workspaces=None, registry=None, vorlage=None):
         self.core = core
+        self.vorlage = vorlage
         self.ws = workspaces
         self.reg = registry
         r = re.compile
@@ -75,9 +79,15 @@ class Api:
             ("POST", r(r"^/api/befehle/%s$" % _CMD), self.run_command),
             ("GET", r(r"^/api/suche$"), self.get_suche),
             ("GET", r(r"^/api/suche/zustand$"), self.get_suche_zustand),
+            ("GET", r(r"^/api/vorlage$"), self.get_vorlage),
+            ("GET", r(r"^/api/variablen$"), self.get_variablen),
         ]
-        # Rolle "suche": nur diese Pfade (Befehle zusätzlich nur aus suche.BEFEHLE)
-        self.suche_routes = (self.run_command, self.get_suche, self.get_suche_zustand)
+        # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
+        # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
+        self.role_routes = {
+            "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage),
+            "vorlage": (self.get_variablen,),
+        }
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -86,9 +96,10 @@ class Api:
             if mt:
                 allowed = True
                 if m == method:
-                    if role == "suche" and (fn not in self.suche_routes or
-                                            (fn == self.run_command and mt.group("cmd") not in suche.BEFEHLE)):
-                        return 403, {"error": {"code": "forbidden", "message": "für die Suche nicht erlaubt"}}
+                    erlaubt = self.role_routes.get(role)
+                    if erlaubt is not None and (fn not in erlaubt or
+                                                (fn == self.run_command and mt.group("cmd") not in suche.BEFEHLE)):
+                        return 403, {"error": {"code": "forbidden", "message": "für diese Seite nicht erlaubt"}}
                     try:
                         return fn(mt.groupdict(), query, body)
                     except ApiError as e:
@@ -98,6 +109,17 @@ class Api:
         return 404, {"error": {"code": "not_found", "message": "Unbekannter Pfad"}}
 
     # --- Endpunkte ---------------------------------------------------------
+    def _need_vorlage(self):
+        if self.vorlage is None:
+            raise ApiError(501, "not_available", "Vorlage nicht verfügbar")
+        return self.vorlage
+
+    def get_vorlage(self, _p, _q, _b):
+        return 200, self._need_vorlage().fuer_bearbeiten()
+
+    def get_variablen(self, _p, _q, _b):
+        return 200, self._need_vorlage().fuer_kachel()
+
     def get_state(self, _p, query, _b):
         since = query.get("since")
         if since is not None:

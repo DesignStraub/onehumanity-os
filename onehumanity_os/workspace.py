@@ -25,7 +25,8 @@ class Workspaces:
             "outputs": [{
                 "name": o["name"],
                 "layout": o["layout"],
-                "tiles": [{"url": t.get("current_url") or t["url"], "slot": min(t["stored_slot"], o["slots"] - 1)}
+                "tiles": [({"art": "vorlage"} if t.get("art") == "vorlage" else
+                           {"url": t.get("current_url") or t["url"]}) | {"slot": min(t["stored_slot"], o["slots"] - 1)}
                           for t in o["tiles"]],
             } for o in snap["outputs"]],
         }
@@ -46,6 +47,9 @@ class Workspaces:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         os.replace(tmp, path)
+        with self.core.lock:
+            self.core.raum = name
+        self.core.notify()
         return {"saved": name}
 
     def load_check(self, name):
@@ -67,7 +71,11 @@ class Workspaces:
             ws = schema.parse(raw, blocked_ports=(self.core.api_port,))
         except schema.SchemaError as e:
             raise ApiError(400, "bad_workspace", "Arbeitsraum %r ungültig – %s" % (name, e))
-        return self.core.load_workspace(ws)
+        r = self.core.load_workspace(ws)
+        with self.core.lock:
+            self.core.raum = name
+        self.core.notify()
+        return r
 
     def list(self):
         try:

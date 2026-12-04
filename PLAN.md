@@ -122,7 +122,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 - Dock zeigt nur passende Aufteilungen (Feldzahl ≤ offene Kacheln), Symbole aus `layout_felder`.
 - Tests: `test_ebene.py`, `tests/vm/test_ziehen.py` (22/22); virtueller Zeiger `tests/vm/zeiger.py` ohne Zusatzpaket (`wlrctl` kann nicht halten und wurde verworfen).
 
-**E4 – Vorlagen-Kachel**
+**E4 – Vorlagen-Kachel** – ✅ erledigt (`vorlage.py`, Seite `shell/vorlage.*`, Bearbeiten in der Suche statt in der Leiste – die Leiste ist seit dem Dock nur 52 px hoch; `test_vorlage.py`, `test_e4.py` 32/32)
 - System-Kachel (eigene Seite vom Daemon, eigenes Token, nur lesender Endpunkt `GET /api/variablen`), läuft wie die Shell außerhalb der Web-cgroup.
 - Whitelist: `zeit`, `datum`, `akku` (`/sys/class/power_supply`), `netz` (Standardroute/Link-Status), `arbeitsraum`, `layout`, `kacheln_anzahl`; fehlt ein Wert: "–". Nur `textContent`.
 - Shell: Textfeld + klickbare Variablenliste; unbekannte Platzhalter als Fehler markiert.

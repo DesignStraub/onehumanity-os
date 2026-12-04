@@ -96,9 +96,13 @@ def main():
         with open(c) as f:
             lines += [l.strip() for l in f if l.strip().startswith("bindsym")]
     check("Sway-Konfiguration hat Tastenkürzel", len(lines) >= 40, conf)
-    check("jedes Tastenkürzel ruft nur 'onectl befehl …' auf",
-          lines and all(" exec /usr/local/bin/onectl befehl " in l for l in lines),
-          [l for l in lines if " exec /usr/local/bin/onectl befehl " not in l][:3])
+    # Einzige Ausnahme: Alt+Linksklick ist ein "nop" (startet nichts), den der Daemon als Ereignis sieht (Ziehen).
+    ZIEHEN = "bindsym --whole-window Mod1+button1 nop onehumanity-ziehen"
+    andere = [l for l in lines if l != ZIEHEN]
+    check("jedes Tastenkürzel ruft nur 'onectl befehl …' auf (außer dem Ziehen-nop)",
+          andere and all(" exec /usr/local/bin/onectl befehl " in l for l in andere),
+          [l for l in andere if " exec /usr/local/bin/onectl befehl " not in l][:3])
+    check("Ziehen-Belegung vorhanden", ZIEHEN in lines)
     check("Super+1..9 nicht belegt (reserviert für Arbeitsräume)",
           not any(l.split()[1] in ["Mod4+%d" % n for n in range(1, 10)] for l in lines))
     key("-M", "logo", "-M", "ctrl", "3", "-m", "ctrl", "-m", "logo")

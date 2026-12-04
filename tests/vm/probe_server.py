@@ -71,6 +71,9 @@ window.addEventListener("load", async () => {
   await t("befehl_nocors", () => fetch(API + "/api/befehle/kachel.oeffnen", {method: "POST", mode: "no-cors",
     headers: {"Content-Type": "text/plain"}, body: JSON.stringify({url: "http://127.0.0.1:8099/pwned-befehl2"})}));
   await t("befehl_favorit", () => fetch(API + "/api/befehle/favorit.hinzufuegen", {method: "POST", mode: "no-cors"}));
+  await t("variablen", () => fetch(API + "/api/variablen"));
+  await t("variablen_token", () => fetch(API + "/api/variablen", {headers: {"X-OneHumanity-Token": "geraten"}}));
+  await t("vorlage_seite", () => fetch(API + "/vorlage"));
   document.getElementById("out").textContent = JSON.stringify(results, null, 1);
   await fetch("/report?" + new URLSearchParams(results));
 });

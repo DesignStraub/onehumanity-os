@@ -15,6 +15,15 @@
   </div>
   <ul id="liste" role="listbox" aria-label="Vorschläge"></ul>
   <div id="fuss"><span>↑↓ auswählen</span><span>↵ öffnen</span><span>esc schließen</span></div>
+  <section id="editor" hidden aria-label="Vorlage bearbeiten">
+    <textarea id="vtext" rows="4" spellcheck="false" aria-label="Vorlagentext" aria-describedby="vfehler"></textarea>
+    <div id="chips" role="group" aria-label="Variablen einfügen"></div>
+    <div id="vfuss">
+      <span id="vfehler" role="status"></span>
+      <button id="vkachel" type="button">Als Kachel öffnen</button>
+      <button id="vspeichern" type="button" class="primaer">Speichern</button>
+    </div>
+  </section>
 </div>
 </body>
 </html>
