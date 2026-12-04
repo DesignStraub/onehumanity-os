@@ -7,6 +7,8 @@
 /reports            alle Berichte als JSON (für die Tests)
 /netz.html          E2: Kachel versucht Loopback, private Netze und eine öffentliche Seite
 /hits               alle angefragten Pfade (zeigt, ob überhaupt eine Verbindung ankam)
+/popup.html         F3: obere Hälfte window.open, untere Hälfte Link mit target=_blank (Klick nötig)
+/datei.html         F3: ganze Seite ist ein Dateiauswahl-Feld
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -80,6 +82,31 @@ window.addEventListener("load", async () => {
 """
 
 
+POPUP_HTML = """<!DOCTYPE html><html><head><style>
+html,body{margin:0;height:100%;font:28px sans-serif}
+#o{display:block;width:100%;height:50%;border:0;background:#f6c560;font:inherit}
+#l{display:flex;height:50%;align-items:center;justify-content:center;background:#62b6f0;color:#000}
+</style><script src="/popup.js"></script></head><body>
+<button id="o" type="button">window.open</button><a id="l" href="/C.html?blank=1" target="_blank">target=_blank</a>
+</body></html>"""
+POPUP_JS = """window.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("o").addEventListener("click", () => {
+    const w = window.open("/D.html?popup=1", "anmeldung", "width=480,height=360");
+    fetch("/report?" + new URLSearchParams({popup: w ? "fenster" : "null"}));
+  });
+});"""
+DATEI_HTML = """<!DOCTYPE html><html><head><style>
+html,body{margin:0;height:100%}
+input{display:block;width:100%;height:100%;font:28px sans-serif;background:#8fe08a}
+</style><script src="/datei.js"></script></head><body><input id="f" type="file"></body></html>"""
+DATEI_JS = """window.addEventListener("DOMContentLoaded", () => {
+  const f = document.getElementById("f");
+  f.addEventListener("click", () => fetch("/report?" + new URLSearchParams({datei: "klick"})));
+  f.addEventListener("change", () => fetch("/report?" + new URLSearchParams({datei: "gewaehlt:" + f.files.length})));
+  f.addEventListener("cancel", () => fetch("/report?" + new URLSearchParams({datei: "abbruch"})));
+});"""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -118,6 +145,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, NETZ_HTML, "text/html")
         elif u.path == "/netz.js":
             self._send(200, NETZ_JS, "text/javascript")
+        elif u.path in ("/popup.html", "/datei.html"):
+            self._send(200, POPUP_HTML if u.path == "/popup.html" else DATEI_HTML, "text/html")
+        elif u.path in ("/popup.js", "/datei.js"):
+            self._send(200, POPUP_JS if u.path == "/popup.js" else DATEI_JS, "text/javascript")
         elif u.path == "/hits":
             self._send(200, json.dumps(HITS), "application/json")
         elif u.path == "/reports":

@@ -73,7 +73,7 @@
     const zeigen = !!(z.sicherer_start || z.fehler || lf);
     $("hinweis").hidden = !zeigen;
     if (!zeigen) return;
-    $("hinweis-text").textContent = z.sicherer_start
+    $("hinweis-text").textContent = $("hinweis-text").title = z.sicherer_start
       ? "Sicherer Start: " + z.fehlstarts + " Starts nacheinander gescheitert – leeres Raster."
       : z.fehler ? "Letzter Zustand nicht geladen: " + z.fehler : lf;
     $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
