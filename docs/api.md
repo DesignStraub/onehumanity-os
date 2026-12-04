@@ -70,6 +70,8 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 ```
 `url` = Start-URL. `current_url` = zuletzt festgeschriebene Navigation in der Kachel (siehe "Aktuelle URL" unten). `favoriten.fehler` enthält die Meldung, wenn `favoriten.json` ungültig ist (dann ist die Liste leer).
 
+`layouts` / `layout_felder`: alle Layout-Namen und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
+
 `zuletzt` (E3): `{"sicherer_start": bool, "fehlstarts": n, "fehler": text|null, "ladbar": bool}`. `sicherer_start` = die letzten zwei Starts sind gescheitert, das Raster startete leer. `fehler` = der gespeicherte Zustand war ungültig. `ladbar` = es gibt einen beiseitegelegten Zustand (`zuletzt-gescheitert.json`), den `zustand.laden` lädt.
 
 ### Letzter Zustand und sicherer Start (E3)

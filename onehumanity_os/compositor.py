@@ -26,6 +26,10 @@ class EventHandler:
     def on_outputs_changed(self):
         pass
 
+    def on_drag_start(self):
+        """Alt + linke Maustaste über dem Raster (Beginn des Ziehens)."""
+        pass
+
     def on_shutdown(self):
         pass
 
@@ -45,6 +49,10 @@ class Compositor:
 
     def stop(self):
         raise NotImplementedError
+
+    def rebase_pointer(self):
+        """Zeiger-Ziel neu bestimmen (nachdem die Ebene ihre Eingabe-Region geändert hat)."""
+        pass
 
     def running(self):
         """Läuft der Compositor noch?"""

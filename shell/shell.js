@@ -10,7 +10,6 @@
   history.replaceState(null, "", "/");
 
   const $ = (id) => document.getElementById(id);
-  const LAYOUT_LABEL = { full: "1", halves: "½", thirds: "⅓", columns: "|||", quarters: "⊞" };
   const LAYOUT_TITLE = {
     full: "Voll", halves: "Hälften", thirds: "Drittel (1/3 + 2/3)", columns: "Spalten (3 × 1/3)", quarters: "Viertel (2 × 2)",
   };
@@ -82,13 +81,28 @@
   function render() {
     renderHinweis();
     const o = state.outputs.find((x) => x.name === output) || null;
-    const lk = JSON.stringify([state.layouts, o && o.layout]);
+    // Nur Aufteilungen anbieten, die zur Zahl der offenen Kacheln passen (mind. eine, aktive immer).
+    const felder = state.layout_felder || {};
+    const n = Math.max(1, o ? o.tiles.length : 0);
+    const passend = state.layouts.filter((name) => (felder[name] || [0]).length <= n || (o && o.layout === name));
+    const lk = JSON.stringify([passend, o && o.layout]);
     if (lk !== layKey) {
       layKey = lk;
       const lay = $("layouts");
       lay.replaceChildren();
-      state.layouts.forEach((name) => {
-        const b = el("button", { type: "button", title: LAYOUT_TITLE[name] || name }, [LAYOUT_LABEL[name] || name]);
+      passend.forEach((name) => {
+        // Symbol: die Felder des Layouts als kleine runde Rechtecke (Prozentangaben über CSSOM, CSP-konform)
+        const ikon = el("span", { className: "ikon" });
+        (felder[name] || []).forEach((f) => {
+          const i = el("i");
+          i.style.left = (f[0] * 100) + "%";
+          i.style.top = (f[1] * 100) + "%";
+          i.style.width = ((f[2] - f[0]) * 100) + "%";
+          i.style.height = ((f[3] - f[1]) * 100) + "%";
+          ikon.appendChild(i);
+        });
+        const b = el("button", { type: "button", title: LAYOUT_TITLE[name] || name }, [ikon]);
+        b.setAttribute("aria-label", LAYOUT_TITLE[name] || name);
         b.dataset.layout = name;
         b.setAttribute("aria-pressed", String(!!o && o.layout === name));
         b.addEventListener("click", () => act(() => befehl("layout.setzen", { name: name, ausgabe: output })));

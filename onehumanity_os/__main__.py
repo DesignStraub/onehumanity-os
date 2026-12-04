@@ -168,6 +168,13 @@ def main():
 
     threading.Thread(target=comp.run_events, args=(core,), daemon=True).start()
     core.sync_outputs()
+    # System-Ebene: runde Ecken, Fokusrahmen, Alt+Ziehen (eigener Wayland-Client)
+    from .ebene_dienst import EbeneDienst, cwd_of_package
+    ebene = EbeneDienst(core, comp, comp.client_env(), cwd_of_package())
+    try:
+        ebene.start()
+    except OSError as e:
+        log.error("System-Ebene nicht gestartet (eckige Rahmen): %s", e)
     zuletzt.wiederherstellen()
     zuletzt.starten()
 
@@ -181,6 +188,7 @@ def main():
     code = comp.wait()
     log.info("Sway beendet (Code %s)", code)
     zuletzt.halt()
+    ebene.stop()
     core.shutdown()
     tcp.shutdown()
     unix.shutdown()

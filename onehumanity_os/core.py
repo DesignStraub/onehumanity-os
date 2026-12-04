@@ -19,6 +19,8 @@ log = logging.getLogger("onehumanity_os.core")
 BAR_HEIGHT = 52                 # Leiste (Dock) am unteren Rand: Layouts, Favoriten, Suche
 # Design: heller, ruhiger Hintergrund hinter den Kacheln (auch Shell-Hintergrund)
 DESKTOP_BG = "#e8e8ed"
+AKZENT = "#0071e3"
+ECKEN_RADIUS = 10               # runde Kachelecken (zeichnet die System-Ebene, ebene.py)
 MAX_TILES = 16
 DIRECTIONS = ("next", "prev", "other-output")
 
@@ -101,6 +103,11 @@ class Core(EventHandler):
         self.suche_url = suche_url
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
+        # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
+        # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
+        self.ebene = None
+        self.rahmen = True
+        self._ebene_last = None
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -108,6 +115,51 @@ class Core(EventHandler):
     def _bump(self):
         self.version += 1
         self.cond.notify_all()
+        self._ebene_senden()
+
+    def _ebene_bild(self):
+        """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung)."""
+        sichtbar = [t for t in self.tiles.values() if t.win is not None and t.applied and t.applied[1]]
+        ausgaben = {}
+        for o in self.outputs:
+            def lokal(r):
+                return [r[0] - o.x, r[1] - o.y, r[2], r[3]]
+            mine = [t for t in sichtbar if t.output == o.name]
+            fokus = None
+            # Fokusrahmen nur, wenn es mehr als eine sichtbare Kachel gibt (sonst ist klar, wo der Fokus ist)
+            if len(sichtbar) > 1:
+                for t in mine:
+                    if t.id == self.focused_tile:
+                        fokus = lokal(t.applied[0])
+            ausgaben[o.name] = {
+                "kacheln": [lokal(t.applied[0]) for t in mine],
+                "fokus": fokus,
+                "felder": [lokal(r) for r in L.slot_rects(self.layouts[o.name], self._area(o), self.gap)],
+            }
+        return {"bg": DESKTOP_BG, "akzent": AKZENT, "radius": ECKEN_RADIUS, "ausgaben": ausgaben}
+
+    def _ebene_senden(self):
+        if self.ebene is None or self.shutting_down:
+            return
+        bild = self._ebene_bild()
+        if bild != self._ebene_last:
+            self._ebene_last = bild
+            self.ebene.bild(bild)
+
+    def set_ebene(self, ebene):
+        """Ebene an (Objekt) oder aus (None). Mit Ebene entfällt Sways eckiger Rahmen."""
+        with self.lock:
+            if self.shutting_down:
+                return
+            self.ebene = ebene
+            self._ebene_last = None
+            rahmen = ebene is None
+            if rahmen != self.rahmen:
+                self.rahmen = rahmen
+                for t in self.tiles.values():
+                    t.applied = None
+                self._apply_all()
+            self._ebene_senden()
 
     def _output_names(self):
         return [o.name for o in self.outputs]
@@ -179,7 +231,7 @@ class Core(EventHandler):
             p = place[t.id]
             want = (tuple(p.rect), True)
             if t.win is not None and p.visible and t.applied != want:
-                self.comp.show(t.win, p.rect, frame=True)
+                self.comp.show(t.win, p.rect, frame=self.rahmen)
                 t.applied = want
 
     def _apply_all(self):
@@ -385,6 +437,9 @@ class Core(EventHandler):
 
     def on_shutdown(self):
         log.info("Compositor meldet Ende")
+        # Ab jetzt endet alles: Kachel- und Ebenen-Ende nicht mehr neu anordnen (Sway ist weg)
+        with self.lock:
+            self.shutting_down = True
 
     def sync_outputs(self):
         """Gleicht Ausgaben mit dem Compositor ab (Start, Anstecken, Trennen)."""
@@ -431,6 +486,8 @@ class Core(EventHandler):
                 s.applied = None
                 self._place_shell(s)
             self._apply_all()
+            if self.ebene is not None and (added or removed):
+                self.ebene.ausgaben_geaendert()
             self._bump()
 
     # ------------------------------------------------------------------
@@ -475,6 +532,8 @@ class Core(EventHandler):
             return {
                 "version": self.version,
                 "layouts": list(L.LAYOUT_NAMES),
+                # Felder je Layout als Bruchteile (x0, y0, x1, y1): daraus zeichnet die Leiste ihre Symbole
+                "layout_felder": {n: [[float(v) for v in f] for f in L.LAYOUTS[n]] for n in L.LAYOUT_NAMES},
                 "slot_counts": {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
                 "focused_tile": self.focused_tile,
                 "suche_offen": bool(self.suche and self.suche.offen),
@@ -614,6 +673,67 @@ class Core(EventHandler):
             self._focus(t)
             self._bump()
             return {"id": t.id, "output": target, "slot": self._eff(t)}
+
+    def on_drag_start(self):
+        """Alt + linke Taste über einer Kachel: die Ebene fängt den Zeiger bis zum Loslassen."""
+        with self.lock:
+            if self.ebene is not None and not self.shutting_down:
+                self.ebene.fangen()
+
+    def _feld_bei(self, name, x, y):
+        o = self._get_output(name)
+        felder = L.slot_rects(self.layouts[name], self._area(o), self.gap)
+        best, bd = None, None
+        for i, r in enumerate(felder):
+            dx = max(r.x - x, 0, x - (r.x + r.w - 1))
+            dy = max(r.y - y, 0, y - (r.y + r.h - 1))
+            if bd is None or dx * dx + dy * dy < bd:
+                best, bd = i, dx * dx + dy * dy
+        return best
+
+    def drop_tile(self, von_output, vx, vy, nach_output, nx, ny):
+        """Ablegen nach Alt+Ziehen (Ausgabe-Koordinaten). Die Kachel unter dem Startpunkt kommt ins
+        Feld unter dem Zielpunkt; die dort sichtbare Kachel tauscht den Platz mit ihr."""
+        with self.lock:
+            src_o = self._get_output(von_output)
+            dst_o = self._get_output(nach_output)
+            gx, gy = vx + src_o.x, vy + src_o.y
+            t = None
+            for k in self.tiles.values():
+                if k.output == von_output and k.applied and k.applied[1]:
+                    x, y, w, h = k.applied[0]
+                    if x <= gx < x + w and y <= gy < y + h:
+                        t = k
+            if t is None:
+                return {"moved": False, "grund": "keine Kachel am Startpunkt"}
+            ziel = self._feld_bei(nach_output, nx + dst_o.x, ny + dst_o.y)
+            alt_out, alt_feld = t.output, self._eff(t)
+            if (nach_output, ziel) == (alt_out, alt_feld):
+                self._focus(t)
+                self._bump()
+                return {"moved": False, "grund": "gleiches Feld", "id": t.id}
+            u_id = self.active.get(nach_output, {}).get(ziel)
+            u = self.tiles.get(u_id) if u_id else None
+            if u is not None and u.output == nach_output and self._eff(u) == ziel and u is not t:
+                # Tausch: die sichtbare Kachel im Zielfeld geht auf den alten Platz
+                u.output = u.home_output = alt_out
+                u.slot = alt_feld
+                u.applied = None
+                self.active.setdefault(alt_out, {})[alt_feld] = u.id
+            else:
+                u = None
+                # alter Platz: nächster Reiter im Feld wird sichtbar (arrange wählt ihn)
+                self.active.get(alt_out, {}).pop(alt_feld, None)
+            t.output = t.home_output = nach_output
+            t.slot = ziel
+            t.applied = None
+            self._apply(alt_out)
+            self._focus(t)
+            self._bump()
+            log.info("Kachel %s gezogen: %s/%d -> %s/%d%s", t.id, alt_out, alt_feld, nach_output, ziel,
+                     (" (Tausch mit %s)" % u.id) if u else "")
+            return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel,
+                    "getauscht": u.id if u else None}
 
     def _neighbour(self, t, direction):
         names = self._output_names()

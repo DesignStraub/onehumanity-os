@@ -16,6 +16,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus aufs Dock) |
+| Alt + Ziehen mit linker Maustaste | – | Kachel in ein anderes Feld ziehen; liegt dort eine Kachel, tauschen beide den Platz. Das Zielfeld wird beim Ziehen markiert. Alt+Klick erreicht Webseiten deshalb nicht. |
 
 ## Konfliktprüfung (E1)
 

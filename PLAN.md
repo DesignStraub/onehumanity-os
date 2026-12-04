@@ -116,6 +116,12 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 - Startzähler `start.json`: +1 beim Start, zurück auf 0 nach Shell geladen + 30 s ohne Absturz. Bei ≥ 2 gescheiterten Starts: leeres Raster, Hinweis in der Shell mit Knopf "Letzten Zustand trotzdem laden" (Befehl `zustand.laden`).
 - Test: absichtlich fehlerhafte Kachel (Testseite, die den Daemon-Neustart auslöst – z. B. URL, die `cog` beim Laden abstürzen lässt, oder Testschalter, der den Daemon beim Wiederherstellen dieser Kachel beendet; ich prüfe, was echt reproduzierbar ist).
 
+**Ziehen, runde Ecken, dynamische Aufteilungen (Wunsch während E3)** – ✅ erledigt
+- Debians Sway kann keine runden Ecken (SwayFX ist nicht in Debian 13, geprüft mit `apt-cache policy swayfx`). Lösung: System-Ebene `ebene.py`, eigener Wayland-Client in reiner Standardbibliothek (`wayland.py`), wlr-layer-shell, durchklickbar; Ecken-Masken und runder Fokusrahmen.
+- Alt+Ziehen: Sway meldet beim schwebenden Verschieben kein Ende (gemessen), deshalb Belegung `Mod1+button1 nop …` → Ebene fängt den Zeiger, zeigt Ziel- und Ausgangsfeld, meldet Start/Ziel → `core.drop_tile` (Tausch oder leeres Feld).
+- Dock zeigt nur passende Aufteilungen (Feldzahl ≤ offene Kacheln), Symbole aus `layout_felder`.
+- Tests: `test_ebene.py`, `tests/vm/test_ziehen.py` (22/22); virtueller Zeiger `tests/vm/zeiger.py` ohne Zusatzpaket (`wlrctl` kann nicht halten und wurde verworfen).
+
 **E4 – Vorlagen-Kachel**
 - System-Kachel (eigene Seite vom Daemon, eigenes Token, nur lesender Endpunkt `GET /api/variablen`), läuft wie die Shell außerhalb der Web-cgroup.
 - Whitelist: `zeit`, `datum`, `akku` (`/sys/class/power_supply`), `netz` (Standardroute/Link-Status), `arbeitsraum`, `layout`, `kacheln_anzahl`; fehlt ein Wert: "–". Nur `textContent`.

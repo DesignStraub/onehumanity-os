@@ -19,6 +19,7 @@ import secrets
 import socket
 import socketserver
 import struct
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -337,7 +338,18 @@ class TcpHandler(_Handler):
         return "tcp"
 
 
-class TcpServer(ThreadingHTTPServer):
+class _LeiseFehler:
+    """Abgebrochene Verbindungen (Webview beendet während eines Long-Polls) sind normal: nur eine Zeile."""
+
+    def handle_error(self, request, client_address):
+        exc = sys.exc_info()[1]
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError)):
+            log.debug("Verbindung abgebrochen: %s", exc)
+            return
+        super().handle_error(request, client_address)
+
+
+class TcpServer(_LeiseFehler, ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -374,7 +386,7 @@ class UnixHandler(_Handler):
         return "unix"
 
 
-class UnixServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+class UnixServer(_LeiseFehler, socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
     daemon_threads = True
 
     def __init__(self, path, api):

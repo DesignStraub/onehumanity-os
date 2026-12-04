@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Nur Tests: virtueller Mauszeiger über wlr-virtual-pointer (ohne Zusatzpaket).
+
+  zeiger.py ziehen X1 Y1 X2 Y2 BREITE HOEHE [HALTEN_MS]
+                                  linke Taste bei (X1,Y1) drücken, nach (X2,Y2) ziehen, (warten,) loslassen
+  zeiger.py klick X Y BREITE HOEHE
+
+BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
+erste Ausgabe, also 1280 800 im headless-Test.
+Läuft als one mit WAYLAND_DISPLAY der Sitzung. Modifikator (Alt) hält der Test parallel mit wtype.
+"""
+import os
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity-os"))
+from onehumanity_os import wayland as W  # noqa: E402
+
+
+def main(argv):
+    c = W.Connection()
+    mgr = c.bind("zwlr_virtual_pointer_manager_v1", 1)
+    vp = c.new_id()
+    c.send(mgr, W.VPM_CREATE_VIRTUAL_POINTER, W.enc_uint(0) + W.enc_uint(vp))  # seat: Standard
+    t0 = time.monotonic()
+
+    def ms():
+        return int((time.monotonic() - t0) * 1000)
+
+    def move(x, y, w, h):
+        c.send(vp, W.VP_MOTION_ABSOLUTE, W.enc_uint(ms()) + W.enc_uint(x) + W.enc_uint(y) + W.enc_uint(w) + W.enc_uint(h))
+        c.send(vp, W.VP_FRAME)
+
+    def button(pressed):
+        c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(W.BTN_LEFT) + W.enc_uint(1 if pressed else 0))
+        c.send(vp, W.VP_FRAME)
+
+    cmd = argv[0]
+    if cmd == "ziehen":
+        x1, y1, x2, y2, w, h = map(int, argv[1:7])
+        move(x1, y1, w, h)
+        c.roundtrip()
+        time.sleep(0.1)
+        button(True)
+        c.roundtrip()
+        steps = 12
+        for i in range(1, steps + 1):
+            time.sleep(0.03)
+            move(x1 + (x2 - x1) * i // steps, y1 + (y2 - y1) * i // steps, w, h)
+            c.roundtrip()
+        time.sleep(0.1 + (int(argv[7]) / 1000.0 if len(argv) > 7 else 0))
+        button(False)
+        c.roundtrip()
+    elif cmd == "klick":
+        x, y, w, h = map(int, argv[1:5])
+        move(x, y, w, h)
+        button(True)
+        button(False)
+        c.roundtrip()
+    else:
+        print(__doc__)
+        return 2
+    time.sleep(0.1)
+    c.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

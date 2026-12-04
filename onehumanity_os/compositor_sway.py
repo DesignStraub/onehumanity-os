@@ -23,6 +23,7 @@ from .sway_ipc import IpcError, SwayIPC, walk
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
+DRAG_NOP = "onehumanity-ziehen"
 FRAME = 2  # Rahmenbreite der Kacheln in Pixeln (liegt innerhalb des Rechtecks)
 
 HEADLESS_OUTPUTS = [
@@ -66,6 +67,9 @@ class SwayCompositor(Compositor):
             "client.focused_inactive #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
             "client.unfocused #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
         ]
+        # Alt + linke Maustaste: Ziehen zwischen Feldern. "nop" startet keinen Prozess; der Daemon
+        # sieht die Belegung als IPC-Ereignis und lässt die System-Ebene den Zeiger fangen.
+        lines.append("bindsym --whole-window Mod1+button1 nop %s" % DRAG_NOP)
         if self.headless:
             for name, w, h, x, y in HEADLESS_OUTPUTS:
                 lines.append("output %s resolution %dx%d position %d %d" % (name, w, h, x, y))
@@ -114,6 +118,12 @@ class SwayCompositor(Compositor):
 
     def wait(self):
         return self.proc.wait()
+
+    def rebase_pointer(self):
+        try:
+            self.ipc.command("seat - cursor move 0 0")
+        except (OSError, IpcError):
+            pass
 
     def running(self):
         return self.proc is not None and self.proc.poll() is None
@@ -176,7 +186,11 @@ class SwayCompositor(Compositor):
     def run_events(self, handler):
         ev = SwayIPC(self.socket_path)
         try:
-            for name, obj in ev.subscribe(["window", "output", "shutdown"]):
+            for name, obj in ev.subscribe(["window", "output", "shutdown", "binding"]):
+                if name == "binding":
+                    if (obj.get("binding") or {}).get("command") == "nop " + DRAG_NOP:
+                        handler.on_drag_start()
+                    continue
                 if name == "window":
                     con = obj.get("container") or {}
                     change = obj.get("change")

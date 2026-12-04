@@ -23,6 +23,8 @@ tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Man
         ├─ ExecStartPre (root): cgroup "web" + nft-Netzsperre laden
         └─ onehumanity_os (Python 3, nur Standardbibliothek)
              ├─ Sway (Compositor; nur compositor_sway.py spricht mit Sway)
+             ├─ System-Ebene (ebene.py, Wayland-Client: runde Ecken,
+             │   Fokusrahmen, Alt+Ziehen; nur stdin/stdout zum Daemon)
              ├─ Shell-Webview (cog/WPE) ──HTTP 127.0.0.1:7777 + Token──┐
              ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil,  │
              │   in cgroup "web": kein Loopback, kein privates Netz)   │
@@ -32,7 +34,7 @@ tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Man
 
 | Verzeichnis | Inhalt |
 |---|---|
-| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `commands.py` (Befehle), `favorites.py`, `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py`, `state.py`; Netzsperre: `netguard.py`, `cgexec.py`; `selbsttest.py` |
+| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `commands.py` (Befehle), `favorites.py`, `compositor_sway.py`, `sway_ipc.py`, `ebene.py` + `ebene_dienst.py` + `wayland.py` (System-Ebene), `zuletzt.py` (letzter Zustand), `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py`, `state.py`; Netzsperre: `netguard.py`, `cgexec.py`; `selbsttest.py` |
 | `shell/` | Shell: HTML/CSS/JS ohne Framework |
 | `bin/onectl` | Kommandozeile für die API |
 | `systemd/` | `onehumanity-os-session.service` (tty1), `onehumanity-os-headless.service` (Tests), `onehumanity-os-selbsttest.service` |
@@ -62,7 +64,9 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 ### Bedienen (im QEMU-Fenster)
 
 - Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel öffnet sich im nächsten freien Feld. Escape schließt die Suche.
-- Unten im Dock: Lupe (Suche), Aufteilungen, Favoriten.
+- Unten im Dock: Lupe (Suche), Aufteilungen, Favoriten. Das Dock bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel).
+- Alt halten und eine Kachel mit der Maus in ein anderes Feld ziehen: Die Kacheln tauschen den Platz.
+- Nach zwei gescheiterten Starts hintereinander beginnt das System mit leerem Raster; das Dock bietet „Letzten Zustand trotzdem laden“ an.
 - Tastenkürzel (vollständig in `docs/shortcuts.md`):
   - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
   - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken

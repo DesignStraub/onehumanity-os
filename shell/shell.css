@@ -41,6 +41,12 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .3
 #layouts button { width: 30px; height: 24px; padding: 0; border-radius: 7px; color: var(--dim); }
 #layouts button:hover { color: var(--fg); background: rgba(255, 255, 255, .7); }
 #layouts button[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+/* Layout-Symbol: Felder als kleine runde Flächen mit 1 px Abstand */
+.ikon { position: relative; display: block; width: 18px; height: 12px; margin: 0 auto; }
+.ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
+.ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
+#layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--accent); }
+#layouts button { transition: background-color .15s ease, color .15s ease; }
 
 #favs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 #favs::-webkit-scrollbar { display: none; }

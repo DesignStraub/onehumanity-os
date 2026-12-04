@@ -55,6 +55,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m6.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_design.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_suche.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ziehen.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e3.py
