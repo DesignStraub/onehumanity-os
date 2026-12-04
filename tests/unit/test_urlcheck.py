@@ -32,6 +32,9 @@ class Rejected(unittest.TestCase):
     def test_schemes(self):
         for url in [
             "file:///etc/passwd",
+            "file://localhost/etc/passwd",
+            "file://server/share/datei",
+            "javascript://example.org/%0aalert(1)",
             "FILE:///etc/passwd",
             "javascript:alert(1)",
             "JavaScript:alert(1)",
