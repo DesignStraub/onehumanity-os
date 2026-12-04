@@ -1,0 +1,120 @@
+# PLAN – Raster-OS MVP
+
+Stand: 2026-12-04 · Status: freigegeben · M1 erledigt
+
+## 0. Ausgangslage (geprüft auf dem Host)
+
+| Punkt | Befund |
+|---|---|
+| Host | macOS 27.0.1, Apple M2 Pro (arm64), 16 GB RAM, 10 Kerne |
+| VM-Ziel | QEMU `virt` + HVF, Debian 13 **arm64** Cloud-Image |
+| Vorhanden | `brew`, `git`, `make`, `python3` (3.9.6), `ssh-keygen`, `shasum`, `hdiutil` |
+| Fehlt | `qemu-system-aarch64`, `qemu-img` |
+| Freier Plattenplatz | **nur ca. 24 GB** (Platte 95 % voll) – VM-Disk als dünne qcow2 (Overlay), max. 8 GB |
+
+**Nötige Host-Installation (vor M1, mit deiner Bestätigung):**
+- `brew install qemu` – kein sudo. Bringt `qemu-system-aarch64`, `qemu-img` und die UEFI-Firmware (`edk2-aarch64-code.fd`).
+- Mehr nicht. Die cloud-init-Seed-ISO baue ich mit dem vorhandenen `hdiutil makehybrid` (kein `xorriso` nötig).
+
+Folge für die Unit-Tests: Der Host hat Python **3.9**, die VM Python **3.13**. Der Daemon-Code bleibt 3.9-kompatibel, damit `make test` auf dem Host läuft (kein `match`, keine `X | Y`-Typen zur Laufzeit).
+
+## 1. Architektur (Kurzfassung)
+
+```
+┌──────────── VM: Debian 13 minimal ────────────────────────────┐
+│ systemd ─► rasterd (Python, nur stdlib)                        │
+│              ├─ api_http.py   127.0.0.1:PORT  (Shell, Token)   │
+│              ├─ api_unix.py   /run/raster/api.sock 0600 (CLI)  │
+│              ├─ layout.py     reine Funktion → Rechtecke       │
+│              ├─ urlcheck.py   nur http/https                   │
+│              ├─ schema.py     Arbeitsraum-Prüfung              │
+│              ├─ tiles.py      Kachel-Prozesse, tmpfs-Profile   │
+│              └─ compositor_sway.py  EINZIGER Sway-Code         │
+│                    └─ sway_ipc.py (i3-IPC: Header + JSON)      │
+│ sway (tty1 bzw. headless) ◄─ nur der Adapter spricht mit Sway  │
+│   ├─ Shell-Webview (Leiste oben je Ausgabe)                     │
+│   └─ Kachel-Webviews (je ein Prozess, eigenes Profil im RAM)    │
+└────────────────────────────────────────────────────────────────┘
+```
+
+Entscheidungen:
+- **Geometrie besitzt der Daemon, nicht Sway.** Alle Kacheln werden in Sway als floating gesetzt und per `move absolute position` / `resize set` auf die Rechtecke der Layout-Funktion gelegt. Damit bleibt der Adapter dünn (Fenster anlegen, Rechteck setzen, Ausgaben melden, Ereignisse liefern) und lässt sich später durch einen eigenen wlroots-Compositor ersetzen.
+- **Adapter-Schnittstelle** (Entwurf): `outputs()`, `place(window_id, output, rect)`, `focus(window_id)`, `close(window_id)`, `raise(window_id)`, `events()` (neues Fenster mit PID, Ausgabe weg/neu).
+- **Shell**: eine Webview je Ausgabe als schmale Leiste oben (z. B. 36 px). Die Kachelfläche = Ausgabe minus Leiste. Statisches HTML/CSS/JS, vom Daemon ausgeliefert, strenge CSP.
+- **Reiter beim Trennen einer Ausgabe** (M5): Die Kacheln der weggefallenen Ausgabe bekommen auf der verbleibenden Ausgabe dasselbe Feld wie eine dort vorhandene Kachel (oder das nächste freie). Mehrere Kacheln pro Feld = Reiter; nur die aktive liegt oben, die Shell zeigt die Reiter an. (Kein Minimieren: verdeckte Reiter bleiben im Feld.)
+- **Tastenkürzel**: Sway-`bindsym` ruft einen kleinen CLI-Client (`rasterctl`) auf, der über den Unix-Socket mit dem Daemon spricht. So spricht auch hier nur der Daemon mit Sway.
+
+## 2. Offene Punkte, die ich in der VM prüfe (nicht geraten)
+
+- `apt-cache policy cog` in Trixie arm64: Paket vorhanden? Startet es unter Sway (Wayland-Plattform `wl`)? Pro-Kachel-Profil steuerbar (`XDG_DATA_HOME`/`XDG_CACHE_HOME` auf tmpfs)?
+- Falls cog nicht taugt: `chromium` aus Trixie mit `--app=URL --user-data-dir=/run/raster/profiles/<id> --ozone-platform=wayland`.
+- Bestimmen der Fenster-Zuordnung: Sway meldet `pid` je Fenster; der Daemon ordnet über die PID zu.
+- Image-Variante: `generic` vs. `genericcloud` für arm64 – ob `virtio-gpu` (Modul `virtio_gpu`) enthalten ist, prüfe ich per `modinfo` in der VM. Ziel ist eine Variante für headless **und** sichtbaren Start.
+- Für den sichtbaren Start auf macOS: QEMU-Anzeige `-display cocoa` mit `-device virtio-gpu-pci`. Ob Sway darauf ohne GPU-Beschleunigung startet (pixman-Renderer), teste ich in M7.
+
+## 3. Meilensteine
+
+Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nicht / ungetestet), Commit.
+
+**M1 – VM reproduzierbar**
+- `scripts/fetch-image.sh`: Image + `SHA512SUMS` von `cloud.debian.org/images/cloud/trixie/latest/`, Prüfsumme prüfen, bei Abweichung Abbruch.
+- SSH-Schlüssel lokal erzeugen (`build/vm/`, in `.gitignore`).
+- cloud-init (`vm/cloud-init/user-data`): Benutzer `admin` (SSH-Schlüssel, sudo) und `raster` (Oberfläche, **kein** sudo, kein SSH), `PasswordAuthentication no`, `PermitRootLogin no`, nftables mit `policy drop` eingehend (nur SSH 22 erlaubt).
+- QEMU: nur User-NAT, `hostfwd=tcp:127.0.0.1:2222-:22`.
+- `make vm-up`, `make vm-ssh`, `make vm-destroy`.
+- Test: SSH geht; Passwort-Login abgelehnt; `nft list ruleset` zeigt drop-Policy; Paketzahl gemessen.
+- `docs/packages.md` mit Begründung je Paket.
+
+**M2 – Sway headless + erste Kachel**
+- Pakete prüfen und installieren: `sway`, `grim`, Webview (`cog` oder `chromium`), Schriften (so wenige wie möglich).
+- Sway mit `WLR_BACKENDS=headless`, eine Kachel mit fester URL (lokale Testseite in der VM, kein Internet nötig), Screenshot per `grim` → `artifacts/`.
+- RAM-Messung (PSS über `/proc/<pid>/smaps_rollup`) für cog und – zum Vergleich – Chromium. Entscheidung in `docs/webview.md`.
+
+**M3 – Layout-Engine (Host, ohne VM)**
+- `layout.py`: `compute(layout, output_rect, tiles) -> rects`, `next_free_slot(...)`. Fünf Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2).
+- Unit-Tests mit `unittest` (stdlib): keine Überlappung, lückenlose Abdeckung, ganzzahlige Pixel, Rundung, volles Raster, Layoutwechsel mit mehr Kacheln als Feldern (überzählige → Reiter).
+- `urlcheck.py` + Tests (Schemas, Leer, Steuerzeichen, Länge).
+- `make test`.
+
+**M4 – Daemon, System-API, Shell**
+- `sway_ipc.py` (eigene IPC-Implementierung), `compositor_sway.py`, `rasterd`.
+- HTTP auf 127.0.0.1, Token (`secrets.token_urlsafe(32)` = 256 Bit) im Fragment, Header `X-Raster-Token`, Prüfung von Token (`compare_digest`), `Host` und `Origin`.
+- Unix-Socket 0600 für `rasterctl` und Tests.
+- Shell: HTML/CSS/JS, CSP `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`.
+- `docs/api.md`.
+- VM-Tests: URL öffnen → Kachel im nächsten freien Feld (Position per `get_tree`), Layout per Kürzel und per Shell, `file:`/`javascript:`/`data:` abgelehnt, **eine Kachel ruft die API auf und scheitert**.
+
+**M5 – Zwei Ausgaben**
+- Headless: `swaymsg create_output` → zwei virtuelle Ausgaben. Kachel zwischen Ausgaben/Feldern verschieben. Ausgabe trennen (`output HEADLESS-2 disable` bzw. `unplug`) → Kacheln als Reiter auf der verbleibenden Ausgabe. Screenshots je Ausgabe.
+
+**M6 – Arbeitsräume**
+- `schema.py` (stdlib) + Tests: Version, Ausgaben, Layout-Namen, Felder, URLs (über `urlcheck`), Größen-/Anzahl-Grenzen, unbekannte Schlüssel ablehnen.
+- Speichern/Laden über API; ungültige Dateien mit klarer Fehlermeldung abgelehnt (VM-Test).
+
+**M7 – Autostart, sichtbarer Start, Doku**
+- systemd-Unit startet Sway auf tty1 als `raster` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Prüfen, ob dafür `seatd` oder logind reicht.
+- `make vm-show`: QEMU mit Fenster (cocoa) zum selbst Bedienen.
+- Messungen: RAM nach Start (0 / 1 / 4 Kacheln), Paketanzahl, Startzeit bis Shell (`systemd-analyze` + Zeitstempel des ersten Shell-Aufrufs an die API).
+- `README.md`, `docs/security.md` (Angriffsflächen, offene Punkte).
+
+**M8 – Pi Zero W (optional, zuletzt)**
+- Erst recherchieren: welches Raspberry Pi OS Lite 32-bit (armhf) den Zero W noch unterstützt, ob `cog`/WPE für ARMv6 gebaut ist. Chromium für ARMv6 gilt als nicht mehr verfügbar – das prüfe ich, bevor ich es behaupte.
+- Ziel nur eine Vollbild-Kachel. Kein Kompilieren ohne Rückfrage. Bei Misserfolg: dokumentieren und abbrechen.
+
+## 4. Repo-Struktur (geplant)
+
+```
+Makefile  PLAN.md  CLAUDE.md  README.md  .gitignore
+daemon/      rasterd, sway_ipc.py, compositor_sway.py, layout.py, urlcheck.py, schema.py, api_*.py, tiles.py, rasterctl
+shell/       index.html, shell.css, shell.js
+tests/unit/  test_layout.py, test_urlcheck.py, test_schema.py, test_api_auth.py
+tests/vm/    Testskripte, die per SSH in der VM laufen
+vm/          cloud-init/, qemu-Skripte (Image, Seed, Schlüssel → gitignored)
+artifacts/   Screenshots, Messwerte (gitignored bis auf .gitkeep)
+docs/        packages.md, api.md, webview.md, security.md
+```
+
+## 5. Was ich von dir brauche
+
+1. OK für diesen Plan (oder Änderungen).
+2. OK für `brew install qemu` auf dem Host (kein sudo).

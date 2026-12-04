@@ -1,0 +1,50 @@
+# Raster-OS MVP – Projektregeln
+
+Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen Raster. Plan und Meilensteine: `PLAN.md`.
+
+## Arbeitsweise
+- Kleine, prüfbare Schritte. Kleine Commits mit klarer Nachricht.
+- Nicht raten: Paketnamen, Versionen und Befehle auf dem echten System prüfen (in der VM: `apt-cache policy <paket>`).
+- Bei Unklarheit oder Fehlschlag: anhalten, Problem beschreiben, nachfragen.
+- Nach jedem Meilenstein Tests ausführen und kurz melden: was geht, was nicht, wo die Screenshots liegen.
+- Nie behaupten, dass etwas funktioniert, ohne es getestet zu haben. Ungetestetes klar kennzeichnen.
+
+## Schlank-Regel
+- Basis Debian 13 (Trixie) minimal. Keine Desktop-Umgebung, kein Display-Manager, keine unnötigen Dienste.
+- Jedes zusätzliche Paket mit einer Zeile Begründung in `docs/packages.md`.
+- Daemon: Python 3, **nur Standardbibliothek**, keine pip-Abhängigkeiten. Sway-IPC und Schema-Prüfung selbst geschrieben.
+- Code muss auf **Python 3.9** (Host) und 3.13 (VM) laufen: kein `match`, keine `X | Y`-Typannotationen zur Laufzeit.
+- Shell: reines HTML/CSS/JS, kein Framework, kein Build-Schritt, keine externen Quellen.
+
+## Architekturregel (verbindlich)
+- Shell und Apps sprechen nur mit der System-API des Daemons. Nur der Daemon spricht mit Sway oder Linux.
+- Sämtlicher Sway-Code liegt in `compositor_sway.py` hinter einer kleinen Schnittstelle.
+- Die Layout-Logik ist eine reine Funktion (Layout, Bildschirmgröße, Kacheln → Rechtecke), kennt Sway nicht, hat Unit-Tests.
+- System-API dokumentiert in `docs/api.md`.
+
+## Sicherheitsregeln (verbindlich)
+- Kein `sudo` auf dem Host ohne Bestätigung. Jede Host-Installation vorher nennen.
+- Keine Geheimnisse im Repo. SSH-Schlüssel und alle VM-Dateien liegen in `build/` (gitignored).
+- VM-Netz nur NAT; SSH-Weiterleitung nur auf 127.0.0.1. In der VM: nftables mit policy drop eingehend, SSH nur mit Schlüssel, kein Root-Login, kein Passwort-Login.
+- Benutzer `raster` (Oberfläche) hat kein sudo und keinen SSH-Zugang. `admin` ist nur für Verwaltung und Tests da.
+- Daemon-HTTP nur auf 127.0.0.1. Token pro Sitzung (≥128 Bit, `secrets`), Übergabe im URL-Fragment, Rückgabe im eigenen Header, Vergleich mit `secrets.compare_digest`. Host- und Origin-Header prüfen.
+- Unix-Socket mit Rechten 0600 für CLI und Tests.
+- Kacheln erreichen die Daemon-API nicht (dafür gibt es einen Test).
+- Shell mit strenger CSP: kein Inline-Script, keine fremden Quellen.
+- Kacheln nur `http:`/`https:`. Alle anderen Schemas lehnt der Daemon ab (dafür gibt es einen Test).
+- Kein `shell=True`. Prozess-Argumente immer als Liste. Eingaben nie in Shell-Befehle einsetzen.
+- Jede Kachel ist ein eigener Prozess mit eigenem Profil auf tmpfs. Browser-Sandbox bleibt an (nie `--no-sandbox`).
+- Arbeitsraum-JSON vor dem Laden gegen das Schema prüfen; ungültige Dateien mit klarer Meldung ablehnen.
+- Nur Debian-Pakete, keine `curl | bash`-Installationen. Images nur von cloud.debian.org mit SHA512-Prüfung.
+
+## Befehle
+```
+make test         # Unit-Tests auf dem Host (ohne VM)
+make vm-up        # Image laden+prüfen, Seed bauen, VM starten, warten bis bereit
+make vm-test      # Tests in der VM (per SSH vom Host)
+make vm-ssh       # SSH als admin
+make vm-down      # VM anhalten
+make vm-destroy   # VM anhalten, Disk/Seed/known_hosts löschen (Image + Schlüssel bleiben)
+```
+VM-Dateien: `build/vm/` (Image, Overlay `disk.qcow2`, `seed.iso`, `id_ed25519`, `serial.log`).
+Screenshots und Messwerte: `artifacts/`.

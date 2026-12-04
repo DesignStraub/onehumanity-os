@@ -1,0 +1,16 @@
+# VM-Arbeitsdateien: Images, Overlay, Seed-ISO, SSH-Schlüssel, known_hosts, Logs
+/build/
+
+# Testergebnisse (Screenshots, Messwerte) – nur die Struktur wird versioniert
+/artifacts/*
+!/artifacts/.gitkeep
+
+# Schlüssel und Geheimnisse, falls sie je außerhalb von build/ landen
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+
+__pycache__/
+*.pyc
+.DS_Store
