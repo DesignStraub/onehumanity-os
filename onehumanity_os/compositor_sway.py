@@ -23,6 +23,8 @@ from .sway_ipc import IpcError, SwayIPC, walk
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 
+FRAME = 2  # Rahmenbreite der Kacheln in Pixeln (liegt innerhalb des Rechtecks)
+
 HEADLESS_OUTPUTS = [
     ("HEADLESS-1", 1280, 800, 0, 0),
     ("HEADLESS-2", 1280, 800, 1280, 0),
@@ -58,6 +60,11 @@ class SwayCompositor(Compositor):
             "for_window [all] floating enable, border none",
             # Hintergrund zwischen den Kacheln (Abstände). Ecken runden kann Debians Sway nicht.
             "output * bg #e8e8ed solid_color",
+            # Rahmen nur für Kacheln (show(..., frame=True)): aktive Kachel blau, andere zarte Haarlinie.
+            # Spalten: Rand, Hintergrund, Text, Indikator, Kind-Rand
+            "client.focused #0071e3 #0071e3 #ffffff #0071e3 #0071e3",
+            "client.focused_inactive #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
+            "client.unfocused #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
         ]
         if self.headless:
             for name, w, h, x, y in HEADLESS_OUTPUTS:
@@ -137,14 +144,15 @@ class SwayCompositor(Compositor):
     def _cmd(self, win, text):
         self.ipc.command("[con_id=%d] %s" % (int(win), text))
 
-    def show(self, win, rect):
+    def show(self, win, rect, frame=False):
         x, y, w, h = (int(v) for v in rect)
+        border = "border pixel %d" % FRAME if frame else "border none"
         with self._lock:
             if win in self._hidden:
                 self._cmd(win, "scratchpad show")
                 self._hidden.discard(win)
             # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
-            self._cmd(win, "floating enable, border none, resize set %d px %d px, move absolute position %d px %d px" % (w, h, x, y))
+            self._cmd(win, "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y))
 
     def hide(self, win):
         with self._lock:

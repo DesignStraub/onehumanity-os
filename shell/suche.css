@@ -71,3 +71,10 @@ body { display: flex; justify-content: center; align-items: flex-start; padding:
   content: ""; position: absolute; width: 2px; height: 5px; background: #fff;
   right: -3px; bottom: -5px; transform: rotate(-45deg); border-radius: 1px;
 }
+/* Kurzes Einblenden beim Öffnen (wie Spotlight) */
+@keyframes auf {
+  from { opacity: 0; transform: translateY(-6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+#karte.auf { animation: auf .14s ease-out; }
+@media (prefers-reduced-motion: reduce) { #karte.auf { animation: none; } }

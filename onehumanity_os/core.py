@@ -100,7 +100,7 @@ class Core(EventHandler):
         self.extra_state = {}
         self.suche_url = suche_url
         self.suche = None            # SystemView, sobald gestartet
-        self.suche_seq = 0           # zählt jedes Öffnen (die Such-Seite wartet darauf)
+        self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -179,7 +179,7 @@ class Core(EventHandler):
             p = place[t.id]
             want = (tuple(p.rect), True)
             if t.win is not None and p.visible and t.applied != want:
-                self.comp.show(t.win, p.rect)
+                self.comp.show(t.win, p.rect, frame=True)
                 t.applied = want
 
     def _apply_all(self):
@@ -250,6 +250,7 @@ class Core(EventHandler):
         if v is None or not v.offen:
             return False
         v.offen = False
+        self.suche_seq += 1  # auch Schließen weckt die Such-Seite (sie leert sich dann)
         if v.win is not None:
             self.comp.hide(v.win)
         if refocus and self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
@@ -663,7 +664,7 @@ class Core(EventHandler):
             return self.open_search()
 
     def wait_search(self, since, timeout=25.0):
-        """Long-Poll für die Such-Seite: kehrt zurück, sobald die Suche erneut geöffnet wurde."""
+        """Long-Poll für die Such-Seite: kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde."""
         deadline = time.monotonic() + timeout
         with self.cond:
             while self.suche_seq <= since:

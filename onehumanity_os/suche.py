@@ -155,6 +155,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
 
     treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
     out = [t[3] for t in treffer][:limit - 1 if anfrage.strip() else limit]
+    if not anfrage.strip() and not out:
+        out.append({"art": "hinweis", "titel": "Adresse, Favorit, Arbeitsraum oder Befehl eintippen",
+                    "detail": "z. B. debian.org · viertel · speichern arbeit", "befehl": None, "args": {}})
     if anfrage.strip():
         name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
         out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,

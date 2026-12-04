@@ -119,7 +119,7 @@ Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des L
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
 
 - `GET /api/suche?q=TEXT` (höchstens 256 Zeichen) → `{"anfrage", "vorschlaege": [{"art", "titel", "detail", "befehl", "args"}]}`. Arten: `adresse` (geprüfte http(s)-URL), `kachel` (offene Kachel), `favorit`, `raum`, `system` (Layouts, merken, schließen, `speichern NAME`, `entfernen …`), `hinweis` (ohne Befehl), `web` ("Im Web suchen", DuckDuckGo). Die Such-Seite führt nur `befehl` mit `args` aus; der Daemon prüft wie bei jedem Befehl.
-- `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche erneut geöffnet wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
+- `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
 - `GET /api/state` enthält `suche_offen`.
 
 ## Befehle (Befehlsmodell)

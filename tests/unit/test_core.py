@@ -32,7 +32,7 @@ class FakeComp(Compositor):
     def outputs(self):
         return sorted(self._outputs, key=lambda o: (o.x, o.y))
 
-    def show(self, win, rect):
+    def show(self, win, rect, frame=False):
         self.hidden.discard(win)
         self.shown[win] = tuple(rect)
 
@@ -294,6 +294,7 @@ class Suche(Base):
         self.assertEqual(self.core.wait_search(0, timeout=0), {"seq": 1, "offen": True})
         self.core.toggle_search()
         self.assertFalse(self.v.offen)
+        self.assertEqual(self.core.wait_search(1, timeout=0), {"seq": 2, "offen": False})
 
     def test_absturz_startet_neu(self):
         old = self.v.proc

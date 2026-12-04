@@ -58,8 +58,8 @@ class Compositor:
         """{win: pid} aller Client-Fenster."""
         raise NotImplementedError
 
-    def show(self, win, rect):
-        """Fenster sichtbar exakt auf rect (x, y, w, h) legen."""
+    def show(self, win, rect, frame=False):
+        """Fenster sichtbar exakt auf rect (x, y, w, h) legen. frame: schmaler Rahmen (Kacheln; aktiv = Akzentfarbe)."""
         raise NotImplementedError
 
     def hide(self, win):

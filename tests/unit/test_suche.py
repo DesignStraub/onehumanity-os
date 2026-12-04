@@ -76,6 +76,11 @@ class Vorschlaege(unittest.TestCase):
                 if x["befehl"]:
                     self.assertIn(x["befehl"], S.BEFEHLE, x)
 
+    def test_leer_ohne_quellen_zeigt_hinweis(self):
+        v = S.vorschlaege("", {})
+        self.assertEqual([x["art"] for x in v], ["hinweis"])
+        self.assertIsNone(v[0]["befehl"])
+
     def test_kein_text(self):
         with self.assertRaises(ValueError):
             S.vorschlaege(None, QUELLEN)

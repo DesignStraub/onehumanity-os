@@ -71,7 +71,16 @@
     }
   }
 
+  function leeren() {
+    // Vor dem Verstecken leeren: beim nächsten Öffnen blitzt kein alter Text auf.
+    anfrageNr++;
+    q.value = "";
+    items = [];
+    zeichnen();
+  }
+
   function schliessen() {
+    leeren();
     return api("POST", "/api/befehle/suche.schliessen", {}).catch(() => {});
   }
 
@@ -102,6 +111,10 @@
     q.value = "";
     laden();
     q.focus();
+    const k = $("karte");
+    k.classList.remove("auf");
+    void k.offsetWidth;  // Animation neu starten
+    k.classList.add("auf");
   }
   window.addEventListener("focus", () => q.focus());
 
@@ -112,7 +125,7 @@
         const z = await api("GET", "/api/suche/zustand?seit=" + seq);
         if (z.seq !== seq) {
           seq = z.seq;
-          if (z.offen) neu();
+          if (z.offen) neu(); else leeren();
         }
       } catch (e) {
         await new Promise((r) => setTimeout(r, 1000));
