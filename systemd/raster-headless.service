@@ -9,11 +9,15 @@ User=raster
 Group=raster
 WorkingDirectory=/usr/local/lib/raster
 # -E: PYTHON*-Variablen ignorieren, -s: kein Benutzer-site, -B: keine .pyc schreiben
+# Fester Name im Journal: in der tty1-Sitzung landet der Prozess in der logind-Sitzung
+# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t rasterd
+SyslogIdentifier=rasterd
 ExecStart=/usr/bin/python3 -E -s -B -m rasterd
 RuntimeDirectory=raster
 RuntimeDirectoryMode=0700
 StateDirectory=raster
 StateDirectoryMode=0700
+Environment=RASTER_RUNTIME_DIR=/run/raster
 Environment=XDG_RUNTIME_DIR=/run/raster
 Environment=RASTER_HEADLESS=1
 Environment=RASTER_STATE_DIR=/var/lib/raster/workspaces

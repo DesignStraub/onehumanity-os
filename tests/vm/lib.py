@@ -74,7 +74,8 @@ def wait_until(fn, timeout=20.0, step=0.25):
 
 # --- Dienst ----------------------------------------------------------------
 def restart_service():
-    sh(["systemctl", "stop", SERVICE])
+    # Die echte tty1-Sitzung (M7) nutzt dasselbe Laufzeitverzeichnis: für die Headless-Tests anhalten.
+    sh(["systemctl", "stop", "raster-session", SERVICE])
     shutil.rmtree(RT, ignore_errors=True)
     sh(["systemctl", "start", SERVICE], check_rc=True)
     if not wait_until(lambda: shell_windows(), 30):
@@ -212,10 +213,14 @@ def http(method, path, headers=None, body=None, host=None):
 
 
 # --- Screenshots -----------------------------------------------------------
+def wayland_display():
+    return sorted(glob.glob(RT + "/wayland-[0-9]"))[0]
+
+
 def screenshot(name, output="HEADLESS-1"):
     os.makedirs(ARTIFACTS, exist_ok=True)
     tmp = RT + "/shot.png"
-    sh(["grim", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": RT + "/wayland-1"}, check_rc=True)
+    sh(["grim", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
     dst = os.path.join(ARTIFACTS, name + ".png")
     shutil.copy(tmp, dst)
     os.unlink(tmp)
@@ -224,7 +229,7 @@ def screenshot(name, output="HEADLESS-1"):
 
 def _pixels(output="HEADLESS-1"):
     tmp = RT + "/px.ppm"
-    sh(["grim", "-t", "ppm", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": RT + "/wayland-1"}, check_rc=True)
+    sh(["grim", "-t", "ppm", "-o", output, tmp], user="raster", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
     with open(tmp, "rb") as f:
         data = f.read()
     os.unlink(tmp)

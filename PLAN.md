@@ -1,6 +1,6 @@
 # PLAN – Raster-OS MVP
 
-Stand: 2026-12-04 · Status: freigegeben · M1 erledigt
+Stand: 2026-12-04 · Status: freigegeben · M1–M7 erledigt, M8 recherchiert (docs/pi-zero.md)
 
 ## 0. Ausgangslage (geprüft auf dem Host)
 
@@ -92,7 +92,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 - Speichern/Laden über API; ungültige Dateien mit klarer Fehlermeldung abgelehnt (VM-Test).
 
 **M7 – Autostart, sichtbarer Start, Doku**
-- systemd-Unit startet Sway auf tty1 als `raster` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Prüfen, ob dafür `seatd` oder logind reicht.
+- systemd-Unit startet Sway auf tty1 als `raster` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis: logind reicht (PAM-Sitzung), kein `seatd`.
 - `make vm-show`: QEMU mit Fenster (cocoa) zum selbst Bedienen.
 - Messungen: RAM nach Start (0 / 1 / 4 Kacheln), Paketanzahl, Startzeit bis Shell (`systemd-analyze` + Zeitstempel des ersten Shell-Aufrufs an die API).
 - `README.md`, `docs/security.md` (Angriffsflächen, offene Punkte).

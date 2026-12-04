@@ -29,14 +29,19 @@ Die cloud-init-Seed-ISO entsteht mit dem macOS-eigenen `hdiutil makehybrid`. Es 
 
 **Stand M1: 324 Pakete installiert** (321 aus dem Image + 3).
 
-Ab M2 (alle mit `--no-install-recommends`):
+Ab M2 (alle ohne Empfehlungen: cloud-init schreibt vor der Installation `/etc/apt/apt.conf.d/90-raster-schlank` mit `APT::Install-Recommends "false"`):
 
 | Paket | Meilenstein | Grund |
 |---|---|---|
 | `sway` | M2 | Wayland-Compositor (wlroots), läuft headless für Tests und auf tty1 |
 | `grim` | M2 | Screenshots für die automatischen Tests |
 | `cog` | M2 | Webview je Kachel und für die Shell (WPE WebKit), siehe `docs/webview.md` |
+| `wtype` | M4 | Nur Tests: tippt Tastenkürzel über Wayland, um die Sway-Bindungen zu prüfen |
 | (147 Abhängigkeiten) | M2 | von apt aufgelöst, u. a. `libwpewebkit-2.0-1`, `libwlroots-0.18`, `bubblewrap` (Browser-Sandbox), `xdg-dbus-proxy`, Mesa, Schriften `fonts-dejavu-core` |
+
+**Stand M7 (frisch aus `make vm-up`): 475 Pakete installiert.** Das sind 324 aus M1 und 151 für Sway, cog, grim und wtype samt Abhängigkeiten. Ohne die Test-Werkzeuge `grim` und `wtype` wären es weniger. Nachzählen: `dpkg-query -W -f '${db:Status-Abbrev}\n' | grep -c '^ii'`.
+
+Sway startet auf tty1 über **logind** (PAM-Sitzung aus `raster-session.service`). `seatd` ist nicht nötig und nicht installiert.
 
 ## Abgeschaltet
 

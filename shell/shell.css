@@ -21,28 +21,32 @@ input, select, button {
   font: inherit; color: var(--fg); background: #232d3d;
   border: 1px solid var(--line); border-radius: 4px; height: 28px; padding: 0 8px;
 }
+select { -webkit-appearance: none; appearance: none; }
 button { cursor: pointer; }
 button:hover, button:focus-visible { border-color: var(--accent); outline: none; }
 input:focus, select:focus { border-color: var(--accent); outline: none; }
 
-#open { display: flex; gap: 4px; flex: 0 1 340px; min-width: 180px; }
+#open { display: flex; gap: 4px; flex: 0 1 260px; min-width: 150px; }
 #url { flex: 1; min-width: 0; }
 
 #layouts { display: flex; gap: 2px; }
 #layouts button { width: 32px; padding: 0; }
 #layouts button[aria-pressed="true"] { background: var(--accent); color: #0d1420; border-color: var(--accent); }
 
-#tiles { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+/* Viele Reiter: Leiste scrollt waagerecht (Mausrad/Touchpad), ohne sichtbaren Balken. */
+#tiles { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#tiles::-webkit-scrollbar { display: none; }
 .tile {
-  display: flex; align-items: center; height: 28px; max-width: 170px; flex: 0 1 auto; min-width: 0;
+  display: flex; align-items: center; height: 28px; max-width: 170px; flex: 0 1 auto; min-width: 100px;
   border: 1px solid var(--line); border-radius: 4px; background: #232d3d;
 }
 .tile.visible { border-color: #3d4f6a; }
 .tile.focused { border-color: var(--accent); }
 .tile.hidden-tab { opacity: .6; }
-.tile button { border: 0; background: transparent; height: 26px; padding: 0 4px; }
-.tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 4em; flex: 1 1 auto; text-align: left; }
-.tile .slot { color: var(--dim); font-size: 11px; padding-left: 6px; }
+.tile button { border: 0; background: transparent; height: 26px; padding: 0 3px; flex: none; }
+/* Nur der Name kürzt sich; die Knöpfe (→, ⇄, ✕) bleiben immer ganz sichtbar. */
+.tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 1.5em; flex: 1 1 auto; text-align: left; }
+.tile .slot { color: var(--dim); font-size: 11px; padding-left: 6px; flex: none; }
 
 #ws { display: flex; gap: 4px; }
 #ws-name { width: 90px; }

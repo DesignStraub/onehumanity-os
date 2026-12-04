@@ -1,0 +1,57 @@
+[Unit]
+Description=Raster-OS Sitzung auf tty1 (Sway + Daemon, ohne Login-Manager)
+# Belegt tty1 statt der Anmeldeaufforderung.
+Conflicts=getty@tty1.service raster-headless.service
+After=systemd-user-sessions.service systemd-logind.service getty@tty1.service
+Wants=systemd-logind.service
+
+[Service]
+Type=simple
+User=raster
+Group=raster
+# PAM-Sitzung auf tty1: logind gibt Sway (über libseat) Zugriff auf Grafik und Eingabe.
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+
+WorkingDirectory=/usr/local/lib/raster
+# Fester Name im Journal: in der tty1-Sitzung landet der Prozess in der logind-Sitzung
+# (session-N.scope), journalctl -u findet ihn dann nicht. Lesen mit: journalctl -t rasterd
+SyslogIdentifier=rasterd
+ExecStart=/usr/bin/python3 -E -s -B -m rasterd
+RuntimeDirectory=raster
+RuntimeDirectoryMode=0700
+StateDirectory=raster
+StateDirectoryMode=0700
+Environment=RASTER_RUNTIME_DIR=/run/raster
+Environment=XDG_SESSION_TYPE=wayland
+Environment=WLR_RENDERER=pixman
+Environment=RASTER_STATE_DIR=/var/lib/raster/workspaces
+Environment=RASTER_SHELL_DIR=/usr/local/lib/raster/shell
+Environment=RASTER_CTL=/usr/local/bin/rasterctl
+Environment=LANG=C.UTF-8
+Restart=always
+RestartSec=2
+
+# Härtung wie raster-headless.service (gleiche Ausnahmen wegen der bwrap-Sandbox).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

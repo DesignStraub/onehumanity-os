@@ -27,7 +27,8 @@ fi
 if [ ! -f "${OUT}/disk.qcow2" ]; then
   qemu-img create -q -f qcow2 -F qcow2 -b "$(readlink "${OUT}/base.qcow2")" "${OUT}/disk.qcow2" "$DISK_SIZE"
 fi
-[ -f "${OUT}/efivars.fd" ] || cp "$VARS_TEMPLATE" "${OUT}/efivars.fd"
+# Immer frische EFI-Variablen: die Firmware sucht den Bootloader selbst (robust gegen geänderte PCI-Geräte).
+cp "$VARS_TEMPLATE" "${OUT}/efivars.fd"
 
 ARGS=(
   -name raster
@@ -40,12 +41,14 @@ ARGS=(
   -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22"
   -device virtio-net-pci,netdev=n0
   -device virtio-rng-pci
+  # Grafik und Eingabe auch ohne Fenster: so läuft die echte tty1-Sitzung (DRM) auch im Test.
+  -device virtio-gpu-pci,xres=1280,yres=800
+  -device qemu-xhci -device usb-kbd -device usb-tablet
   -pidfile "${OUT}/qemu.pid"
 )
 
 if [ "$DISPLAY_MODE" = "cocoa" ]; then
-  ARGS+=(-device virtio-gpu-pci -device qemu-xhci -device usb-kbd -device usb-tablet
-         -display cocoa -serial "file:${OUT}/serial.log" -monitor none)
+  ARGS+=(-display cocoa,zoom-to-fit=on -serial "file:${OUT}/serial.log" -monitor none)
   qemu-system-aarch64 "${ARGS[@]}" &
   disown
 else

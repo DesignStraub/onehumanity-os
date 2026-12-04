@@ -25,8 +25,21 @@ package_update: true
 package_upgrade: false
 packages:
   - nftables
+  # M2: Compositor, Webview, Screenshots. wtype nur für automatische Tastatur-Tests.
+  - sway
+  - cog
+  - grim
+  - wtype
 
 write_files:
+  # Schlank: nur harte Abhängigkeiten installieren. Ohne defer wird die Datei
+  # vor der Paketinstallation geschrieben (Modul write_files läuft früher).
+  - path: /etc/apt/apt.conf.d/90-raster-schlank
+    owner: root:root
+    permissions: "0644"
+    content: |
+      APT::Install-Recommends "false";
+      APT::Install-Suggests "false";
   - path: /etc/ssh/sshd_config.d/10-raster.conf
     owner: root:root
     permissions: "0644"
@@ -75,6 +88,8 @@ write_files:
       }
 
 runcmd:
+  # cloud-init legt für jeden Benutzer ~/.ssh an. raster hat keinen SSH-Zugang: weg damit.
+  - [rm, -rf, /home/raster/.ssh]
   - [systemctl, enable, --now, nftables.service]
   - [nft, -f, /etc/nftables.conf]
   - [systemctl, restart, ssh.service]

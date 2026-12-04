@@ -1,7 +1,7 @@
 """Startpunkt: python3 -m rasterd
 
 Umgebung:
-  XDG_RUNTIME_DIR      Laufzeitverzeichnis (tmpfs), Pflicht
+  RASTER_RUNTIME_DIR   Laufzeitverzeichnis (tmpfs); sonst XDG_RUNTIME_DIR
   RASTER_API_PORT      TCP-Port der Shell-API auf 127.0.0.1 (Standard 7777)
   RASTER_HEADLESS      1 = Sway ohne Bildschirm (Tests)
   RASTER_SHELL_DIR     Verzeichnis mit index.html, shell.js, shell.css
@@ -48,9 +48,10 @@ def bindings():
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s %(levelname)s: %(message)s", stream=sys.stderr)
-    rt = os.environ.get("XDG_RUNTIME_DIR")
+    # Eigene Variable: in der tty-Sitzung setzt PAM XDG_RUNTIME_DIR auf /run/user/UID.
+    rt = os.environ.get("RASTER_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR")
     if not rt or not os.path.isdir(rt):
-        log.error("XDG_RUNTIME_DIR fehlt")
+        log.error("RASTER_RUNTIME_DIR/XDG_RUNTIME_DIR fehlt")
         return 2
     os.chmod(rt, 0o700)
     port = int(os.environ.get("RASTER_API_PORT", "7777"))

@@ -5,11 +5,12 @@ DEBIAN_BUILD ?= 20261130-2678
 SSH_PORT     ?= 2222
 export DEBIAN_BUILD SSH_PORT
 
-.PHONY: help test vm-image vm-seed vm-up vm-ssh vm-test vm-deploy vm-down vm-destroy
+.PHONY: help test vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
 
 help:
 	@echo "make test        Unit-Tests auf dem Host (ohne VM)"
-	@echo "make vm-up       Image laden+prüfen, Seed bauen, VM starten, warten bis bereit"
+	@echo "make vm-up       Image laden+prüfen, Seed bauen, VM starten, Oberfläche installieren (ohne Fenster)"
+	@echo "make vm-show     wie vm-up, aber mit sichtbarem QEMU-Fenster (Oberfläche auf tty1)"
 	@echo "make vm-test     Tests in der VM"
 	@echo "make vm-ssh      SSH in die VM (admin)"
 	@echo "make vm-down     VM anhalten (Disk bleibt)"
@@ -27,6 +28,19 @@ vm-seed:
 vm-up: vm-image vm-seed
 	./vm/qemu-up.sh
 	./vm/wait-ready.sh
+	$(MAKE) vm-session
+
+# Sichtbarer Start: läuft die VM schon ohne Fenster, wird sie erst angehalten.
+vm-show: vm-image vm-seed
+	./vm/qemu-down.sh
+	DISPLAY_MODE=cocoa ./vm/qemu-up.sh
+	./vm/wait-ready.sh
+	$(MAKE) vm-session
+
+# Daemon, Shell und Units installieren; Oberfläche auf tty1 starten und für den Autostart aktivieren.
+vm-session:
+	./vm/deploy.sh
+	./vm/ssh.sh 'sudo systemctl enable --now raster-session.service' </dev/null
 
 vm-ssh:
 	./vm/ssh.sh
@@ -38,6 +52,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m5.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/raster-tests/test_m6.py
+	./tests/vm/test_m7.sh
 	./vm/ssh.sh "sudo tar -C /var/tmp/raster-artifacts -cf - ." | tar -C artifacts -xf -
 
 vm-down:

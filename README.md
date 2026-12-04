@@ -1,0 +1,87 @@
+# Raster-OS (MVP)
+
+Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste oben (die **Shell**) ist selbst eine Webseite.
+
+- Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2)
+- Mehr Kacheln als Felder: Sie liegen als Reiter im Feld übereinander.
+- Zwei Bildschirme: Jede Ausgabe hat ihr eigenes Layout und ihre eigene Shell.
+- Arbeitsräume speichern URL und Feld jeder Kachel als JSON (mit Schema-Prüfung).
+- Browser-Profile liegen nur im RAM (tmpfs) und sind nach dem Schließen weg.
+
+## Aufbau
+
+```
+tty1 ─ systemd (raster-session.service, Benutzer raster, ohne Display-Manager)
+        └─ rasterd (Python 3, nur Standardbibliothek)
+             ├─ Sway (Compositor; nur compositor_sway.py spricht mit Sway)
+             ├─ Shell-Webview (cog/WPE) ──HTTP 127.0.0.1:7777 + Token──┐
+             ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil)  │
+             └─ System-API ◄────────────────────────────────────────────┘
+                 └─ Unix-Socket 0600 ◄── rasterctl, Tastenkürzel, Tests
+```
+
+| Verzeichnis | Inhalt |
+|---|---|
+| `rasterd/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `compositor_sway.py`, `sway_ipc.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py` |
+| `shell/` | Shell: HTML/CSS/JS ohne Framework |
+| `bin/rasterctl` | Kommandozeile für die API |
+| `systemd/` | `raster-session.service` (tty1), `raster-headless.service` (Tests) |
+| `vm/` | QEMU/HVF, Image-Download mit SHA512, cloud-init |
+| `tests/unit/` | Host-Tests (`make test`) |
+| `tests/vm/` | Tests in der VM (`make vm-test`) |
+| `docs/` | `api.md`, `security.md`, `packages.md`, `webview.md` |
+
+## Schnellstart (macOS, Apple Silicon)
+
+Voraussetzung: `brew install qemu` (die einzige Host-Installation).
+
+```bash
+make test        # 55 Unit-Tests, ohne VM
+make vm-show     # VM mit sichtbarem Fenster: Oberfläche startet auf tty1
+make vm-up       # dasselbe ohne Fenster
+make vm-test     # alle VM-Tests (M1–M7), Screenshots nach artifacts/
+make vm-down     # VM anhalten
+make vm-destroy  # VM-Disk, Seed und known_hosts löschen
+```
+
+`make vm-up` lädt beim ersten Mal das Debian-13-Image (arm64, gepinnter Build) von cloud.debian.org und prüft es per SHA512. Danach baut es den cloud-init-Seed (mit einem lokal erzeugten SSH-Schlüssel in `build/vm/`), startet die VM, wartet auf cloud-init und installiert Daemon und Shell.
+
+### Bedienen (im QEMU-Fenster)
+
+- URL oben eingeben und Enter drücken: Die Kachel öffnet sich im nächsten freien Feld.
+- Tasten `Super` oder `Strg+Alt` plus:
+  - `1`–`5`: Layout
+  - `→` / `←`: Kachel ins nächste/vorige Feld
+  - `Shift+→`: auf den anderen Bildschirm
+  - `Tab`: nächster Reiter
+  - `q`: Kachel schließen
+  - `Enter`: zur Shell
+
+  In QEMU ist `Strg+Alt` meist bequemer, weil macOS `Super` (⌘) abfängt.
+- Kommandozeile in der VM (`make vm-ssh`, dann `sudo -u raster XDG_RUNTIME_DIR=/run/raster rasterctl state`). Siehe `docs/api.md`.
+
+## Messwerte (VM: 4 vCPU, 4 GiB RAM, virtio-gpu 1280×800, pixman-Renderer)
+
+Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. Gemessen mit lokalen Testseiten nach einem Neustart.
+
+| Messung | Wert |
+|---|---|
+| Start bis zur Shell (erste API-Anfrage der Shell, ab Kernelstart) | **3,1 s** |
+| `systemd-analyze` | 0,5 s Kernel + 2,3 s Userspace = 2,8 s |
+| Pakete installiert | **475** (Cloud-Image 321 + 154) |
+| RAM belegt, 0 Kacheln (nur Shell) | System 419 MiB · Oberfläche 283 MiB |
+| RAM belegt, 1 Kachel | System 580 MiB · Oberfläche 427 MiB |
+| RAM belegt, 4 Kacheln | System 1017 MiB · Oberfläche 799 MiB |
+
+"System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `raster` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 140–170 MiB, vor allem durch den eigenen WebKit-Prozess.
+
+Screenshots: `artifacts/m7-1-nach-start.png`, `m7-2-eine-kachel.png`, `m7-3-vier-kacheln.png` (vom echten Bildschirm `Virtual-1` der tty1-Sitzung).
+
+## Grenzen des MVP
+
+Siehe `docs/security.md`, Abschnitt "Offene Punkte". Kurz:
+- Kacheln teilen sich die UID mit Sway und dem Daemon.
+- Kacheln erreichen das LAN und Loopback (außer dem API-Port).
+- `cog` stürzt bei SIGTERM ab.
+- `grim` und `wtype` sind nur Test-Werkzeuge.
+- Kein eigenes Image: Das MVP baut auf dem Debian-Cloud-Image auf.

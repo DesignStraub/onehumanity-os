@@ -35,6 +35,9 @@ def journal_since(t0):
 def main():
     t0 = time.time() - 1
     print("M4 – Daemon, API, Shell")
+    # Zeitmarke für "nichts im Home geschrieben" (vorher /etc/hostname – zu früh bei frischer VM).
+    marker = "/var/tmp/raster-m4-start"
+    open(marker, "w").close()
     start_probe_server()
     restart_service()
 
@@ -199,7 +202,7 @@ def main():
     check("Web-Inhalte laufen in bwrap", "bwrap" in out and "WPEWebProcess" in out)
     fstype = sh(["stat", "-f", "-c", "%T", RT + "/profiles"])[1].strip()
     check("Profile liegen auf tmpfs (%s)" % fstype, fstype == "tmpfs")
-    rc, out, _ = sh(["sh", "-c", "find /home/raster -mindepth 1 -newer /etc/hostname 2>/dev/null | head -5"])
+    rc, out, _ = sh(["sh", "-c", "find /home/raster -mindepth 1 -newer /var/tmp/raster-m4-start 2>/dev/null | head -5"])
     check("nichts im Home des Benutzers geschrieben", not out.strip(), out)
 
     # Fremde Fenster werden nicht geduldet
