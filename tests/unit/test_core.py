@@ -278,10 +278,38 @@ class Suche(Base):
 
     def test_fokusverlust_schliesst(self):
         a = self.open("https://a.example/")
+        self.core._neue_fenster.clear()   # Fenster ist nicht eben erst erschienen: Fokus = Klick des Nutzers
         self.core.open_search()
         self.core.on_window_focus(self.core.tiles[a].win)
         self.assertFalse(self.v.offen)
         self.assertIn(self.v.win, self.comp.hidden)
+
+    def test_fokus_nach_fenster_zu_schliesst_die_suche_nicht(self):
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        self.core._neue_fenster.clear()
+        self.core.open_search()
+        self.core.on_window_close(self.core.tiles[b].win)   # Sway fokussiert danach selbst A
+        self.core.on_window_focus(self.core.tiles[a].win)
+        self.assertTrue(self.v.offen)
+        self.core._auto_fokus_bis = 0
+        self.core.on_window_focus(self.core.tiles[a].win)   # später: echter Klick
+        self.assertFalse(self.v.offen)
+
+    def test_neues_fenster_schliesst_die_suche_nicht(self):
+        # Kachel angefordert, Suche geöffnet, dann erst erscheint das Fenster (Sway fokussiert es selbst)
+        self.open("https://a.example/")
+        self.core.open_tile("https://b.example/")
+        self.core.open_search()
+        self.comp.focused = None
+        self.map_all()
+        neu = [t for t in self.core.tiles.values() if t.url.startswith("https://b.")][0]
+        self.core.on_window_focus(neu.win)
+        self.assertTrue(self.v.offen, "Suche bleibt offen")
+        self.assertEqual(self.comp.focused, self.v.win, "Fokus zurück auf der Suche")
+        self.assertEqual(self.core.focused_tile, neu.id, "nach dem Schließen gehört der Fokus der neuen Kachel")
+        self.core.close_search()
+        self.assertEqual(self.comp.focused, neu.win)
 
     def test_eigener_fokus_schliesst_nicht(self):
         self.core.open_search()

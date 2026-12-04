@@ -11,6 +11,7 @@
   let items = [];
   let sel = 0;
   let anfrageNr = 0;
+  let ladend = Promise.resolve();   // laufende Vorschlags-Anfrage (Enter wartet darauf)
   let seq = -1;
 
   async function api(method, path, body) {
@@ -56,7 +57,12 @@
     q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
   }
 
-  async function laden() {
+  function laden() {
+    ladend = vorschlaegeHolen();
+    return ladend;
+  }
+
+  async function vorschlaegeHolen() {
     const nr = ++anfrageNr;
     try {
       const out = await api("GET", "/api/suche?q=" + encodeURIComponent(q.value));
@@ -79,6 +85,7 @@
     q.value = "";
     items = [];
     zeichnen();
+    q.focus();  // bereit für die nächste Öffnung: erste Taste landet sofort im Feld
   }
 
   function schliessen() {
@@ -378,14 +385,16 @@
   q.addEventListener("keydown", (ev) => {
     if (ev.key === "ArrowDown") { sel = Math.min(sel + 1, items.length - 1); markieren(); ev.preventDefault(); }
     else if (ev.key === "ArrowUp") { sel = Math.max(sel - 1, 0); markieren(); ev.preventDefault(); }
-    else if (ev.key === "Enter") { ausfuehren(); ev.preventDefault(); }
+    // Enter erst nach der Antwort auf die zuletzt getippte Eingabe: sonst liefe ein veralteter Vorschlag.
+    else if (ev.key === "Enter") { const nr = anfrageNr; ladend.then(() => { if (nr === anfrageNr) ausfuehren(); }); ev.preventDefault(); }
     else if (ev.key === "Escape") { schliessen(); ev.preventDefault(); }
   });
   // Klick neben die Karte schließt
   document.body.addEventListener("mousedown", (ev) => { if (ev.target === document.body) schliessen(); });
 
   function neu() {
-    q.value = "";
+    // Nicht leeren: das Feld wurde schon beim Schließen geleert. Was jetzt drinsteht, hat der Nutzer
+    // gerade getippt (die Taste kann vor dieser Benachrichtigung ankommen) und darf nicht verloren gehen.
     laden();
     q.focus();
     const k = $("karte");
@@ -396,13 +405,16 @@
   window.addEventListener("focus", () => q.focus());
 
   // Wartet darauf, dass der Daemon die Suche (erneut) öffnet.
+  let warOffen = false;
   async function warten() {
     for (;;) {
       try {
         const z = await api("GET", "/api/suche/zustand?seit=" + seq);
         if (z.seq !== seq) {
           seq = z.seq;
+          if (z.offen && warOffen) leeren();  // Schließen und Öffnen verpasst: alter Text ist veraltet
           if (z.offen) neu(); else leeren();
+          warOffen = z.offen;
         }
       } catch (e) {
         await new Promise((r) => setTimeout(r, 1000));

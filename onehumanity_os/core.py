@@ -111,6 +111,8 @@ class Core(EventHandler):
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
+        self._neue_fenster = {}      # Fenster -> Zeit des Erscheinens (Sways eigener Fokus auf neue Fenster)
+        self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
@@ -254,12 +256,20 @@ class Core(EventHandler):
             self.comp.show(s.win, Rect(*want))
             s.applied = want
 
+    def _suche_offen(self):
+        return self.suche is not None and self.suche.offen and self.suche.win is not None
+
+    def _fenster_fokus(self, win):
+        """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
+        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile)."""
+        self.comp.focus(self.suche.win if self._suche_offen() else win)
+
     def _focus(self, t):
         self.active.setdefault(t.output, {})[self._eff(t)] = t.id
         self._apply(t.output)
         self.focused_tile = t.id
         if t.win is not None:
-            self.comp.focus(t.win)
+            self._fenster_fokus(t.win)
             self.focus_pending = None
         else:
             self.focus_pending = t.id
@@ -385,6 +395,11 @@ class Core(EventHandler):
     # ------------------------------------------------------------------
     def on_window_new(self, win, pid):
         with self.lock:
+            # Sway fokussiert jedes neue Fenster selbst; dieser Fokus ist kein Klick des Nutzers
+            # und darf die offene Suche nicht schließen (siehe on_window_focus).
+            now = time.monotonic()
+            self._neue_fenster = {w: t for w, t in self._neue_fenster.items() if now - t < 2.0}
+            self._neue_fenster[win] = now
             for t in self.tiles.values():
                 if t.proc and t.proc.pid == pid:
                     t.win = win
@@ -395,16 +410,20 @@ class Core(EventHandler):
                     elif self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
                         # Sway fokussiert jedes neue Fenster. Erscheint eine früher geöffnete Kachel
                         # erst nach einer späteren, bleibt der Fokus bei der zuletzt gewählten.
-                        self.comp.focus(self.tiles[self.focused_tile].win)
+                        self._fenster_fokus(self.tiles[self.focused_tile].win)
+                    elif self._suche_offen():
+                        self.comp.focus(self.suche.win)
                     self._bump()
                     return
             for s in self.shells.values():
                 if s.proc and s.proc.pid == pid:
                     s.win = win
                     self._place_shell(s)
-                    # Fokus zurück auf die Kachel, die ihn hatte
+                    # Fokus zurück auf die Kachel, die ihn hatte (oder die offene Suche)
                     if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
-                        self.comp.focus(self.tiles[self.focused_tile].win)
+                        self._fenster_fokus(self.tiles[self.focused_tile].win)
+                    elif self._suche_offen():
+                        self.comp.focus(self.suche.win)
                     return
             v = self.suche
             if v is not None and v.proc and v.proc.pid == pid:
@@ -419,6 +438,8 @@ class Core(EventHandler):
 
     def on_window_close(self, win):
         with self.lock:
+            # Danach fokussiert Sway selbst ein anderes Fenster – auch das ist kein Klick (on_window_focus).
+            self._auto_fokus_bis = time.monotonic() + 0.5
             for t in self.tiles.values():
                 if t.win == win:
                     t.win = None
@@ -433,9 +454,14 @@ class Core(EventHandler):
 
     def on_window_focus(self, win):
         with self.lock:
-            # Fokusverlust schließt die Suche sofort (Klick auf eine andere Kachel oder die Leiste)
-            if self.suche is not None and self.suche.offen and win != self.suche.win:
-                self._close_suche(refocus=False)
+            # Fokusverlust schließt die Suche sofort (Klick auf eine andere Kachel oder die Leiste) –
+            # außer Sway hat nur ein eben erschienenes Fenster fokussiert: dann bleibt die Suche vorn.
+            if self._suche_offen() and win != self.suche.win:
+                now = time.monotonic()
+                if now - self._neue_fenster.get(win, -1e9) < 2.0 or now < self._auto_fokus_bis:
+                    self.comp.focus(self.suche.win)
+                else:
+                    self._close_suche(refocus=False)
             for t in self.tiles.values():
                 if t.win == win:
                     if self.focused_tile != t.id:
