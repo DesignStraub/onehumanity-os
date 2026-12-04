@@ -24,8 +24,10 @@ ECKEN_RADIUS = 10               # runde Kachelecken (zeichnet die System-Ebene, 
 MAX_TILES = 16
 VORLAGE_URL = "vorlage:"        # interne Kennung der Vorlagen-Kachel (keine Web-Adresse, nie an cog)
 DATEIEN_URL = "dateien:"        # interne Kennung der Dateien-Kachel (F6)
-SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL}   # System-Kacheln: Seite vom Daemon
-SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien"}
+EINSTELLUNGEN_URL = "einstellungen:"   # interne Kennung der Einstellungs-Kachel (F5)
+# System-Kacheln: Seite vom Daemon, eigenes Token, nicht in der Web-cgroup
+SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen": EINSTELLUNGEN_URL}
+SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen"}
 DIRECTIONS = ("next", "prev", "other-output")
 
 
@@ -81,7 +83,7 @@ class SystemView:
 
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
-                 vorlage_url=None, dateien_url=None):
+                 vorlage_url=None, dateien_url=None, einstellungen_url=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
         suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
         self.comp = comp
@@ -109,6 +111,7 @@ class Core(EventHandler):
         self.suche_url = suche_url
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
         self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne
+        self.einstellungen_url = einstellungen_url  # ebenso für die Einstellungs-Seite (F5)
         self.raum = None             # zuletzt geladener oder gespeicherter Arbeitsraum (Variable {arbeitsraum})
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
@@ -286,7 +289,8 @@ class Core(EventHandler):
     # Prozesse
     # ------------------------------------------------------------------
     def _system_url(self, art):
-        return {"vorlage": self.vorlage_url, "dateien": self.dateien_url}.get(art)
+        return {"vorlage": self.vorlage_url, "dateien": self.dateien_url,
+                "einstellungen": self.einstellungen_url}.get(art)
 
     def _start_tile(self, t):
         if t.art in SYSTEM_ARTEN:

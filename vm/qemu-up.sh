@@ -44,6 +44,8 @@ ARGS=(
   # Grafik und Eingabe auch ohne Fenster: so läuft die echte tty1-Sitzung (DRM) auch im Test.
   -device virtio-gpu-pci,xres=1280,yres=800
   -device qemu-xhci -device usb-kbd -device usb-tablet
+  # F5: stumme Soundkarte (kein Ton auf dem Host), damit der Einstellungs-Dienst ALSA in der VM prüfen kann
+  -audiodev none,id=snd0 -device intel-hda -device hda-output,audiodev=snd0
   -pidfile "${OUT}/qemu.pid"
   # Steuerung vom Host (Bildschirmfoto, Ausschalten) – Unix-Socket im Build-Ordner (0700)
   -qmp "unix:${OUT}/qmp.sock,server=on,wait=off"

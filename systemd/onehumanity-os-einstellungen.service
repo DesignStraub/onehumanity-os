@@ -1,0 +1,40 @@
+[Unit]
+Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie)
+Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/einstellungen_dienst.py
+# Nur der Daemon (Benutzer one) spricht mit ihm: Unix-Socket root:one 0660 + Prüfung der Peer-UID.
+After=sound.target iwd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.einstellungen_dienst one
+WorkingDirectory=/usr/local/lib/onehumanity-os
+RuntimeDirectory=onehumanity-os-einstellungen
+RuntimeDirectoryMode=0750
+# Der Dienst gibt das Verzeichnis und den Socket selbst der Gruppe one (nur one erreicht den Socket)
+Restart=always
+RestartSec=1
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=no
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+# Schreiben nur: Helligkeit (sysfs) und die Netz-Dateien von iwd
+ReadWritePaths=-/sys/class/backlight -/sys/devices -/var/lib/iwd
+DeviceAllow=char-alsa rw
+DevicePolicy=closed
+# CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.
+CapabilityBoundingSet=CAP_CHOWN
+MemoryMax=64M
+
+[Install]
+WantedBy=multi-user.target

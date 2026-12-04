@@ -120,9 +120,17 @@ else
   echo "install.sh: plymouth fehlt – kein Startbild" >&2
 fi
 
+# --- F5: WLAN-Dienst iwd nur auf Geräten mit WLAN starten ------------------
+if [ -f /usr/lib/systemd/system/iwd.service ]; then
+  install -d -m 0755 /etc/systemd/system/iwd.service.d
+  printf '[Unit]\nConditionPathExistsGlob=/sys/class/ieee80211/*\n' > /etc/systemd/system/iwd.service.d/10-onehumanity-os.conf
+  systemctl enable iwd.service >/dev/null 2>&1 || true
+fi
+
 systemctl daemon-reload
 systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns.service \
-  onehumanity-os-werbeblocker.timer >/dev/null
+  onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
+systemctl restart onehumanity-os-einstellungen.service
 systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer
 # Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)

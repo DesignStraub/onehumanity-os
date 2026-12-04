@@ -9,6 +9,7 @@ from __future__ import annotations
 from urllib.parse import quote_plus, urlsplit
 
 from . import schema
+from .core import SYSTEM_TITEL
 from .urlcheck import UrlError, check_url
 
 MAX_ANFRAGE = 256
@@ -16,6 +17,10 @@ MAX_TREFFER = 8
 
 SUCHMASCHINEN = {
     "duckduckgo": ("DuckDuckGo", "https://duckduckgo.com/?q="),
+    "startpage": ("Startpage", "https://www.startpage.com/do/search?q="),
+    "ecosia": ("Ecosia", "https://www.ecosia.org/search?q="),
+    "brave": ("Brave Search", "https://search.brave.com/search?q="),
+    "google": ("Google", "https://www.google.com/search?q="),
 }
 STANDARD_SUCHMASCHINE = "duckduckgo"
 
@@ -33,6 +38,8 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Reiter im Feld", "reiter tab wechseln", "kachel.wechseln", {}),
+    ("Einstellungen öffnen", "einstellungen ton lautstärke helligkeit wlan netz energie neustart ausschalten "
+     "suchmaschine", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
     ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
@@ -47,7 +54,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
-                     "dateien.oeffnen"])
+                     "dateien.oeffnen", "einstellungen.oeffnen"])
 
 
 def _norm(s):
@@ -121,7 +128,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                                     "befehl": "kachel.oeffnen", "args": {"url": url}}))
     for k in quellen.get("kacheln", []):
         system = k.get("art", "web") != "web"
-        titel = {"vorlage": "Vorlage", "dateien": "Dateien"}.get(k.get("art"), "System") if system else _kurz(k["url"])
+        titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
         add(_punkte(q, titel, k["art"] if system else k["url"]), 1,
             {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})

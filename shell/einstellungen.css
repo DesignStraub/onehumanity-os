@@ -1,0 +1,99 @@
+/* Einstellungs-Kachel: Karten untereinander, ruhig, rund */
+:root {
+  --bg: #f5f5f7; --karte: #ffffff; --fg: #1d1d1f; --dim: #6e6e73; --linie: rgba(0, 0, 0, .08);
+  --accent: #0071e3; --gefahr: #d70015; --r: 14px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 400 13px/1.35 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased;
+}
+body { overflow-y: auto; }
+#seite { max-width: 640px; margin: 0 auto; padding: 22px 18px 40px; display: flex; flex-direction: column; gap: 12px; }
+h1 { margin: 0 4px 4px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+button, input { font: inherit; color: inherit; }
+button {
+  border: 0; border-radius: 8px; height: 30px; padding: 0 14px; cursor: pointer; white-space: nowrap;
+  background: rgba(0, 0, 0, .05); transition: background-color .12s ease;
+}
+button:hover { background: rgba(0, 0, 0, .09); }
+button:disabled { opacity: .45; cursor: default; }
+button.haupt { background: var(--accent); color: #fff; }
+button.haupt:hover { background: #0062c4; }
+button.gefahr { color: var(--gefahr); }
+button.bestaetigen { background: var(--gefahr); color: #fff; }
+button:focus-visible, input:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .30); }
+
+.karte {
+  background: var(--karte); border-radius: var(--r); padding: 14px 16px;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 1px 3px rgba(0, 0, 0, .04);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.karte.aus { opacity: .55; }
+.karte.aus input, .karte.aus button { pointer-events: none; }
+.zeile { display: flex; align-items: center; gap: 12px; }
+.titel { flex: 1; min-width: 0; }
+.titel .t { font-weight: 600; font-size: 14px; }
+.titel .d { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Symbole: runde Quadrate mit einfachen Formen aus CSS */
+.sym { flex: none; width: 30px; height: 30px; border-radius: 8px; position: relative; background: #8e8e93; }
+.sym::before, .sym::after { content: ""; position: absolute; }
+.sym.ton { background: #ff2d55; }
+.sym.ton::before { left: 8px; top: 11px; width: 6px; height: 8px; background: #fff; border-radius: 1px; }
+.sym.ton::after { left: 12px; top: 7px; border: 8px solid transparent; border-right-color: #fff; border-left: 0; height: 0; transform: translateX(2px); }
+.sym.hell { background: #ff9f0a; }
+.sym.hell::before { left: 9px; top: 9px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.sym.wlan { background: var(--accent); }
+.sym.wlan::before { left: 7px; top: 8px; width: 16px; height: 16px; border-radius: 50%; border: 2.5px solid #fff; border-bottom-color: transparent; border-left-color: transparent; transform: rotate(-45deg); }
+.sym.wlan::after { left: 13px; top: 17px; width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+.sym.such { background: #5e5ce6; }
+.sym.such::before { left: 8px; top: 8px; width: 10px; height: 10px; border-radius: 50%; border: 2.5px solid #fff; }
+.sym.such::after { left: 19px; top: 18px; width: 2.5px; height: 6px; background: #fff; transform: rotate(-45deg); border-radius: 1px; }
+.sym.energie { background: #34c759; }
+.sym.energie::before { left: 8px; top: 9px; width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid #fff; border-top-color: transparent; }
+.sym.energie::after { left: 14px; top: 6px; width: 2.5px; height: 9px; background: #fff; border-radius: 1px; }
+
+/* Regler */
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; background: transparent; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .10); }
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; margin-top: -7px; background: #fff;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .15), 0 2px 6px rgba(0, 0, 0, .18);
+}
+
+/* Schalter */
+.schalter { width: 44px; height: 26px; padding: 0; border-radius: 13px; background: rgba(0, 0, 0, .14); position: relative; }
+.schalter span { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .2); transition: transform .15s ease; }
+.schalter[aria-checked="true"] { background: #34c759; }
+.schalter[aria-checked="true"]:hover { background: #2fb350; }
+.schalter[aria-checked="true"] span { transform: translateX(18px); }
+
+/* WLAN-Liste */
+#wlan-netze { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#wlan-netze:empty { display: none; }
+#wlan-netze li { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 9px; cursor: pointer; }
+#wlan-netze li:hover { background: rgba(0, 0, 0, .04); }
+#wlan-netze li[aria-selected="true"] { background: rgba(0, 113, 227, .10); }
+#wlan-netze .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wlan-netze .s { color: var(--dim); font-size: 12px; }
+#wlan-form { display: flex; gap: 8px; }
+#wlan-form[hidden] { display: none; }
+#wlan-pw { flex: 1; height: 30px; border: 0; border-radius: 8px; padding: 0 10px; background: rgba(0, 0, 0, .05); }
+
+/* Segmente (Suchmaschine) */
+.segmente { display: flex; flex-wrap: wrap; gap: 2px; padding: 2px; border-radius: 10px; background: rgba(0, 0, 0, .05); align-self: flex-start; }
+.segmente button { height: 28px; border-radius: 8px; background: transparent; color: var(--dim); }
+.segmente button:hover { color: var(--fg); background: rgba(255, 255, 255, .7); }
+.segmente button[aria-checked="true"] { background: #fff; color: var(--fg); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+
+.knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
+.hinweis { background: #fff4e5; color: #8a4b00; border-radius: 12px; padding: 10px 14px; font-size: 12px; }
+.hinweis[hidden] { display: none; }
+
+#meldung {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px);
+  background: rgba(29, 29, 31, .92); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity .18s ease;
+}
+#meldung.sichtbar { opacity: 1; }

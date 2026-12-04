@@ -93,7 +93,7 @@
         voll = u.origin;
       } catch (e) { host = ""; }
     } else if (t) {
-      host = { vorlage: "Vorlage", dateien: "Dateien" }[t.art] || "";
+      host = { vorlage: "Vorlage", dateien: "Dateien", einstellungen: "Einstellungen" }[t.art] || "";
     }
     const k = host + "|" + unsicher;
     if (k === adrKey) return;

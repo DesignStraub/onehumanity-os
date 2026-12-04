@@ -100,8 +100,8 @@ def validate(obj, blocked_ports=()):
             tw = "%s.tiles[%d]" % (w, j)
             if isinstance(t, dict) and "art" in t:
                 _keys(t, tw, ("art", "slot"))
-                if t["art"] not in ("vorlage", "dateien"):
-                    _fail(tw + ".art", "nur \"vorlage\" oder \"dateien\" erlaubt")
+                if t["art"] not in ("vorlage", "dateien", "einstellungen"):
+                    _fail(tw + ".art", "nur \"vorlage\", \"dateien\" oder \"einstellungen\" erlaubt")
                 eintrag = {"art": t["art"]}
             else:
                 _keys(t, tw, ("url", "slot"))

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Einstellungen</title>
+<link rel="stylesheet" href="/einstellungen.css">
+<script src="/einstellungen.js" defer></script>
+</head>
+<body>
+<main id="seite">
+  <h1>Einstellungen</h1>
+  <div id="dienst-hinweis" class="hinweis" hidden></div>
+  <section class="karte" id="k-ton">
+    <div class="zeile">
+      <span class="sym ton" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Ton</div><div class="d" id="ton-info"></div></div>
+      <button id="ton-stumm" type="button" class="schalter" role="switch" aria-checked="false" aria-label="Ton an"><span></span></button>
+    </div>
+    <input id="ton-regler" type="range" min="0" max="100" step="1" aria-label="Lautstärke">
+  </section>
+  <section class="karte" id="k-hell">
+    <div class="zeile">
+      <span class="sym hell" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Helligkeit</div><div class="d" id="hell-info"></div></div>
+    </div>
+    <input id="hell-regler" type="range" min="5" max="100" step="1" aria-label="Helligkeit">
+  </section>
+  <section class="karte" id="k-wlan">
+    <div class="zeile">
+      <span class="sym wlan" aria-hidden="true"></span>
+      <div class="titel"><div class="t">WLAN</div><div class="d" id="wlan-info"></div></div>
+      <button id="wlan-suchen" type="button">Netze suchen</button>
+    </div>
+    <ul id="wlan-netze"></ul>
+    <form id="wlan-form" hidden>
+      <input id="wlan-pw" type="password" autocomplete="off" placeholder="Passwort" aria-label="WLAN-Passwort" minlength="8" maxlength="63">
+      <button type="submit" class="haupt">Verbinden</button>
+    </form>
+  </section>
+  <section class="karte" id="k-suche">
+    <div class="zeile">
+      <span class="sym such" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Suchmaschine</div><div class="d">für „Im Web suchen“ in der Suche</div></div>
+    </div>
+    <div id="suchmaschinen" class="segmente" role="radiogroup" aria-label="Suchmaschine"></div>
+  </section>
+  <section class="karte" id="k-energie">
+    <div class="zeile">
+      <span class="sym energie" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Energie</div><div class="d">Offene Kacheln kommen nach dem Start wieder</div></div>
+    </div>
+    <div class="knoepfe">
+      <button id="neustart" type="button">Neu starten</button>
+      <button id="ausschalten" type="button" class="gefahr">Ausschalten</button>
+    </div>
+  </section>
+</main>
+<div id="meldung" role="status"></div>
+</body>
+</html>

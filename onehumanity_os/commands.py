@@ -15,6 +15,7 @@ import re
 import unicodedata
 
 from . import layout as L
+from . import suche
 from .core import ApiError
 
 NAME_RE = re.compile(r"^[a-z]+\.[a-z]+$")
@@ -152,7 +153,8 @@ RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-outp
 MAX_FAV_NUMMER = 50
 
 
-def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None):
+def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
+          einstellungen=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -258,6 +260,40 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("datei.wiederherstellen", "Holt eine Datei aus dem Papierkorb zurück.",
                  [Param("kennung", "text", "Kennung im Papierkorb", max_len=16)],
                  lambda kennung: dat().wiederherstellen(kennung))
+
+    # Einstellungen (F5): Systemänderungen gehen an den root-Dienst (einstellungen_dienst.py)
+    def ein():
+        if einstellungen is None:
+            raise ApiError(501, "not_available", "Einstellungen nicht verfügbar")
+        return einstellungen
+
+    def einstellungen_oeffnen(ausgabe=None):
+        offen = [t for t in core.tile_list() if t.get("art") == "einstellungen"]
+        if offen:
+            return core.focus_tile(offen[0]["id"])
+        ein()
+        return core.open_tile(None, ausgabe, art="einstellungen")
+    prozent = Param("prozent", "zahl", "Prozent (0–100)", min=0, max=100)
+    reg.register("einstellungen.oeffnen", "Öffnet die Einstellungs-Kachel (oder holt sie nach vorn).", [ausgabe],
+                 einstellungen_oeffnen)
+    reg.register("ton.setzen", "Setzt die Lautstärke.", [prozent],
+                 lambda prozent: ein().dienst("ton.setzen", {"prozent": prozent}))
+    reg.register("ton.stumm", "Schaltet den Ton stumm oder wieder an.",
+                 [Param("stumm", "wahl", "an = stumm, aus = Ton an", werte=["an", "aus"])],
+                 lambda stumm: ein().dienst("ton.stumm", {"stumm": stumm == "an"}))
+    reg.register("helligkeit.setzen", "Setzt die Bildschirmhelligkeit (mindestens 5 %).", [prozent],
+                 lambda prozent: ein().dienst("helligkeit.setzen", {"prozent": prozent}))
+    reg.register("wlan.verbinden", "Verbindet mit einem WLAN. Das Passwort geht nur als Datei an iwd.",
+                 [Param("ssid", "text", "Name des Netzes", max_len=32),
+                  Param("passwort", "text", "WLAN-Passwort (8–63 Zeichen); leer bei offenem Netz", pflicht=False,
+                        max_len=63)],
+                 lambda ssid, passwort=None: ein().dienst("wlan.verbinden", {"ssid": ssid, "passwort": passwort}))
+    reg.register("wlan.trennen", "Trennt die WLAN-Verbindung.", [], lambda: ein().dienst("wlan.trennen"))
+    reg.register("energie.neustart", "Startet das Gerät neu.", [], lambda: ein().dienst("energie.neustart"))
+    reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
+    reg.register("suchmaschine.setzen", "Wählt die Suchmaschine für „Im Web suchen“.",
+                 [Param("name", "wahl", "Suchmaschine", werte=list(suche.SUCHMASCHINEN))],
+                 lambda name: ein().suchmaschine_setzen(name))
 
     # Letzter Zustand (E3)
     def zustand_laden():

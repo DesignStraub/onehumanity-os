@@ -41,6 +41,9 @@ packages:
   - dnsmasq-base
   - fonts-inter-variable
   - plymouth
+  # F5 Einstellungs-Dienst: Lautstärke (amixer) und WLAN (iwd/iwctl)
+  - alsa-utils
+  - iwd
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim

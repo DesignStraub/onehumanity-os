@@ -50,13 +50,19 @@ STATIC = {
     "/dateien": ("dateien.html", "text/html; charset=utf-8"),
     "/dateien.js": ("dateien.js", "text/javascript; charset=utf-8"),
     "/dateien.css": ("dateien.css", "text/css; charset=utf-8"),
+    "/einstellungen": ("einstellungen.html", "text/html; charset=utf-8"),
+    "/einstellungen.js": ("einstellungen.js", "text/javascript; charset=utf-8"),
+    "/einstellungen.css": ("einstellungen.css", "text/css; charset=utf-8"),
 }
 # Die Dateien-Seite zeigt Bildvorschauen als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 CSP_SEITE = {"/dateien": CSP.replace("img-src 'self'", "img-src 'self' blob:")}
-ROLES = ("shell", "suche", "vorlage", "dateien")
+ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen")
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
                              "datei.wiederherstellen"])
+# Nur diese Befehle darf die Einstellungs-Kachel ausführen.
+EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
+                                   "energie.neustart", "energie.ausschalten", "suchmaschine.setzen"])
 
 
 class Roh:
@@ -72,8 +78,10 @@ _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
 class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
-    def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None):
+    def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None,
+                 einstellungen=None):
         self.core = core
+        self.einstellungen = einstellungen
         self.dateien = dateien
         self.vorlage = vorlage
         self.eigene_layouts = eigene_layouts
@@ -103,6 +111,8 @@ class Api:
             ("GET", r(r"^/api/layouts$"), self.get_layouts),
             ("GET", r(r"^/api/dateien$"), self.get_dateien),
             ("GET", r(r"^/api/dateien/inhalt$"), self.get_datei_inhalt),
+            ("GET", r(r"^/api/einstellungen$"), self.get_einstellungen),
+            ("GET", r(r"^/api/einstellungen/wlan$"), self.get_wlan_netze),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
@@ -110,8 +120,10 @@ class Api:
             "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
             "vorlage": (self.get_variablen,),
             "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
+            "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.run_command),
         }
-        self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE}
+        self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
+                             "einstellungen": EINSTELLUNGEN_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -176,6 +188,17 @@ class Api:
             return 200, {"text": data.decode("utf-8", "replace"), "abgeschnitten": ab}
         d.inhalt(ordner, name, limit=0)     # erst Pfad prüfen (Ordner, Datei, kein Symlink), dann 415
         raise ApiError(415, "no_preview", "Keine Vorschau für diesen Dateityp")
+
+    def _need_einstellungen(self):
+        if self.einstellungen is None:
+            raise ApiError(501, "not_available", "Einstellungen nicht verfügbar")
+        return self.einstellungen
+
+    def get_einstellungen(self, _p, _q, _b):
+        return 200, self._need_einstellungen().zustand()
+
+    def get_wlan_netze(self, _p, _q, _b):
+        return 200, self._need_einstellungen().dienst("wlan.netze")
 
     def get_layouts(self, _p, _q, _b):
         if self.eigene_layouts is None:
@@ -262,7 +285,8 @@ class Api:
             "raeume": self.ws.list() if self.ws is not None else [],
             "layouts": [n for n in L.namen() if n not in L.STANDARD],
             "dateien": self.dateien.liste()["dateien"] if self.dateien is not None else [],
-            "suchmaschine": suche.STANDARD_SUCHMASCHINE,
+            "suchmaschine": self.einstellungen.suchmaschine if self.einstellungen is not None
+            else suche.STANDARD_SUCHMASCHINE,
         }
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port)}
 

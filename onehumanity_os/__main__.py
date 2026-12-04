@@ -113,6 +113,8 @@ def main():
     vorlage_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Dateien-Kachel: Liste, Vorschau und nur die Datei-Befehle (server.DATEIEN_BEFEHLE).
     dateien_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Einstellungs-Kachel: Zustand lesen und nur server.EINSTELLUNGEN_BEFEHLE.
+    einstellungen_token = secrets.token_urlsafe(32)
 
     comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
     comp.start()
@@ -144,8 +146,11 @@ def main():
     def dateien_url():
         return "http://127.0.0.1:%d/dateien#token=%s" % (port, dateien_token)
 
+    def einstellungen_url():
+        return "http://127.0.0.1:%d/einstellungen#token=%s" % (port, einstellungen_token)
+
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
-                dateien_url=dateien_url,
+                dateien_url=dateien_url, einstellungen_url=einstellungen_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
 
     from . import commands
@@ -194,10 +199,14 @@ def main():
                 log.error("Papierkorb aufräumen: %s", e)
             time.sleep(6 * 3600)
     threading.Thread(target=aufraeumen, name="papierkorb", daemon=True).start()
-    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien)
-    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien)
-    tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token},
-                    api, shell_dir)
+    from .einstellungen import Einstellungen
+    einstellungen = Einstellungen(core, state_dir)
+    if einstellungen.fehler:
+        log.error("%s", einstellungen.fehler)
+    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen)
+    tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
+                           "einstellungen": einstellungen_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
