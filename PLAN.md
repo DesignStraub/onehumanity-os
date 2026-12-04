@@ -111,7 +111,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 
 Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und grün (Commit d109ef5). E2 verlangt, dass E1 komplett ist – deshalb zuerst E3–E6, dann F3–F7.
 
-**E3 – Letzter Zustand, sicherer Start**
+**E3 – Letzter Zustand, sicherer Start** – ✅ erledigt (`zuletzt.py`, `test_zuletzt.py`, `test_e3.py` 24/24; Testschalter statt Absturz-URL, weil reproduzierbar)
 - Arbeitsraum "Zuletzt" (gleiches Schema wie M6) bei jeder Zustandsänderung, gebündelt (höchstens 1 × pro Sekunde), atomar.
 - Startzähler `start.json`: +1 beim Start, zurück auf 0 nach Shell geladen + 30 s ohne Absturz. Bei ≥ 2 gescheiterten Starts: leeres Raster, Hinweis in der Shell mit Knopf "Letzten Zustand trotzdem laden" (Befehl `zustand.laden`).
 - Test: absichtlich fehlerhafte Kachel (Testseite, die den Daemon-Neustart auslöst – z. B. URL, die `cog` beim Laden abstürzen lässt, oder Testschalter, der den Daemon beim Wiederherstellen dieser Kachel beendet; ich prüfe, was echt reproduzierbar ist).

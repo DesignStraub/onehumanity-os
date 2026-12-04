@@ -46,6 +46,10 @@ class Compositor:
     def stop(self):
         raise NotImplementedError
 
+    def running(self):
+        """Läuft der Compositor noch?"""
+        return True
+
     def client_env(self):
         """Umgebungsvariablen, mit denen Clients (Webviews) sich verbinden."""
         raise NotImplementedError

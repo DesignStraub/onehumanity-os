@@ -69,6 +69,17 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 }
 ```
 `url` = Start-URL. `current_url` = zuletzt festgeschriebene Navigation in der Kachel (siehe "Aktuelle URL" unten). `favoriten.fehler` enthält die Meldung, wenn `favoriten.json` ungültig ist (dann ist die Liste leer).
+
+`zuletzt` (E3): `{"sicherer_start": bool, "fehlstarts": n, "fehler": text|null, "ladbar": bool}`. `sicherer_start` = die letzten zwei Starts sind gescheitert, das Raster startete leer. `fehler` = der gespeicherte Zustand war ungültig. `ladbar` = es gibt einen beiseitegelegten Zustand (`zuletzt-gescheitert.json`), den `zustand.laden` lädt.
+
+### Letzter Zustand und sicherer Start (E3)
+
+Dateien in `~/.local/state/onehumanity-os/` (Rechte `0600`, atomar geschrieben):
+- `zuletzt.json` – Arbeitsraum im Schema von M6. Wird höchstens einmal pro Sekunde geschrieben und nur, wenn sich der Inhalt geändert hat. Beim Start wird er geprüft und geladen; fehlt eine Ausgabe, gilt die Stapel-Regel.
+- `start.json` – `{"fehlstarts": n}`. Jeder Start zählt +1. Zurück auf 0 geht es, wenn die Shell die API erreicht hat und der Daemon danach 30 s läuft (`ONEHUMANITY_STABIL_NACH`), oder bei sauberem Beenden (SIGTERM).
+- `zuletzt-gescheitert.json` – bei `fehlstarts ≥ 2` (sicherer Start) oder ungültiger Datei wird `zuletzt.json` hierher verschoben, damit es nicht überschrieben wird.
+
+Stirbt Sway, enden alle Kacheln. Dieser leere Zwischenstand wird nicht gespeichert.
 `slot` = Feld im aktuellen Layout. `stored_slot` = gemerktes Feld (bleibt bei einem Wechsel auf ein kleineres Layout erhalten). `visible: false` = verdeckter Reiter.
 
 ### `POST /api/tiles` – Kachel öffnen
@@ -153,6 +164,7 @@ Parameter-Typen: `text` (keine Steuerzeichen, Längengrenze), `zahl` (ganze Zahl
 | `leiste.fokus` | `ausgabe`? | Fokus ins URL-Feld der Leiste |
 | `raum.speichern` | `name` | offene Kacheln + Layout als Arbeitsraum speichern (mit aktueller URL jeder Kachel) |
 | `raum.laden` | `name` | gespeicherten Arbeitsraum laden |
+| `zustand.laden` | – | nach einem sicheren Start den letzten (gescheiterten) Zustand trotzdem laden |
 | `favorit.hinzufuegen` | `raum`? | ohne Parameter: aktive Kachel (aktuelle URL + Feld) merken; mit `raum`: gespeicherten Arbeitsraum merken |
 | `favorit.oeffnen` | `nummer` (1–50) | Favorit öffnen (Kachel ins gemerkte Feld, sonst ins nächste freie; Arbeitsraum laden) |
 | `favorit.entfernen` | `nummer` (1–50) | Favorit aus der Liste entfernen |

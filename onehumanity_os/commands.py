@@ -144,7 +144,7 @@ RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-outp
 MAX_FAV_NUMMER = 50
 
 
-def build(core, workspaces, favorites):
+def build(core, workspaces, favorites, zuletzt=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -189,6 +189,14 @@ def build(core, workspaces, favorites):
                  lambda name, ausgabe=None: core.set_layout(ausgabe, name))
     reg.register("leiste.fokus", "Setzt den Fokus auf die Leiste (Adresszeile) eines Bildschirms.", [ausgabe],
                  lambda ausgabe=None: core.focus_shell(ausgabe))
+
+    # Letzter Zustand (E3)
+    def zustand_laden():
+        if zuletzt is None:
+            raise ApiError(501, "not_available", "Letzter Zustand nicht verfügbar")
+        return zuletzt.trotzdem_laden()
+    reg.register("zustand.laden", "Lädt den letzten Zustand trotzdem (nach einem sicheren Start).", [],
+                 zustand_laden)
 
     # Arbeitsräume
     reg.register("raum.speichern", "Speichert alle offenen Kacheln samt Layout als Arbeitsraum.", [raumname],

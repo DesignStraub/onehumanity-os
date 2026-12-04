@@ -68,7 +68,19 @@
   let layKey = "";
   let favKey = "";
 
+  function renderHinweis() {
+    const z = state.zuletzt || {};
+    const zeigen = !!(z.sicherer_start || z.fehler);
+    $("hinweis").hidden = !zeigen;
+    if (!zeigen) return;
+    $("hinweis-text").textContent = z.sicherer_start
+      ? "Sicherer Start: " + z.fehlstarts + " Starts nacheinander gescheitert – leeres Raster."
+      : "Letzter Zustand nicht geladen: " + z.fehler;
+    $("hinweis-laden").hidden = !z.ladbar;
+  }
+
   function render() {
+    renderHinweis();
     const o = state.outputs.find((x) => x.name === output) || null;
     const lk = JSON.stringify([state.layouts, o && o.layout]);
     if (lk !== layKey) {
@@ -103,6 +115,7 @@
     if (f.fehler) msg(f.fehler);
   }
 
+  $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
   $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
 
   async function loop() {

@@ -1,0 +1,159 @@
+"""E3: letzter Zustand und sicherer Start (ohne Sway, mit Schein-Compositor)."""
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+
+from onehumanity_os import zuletzt as Z
+from onehumanity_os.workspace import Workspaces
+
+from .test_core import Base
+
+
+class Rein(unittest.TestCase):
+    def test_grenze(self):
+        self.assertFalse(Z.sicherer_start(0))
+        self.assertFalse(Z.sicherer_start(1))
+        self.assertTrue(Z.sicherer_start(2))
+        self.assertTrue(Z.sicherer_start(7))
+
+    def test_zaehler_lesen(self):
+        self.assertEqual(Z.zaehler_lesen('{"fehlstarts": 3}'), 3)
+        for kaputt in ("", "{", "[]", '{"fehlstarts": -1}', '{"fehlstarts": "2"}', '{"fehlstarts": true}', "null"):
+            self.assertEqual(Z.zaehler_lesen(kaputt), 0, kaputt)
+        self.assertEqual(Z.zaehler_lesen('{"fehlstarts": 99999}'), 1000)
+
+
+class MitKern(Base):
+    def setUp(self):
+        Base.setUp(self)
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.ws = Workspaces(self.core, os.path.join(self.dir, "workspaces"))
+
+    def z(self, **kw):
+        return Z.Zuletzt(self.core, self.ws, self.dir, **kw)
+
+    def datei(self, name):
+        return os.path.join(self.dir, name)
+
+    def zaehler(self):
+        with open(self.datei(Z.START)) as f:
+            return json.load(f)["fehlstarts"]
+
+    def test_speichern_atomar_und_nur_bei_aenderung(self):
+        z = self.z()
+        self.open("https://a.example/")
+        self.assertTrue(z.speichern())
+        self.assertFalse(z.speichern())  # unverändert -> kein Schreiben
+        st = os.stat(self.datei(Z.ZULETZT))
+        self.assertEqual(st.st_mode & 0o777, 0o600)
+        self.assertFalse(os.path.exists(self.datei(Z.ZULETZT) + ".tmp"))
+        with open(self.datei(Z.ZULETZT)) as f:
+            data = json.load(f)
+        self.assertEqual(data["outputs"][0]["tiles"][0]["url"], "https://a.example/")
+        self.open("https://b.example/")
+        self.assertTrue(z.speichern())
+
+    def test_nicht_speichern_wenn_compositor_weg(self):
+        z = self.z(aktiv=lambda: False)
+        self.open("https://a.example/")
+        self.assertFalse(z.speichern())
+        self.assertFalse(os.path.exists(self.datei(Z.ZULETZT)))
+
+    def test_wiederherstellen(self):
+        self.open("https://a.example/")
+        self.open("https://b.example/")
+        self.core.set_layout(None, "quarters")
+        self.z().speichern()
+        # neuer "Start": alle Kacheln weg
+        self.core.load_workspace({"version": 1, "outputs": [{"name": "OUT-1", "layout": "full", "tiles": []}]})
+        self.assertEqual(len(self.core.tiles), 0)
+        z = self.z()
+        self.assertEqual(z.beim_start(), {"sicher": False, "fehlstarts": 0})
+        r = z.wiederherstellen()
+        self.assertEqual(r["tiles"], 2)
+        self.assertEqual(sorted(t.url for t in self.core.tiles.values()), ["https://a.example/", "https://b.example/"])
+        self.assertEqual(self.core.layouts["OUT-1"], "quarters")
+        self.assertEqual(self.zaehler(), 1)
+
+    def test_fehlende_datei_ist_kein_fehler(self):
+        z = self.z()
+        z.beim_start()
+        self.assertIsNone(z.wiederherstellen())
+        self.assertIsNone(z.fehler)
+
+    def test_ungueltige_datei_wird_abgelehnt_und_beiseitegelegt(self):
+        with open(self.datei(Z.ZULETZT), "w") as f:
+            f.write('{"version": 1, "outputs": [{"name": "OUT-1", "layout": "full", "tiles": [{"url": "file:///etc/passwd", "slot": 0}]}]}')
+        z = self.z()
+        z.beim_start()
+        self.assertIsNone(z.wiederherstellen())
+        self.assertIn("ungültig", z.fehler)
+        self.assertEqual(len(self.core.tiles), 0)
+        self.assertFalse(os.path.exists(self.datei(Z.ZULETZT)))
+        self.assertTrue(os.path.exists(self.datei(Z.GESCHEITERT)))
+
+    def test_zwei_fehlstarts_sicherer_start(self):
+        self.open("https://a.example/")
+        self.z().speichern()
+        self.core.load_workspace({"version": 1, "outputs": [{"name": "OUT-1", "layout": "full", "tiles": []}]})
+        z1 = self.z()
+        z1.beim_start()          # Start 1 (stürzt ab: kein Zurücksetzen)
+        z2 = self.z()
+        self.assertFalse(z2.beim_start()["sicher"])  # Start 2 (stürzt ab)
+        z3 = self.z()
+        self.assertEqual(z3.beim_start(), {"sicher": True, "fehlstarts": 2})
+        self.assertIsNone(z3.wiederherstellen())
+        self.assertEqual(len(self.core.tiles), 0)
+        self.assertTrue(os.path.exists(self.datei(Z.GESCHEITERT)))
+        st = z3.state()
+        self.assertTrue(st["sicherer_start"] and st["ladbar"])
+        # Knopf "Letzten Zustand trotzdem laden"
+        r = z3.trotzdem_laden()
+        self.assertEqual(r["geladen"], Z.GESCHEITERT)
+        self.assertEqual([t.url for t in self.core.tiles.values()], ["https://a.example/"])
+        self.assertFalse(z3.state()["sicherer_start"])
+
+    def test_stabil_setzt_zaehler_zurueck(self):
+        with open(self.datei(Z.START), "w") as f:
+            f.write('{"fehlstarts": 1}')
+        z = self.z(stabil_nach=0.05, intervall=0.02)
+        z.beim_start()
+        self.assertEqual(self.zaehler(), 2)
+        z.starten()
+        self.addCleanup(z.halt)
+        time.sleep(0.15)
+        self.assertEqual(self.zaehler(), 2)  # ohne Shell-Anfrage nicht stabil
+        self.core.note_shell_request()
+        deadline = time.monotonic() + 2
+        while not z.stabil and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(z.stabil)
+        self.assertEqual(self.zaehler(), 0)
+
+    def test_speicher_schleife(self):
+        z = self.z(intervall=0.02)
+        z.starten()
+        self.addCleanup(z.halt)
+        self.open("https://c.example/")
+        deadline = time.monotonic() + 2
+        while not os.path.exists(self.datei(Z.ZULETZT)) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertIn("https://c.example/", f.read())
+
+    def test_sauber_beenden(self):
+        z = self.z()
+        z.beim_start()
+        self.open("https://d.example/")
+        z.sauber_beenden()
+        self.assertEqual(self.zaehler(), 0)
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertIn("https://d.example/", f.read())
+
+
+if __name__ == "__main__":
+    unittest.main()

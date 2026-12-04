@@ -10,6 +10,10 @@ Umgebung:
   ONEHUMANITY_CTL           Pfad zu onectl (für Tastenkürzel)
   ONEHUMANITY_LAYOUT        Standard-Layout neuer Ausgaben (Standard halves)
   ONEHUMANITY_NETSPERRE     1 = Web-Kacheln nur in der gesperrten cgroup starten (sonst Abbruch)
+  ONEHUMANITY_STABIL_NACH   Sekunden nach der ersten Shell-Anfrage, ab denen ein Start als stabil gilt (Standard 30)
+  ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL
+                            nur Tests (Profil dev, Drop-in des headless-Dienstes): der Daemon beendet sich
+                            hart, wenn er beim Wiederherstellen eine Kachel mit dieser URL öffnet
 """
 from __future__ import annotations
 
@@ -139,7 +143,22 @@ def main():
     workspaces = Workspaces(core, ws_dir)
     favorites = Favorites(state_dir, blocked_ports=(port,), on_change=core.notify)
     core.extra_state["favoriten"] = favorites.state
-    registry = commands.build(core, workspaces, favorites)
+    from .zuletzt import Zuletzt
+    # Testschalter nur im Profil dev (der Wert kommt aus einem root-eigenen Drop-in des Dienstes).
+    absturz_url = os.environ.get("ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL") or None
+    if absturz_url and os.environ.get("ONEHUMANITY_PROFIL") != "dev":
+        log.warning("Testschalter ignoriert (nur Profil dev)")
+        absturz_url = None
+    try:
+        stabil_nach = float(os.environ.get("ONEHUMANITY_STABIL_NACH", "30"))
+    except ValueError:
+        stabil_nach = 30.0
+    zuletzt = Zuletzt(core, workspaces, state_dir, stabil_nach=max(1.0, stabil_nach),
+                      absturz_url=absturz_url,
+                      aktiv=comp.running)
+    zuletzt.beim_start()
+    core.extra_state["zuletzt"] = zuletzt.state
+    registry = commands.build(core, workspaces, favorites, zuletzt)
     api = Api(core, workspaces, registry)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
@@ -149,14 +168,19 @@ def main():
 
     threading.Thread(target=comp.run_events, args=(core,), daemon=True).start()
     core.sync_outputs()
+    zuletzt.wiederherstellen()
+    zuletzt.starten()
 
     def _term(_sig, _frm):
+        # Sauberes Ende: Stand sichern, solange alle Kacheln noch da sind; Startzähler zurück.
+        zuletzt.sauber_beenden()
         comp.stop()
 
     signal.signal(signal.SIGTERM, _term)
     signal.signal(signal.SIGINT, _term)
     code = comp.wait()
     log.info("Sway beendet (Code %s)", code)
+    zuletzt.halt()
     core.shutdown()
     tcp.shutdown()
     unix.shutdown()

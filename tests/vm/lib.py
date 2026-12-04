@@ -73,12 +73,32 @@ def wait_until(fn, timeout=20.0, step=0.25):
 
 
 # --- Dienst ----------------------------------------------------------------
-def restart_service():
-    # Die echte tty1-Sitzung (M7) nutzt dasselbe Laufzeitverzeichnis: für die Headless-Tests anhalten.
+STATE_DIR = "/home/one/.local/state/onehumanity-os"
+ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json")
+
+
+def clear_zuletzt():
+    """E3: letzten Zustand und Startzähler löschen, damit jeder Test leer beginnt."""
+    for n in ZUSTAND:
+        try:
+            os.unlink(os.path.join(STATE_DIR, n))
+        except FileNotFoundError:
+            pass
+
+
+def stop_service():
     sh(["systemctl", "stop", "onehumanity-os-session", SERVICE])
+    sh(["systemctl", "reset-failed", SERVICE])
+
+
+def restart_service(keep_state=False, wait_shell=True):
+    # Die echte tty1-Sitzung (M7) nutzt dasselbe Laufzeitverzeichnis: für die Headless-Tests anhalten.
+    stop_service()
+    if not keep_state:
+        clear_zuletzt()
     shutil.rmtree(RT, ignore_errors=True)
     sh(["systemctl", "start", SERVICE], check_rc=True)
-    if not wait_until(lambda: shell_windows(), 30):
+    if wait_shell and not wait_until(lambda: shell_windows(), 30):
         raise RuntimeError("Shell erscheint nicht")
 
 

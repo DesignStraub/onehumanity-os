@@ -115,6 +115,9 @@ class SwayCompositor(Compositor):
     def wait(self):
         return self.proc.wait()
 
+    def running(self):
+        return self.proc is not None and self.proc.poll() is None
+
     def stop(self):
         if self.proc and self.proc.poll() is None:
             try:
