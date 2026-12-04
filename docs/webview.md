@@ -25,3 +25,21 @@ Zusätzliche Pakete: cog + sway + grim = 150 Pakete; Chromium allein bringt weit
 Hinweis: PSS einer **einzelnen** Kachel enthält die geteilten Bibliotheken fast vollständig. Weitere Kacheln teilen sie sich; den Zuwachs je Kachel misst M7 (0/1/4 Kacheln).
 
 Chromium wurde nach der Messung wieder entfernt.
+
+## Popups, neue Fenster und Dateiauswahl (F3)
+
+Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, echte Mausklicks):
+
+| Auslöser | Verhalten von cog | Folge im System |
+|---|---|---|
+| `window.open(url, name, "width=…")` | **kein neues Fenster.** cog lädt `url` im selben Fenster; die aufrufende Seite ist weg (Rückgabewert und `window.opener` sind damit bedeutungslos). | Die Kachel zeigt die Popup-Seite. Der Daemon sieht die Navigation (`current_url`) und prüft sie wie jede andere. |
+| Link mit `target="_blank"` | lädt im selben Fenster | wie oben |
+| `<input type="file">` | **kein Dialog.** Das Feld bekommt `click` und sofort `cancel`. | Hochladen ist in cog nicht möglich. Kein Fenster entsteht. |
+| Alt+← / Alt+→ | in cog eingebaut: zurück / vor | Weg zurück zur Ausgangsseite nach einem „Popup“ |
+
+**Anpassung der Popup-Regel:** Weil cog nie ein zweites Fenster öffnet, gibt es nichts zu teilen; ein Popup überlagert nie etwas und belegt nie ein Feld. Die Teilung 60/40 und der Reiter-Fallback aus dem Auftrag sind deshalb **nicht gebaut** (sie wären nicht testbar). Damit das so bleibt, auch wenn eine spätere cog-Version doch Fenster öffnet: Ein zweites Fenster aus dem Prozess einer Kachel wird vom Daemon sofort geschlossen und protokolliert (Zuordnung über die PID; `test_core.Popup`). Erst wenn das je auftritt, lohnt die Teilung – die Zuordnung über die PID ist dann schon da.
+
+**Grenzen, die Nutzer merken:**
+- Anmelde-Popups, die über `window.opener.postMessage` an die Ausgangsseite zurückmelden (manche „Mit X anmelden“-Knöpfe), funktionieren nicht. Anmeldungen per Weiterleitung (die meisten) funktionieren.
+- Datei-Uploads sind nicht möglich. Ein eigener Auswahldialog bräuchte eine Änderung an cog (C, eigener Build) – nicht ohne Rückfrage.
+- Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt die Leiste die Domain der Kachel; eine eigene Anzeige im Popup-Rahmen entfällt.

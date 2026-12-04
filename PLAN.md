@@ -136,7 +136,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **E6 – Doku und Messwerte** (RAM 0/1/4 Kacheln, Startzeit; Vergleich mit MVP).
 
-**F3 – Popups** – zuerst prüfen, was `cog` 0.18 bei `window.open` und `<input type=file>` tut (eigenes Fenster? gleiches Fenster? blockiert?). Danach Teilung 60/40 entlang der längeren Seite, Reiter-Fallback unter 640 × 480, ein Popup-Bereich je Kachel, Zuordnung über PID. Domain im Rahmen nur, wenn sicher ermittelbar.
+**F3 – Popups** (erledigt, angepasst: cog öffnet keine Popup-Fenster, siehe `docs/webview.md`; `test_f3.py`) – zuerst prüfen, was `cog` 0.18 bei `window.open` und `<input type=file>` tut (eigenes Fenster? gleiches Fenster? blockiert?). Danach Teilung 60/40 entlang der längeren Seite, Reiter-Fallback unter 640 × 480, ein Popup-Bereich je Kachel, Zuordnung über PID. Domain im Rahmen nur, wenn sicher ermittelbar.
 
 **F4 – Zentrale Suche als Dialog-Webview** (erledigt, Commit df4d511; Dock unten danach) (Wunsch vom 4.12., vorgezogen): Die Suchleiste der Shell wird eine eigene System-Webview (eigener Prozess, eigenes Token, außerhalb der Web-cgroup). Sie liegt unsichtbar bereit und wird per Taste in den Vordergrund geholt – zentriert über den Kacheln, wie ein Dialog (Escape oder Klick daneben schließt). Vorschläge aus Systemeinstellungen, Favoriten, offenen Kacheln und Webseiten (DuckDuckGo). Taste: Tab allein geht nicht – Webseiten brauchen Tab für Formulare; daher Super+Tab (und, wenn Sway 1.10 es zuverlässig kann, Super allein mit `--release`). Wird in der VM geprüft. Enter öffnet, Shift+Enter im aktiven Feld.
 

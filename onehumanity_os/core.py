@@ -402,6 +402,13 @@ class Core(EventHandler):
             self._neue_fenster[win] = now
             for t in self.tiles.values():
                 if t.proc and t.proc.pid == pid:
+                    if t.win is not None and t.win != win:
+                        # Zweites Fenster derselben Kachel = Popup. cog (0.18.5) öffnet window.open und
+                        # target=_blank im selben Fenster; kommt doch eines, überlagert es nie etwas.
+                        log.warning("Popup-Fenster %s der Kachel %s wird geschlossen (siehe docs/webview.md)",
+                                    win, t.id)
+                        self.comp.close(win)
+                        return
                     t.win = win
                     t.applied = None
                     self._apply(t.output)

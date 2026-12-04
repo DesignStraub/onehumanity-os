@@ -117,6 +117,18 @@ class OpenAndLayout(Base):
             self.core.set_layout("OUT-1", "hexagon")
 
 
+class Popup(Base):
+    def test_zweites_fenster_einer_kachel_wird_geschlossen(self):
+        a = self.open("https://a.example/")
+        win = self.core.tiles[a].win
+        rect = self.rect(a)
+        self.core.on_window_new(999, self.core.tiles[a].proc.pid)
+        self.assertEqual(self.comp.closed, [999])
+        self.assertEqual(self.core.tiles[a].win, win)
+        self.assertEqual(self.rect(a), rect)
+        self.assertNotIn(999, self.comp.shown)
+
+
 class TwoOutputs(Base):
     def setUp(self):
         Base.setUp(self)
