@@ -1,0 +1,81 @@
+#cloud-config
+# Raster-OS MVP – VM-Grundeinrichtung (M1).
+# @SSH_PUBKEY@ wird von vm/make-seed.sh durch den lokal erzeugten Schlüssel ersetzt.
+
+hostname: raster
+preserve_hostname: false
+
+ssh_pwauth: false
+disable_root: true
+
+users:
+  # Verwaltung und automatische Tests. Nur SSH-Schlüssel, kein Passwort.
+  - name: admin
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - @SSH_PUBKEY@
+  # Benutzer der Oberfläche. Kein sudo, kein SSH-Zugang, kein Passwort.
+  - name: raster
+    shell: /bin/bash
+    lock_passwd: true
+
+package_update: true
+package_upgrade: false
+packages:
+  - nftables
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/10-raster.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      AuthenticationMethods publickey
+      AllowUsers admin
+      X11Forwarding no
+  # Schlank: keine Namensauflösung per Multicast (LLMNR lauscht sonst auf 5355).
+  - path: /etc/systemd/resolved.conf.d/10-raster.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Resolve]
+      LLMNR=no
+      MulticastDNS=no
+  # defer: erst nach der Paketinstallation schreiben, damit das nftables-Paket
+  # die Datei nicht mit seiner Vorlage überschreibt.
+  - path: /etc/nftables.conf
+    owner: root:root
+    permissions: "0644"
+    defer: true
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+
+      table inet filter {
+        chain input {
+          type filter hook input priority filter; policy drop;
+          ct state established,related accept
+          ct state invalid drop
+          iif "lo" accept
+          # IPv6-Nachbarerkennung, sonst bricht IPv6 auf dem Link
+          icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+          tcp dport 22 accept
+        }
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+        }
+        chain output {
+          type filter hook output priority filter; policy accept;
+        }
+      }
+
+runcmd:
+  - [systemctl, enable, --now, nftables.service]
+  - [nft, -f, /etc/nftables.conf]
+  - [systemctl, restart, ssh.service]
+  - [systemctl, restart, systemd-resolved.service]
