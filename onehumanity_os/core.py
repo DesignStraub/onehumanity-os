@@ -16,7 +16,7 @@ from .urlcheck import UrlError, check_url
 
 log = logging.getLogger("onehumanity_os.core")
 
-BAR_HEIGHT = 40
+BAR_HEIGHT = 52                 # Leiste (Dock) am unteren Rand: Layouts, Favoriten, Suche
 # Design: heller, ruhiger Hintergrund hinter den Kacheln (auch Shell-Hintergrund)
 DESKTOP_BG = "#e8e8ed"
 MAX_TILES = 16
@@ -152,7 +152,10 @@ class Core(EventHandler):
         return [t for t in self.tiles.values() if t.output == name]
 
     def _area(self, o):
-        return Rect(o.x, o.y + BAR_HEIGHT, o.w, o.h - BAR_HEIGHT)
+        return Rect(o.x, o.y, o.w, o.h - BAR_HEIGHT)
+
+    def _bar_rect(self, o):
+        return Rect(o.x, o.y + o.h - BAR_HEIGHT, o.w, BAR_HEIGHT)
 
     def _eff(self, t):
         return L.effective_slot(self.layouts[t.output], t.slot)
@@ -188,7 +191,7 @@ class Core(EventHandler):
             o = self._get_output(s.output)
         except ApiError:
             return
-        want = (o.x, o.y, o.w, BAR_HEIGHT)
+        want = tuple(self._bar_rect(o))
         if s.win is not None and s.applied != want:
             self.comp.show(s.win, Rect(*want))
             s.applied = want

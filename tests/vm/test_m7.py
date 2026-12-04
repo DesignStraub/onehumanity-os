@@ -70,7 +70,7 @@ def main():
     check("Daemon läuft als one", daemon != "", daemon)
     wins = wait_until(lambda: shell_windows(), 30) or []
     check("Shell sichtbar auf dem echten Bildschirm (%s, 1280x40)" % OUT,
-          any(w["output"] == OUT and w["rect"] == (0, 0, 1280, 40) for w in wins), wins)
+          any(w["output"] == OUT and w["rect"] == (0, 748, 1280, 52) for w in wins), wins)
 
     # Startzeit
     log = run(["journalctl", "-b", "-t", "onehumanity-os", "-o", "cat", "--no-pager"])

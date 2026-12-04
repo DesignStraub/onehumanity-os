@@ -15,7 +15,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super antippen (allein) | Strg+Alt+Leertaste | `suche.umschalten` (zentrale Suche) |
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
-| Super+Enter | Strg+Alt+Enter | `leiste.fokus` |
+| Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus aufs Dock) |
 
 ## Konfliktprüfung (E1)
 

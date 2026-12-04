@@ -11,10 +11,10 @@ from lib import (RT, TEST, check, ctl, finish, info, restart_service, screenshot
 
 WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 # Abstand 12 px rundum und zwischen den Kacheln
-L_HALF = (12, 52, 622, 736)
-R_HALF = (646, 52, 622, 736)
-L2_HALF = (1292, 52, 622, 736)
-R2_HALF = (1926, 52, 622, 736)
+L_HALF = (12, 12, 622, 724)
+R_HALF = (646, 12, 622, 724)
+L2_HALF = (1292, 12, 622, 724)
+R2_HALF = (1926, 12, 622, 724)
 
 
 def key(*args):
@@ -34,7 +34,7 @@ def main():
     check("zweite Ausgabe HEADLESS-2 erkannt", wait_until(lambda: outputs() == ["HEADLESS-1", "HEADLESS-2"], 10), outputs())
     sw = wait_until(lambda: len(shell_windows()) == 2 and shell_windows(), 15) or []
     check("je Ausgabe eine Shell-Leiste",
-          sorted(w["rect"] for w in sw) == [(0, 0, 1280, 40), (1280, 0, 1280, 40)], [w["rect"] for w in sw])
+          sorted(w["rect"] for w in sw) == [(0, 748, 1280, 52), (1280, 748, 1280, 52)], [w["rect"] for w in sw])
 
     rc, a = ctl("open", TEST + "/A.html", "--output", "HEADLESS-1")
     rc2, b = ctl("open", TEST + "/B.html", "--output", "HEADLESS-2")
@@ -79,7 +79,7 @@ def main():
     stacked = [tid for tid, t in st.items() if not t["visible"]]
     check("Kacheln der getrennten Ausgabe sind als Reiter gestapelt (%d verdeckt)" % len(stacked), len(stacked) == 2, st)
     time.sleep(1)
-    vis = [w for w in windows() if not w["scratch"] and w["rect"][3] > 40]
+    vis = [w for w in windows() if not w["scratch"] and w["rect"][3] > 52 and w["pid"] != suche_pid()]
     check("genau zwei Kacheln sichtbar (ein Reiter je Feld)", sorted(w["rect"] for w in vis) == [L_HALF, R_HALF],
           [w["rect"] for w in vis])
     hidden = [w for w in windows() if w["scratch"] and w["pid"] != suche_pid()]  # Suche liegt dort auch bereit

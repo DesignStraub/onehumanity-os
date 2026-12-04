@@ -124,6 +124,9 @@ def main():
     for tid in list(tiles()):
         ctl("close", tid)
     ctl("layout", "halves")
+    n = len(state().get("favoriten", {}).get("liste", []))
+    if n:
+        ctl("befehl", "favorit.entfernen", str(n))  # den Test-Favoriten wieder entfernen
     finish()
 
 

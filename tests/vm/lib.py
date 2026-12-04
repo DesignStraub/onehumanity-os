@@ -183,7 +183,9 @@ def shell_windows():
 
 
 def visible_overlaps():
-    vis = [w for w in windows() if not w["scratch"]]
+    # Die Suche ist die einzige erlaubte Überlagerung (F4) und zählt hier nicht.
+    sp = suche_pid()
+    vis = [w for w in windows() if not w["scratch"] and w["pid"] != sp]
     bad_pairs = []
     for a, b in itertools.combinations(vis, 2):
         ax, ay, aw, ah = a["rect"]
@@ -269,7 +271,7 @@ def unpainted_tiles(output="HEADLESS-1", ox=0):
     w, h, raw = _pixels(output)
     out = []
     for win in windows():
-        if win["scratch"] or win["output"] != output or win["rect"][3] <= 40:
+        if win["scratch"] or win["output"] != output or win["rect"][3] <= 52:
             continue
         x, y, ww, hh = win["rect"]
         for px, py in ((x + ww - 4, y + hh // 2), (x + ww // 2, y + hh - 4)):

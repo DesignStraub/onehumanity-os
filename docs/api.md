@@ -94,7 +94,7 @@ Entweder `{"direction": "next" | "prev" | "other-output"}` oder `{"output": "HEA
 Eingabe `{"layout": "full" | "halves" | "thirds" | "columns" | "quarters"}`.
 
 ### `POST /api/outputs/{name}/shell-focus`
-Tastaturfokus in die Shell dieser Ausgabe (URL-Feld).
+Tastaturfokus auf die Leiste (Dock) dieser Ausgabe.
 
 ### Arbeitsräume (M6)
 | Methode und Pfad | Eingabe | Antwort |

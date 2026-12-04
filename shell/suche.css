@@ -66,3 +66,8 @@ body { display: flex; justify-content: center; align-items: flex-start; padding:
   color: var(--dim); font-size: 11px; border-top: 1px solid rgba(0, 0, 0, .06); background: rgba(0, 0, 0, .02);
 }
 #fehler { color: #b25000; }
+.lupe-w { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
+.lupe-w::after {
+  content: ""; position: absolute; width: 2px; height: 5px; background: #fff;
+  right: -3px; bottom: -5px; transform: rotate(-45deg); border-radius: 1px;
+}

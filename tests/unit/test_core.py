@@ -91,15 +91,15 @@ class Base(unittest.TestCase):
 class OpenAndLayout(Base):
     def test_shell_bar_per_output(self):
         shells = [r for r in self.comp.shown.values() if r[3] == BAR_HEIGHT]
-        self.assertEqual(shells, [(0, 0, 1280, BAR_HEIGHT)])
+        self.assertEqual(shells, [(0, 800 - BAR_HEIGHT, 1280, BAR_HEIGHT)])  # Leiste unten
 
     def test_next_free_slot_and_tabs(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
-        self.assertEqual(self.rect(a), (0, 40, 640, 760))
-        self.assertEqual(self.rect(b), (640, 40, 640, 760))
+        self.assertEqual(self.rect(a), (0, 0, 640, 748))
+        self.assertEqual(self.rect(b), (640, 0, 640, 748))
         c = self.open("https://c.example/")
-        self.assertEqual(self.rect(c), (640, 40, 640, 760))
+        self.assertEqual(self.rect(c), (640, 0, 640, 748))
         self.assertIn(self.core.tiles[b].win, self.comp.hidden)
 
     def test_bad_url_rejected(self):
@@ -112,7 +112,7 @@ class OpenAndLayout(Base):
     def test_layout_switch(self):
         ids = [self.open("https://%s.example/" % c) for c in "ab"]
         self.core.set_layout("OUT-1", "quarters")
-        self.assertEqual(self.rect(ids[0]), (0, 40, 640, 380))
+        self.assertEqual(self.rect(ids[0]), (0, 0, 640, 374))
         with self.assertRaises(ApiError):
             self.core.set_layout("OUT-1", "hexagon")
 
@@ -126,16 +126,16 @@ class TwoOutputs(Base):
 
     def test_second_shell(self):
         shells = sorted(r for r in self.comp.shown.values() if r[3] == BAR_HEIGHT)
-        self.assertEqual(shells, [(0, 0, 1280, 40), (1280, 0, 1280, 40)])
+        self.assertEqual(shells, [(0, 748, 1280, 52), (1280, 748, 1280, 52)])
 
     def test_open_on_output_and_move(self):
         a = self.open("https://a.example/", output="OUT-2")
-        self.assertEqual(self.rect(a), (1280, 40, 640, 760))
+        self.assertEqual(self.rect(a), (1280, 0, 640, 748))
         self.core.move_tile(a, direction="other-output")
         self.assertEqual(self.core.tiles[a].output, "OUT-1")
-        self.assertEqual(self.rect(a), (0, 40, 640, 760))
+        self.assertEqual(self.rect(a), (0, 0, 640, 748))
         self.core.move_tile(a, output="OUT-2", slot=1)
-        self.assertEqual(self.rect(a), (1920, 40, 640, 760))
+        self.assertEqual(self.rect(a), (1920, 0, 640, 748))
 
     def test_move_next_walks_all_fields(self):
         a = self.open("https://a.example/")
@@ -156,7 +156,7 @@ class TwoOutputs(Base):
         self.assertTrue(shell2.stopping)
         self.assertEqual({t.output for t in self.core.tiles.values()}, {"OUT-1"})
         # b (Feld 0) stapelt sich auf a (Feld 0); c (Feld 1) landet im Feld 1
-        self.assertEqual(self.rect(c), (640, 40, 640, 760))
+        self.assertEqual(self.rect(c), (640, 0, 640, 748))
         vis_slot0 = [t for t in (a, b) if self.core.tiles[t].win not in self.comp.hidden]
         self.assertEqual(len(vis_slot0), 1)
         self.assertEqual(len(set(self.visible_rects())), len(self.visible_rects()))
@@ -166,8 +166,8 @@ class TwoOutputs(Base):
         self.map_all()
         self.assertEqual(self.core.tiles[b].output, "OUT-2")
         self.assertEqual(self.core.tiles[c].output, "OUT-2")
-        self.assertEqual(self.rect(b), (1280, 40, 640, 760))
-        self.assertEqual(self.rect(a), (0, 40, 640, 760))
+        self.assertEqual(self.rect(b), (1280, 0, 640, 748))
+        self.assertEqual(self.rect(a), (0, 0, 640, 748))
 
     def test_unplug_all_but_one_with_full_layout(self):
         self.core.set_layout("OUT-1", "full")
@@ -266,7 +266,7 @@ class Suche(Base):
 
     def test_ohne_kachel_ueber_der_flaeche(self):
         self.core.open_search()
-        self.assertEqual(self.comp.shown[self.v.win], (0, BAR_HEIGHT, 1280, 800 - BAR_HEIGHT))
+        self.assertEqual(self.comp.shown[self.v.win], (0, 0, 1280, 800 - BAR_HEIGHT))
 
     def test_schliessen_gibt_fokus_zurueck(self):
         a = self.open("https://a.example/")

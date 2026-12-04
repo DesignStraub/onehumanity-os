@@ -3,76 +3,55 @@
   --bg: #e8e8ed;          /* = DESKTOP_BG in core.py und Sway-Hintergrund */
   --fg: #1d1d1f;
   --dim: #6e6e73;
-  --line: rgba(0, 0, 0, .08);
-  --ctrl: #ffffff;
-  --ctrl-hover: #f5f5f7;
   --accent: #0071e3;
   --warn: #b25000;
-  --r: 8px;
-  --h: 40px;
+  --h: 52px;              /* = BAR_HEIGHT in core.py */
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; height: var(--h); overflow: hidden;
   background: var(--bg); color: var(--fg);
   font: 500 13px/1 "Inter Variable", "Inter", "DejaVu Sans", sans-serif;
-  font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
 }
-body {
-  display: flex; align-items: center; gap: 10px;
-  padding: 0 12px;  /* = Kachelabstand: Leiste und Kacheln fluchten */
+/* Dock: eine runde Leiste, mittig unten */
+body { display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; }  /* 10 px Abstand oben (zur Kachel) und unten */
+#dock {
+  display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px; max-width: calc(100% - 24px);
+  background: rgba(255, 255, 255, .78); border-radius: 13px;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .10), 0 6px 18px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
 }
-input, select, button {
-  font: inherit; color: var(--fg); background: var(--ctrl);
-  border: 0; border-radius: var(--r); height: 28px; padding: 0 10px;
-  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .06);
-  transition: background-color .12s, box-shadow .12s;
+button {
+  font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 8px;
+  height: 28px; padding: 0 10px; cursor: pointer; white-space: nowrap;
 }
-input::placeholder { color: var(--dim); }
-select { -webkit-appearance: none; appearance: none; padding-right: 10px; }
-button { cursor: pointer; }
-button:hover { background: var(--ctrl-hover); }
-button:focus-visible, input:focus, select:focus {
-  outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35), 0 0 0 1px var(--accent);
+button:hover { background: rgba(0, 0, 0, .06); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
+.trenner { width: 1px; height: 20px; background: rgba(0, 0, 0, .12); flex: none; }
+
+#suche { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; }
+.lupe { width: 12px; height: 12px; border: 2px solid var(--dim); border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
+.lupe::after {
+  content: ""; position: absolute; width: 2px; height: 5px; background: var(--dim);
+  right: -3px; bottom: -5px; transform: rotate(-45deg); border-radius: 1px;
 }
-button[type="submit"] { background: var(--accent); color: #fff; box-shadow: none; }
-button[type="submit"]:hover { background: #0077ed; }
 
-#open { display: flex; gap: 6px; flex: 0 1 280px; min-width: 150px; }
-#url { flex: 1; min-width: 0; }
+/* Segment-Schalter für die Aufteilungen */
+#layouts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .05); }
+#layouts button { width: 30px; height: 24px; padding: 0; border-radius: 7px; color: var(--dim); }
+#layouts button:hover { color: var(--fg); background: rgba(255, 255, 255, .7); }
+#layouts button[aria-pressed="true"] { background: #fff; color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 
-/* Segment-Schalter wie in macOS */
-#layouts {
-  display: flex; gap: 2px; padding: 2px; border-radius: var(--r);
-  background: rgba(0, 0, 0, .06);
+#favs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+#favs::-webkit-scrollbar { display: none; }
+.fav { display: flex; align-items: center; gap: 7px; max-width: 160px; }
+.fav .nr {
+  flex: none; width: 18px; height: 18px; border-radius: 5px; background: #ff9f0a; color: #fff;
+  font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center;
 }
-#layouts button { width: 30px; height: 24px; padding: 0; border-radius: 6px; background: transparent; box-shadow: none; color: var(--dim); }
-#layouts button:hover { color: var(--fg); background: rgba(255, 255, 255, .6); }
-#layouts button[aria-pressed="true"] { background: var(--ctrl); color: var(--fg); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.fav.raum .nr { background: #af52de; }
+.fav .t { overflow: hidden; text-overflow: ellipsis; }
+.leer { color: var(--dim); padding: 0 8px; white-space: nowrap; }
 
-/* Viele Reiter: Leiste scrollt waagerecht (Mausrad/Touchpad), ohne sichtbaren Balken. */
-#tiles { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
-#tiles::-webkit-scrollbar { display: none; }
-.tile {
-  display: flex; align-items: center; height: 28px; max-width: 170px; flex: 0 1 auto; min-width: 100px;
-  border-radius: var(--r); background: rgba(255, 255, 255, .55);
-  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .08);
-}
-.tile.visible { background: var(--ctrl); box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 1px 2px rgba(0, 0, 0, .06); }
-.tile.focused { box-shadow: 0 0 0 1.5px var(--accent); }
-.tile.hidden-tab { opacity: .55; }
-.tile button { background: transparent; box-shadow: none; height: 26px; padding: 0 4px; flex: none; color: var(--dim); }
-.tile button:hover { color: var(--fg); background: transparent; }
-.tile button.label { color: var(--fg); }
-/* Nur der Name kürzt sich; die Knöpfe (→, ⇄, ✕) bleiben immer ganz sichtbar. */
-.tile .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 1.5em; flex: 1 1 auto; text-align: left; }
-.tile .slot { color: var(--dim); font-size: 11px; padding-left: 6px; flex: none; }
-
-#fav, #ws { display: flex; gap: 4px; flex: none; }
-#fav-list { width: 120px; }
-#fav-del { width: 28px; padding: 0; }
-#ws-name { width: 70px; }
-#ws-list { width: 90px; }
-
-#msg { color: var(--warn); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#msg { color: var(--warn); max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#msg:empty { display: none; }

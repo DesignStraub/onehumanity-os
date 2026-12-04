@@ -8,15 +8,16 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, RT, SERVICE, TEST, bad, check, ctl, finish, http, info, ok, reports,  # noqa: E402
                  restart_service, screenshot, sh, unpainted_tiles, wait_painted, shell_token, shell_windows, start_probe_server,
-                 state, tiles, visible_overlaps, wait_tile_rect, wait_until, window_of_tile, windows)
+                 state, suche_pid, tiles, visible_overlaps, wait_tile_rect, wait_until, window_of_tile, windows)
 
-H = 40  # Höhe der Shell-Leiste
-# Fläche darunter: (0, 40, 1280, 760), Abstand 12 px rundum und zwischen Kacheln
-HALF_L = (12, 52, 622, 736)
-HALF_R = (646, 52, 622, 736)
-QUARTERS = [(12, 52, 622, 362), (646, 52, 622, 362), (12, 426, 622, 362), (646, 426, 622, 362)]
-COLUMNS = [(12, 52, 410, 736), (434, 52, 411, 736), (857, 52, 411, 736)]
-FULL = (12, 52, 1256, 736)
+H = 52  # Höhe der Leiste (Dock) am unteren Rand
+SHELL = (0, 800 - H, 1280, H)
+# Fläche darüber: (0, 0, 1280, 748), Abstand 12 px rundum und zwischen Kacheln
+HALF_L = (12, 12, 622, 724)
+HALF_R = (646, 12, 622, 724)
+QUARTERS = [(12, 12, 622, 356), (646, 12, 622, 356), (12, 380, 622, 356), (646, 380, 622, 356)]
+COLUMNS = [(12, 12, 410, 724), (434, 12, 411, 724), (857, 12, 411, 724)]
+FULL = (12, 12, 1256, 724)
 WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 
 
@@ -43,8 +44,8 @@ def main():
 
     # --- Shell --------------------------------------------------------------
     sw = shell_windows()
-    check("Shell-Fenster oben auf HEADLESS-1 (0,0,1280,%d)" % H,
-          len(sw) == 1 and sw[0]["rect"] == (0, 0, 1280, H) and sw[0]["output"] == "HEADLESS-1", sw)
+    check("Leiste unten auf HEADLESS-1 %s" % (SHELL,),
+          len(sw) == 1 and sw[0]["rect"] == SHELL and sw[0]["output"] == "HEADLESS-1", sw)
     check("Shell hat die API mit Token erreicht",
           wait_until(lambda: "Erste Shell-Anfrage" in journal_since(t0), 15))
 
@@ -80,7 +81,7 @@ def main():
     key("-M", "ctrl", "-M", "alt", "1", "-m", "alt", "-m", "ctrl")
     check("Tastenkürzel Strg+Alt+1 -> full", wait_until(lambda: layout_of() == "full", 5))
     def visible():
-        return [w for w in windows() if not w["scratch"] and w["rect"] != (0, 0, 1280, H)]
+        return [w for w in windows() if not w["scratch"] and w["rect"] != SHELL and w["pid"] != suche_pid()]
     wait_until(lambda: [w["rect"] for w in visible()] == [FULL], 5)  # Layout-Wechsel braucht einen Moment in Sway
     vis = visible()
     check("full: genau eine Kachel sichtbar, Vollfläche", len(vis) == 1 and vis[0]["rect"] == FULL, vis)
@@ -91,14 +92,16 @@ def main():
     check("Layout per Shell-API (Token) -> halves", st == 200 and wait_until(lambda: layout_of() == "halves", 5), body)
     check("nach Layoutfolge columns->full->halves: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
 
-    # --- Shell bedienen: URL tippen ------------------------------------------
+    # --- URL tippen (in der zentralen Suche; die Leiste hat kein Adressfeld mehr) ----
     n_before = len(tiles())
-    key("-M", "logo", "-k", "Return", "-m", "logo")
-    time.sleep(1)
+    key("-P", "Super_L", "-p", "Super_L")
+    wait_until(lambda: state().get("suche_offen"), 5)
+    time.sleep(0.5)
     key(TEST + "/D.html")
+    time.sleep(0.8)
     key("-k", "Return")
     d = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/D.html")], 10)
-    check("URL in der Shell eingetippt -> Kachel D geöffnet", d and len(tiles()) == n_before + 1, tiles())
+    check("URL in der Suche eingetippt -> Kachel D geöffnet", d and len(tiles()) == n_before + 1, tiles())
     if d:
         check("Kachel D ist sichtbar platziert", wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10))
     check("nach Shell-Eingabe: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())

@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const q = $("q");
   const liste = $("liste");
-  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", web: "⌕", raum: "▦", system: "⚙", hinweis: "i" };
+  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i" };
   let items = [];
   let sel = 0;
   let anfrageNr = 0;
@@ -37,7 +37,7 @@
     liste.replaceChildren();
     items.forEach((it, i) => {
       const li = el("li", { className: "v " + it.art, id: "v" + i }, [
-        el("span", { className: "ic" }, [ICON[it.art] || "•"]),
+        el("span", { className: "ic" }, [it.art === "web" ? el("span", { className: "lupe-w" }) : (ICON[it.art] || "•")]),
         el("span", { className: "txt" }, [el("div", { className: "t" }, [it.titel]), el("div", { className: "d" }, [it.detail || ""])]),
       ]);
       li.setAttribute("role", "option");

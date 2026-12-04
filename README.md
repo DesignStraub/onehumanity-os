@@ -1,6 +1,6 @@
 # One Humanity OS (MVP)
 
-Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste oben (die **Shell**) ist selbst eine Webseite.
+Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste unten (die **Shell**, ein Dock mit Aufteilungen und Favoriten) und die **zentrale Suche** sind selbst Webseiten.
 
 - Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2)
 - Mehr Kacheln als Felder: Sie liegen als Reiter im Feld übereinander.
@@ -13,6 +13,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
 - Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken kann Debians Sway nicht; nur die Bedienelemente der Shell sind rund.
+- Zentrale Suche (Super antippen oder Super+Leertaste): eigene System-Webview, erscheint als Dialog über der aktiven Kachel. Findet Adressen, offene Kacheln, Favoriten, Arbeitsräume und Systembefehle, sonst "Im Web suchen" (DuckDuckGo).
 - Startbild: das One-Humanity-Weltherz mit rundem Fortschrittsbalken (Plymouth) statt Kernel-Meldungen; beim Herunterfahren nur das Herz.
 
 ## Aufbau
@@ -60,7 +61,8 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 
 ### Bedienen (im QEMU-Fenster)
 
-- URL oben eingeben und Enter drücken: Die Kachel öffnet sich im nächsten freien Feld.
+- Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel öffnet sich im nächsten freien Feld. Escape schließt die Suche.
+- Unten im Dock: Lupe (Suche), Aufteilungen, Favoriten.
 - Tastenkürzel (vollständig in `docs/shortcuts.md`):
   - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
   - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken
