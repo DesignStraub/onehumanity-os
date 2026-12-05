@@ -7,8 +7,11 @@ Die fünf Standard-Layouts sind so beschrieben; eigene Layouts (Editor) kommen d
 Eingabe: Layout-Name, Fläche (Rechteck in Pixeln), Kacheln (id + Feld).
 Ausgabe: Rechteck je Kachel. Felder überlappen nie. Eigene Layouts dürfen Lücken haben.
 
-Mehrere Kacheln im selben Feld sind "Reiter": sie bekommen dasselbe Rechteck,
-genau eine davon ist sichtbar (oben).
+Mehr Kacheln als Felder: weitere Desktops (seiten, anordnen) – je volle Gruppe ein Desktop im Layout,
+ein Rest je Kachel ein Einzel-Desktop. Sichtbar ist genau ein Desktop je Ausgabe.
+
+Altes Reiter-Modell (mehrere Kacheln übereinander in einem Feld): effective_slot, next_free_slot und
+arrange nutzt der Daemon seit G nicht mehr. Sie bleiben mit ihren Tests stehen, bis sie aufgeräumt werden.
 
 Darstellung: Kacheln sind schwebende Fenster mit exakter Position, die nur der Daemon setzt
 (compositor_sway.py). Sways Tiling kann nur Anordnungen abbilden, die durch fortlaufendes
@@ -29,6 +32,8 @@ MAX_EIGENE = 32     # höchstens so viele eigene Layouts
 
 Rect = namedtuple("Rect", "x y w h")
 Placement = namedtuple("Placement", "rect slot visible")
+# Desktops (Seiten): wie Placement, dazu die Seite, auf der die Kachel liegt
+Platz = namedtuple("Platz", "rect slot visible seite")
 
 # Standard-Layouts in Einheiten (x, y, w, h). Reihenfolge = Füllreihenfolge für "nächstes freies Feld".
 STANDARD = {
@@ -229,3 +234,61 @@ def arrange(layout, area, tiles, active=None, gap=0):
         for tid in ids:
             out[tid] = Placement(rects[slot], slot, tid == top)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Desktops (Seiten): mehr Kacheln, als das Layout Felder hat
+# ---------------------------------------------------------------------------
+def seiten(layout, anzahl):
+    """Teilt `anzahl` Kacheln (in Reihenfolge 0..anzahl-1) auf Desktops auf.
+
+    Regel: Passen alle in das Layout, gibt es einen Desktop (Felder dürfen frei bleiben).
+    Sonst: so viele volle Desktops mit dem Layout wie möglich; was übrig bleibt, bekommt je
+    einen eigenen Desktop in der Einzelansicht ("full").
+      halves, 5 Kacheln  -> [halves 0,1] [halves 2,3] [full 4]
+      columns, 4 Kacheln -> [columns 0,1,2] [full 3]
+      quarters, 3        -> [quarters 0,1,2]
+    Rückgabe: Liste von (Layout-Name, [Positionen]); nie leer.
+    """
+    if not isinstance(anzahl, int) or isinstance(anzahl, bool) or anzahl < 0:
+        raise ValueError("Anzahl muss eine ganze Zahl >= 0 sein")
+    n = slot_count(layout)
+    if anzahl <= n:
+        return [(layout, list(range(anzahl)))]
+    voll = anzahl // n
+    out = [(layout, list(range(i * n, (i + 1) * n))) for i in range(voll)]
+    out += [("full", [p]) for p in range(voll * n, anzahl)]
+    return out
+
+
+def seite_von(layout, anzahl, position):
+    """Index des Desktops, auf dem die Kachel an `position` liegt."""
+    for i, (_lay, positionen) in enumerate(seiten(layout, anzahl)):
+        if position in positionen:
+            return i
+    raise ValueError("Position außerhalb")
+
+
+def anordnen(layout, area, eintraege, seite=0, gap=0):
+    """Platzierung aller Kacheln einer Ausgabe mit Desktops.
+
+    eintraege: [(kennung, position)] in Reihenfolge. Passen alle auf einen Desktop, ist position das Feld
+               (freie Felder dazwischen sind erlaubt, z. B. nach Ziehen in ein leeres Feld); sonst zählt nur
+               die Reihenfolge (seiten()).
+    seite:     sichtbarer Desktop (wird auf den gültigen Bereich begrenzt).
+    Rückgabe: ({kennung: Platz(rect, feld auf seinem Desktop, sichtbar, seite)}, Seitenliste wie seiten()
+               mit Indizes in eintraege, begrenzte Seite)
+    """
+    n = slot_count(layout)
+    teile = seiten(layout, len(eintraege))
+    seite = max(0, min(seite, len(teile) - 1))
+    out = {}
+    felder = [p for _k, p in eintraege]
+    einzeln = len(eintraege) <= n and len(set(felder)) == len(felder) and all(
+        isinstance(p, int) and not isinstance(p, bool) and 0 <= p < n for p in felder)
+    for si, (lay, positionen) in enumerate(teile):
+        rects = slot_rects(lay, area, gap)
+        for feld, i in enumerate(positionen):
+            f = eintraege[i][1] if einzeln else feld
+            out[eintraege[i][0]] = Platz(rects[f], f, si == seite, si)
+    return out, teile, seite

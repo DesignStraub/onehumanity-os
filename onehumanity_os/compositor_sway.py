@@ -2,7 +2,7 @@
 
 - startet Sway mit einer erzeugten Konfiguration,
 - legt Fenster per IPC exakt auf Rechtecke (schwebend, ohne Rahmen),
-- versteckt verdeckte Reiter im Scratchpad (keine Überlappung),
+- versteckt Kacheln anderer Desktops im Scratchpad (keine Überlappung),
 - liefert Fenster-, Fokus- und Ausgabe-Ereignisse.
 
 Sway-Befehle enthalten nur Zahlen (con_id, Pixel) und Konstanten – nie Eingaben
@@ -22,6 +22,8 @@ from .sway_ipc import IpcError, SwayIPC, walk
 
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
+_FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
+_XKB_RE = re.compile(r"^[a-z]{2,3}$")
 
 DRAG_NOP = "onehumanity-ziehen"
 FRAME = 2  # Rahmenbreite der Kacheln in Pixeln (liegt innerhalb des Rechtecks)
@@ -44,6 +46,8 @@ class SwayCompositor(Compositor):
         self.socket_path = None
         self.wayland_display = None
         self._hidden = set()
+        self.bg = "#e8e8ed"          # Hintergrund zwischen den Kacheln (set_appearance)
+        self.akzent = "#0071e3"
         self._lock = threading.Lock()
 
     # --- Konfiguration -------------------------------------------------
@@ -60,10 +64,10 @@ class SwayCompositor(Compositor):
             "mouse_warping none",
             "for_window [all] floating enable, border none",
             # Hintergrund zwischen den Kacheln (Abstände). Ecken runden kann Debians Sway nicht.
-            "output * bg #e8e8ed solid_color",
+            "output * bg %s solid_color" % self.bg,
             # Rahmen nur für Kacheln (show(..., frame=True)): aktive Kachel blau, andere zarte Haarlinie.
             # Spalten: Rand, Hintergrund, Text, Indikator, Kind-Rand
-            "client.focused #0071e3 #0071e3 #ffffff #0071e3 #0071e3",
+            "client.focused {0} {0} #ffffff {0} {0}".format(self.akzent),
             "client.focused_inactive #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
             "client.unfocused #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
         ]
@@ -124,6 +128,18 @@ class SwayCompositor(Compositor):
             self.ipc.command("seat - cursor move 0 0")
         except (OSError, IpcError):
             pass
+
+    def set_appearance(self, bg, akzent):
+        if not (_FARBE_RE.match(bg) and _FARBE_RE.match(akzent)):
+            raise ValueError("ungültige Farbe")
+        self.bg, self.akzent = bg, akzent
+        self.ipc.command("output * bg %s solid_color" % bg)
+        self.ipc.command("client.focused {0} {0} #ffffff {0} {0}".format(akzent))
+
+    def set_keyboard(self, layout):
+        if not _XKB_RE.match(layout):
+            raise ValueError("ungültige Tastaturbelegung")
+        self.ipc.command("input type:keyboard xkb_layout %s" % layout)
 
     def running(self):
         return self.proc is not None and self.proc.poll() is None

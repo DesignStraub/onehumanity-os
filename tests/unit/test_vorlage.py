@@ -170,7 +170,7 @@ class Schema(unittest.TestCase):
         self.assertEqual(schema.validate(self.ws({"art": "vorlage", "slot": 1}))["outputs"][0]["tiles"],
                          [{"art": "vorlage", "slot": 1}])
         for bad in ({"art": "web", "slot": 0}, {"art": "vorlage", "url": "https://a.example/", "slot": 0},
-                    {"art": "vorlage"}, {"art": "vorlage", "slot": 5}):
+                    {"art": "vorlage"}, {"art": "vorlage", "slot": 16}):
             with self.assertRaises(schema.SchemaError):
                 schema.validate(self.ws(bad))
 

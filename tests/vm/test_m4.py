@@ -59,18 +59,20 @@ def main():
     screenshot("m4-1-haelften")
 
     rc, c = ctl("open", TEST + "/C.html")
-    check("Kachel C (Raster voll) wird Reiter im Feld der fokussierten Kachel",
-          rc == 0 and c["slot"] == 1 and wait_tile_rect(c["id"], HALF_R), c)
-    wb = window_of_tile(b["id"])
-    check("verdeckter Reiter B liegt im Scratchpad (nicht sichtbar)", wb and wb["scratch"], wb)
+    check("Kachel C (Raster voll) bekommt einen eigenen Desktop, über die ganze Fläche",
+          rc == 0 and c["slot"] == 0 and wait_tile_rect(c["id"], FULL), c)
+    wa, wb = window_of_tile(a["id"]), window_of_tile(b["id"])
+    check("Desktop 1 (A, B) liegt im Scratchpad (nicht sichtbar)", wa and wa["scratch"] and wb and wb["scratch"],
+          (wa, wb))
     check("keine zwei sichtbaren Fenster überlappen", not visible_overlaps(), visible_overlaps())
     check("jede Kachel ist ein eigener Prozess",
           len({w["pid"] for w in windows()}) == len(windows()))
 
     # --- Layout per CLI, Tastenkürzel, Shell-API ------------------------------
     ctl("layout", "quarters")
-    check("Layout quarters per onectl", layout_of() == "quarters"
-          and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(c["id"], QUARTERS[1]))
+    check("Layout quarters per onectl: ein Desktop, A B C in der Reihenfolge", layout_of() == "quarters"
+          and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(b["id"], QUARTERS[1])
+          and wait_tile_rect(c["id"], QUARTERS[2]))
     check("nach Layoutwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
     check("Viertel: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
     screenshot("m4-2-viertel")

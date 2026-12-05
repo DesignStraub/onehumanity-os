@@ -5,7 +5,7 @@
   onectl open URL [--output NAME]
   onectl close [ID]                 (ohne ID: fokussierte Kachel)
   onectl focus ID
-  onectl tab [ID]                   nächster Reiter im Feld
+  onectl tab [ID]                   nächster Desktop (wie: onectl befehl seite.weiter)
   onectl layout NAME [--output NAME]
   onectl move next|prev|other-output [ID]
   onectl move-to ID OUTPUT [SLOT]

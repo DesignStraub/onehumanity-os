@@ -26,9 +26,15 @@ VORLAGE_URL = "vorlage:"        # interne Kennung der Vorlagen-Kachel (keine Web
 DATEIEN_URL = "dateien:"        # interne Kennung der Dateien-Kachel (F6)
 EINSTELLUNGEN_URL = "einstellungen:"   # interne Kennung der Einstellungs-Kachel (F5)
 # System-Kacheln: Seite vom Daemon, eigenes Token, nicht in der Web-cgroup
-SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen": EINSTELLUNGEN_URL}
-SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen"}
+# Mitgelieferte Apps (G): Notizen (offline, ~/Dateien/Notizen) und Rechner – ebenfalls Seiten des Daemons.
+SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen": EINSTELLUNGEN_URL,
+                "notizen": "notizen:", "rechner": "rechner:"}
+SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen",
+                "notizen": "Notizen", "rechner": "Rechner"}
 DIRECTIONS = ("next", "prev", "other-output")
+SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
+ANS_ENDE = 10 ** 6              # Position "hinten anhängen" (wird von _ordnen auf n-1 gezogen)
+FOKUS_WARTET_S = 10.0           # so lange wartet der Fokus auf das Fenster einer eben gewählten Kachel
 
 
 class ApiError(Exception):
@@ -83,7 +89,7 @@ class SystemView:
 
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
-                 vorlage_url=None, dateien_url=None, einstellungen_url=None):
+                 vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
         suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
         self.comp = comp
@@ -97,11 +103,14 @@ class Core(EventHandler):
         self.version = 0
         self.outputs = []            # [compositor.Output]
         self.layouts = {}            # Ausgabe -> Layout-Name
-        self.active = {}             # Ausgabe -> {feld: tile_id}
+        # Desktops: Kacheln einer Ausgabe stehen in einer Reihenfolge (Tile.slot = Position). Hat das Layout
+        # weniger Felder, gibt es weitere Desktops (layout.seiten); sichtbar ist je Ausgabe einer.
+        self.seite = {}              # Ausgabe -> Index des sichtbaren Desktops
         self.tiles = {}              # tile_id -> Tile (Einfügereihenfolge = Öffnungsreihenfolge)
         self.shells = {}             # Ausgabe -> Shell
         self.focused_tile = None
-        self.focus_pending = None
+        self.focus_pending = None    # gewählte Kachel ohne Fenster: bekommt den Fokus, sobald es erscheint
+        self._pending_bis = 0.0      # bis dahin ändern Sways eigene Fokus-Meldungen die Wahl nicht
         self.shutting_down = False
         self.first_shell_request = None
         self._seq = 0
@@ -112,6 +121,7 @@ class Core(EventHandler):
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
         self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne
         self.einstellungen_url = einstellungen_url  # ebenso für die Einstellungs-Seite (F5)
+        self.system_urls = dict(system_urls or {})  # weitere System-Kacheln: Art -> Funktion -> URL (G: Apps)
         self.raum = None             # zuletzt geladener oder gespeicherter Arbeitsraum (Variable {arbeitsraum})
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
@@ -123,6 +133,8 @@ class Core(EventHandler):
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
+        self.bg = DESKTOP_BG         # Hintergrund zwischen den Kacheln (Einstellungen → Darstellung)
+        self.akzent = AKZENT         # Fokusrahmen, aktive Elemente
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -149,9 +161,9 @@ class Core(EventHandler):
             ausgaben[o.name] = {
                 "kacheln": [lokal(t.applied[0]) for t in mine],
                 "fokus": fokus,
-                "felder": [lokal(r) for r in L.slot_rects(self.layouts[o.name], self._area(o), self.gap)],
+                "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
             }
-        return {"bg": DESKTOP_BG, "akzent": AKZENT, "radius": ECKEN_RADIUS, "ausgaben": ausgaben}
+        return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben}
 
     def _ebene_senden(self):
         if self.ebene is None or self.shutting_down:
@@ -175,6 +187,26 @@ class Core(EventHandler):
                     t.applied = None
                 self._apply_all()
             self._ebene_senden()
+
+    def set_darstellung(self, bg=None, akzent=None, gap=None):
+        """Hintergrund, Akzentfarbe und Abstand zur Laufzeit ändern (Werte prüft der Aufrufer:
+        Farben #rrggbb, Abstand gerade 0..64). Kacheln, Sway-Hintergrund, Ebene und Shell folgen."""
+        with self.lock:
+            if self.shutting_down:
+                return
+            if gap is not None and gap != self.gap:
+                for o in self.outputs:
+                    L.slot_rects(self.layouts[o.name], self._area(o), gap)   # wirft bei zu großem Abstand
+                self.gap = gap
+                for t in self.tiles.values():
+                    t.applied = None
+                self._apply_all()
+            if bg is not None:
+                self.bg = bg
+            if akzent is not None:
+                self.akzent = akzent
+            self.comp.set_appearance(self.bg, self.akzent)
+            self._bump()
 
     def _output_names(self):
         return [o.name for o in self.outputs]
@@ -224,18 +256,82 @@ class Core(EventHandler):
     def _bar_rect(self, o):
         return Rect(o.x, o.y + o.h - BAR_HEIGHT, o.w, BAR_HEIGHT)
 
+    def _reihe(self, name):
+        """Kacheln der Ausgabe in ihrer Reihenfolge (Position = Tile.slot; bei Gleichstand Öffnungsreihenfolge)."""
+        return sorted(self._tiles_on(name), key=lambda t: t.slot)
+
+    def _ordnen(self, name):
+        """Positionen gültig machen. Passen alle Kacheln auf einen Desktop, ist die Position das Feld:
+        belegte Felder bleiben, neue oder doppelte Kacheln (z. B. ANS_ENDE) bekommen das erste freie Feld.
+        Sonst lückenlos 0..n-1 in der bisherigen Reihenfolge (daraus entstehen die Desktops)."""
+        reihe = self._reihe(name)
+        n = L.slot_count(self.layouts[name])
+        if len(reihe) > n:
+            for i, t in enumerate(reihe):
+                t.slot = i
+            return
+        belegt, rest = set(), []
+        for t in reihe:
+            if 0 <= t.slot < n and t.slot not in belegt:
+                belegt.add(t.slot)
+            else:
+                rest.append(t)
+        for t, f in zip(rest, [i for i in range(n) if i not in belegt]):
+            t.slot = f
+
+    def _plan(self, name):
+        """(Plätze je Kachel, Desktops, sichtbarer Desktop) einer Ausgabe – reine Ableitung über layout.anordnen."""
+        o = self._get_output(name)
+        eintraege = [(t.id, t.slot) for t in self._reihe(name)]
+        return L.anordnen(self.layouts[name], self._area(o), eintraege, self.seite.get(name, 0), self.gap)
+
     def _eff(self, t):
-        return L.effective_slot(self.layouts[t.output], t.slot)
+        """Feld der Kachel auf ihrem Desktop."""
+        return self._plan(t.output)[0][t.id].slot
+
+    def _feld_pos(self, name, feld):
+        """Position für Feld `feld` auf dem sichtbaren Desktop (leeres Feld: ans Ende)."""
+        self._ordnen(name)
+        _place, teile, seite = self._plan(name)
+        lay, positionen = teile[seite]
+        if not isinstance(feld, int) or isinstance(feld, bool) or not 0 <= feld < L.slot_count(lay):
+            raise bad_request("bad_slot", "Feld muss 0..%d sein" % (L.slot_count(lay) - 1))
+        if len(teile) == 1:
+            return feld                  # ein Desktop: Position = Feld (auch ein freies)
+        return self._reihe(name)[positionen[feld]].slot
+
+    def _setze(self, t, target, pos):
+        """Kachel t an Position pos der Ausgabe target. Liegt dort eine andere Kachel, tauschen beide
+        die Plätze (auch über Ausgaben hinweg). pos hinter dem Ende: anhängen. Rückgabe: getauschte Kachel."""
+        self._ordnen(t.output)
+        if target != t.output:
+            self._ordnen(target)
+        u = next((x for x in self._tiles_on(target) if x is not t and x.slot == pos), None)
+        alt_out, alt_pos = t.output, t.slot
+        if u is not None:
+            u.output = u.home_output = alt_out
+            u.slot = alt_pos
+            u.applied = None
+        t.output = t.home_output = target
+        t.slot = pos
+        t.applied = None
+        return u
 
     def _apply(self, name):
-        """Legt alle Kacheln einer Ausgabe gemäß Layout an den Compositor."""
+        """Legt alle Kacheln einer Ausgabe gemäß Layout und sichtbarem Desktop an den Compositor."""
         try:
-            o = self._get_output(name)
+            self._get_output(name)
         except ApiError:
             return
-        tiles = self._tiles_on(name)
-        place = L.arrange(self.layouts[name], self._area(o), [(t.id, t.slot) for t in tiles], self.active.get(name),
-                          self.gap)
+        self._ordnen(name)
+        # Regel: Liegt die aktive Kachel auf dieser Ausgabe, ist ihr Desktop der sichtbare (auch nachdem
+        # Schließen, Verschieben oder ein Layoutwechsel die Reihenfolge verändert hat).
+        ft = self.tiles.get(self.focused_tile)
+        if ft is not None and ft.output == name:
+            self.seite[name] = self._plan(name)[0][ft.id].seite
+        place, _teile, seite = self._plan(name)
+        self.seite[name] = seite
+        tiles = self._reihe(name)
         # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
         for t in tiles:
             p = place[t.id]
@@ -272,14 +368,22 @@ class Core(EventHandler):
         self.comp.focus(self.suche.win if self._suche_offen() else win)
 
     def _focus(self, t):
-        self.active.setdefault(t.output, {})[self._eff(t)] = t.id
+        self.focused_tile = t.id         # vor _apply: dessen Regel zeigt den Desktop dieser Kachel
         self._apply(t.output)
-        self.focused_tile = t.id
         if t.win is not None:
             self._fenster_fokus(t.win)
             self.focus_pending = None
         else:
             self.focus_pending = t.id
+            self._pending_bis = time.monotonic() + FOKUS_WARTET_S
+
+    def _fokus_wartet(self, t):
+        """Wartet die gewählte Kachel noch auf ihr Fenster, kommt eine Fokus-Meldung einer anderen Kachel von
+        Sway selbst (es fokussiert das nächste Fenster, wenn die Kern-Anordnung eines in den Scratchpad legt).
+        Sie ändert die Wahl nicht: sonst zeigt das nächste _apply den Desktop dieser Kachel statt der neuen."""
+        p = self.tiles.get(self.focus_pending)
+        return (p is not None and p is not t and p.win is None and p.id == self.focused_tile
+                and time.monotonic() < self._pending_bis)
 
     def _new_id(self):
         self._seq += 1
@@ -290,12 +394,12 @@ class Core(EventHandler):
     # ------------------------------------------------------------------
     def _system_url(self, art):
         return {"vorlage": self.vorlage_url, "dateien": self.dateien_url,
-                "einstellungen": self.einstellungen_url}.get(art)
+                "einstellungen": self.einstellungen_url}.get(art) or self.system_urls.get(art)
 
     def _start_tile(self, t):
         if t.art in SYSTEM_ARTEN:
             # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
-            t.proc = self.make_process("sys-%s-%s" % (t.art, t.id), self._system_url(t.art)(), DESKTOP_BG,
+            t.proc = self.make_process("sys-%s-%s" % (t.art, t.id), self._system_url(t.art)(), self.bg,
                                        self._on_process_exit)
             t.proc.start()
             log.info("System-Kachel %s (%s) gestartet (PID %s)", t.id, t.art, t.proc.pid)
@@ -309,7 +413,7 @@ class Core(EventHandler):
         self.shells[name] = s
         s.win = None
         s.applied = None
-        s.proc = self.make_process("shell-" + name, self.shell_url(name), DESKTOP_BG, self._on_process_exit)
+        s.proc = self.make_process("shell-" + name, self.shell_url(name), self.bg, self._on_process_exit)
         s.proc.start()
         log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
 
@@ -327,7 +431,14 @@ class Core(EventHandler):
         """Über der aktiven Kachel; ohne Kachel über der Fläche der aktiven Ausgabe."""
         t = self.tiles.get(self.focused_tile)
         if t is not None and t.win is not None and t.applied and t.applied[1]:
-            return Rect(*t.applied[0])
+            r = Rect(*t.applied[0])
+            if r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]:
+                return r
+            # Kleine Kachel (Viertel, Spalte): Suche und Apps-Raster über der ganzen Fläche ihrer Ausgabe
+            try:
+                return self._area(self._get_output(t.output))
+            except ApiError:
+                return r
         name = self._focused_output_name()
         return self._area(self._get_output(name)) if name else None
 
@@ -390,17 +501,14 @@ class Core(EventHandler):
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
-        for slots in self.active.values():
-            for k in [k for k, v in slots.items() if v == t.id]:
-                del slots[k]
         if self.focused_tile == t.id:
             self.focused_tile = None
         self._apply(t.output)
-        # Fokus auf den neuen obersten Reiter im selben Feld, sonst irgendeine Kachel der Ausgabe.
-        rest = self._tiles_on(t.output)
+        # Fokus auf die Kachel, die jetzt an der Position der geschlossenen steht (sonst die letzte);
+        # ihr Desktop wird sichtbar.
+        rest = self._reihe(t.output)
         if refocus and rest and self.focused_tile is None and not self.shutting_down:
-            same = [x for x in rest if self._eff(x) == L.effective_slot(self.layouts[t.output], t.slot)]
-            self._focus((same or rest)[-1])
+            self._focus(rest[min(t.slot, len(rest) - 1)])
 
     # ------------------------------------------------------------------
     # Compositor-Ereignisse
@@ -471,8 +579,24 @@ class Core(EventHandler):
                 self.suche.win = None
                 self.suche.offen = False
 
+    def _verdeckt(self, t):
+        """Liegt die Kachel auf einem nicht sichtbaren Desktop (ihr Fenster ist dann im Scratchpad)?"""
+        try:
+            return not self._plan(t.output)[0][t.id].visible
+        except (ApiError, KeyError):
+            return True              # Ausgabe gerade getrennt: kein sichtbarer Platz
+
     def on_window_focus(self, win):
         with self.lock:
+            # Fokus auf einer verdeckten Kachel kommt nie vom Nutzer (er kann sie nicht anklicken): Sway fokussiert
+            # selbst, z. B. nach dem Trennen einer Ausgabe oder wenn ein fokussiertes Fenster in den Scratchpad
+            # geht. Die Wahl bleibt, der Tastaturfokus geht zurück an die gewählte Kachel (VM-Befund M5).
+            t = next((x for x in self.tiles.values() if x.win == win), None)
+            if t is not None and t.id != self.focused_tile and self._verdeckt(t):
+                ft = self.tiles.get(self.focused_tile)
+                if ft is not None and ft.win is not None and not self._verdeckt(ft):
+                    self._fenster_fokus(ft.win)
+                return
             # Fokusverlust schließt die Suche sofort (Klick auf eine andere Kachel oder die Leiste) –
             # außer Sway hat nur ein eben erschienenes Fenster fokussiert: dann bleibt die Suche vorn.
             if self._suche_offen() and win != self.suche.win:
@@ -483,8 +607,9 @@ class Core(EventHandler):
                     self._close_suche(refocus=False)
             for t in self.tiles.values():
                 if t.win == win:
-                    if self.focused_tile != t.id:
+                    if self.focused_tile != t.id and not self._fokus_wartet(t):
                         self.focused_tile = t.id
+                        self.focus_pending = None      # ein spätes Fenster nimmt den Fokus nicht mehr weg
                         self._bump()
                     return
 
@@ -513,28 +638,29 @@ class Core(EventHandler):
             added = [n for n in new_names if n not in old_names]
             for name in new_names:
                 self.layouts.setdefault(name, self.default_layout)
-                self.active.setdefault(name, {})
-            # Getrennte Ausgaben: Shell beenden, Kacheln als Reiter auf die erste verbleibende Ausgabe.
+                self.seite.setdefault(name, 0)
+            # Getrennte Ausgaben: Shell beenden, Kacheln als weitere Desktops auf die erste verbleibende Ausgabe.
             for name in removed:
                 s = self.shells.pop(name, None)
                 if s and s.proc:
                     s.proc.stop()
                 if new_names:
                     target = new_names[0]
-                    for t in self._tiles_on(name):
+                    for t in self._reihe(name):
                         t.output = target
-                        t.slot = min(t.slot, L.slot_count(self.layouts[target]) - 1)
+                        t.slot = ANS_ENDE + t.slot      # hinten anhängen, eigene Reihenfolge bleibt
                         t.applied = None
-                    log.info("Ausgabe %s getrennt – Kacheln auf %s gestapelt", name, target)
-                self.active.pop(name, None)
+                    log.info("Ausgabe %s getrennt – Kacheln als weitere Desktops auf %s", name, target)
+                self.seite.pop(name, None)
             # Neue Ausgaben: Shell starten, heimatliche Kacheln zurückholen.
             if self.suche is None and self.suche_url is not None and new_names:
                 self._start_suche()
             for name in added:
                 self._start_shell(name)
-                for t in self.tiles.values():
+                for t in sorted(self.tiles.values(), key=lambda x: x.slot):
                     if t.home_output == name and t.output != name:
                         t.output = name
+                        t.slot = ANS_ENDE + t.slot
                         t.applied = None
                         log.info("Kachel %s kehrt auf %s zurück", t.id, name)
             for t in self.tiles.values():
@@ -566,14 +692,16 @@ class Core(EventHandler):
             outs = []
             for o in self.outputs:
                 lay = self.layouts[o.name]
-                tiles = self._tiles_on(o.name)
-                place = L.arrange(lay, self._area(o), [(t.id, t.slot) for t in tiles],
-                                  self.active.get(o.name), self.gap)
+                tiles = self._reihe(o.name)
+                place, teile, seite = self._plan(o.name)
                 outs.append({
                     "name": o.name,
                     "rect": {"x": o.x, "y": o.y, "w": o.w, "h": o.h},
                     "layout": lay,
                     "slots": L.slot_count(lay),
+                    # Desktops: Layout je Desktop (Rest-Desktops "full") und ihre Kacheln; seite = sichtbarer
+                    "seite": seite,
+                    "seiten": [{"layout": sl, "kacheln": [tiles[i].id for i in pos]} for sl, pos in teile],
                     "tiles": [{
                         "id": t.id,
                         "art": t.art,
@@ -581,6 +709,7 @@ class Core(EventHandler):
                         "current_url": t.current_url,
                         "slot": place[t.id].slot,
                         "stored_slot": t.slot,
+                        "seite": place[t.id].seite,
                         "visible": place[t.id].visible,
                         "home_output": t.home_output,
                         "ready": t.win is not None,
@@ -597,6 +726,7 @@ class Core(EventHandler):
                 "focused_tile": self.focused_tile,
                 "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
+                "darstellung": {"bg": self.bg, "akzent": self.akzent, "abstand": self.gap},
                 "outputs": outs,
             }
 
@@ -638,30 +768,24 @@ class Core(EventHandler):
             if len(self.tiles) >= MAX_TILES:
                 raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
             name = self._resolve_output(output)
-            lay = self.layouts[name]
-            if slot is None:
-                slot = L.next_free_slot(lay, [t.slot for t in self._tiles_on(name)])
-                if slot is None:  # alles belegt: als Reiter zum Feld der fokussierten Kachel
-                    ft = self.tiles.get(self.focused_tile)
-                    slot = self._eff(ft) if ft and ft.output == name else L.slot_count(lay) - 1
-            else:
-                self._check_slot(lay, slot)
-            t = Tile(self._new_id(), url, name, slot)
+            self._ordnen(name)
+            # Ohne Feld: hinten anhängen (füllt freie Felder, sonst entsteht ein weiterer Desktop).
+            # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
+            pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
+            t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art
+            self.tiles[t.id] = t
+            self._setze(t, name, pos)       # eine Kachel im gewählten Feld rückt dabei ans Ende
             if home_output:
                 t.home_output = home_output
-            self.tiles[t.id] = t
+            self._ordnen(name)
             self._start_tile(t)
             if focus:
                 self._focus(t)
             else:
-                self.active.setdefault(name, {})[self._eff(t)] = t.id
+                self._apply(name)
             self._bump()
             return {"id": t.id, "output": name, "slot": self._eff(t), "url": url}
-
-    def _check_slot(self, lay, slot):
-        if not isinstance(slot, int) or isinstance(slot, bool) or not 0 <= slot < L.slot_count(lay):
-            raise bad_request("bad_slot", "Feld muss 0..%d sein" % (L.slot_count(lay) - 1))
 
     def active_tile(self):
         """Die fokussierte Kachel (für Befehle ohne Kachel-Parameter)."""
@@ -694,13 +818,33 @@ class Core(EventHandler):
             return {"focused": t.id}
 
     def cycle_tab(self, tid):
+        """Früher: nächster Reiter im Feld. Heute: nächster Desktop der Ausgabe dieser Kachel."""
         with self.lock:
             t = self._get_tile(tid)
-            same = [x for x in self._tiles_on(t.output) if self._eff(x) == self._eff(t)]
-            nxt = same[(same.index(t) + 1) % len(same)]
-            self._focus(nxt)
+            return self.seite_wechseln(t.output, schritt=1)
+
+    def seite_wechseln(self, output=None, schritt=1, nummer=None):
+        """Anderen Desktop zeigen: schritt +1/-1 (ringsum) oder nummer (1 = erster).
+        Die erste Kachel des Desktops bekommt den Fokus."""
+        with self.lock:
+            name = self._resolve_output(output)
+            self._ordnen(name)
+            _place, teile, seite = self._plan(name)
+            if nummer is not None:
+                if not isinstance(nummer, int) or isinstance(nummer, bool) or not 1 <= nummer <= len(teile):
+                    raise bad_request("bad_page", "Desktop muss 1..%d sein" % len(teile))
+                neu = nummer - 1
+            else:
+                neu = (seite + schritt) % len(teile)
+            self.seite[name] = neu
+            reihe = self._reihe(name)
+            positionen = teile[neu][1]
+            if positionen:
+                self._focus(reihe[positionen[0]])     # Index in der Reihenfolge
+            else:
+                self._apply(name)
             self._bump()
-            return {"focused": nxt.id}
+            return {"output": name, "seite": neu + 1, "seiten": len(teile)}
 
     def set_layout(self, output, layout):
         with self.lock:
@@ -708,9 +852,14 @@ class Core(EventHandler):
             if not L.bekannt(layout):
                 raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.namen()))
             self.layouts[name] = layout
-            self._apply(name)
-            if self.focused_tile in self.tiles:
-                self._focus(self.tiles[self.focused_tile])
+            ft = self.tiles.get(self.focused_tile)
+            if ft is not None and ft.output == name:
+                self._focus(ft)              # Desktop mit der aktiven Kachel bleibt sichtbar
+            else:
+                self.seite[name] = 0
+                self._apply(name)
+                if ft is not None:
+                    self._focus(ft)
             self._bump()
             return {"output": name, "layout": layout}
 
@@ -738,25 +887,33 @@ class Core(EventHandler):
         with self.lock:
             t = self._get_tile(tid)
             old = t.output
+            self._ordnen(old)
             if direction is not None:
                 if direction not in DIRECTIONS:
                     raise bad_request("bad_direction", "Richtung muss eines von %s sein" % ", ".join(DIRECTIONS))
-                target, tslot = self._neighbour(t, direction)
+                names = self._output_names()
+                if direction == "other-output":
+                    target = names[(names.index(old) + 1) % len(names)] if len(names) > 1 else old
+                    pos = ANS_ENDE if target != old else t.slot
+                else:
+                    schritt = 1 if direction == "next" else -1
+                    n = L.slot_count(self.layouts[old])
+                    if len(self._tiles_on(old)) > n:
+                        # Mehrere Desktops: mit der Nachbarkachel in der Reihenfolge tauschen (ringsum)
+                        target, pos = old, (t.slot + schritt) % len(self._tiles_on(old))
+                    elif 0 <= t.slot + schritt < n or len(names) == 1:
+                        # Ein Desktop: ins Nachbarfeld (auch ein freies), ringsum
+                        target, pos = old, (t.slot + schritt) % n
+                    else:
+                        # Am Rand: erstes bzw. letztes Feld des sichtbaren Desktops der nächsten Ausgabe
+                        target = names[(names.index(old) + schritt) % len(names)]
+                        _p, teile, seite = self._plan(target)
+                        feld = 0 if schritt > 0 else L.slot_count(teile[seite][0]) - 1
+                        pos = self._feld_pos(target, feld)
             else:
                 target = self._resolve_output(output if output is not None else t.output)
-                lay = self.layouts[target]
-                if slot is None:
-                    others = [x.slot for x in self._tiles_on(target) if x is not t]
-                    tslot = L.next_free_slot(lay, others)
-                    if tslot is None:
-                        tslot = L.slot_count(lay) - 1
-                else:
-                    self._check_slot(lay, slot)
-                    tslot = slot
-            t.output = target
-            t.home_output = target
-            t.slot = tslot
-            t.applied = None
+                pos = ANS_ENDE if slot is None else self._feld_pos(target, slot)
+            self._setze(t, target, pos)
             self._apply(old)
             self._focus(t)
             self._bump()
@@ -768,9 +925,14 @@ class Core(EventHandler):
             if self.ebene is not None and not self.shutting_down:
                 self.ebene.fangen()
 
+    def _seiten_layout(self, name):
+        """Layout des sichtbaren Desktops (Rest-Desktops: "full")."""
+        _place, teile, seite = self._plan(name)
+        return teile[seite][0]
+
     def _feld_bei(self, name, x, y):
         o = self._get_output(name)
-        felder = L.slot_rects(self.layouts[name], self._area(o), self.gap)
+        felder = L.slot_rects(self._seiten_layout(name), self._area(o), self.gap)
         best, bd = None, None
         for i, r in enumerate(felder):
             dx = max(r.x - x, 0, x - (r.x + r.w - 1))
@@ -800,21 +962,8 @@ class Core(EventHandler):
                 self._focus(t)
                 self._bump()
                 return {"moved": False, "grund": "gleiches Feld", "id": t.id}
-            u_id = self.active.get(nach_output, {}).get(ziel)
-            u = self.tiles.get(u_id) if u_id else None
-            if u is not None and u.output == nach_output and self._eff(u) == ziel and u is not t:
-                # Tausch: die sichtbare Kachel im Zielfeld geht auf den alten Platz
-                u.output = u.home_output = alt_out
-                u.slot = alt_feld
-                u.applied = None
-                self.active.setdefault(alt_out, {})[alt_feld] = u.id
-            else:
-                u = None
-                # alter Platz: nächster Reiter im Feld wird sichtbar (arrange wählt ihn)
-                self.active.get(alt_out, {}).pop(alt_feld, None)
-            t.output = t.home_output = nach_output
-            t.slot = ziel
-            t.applied = None
+            # Tausch: die Kachel im Zielfeld (sichtbarer Desktop) geht auf den alten Platz
+            u = self._setze(t, nach_output, self._feld_pos(nach_output, ziel))
             self._apply(alt_out)
             self._focus(t)
             self._bump()
@@ -822,19 +971,6 @@ class Core(EventHandler):
                      (" (Tausch mit %s)" % u.id) if u else "")
             return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel,
                     "getauscht": u.id if u else None}
-
-    def _neighbour(self, t, direction):
-        names = self._output_names()
-        if direction == "other-output":
-            if len(names) < 2:
-                return t.output, t.slot
-            target = names[(names.index(t.output) + 1) % len(names)]
-            lay = self.layouts[target]
-            free = L.next_free_slot(lay, [x.slot for x in self._tiles_on(target)])
-            return target, free if free is not None else min(self._eff(t), L.slot_count(lay) - 1)
-        fields = [(n, s) for n in names for s in range(L.slot_count(self.layouts[n]))]
-        i = fields.index((t.output, self._eff(t)))
-        return fields[(i + (1 if direction == "next" else -1)) % len(fields)]
 
     def focus_shell(self, output):
         with self.lock:
@@ -890,8 +1026,9 @@ class Core(EventHandler):
     def load_workspace(self, ws):
         """Ersetzt alle Kacheln durch die eines (bereits geprüften) Arbeitsraums.
 
-        Fehlt eine gespeicherte Ausgabe, landen ihre Kacheln als Reiter auf der
-        ersten vorhandenen Ausgabe und kehren zurück, sobald sie erscheint.
+        "slot" ist die Position in der Reihenfolge (ältere Dateien: Feld; gleiche Werte behalten die
+        Dateireihenfolge). Fehlt eine gespeicherte Ausgabe, landen ihre Kacheln als weitere Desktops auf
+        der ersten vorhandenen Ausgabe und kehren zurück, sobald sie erscheint.
         """
         with self.lock:
             if not self.outputs:
@@ -908,6 +1045,7 @@ class Core(EventHandler):
                 t.proc.stop(polite=2.0)
                 self._remove_tile(t, refocus=False)
             self.focused_tile = None
+            self.seite = {n: 0 for n in self._output_names()}
             names = self._output_names()
             opened = 0
             for o in ws["outputs"]:
@@ -923,6 +1061,8 @@ class Core(EventHandler):
                     else:
                         tile = Tile(self._new_id(), t["url"], target, t["slot"])
                     tile.home_output = o["name"]
+                    if target != o["name"]:
+                        tile.slot = ANS_ENDE + tile.slot
                     self.tiles[tile.id] = tile
                     self._start_tile(tile)
                     opened += 1

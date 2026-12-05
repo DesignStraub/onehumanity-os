@@ -205,10 +205,12 @@ class MitKern(Base):
                 self.assertRaises(schema.SchemaError, schema.validate, dict(base, layouts=defs))
         ok = schema.validate(dict(base, layouts={"x": [[0, 0, 12, 12]], "unbenutzt": [[0, 0, 12, 12]]}))
         self.assertEqual(ok["layouts"], {"x": [(0, 0, 12, 12)]})
-        # Feldnummer gegen das mitgebrachte Layout geprüft
-        bad = {"version": 1, "outputs": [{"name": "A", "layout": "x", "tiles": [{"url": "https://a.example/", "slot": 1}]}],
-               "layouts": {"x": [[0, 0, 12, 12]]}}
-        self.assertRaises(schema.SchemaError, schema.validate, bad)
+        # slot ist die Position: hinter dem letzten Feld beginnt ein weiterer Desktop (gültig), 16+ nicht
+        ws = {"version": 1, "outputs": [{"name": "A", "layout": "x", "tiles": [{"url": "https://a.example/", "slot": 1}]}],
+              "layouts": {"x": [[0, 0, 12, 12]]}}
+        self.assertEqual(schema.validate(ws)["outputs"][0]["tiles"][0]["slot"], 1)
+        ws["outputs"][0]["tiles"][0]["slot"] = 16
+        self.assertRaises(schema.SchemaError, schema.validate, ws)
 
     def test_kaputte_datei(self):
         with open(os.path.join(self.dir, "layouts.json"), "w") as f:

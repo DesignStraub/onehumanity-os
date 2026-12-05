@@ -54,6 +54,14 @@ class Compositor:
         """Zeiger-Ziel neu bestimmen (nachdem die Ebene ihre Eingabe-Region geändert hat)."""
         pass
 
+    def set_appearance(self, bg, akzent):
+        """Hintergrund hinter den Kacheln und Farbe des Fokusrahmens (#rrggbb, geprüft)."""
+        pass
+
+    def set_keyboard(self, layout):
+        """Tastaturbelegung (xkb-Name aus einer festen Liste, geprüft)."""
+        pass
+
     def running(self):
         """Läuft der Compositor noch?"""
         return True
@@ -75,7 +83,7 @@ class Compositor:
         raise NotImplementedError
 
     def hide(self, win):
-        """Fenster unsichtbar machen (verdeckter Reiter). Nicht minimieren."""
+        """Fenster unsichtbar machen (Kachel auf einem anderen Desktop). Nicht minimieren."""
         raise NotImplementedError
 
     def focus(self, win):

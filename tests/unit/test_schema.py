@@ -66,7 +66,7 @@ class Validate(unittest.TestCase):
     def test_tiles(self):
         for url in ("file:///etc/passwd", "javascript:alert(1)", "data:text/html,x", "http://127.0.0.1:7777/", 5):
             self.assertInvalid(broken(["outputs", 0, "tiles", 0, "url"], url), "outputs[0].tiles[0].url")
-        for slot in (-1, 2, 1.0, "0", True, None):
+        for slot in (-1, 16, 1.0, "0", True, None):
             self.assertInvalid(broken(["outputs", 0, "tiles", 0, "slot"], slot), "outputs[0].tiles[0].slot")
         self.assertInvalid(broken(["outputs", 0, "tiles", 0, "x"], 1), "outputs[0].tiles[0]")
         self.assertInvalid(broken(["outputs", 0, "tiles", 0, "slot"], KeyError), "fehlende")

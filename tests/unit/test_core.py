@@ -28,6 +28,14 @@ class FakeComp(Compositor):
         self.hidden = set()
         self.focused = None
         self.closed = []
+        self.appearance = None
+        self.keyboard = None
+
+    def set_appearance(self, bg, akzent):
+        self.appearance = (bg, akzent)
+
+    def set_keyboard(self, layout):
+        self.keyboard = layout
 
     def outputs(self):
         return sorted(self._outputs, key=lambda o: (o.x, o.y))
@@ -93,14 +101,18 @@ class OpenAndLayout(Base):
         shells = [r for r in self.comp.shown.values() if r[3] == BAR_HEIGHT]
         self.assertEqual(shells, [(0, 800 - BAR_HEIGHT, 1280, BAR_HEIGHT)])  # Leiste unten
 
-    def test_next_free_slot_and_tabs(self):
+    def test_next_free_slot_and_desktops(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.assertEqual(self.rect(a), (0, 0, 640, 748))
         self.assertEqual(self.rect(b), (640, 0, 640, 748))
+        # Dritte Kachel in "Hälften": eigener Desktop in der Einzelansicht, der sichtbar wird
         c = self.open("https://c.example/")
-        self.assertEqual(self.rect(c), (640, 0, 640, 748))
+        self.assertEqual(self.rect(c), (0, 0, 1280, 748))
+        self.assertIn(self.core.tiles[a].win, self.comp.hidden)
         self.assertIn(self.core.tiles[b].win, self.comp.hidden)
+        o = self.core.snapshot()["outputs"][0]
+        self.assertEqual((o["seite"], [x["layout"] for x in o["seiten"]]), (1, ["halves", "full"]))
 
     def test_bad_url_rejected(self):
         for url in ("file:///etc/passwd", "javascript:alert(1)", "http://127.0.0.1:7777/"):
@@ -158,7 +170,7 @@ class TwoOutputs(Base):
             seen.append((t.output, t.slot))
         self.assertEqual(seen, [("OUT-1", 1), ("OUT-2", 0), ("OUT-2", 1), ("OUT-1", 0)])
 
-    def test_unplug_stacks_as_tabs_and_returns(self):
+    def test_unplug_stacks_as_desktops_and_returns(self):
         a = self.open("https://a.example/", output="OUT-1")
         b = self.open("https://b.example/", output="OUT-2")
         c = self.open("https://c.example/", output="OUT-2")
@@ -167,11 +179,12 @@ class TwoOutputs(Base):
         self.core.on_outputs_changed()
         self.assertTrue(shell2.stopping)
         self.assertEqual({t.output for t in self.core.tiles.values()}, {"OUT-1"})
-        # b (Feld 0) stapelt sich auf a (Feld 0); c (Feld 1) landet im Feld 1
-        self.assertEqual(self.rect(c), (640, 0, 640, 748))
-        vis_slot0 = [t for t in (a, b) if self.core.tiles[t].win not in self.comp.hidden]
-        self.assertEqual(len(vis_slot0), 1)
+        # Reihenfolge a, b, c in "Hälften": Desktop 1 = a + b, Desktop 2 = c (Einzelansicht)
+        o = self.core.snapshot()["outputs"][0]
+        self.assertEqual([x["kacheln"] for x in o["seiten"]], [[a, b], [c]])
         self.assertEqual(len(set(self.visible_rects())), len(self.visible_rects()))
+        self.core.seite_wechseln("OUT-1", nummer=2)
+        self.assertEqual(self.rect(c), (0, 0, 1280, 748))
         # Ausgabe kommt zurück: b und c kehren heim
         self.comp._outputs.append(OUT2)
         self.core.on_outputs_changed()

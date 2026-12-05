@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""M5: zwei Ausgaben, Kacheln verschieben, Trennen einer Ausgabe -> Reiter. Als root in der VM."""
+"""M5: zwei Ausgaben, Kacheln verschieben, Trennen einer Ausgabe -> weitere Desktops. Als root in der VM."""
 import os
 import sys
 import time
@@ -77,26 +77,32 @@ def main():
     check("keine Kachel ging verloren", set(tiles()) == set(before))
     st = tiles()
     stacked = [tid for tid, t in st.items() if not t["visible"]]
-    check("Kacheln der getrennten Ausgabe sind als Reiter gestapelt (%d verdeckt)" % len(stacked), len(stacked) == 2, st)
+    seiten = [set(s["kacheln"]) for s in state()["outputs"][0]["seiten"]]
+    check("Kacheln der getrennten Ausgabe bilden Desktop 2 [B C], Desktop 1 bleibt [A D]",
+          seiten == [{a["id"], d["id"]}, {b["id"], c["id"]}], seiten)
+    check("sichtbar bleibt der Desktop der aktiven Kachel D (%d verdeckt)" % len(stacked),
+          sorted(stacked) == sorted([b["id"], c["id"]]), st)
     time.sleep(1)
     vis = [w for w in windows() if not w["scratch"] and w["rect"][3] > 52 and w["pid"] != suche_pid()]
-    check("genau zwei Kacheln sichtbar (ein Reiter je Feld)", sorted(w["rect"] for w in vis) == [L_HALF, R_HALF],
+    check("genau zwei Kacheln sichtbar (Hälften)", sorted(w["rect"] for w in vis) == [L_HALF, R_HALF],
           [w["rect"] for w in vis])
     hidden = [w for w in windows() if w["scratch"] and w["pid"] != suche_pid()]  # Suche liegt dort auch bereit
-    check("verdeckte Reiter liegen im Scratchpad", len(hidden) == 2, hidden)
+    check("Kacheln des anderen Desktops liegen im Scratchpad", len(hidden) == 2, hidden)
     check("keine sichtbaren Überlappungen nach dem Trennen", not visible_overlaps(), visible_overlaps())
     check("Shell der getrennten Ausgabe beendet",
           wait_until(lambda: len(shell_pids()) == 1 and set(shell_pids()) < shells_before, 10))
     check("Inhalt füllt die Felder nach dem Trennen", wait_painted("HEADLESS-1"), unpainted_tiles("HEADLESS-1"))
     screenshot("m5-3-nach-trennen", "HEADLESS-1")
 
-    # Reiter durchschalten
-    s1 = [t for t in tiles().values() if t["slot"] == 0]
-    top = [t["id"] for t in s1 if t["visible"]][0]
-    ctl("tab", top)
-    newtop = wait_until(lambda: [t["id"] for t in tiles().values() if t["slot"] == 0 and t["visible"]], 5)
-    check("Reiter wechseln: anderer Reiter oben", newtop and newtop[0] != top, newtop)
-    check("nach Reiterwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
+    # Desktops durchschalten (onectl tab = nächster Desktop)
+    vorher = sorted(tid for tid, t in tiles().items() if t["visible"])
+    ctl("tab", vorher[0])
+    nachher = wait_until(lambda: sorted(tid for tid, t in tiles().items() if t["visible"]) == sorted(stacked), 5)
+    check("onectl tab: der andere Desktop [B C] ist sichtbar", nachher,
+          sorted(tid for tid, t in tiles().items() if t["visible"]))
+    check("  Fenster folgen: B und C sichtbar, A und D im Scratchpad",
+          wait_until(lambda: all((window_of_tile(t) or {}).get("scratch") is (t not in stacked) for t in tiles()), 10))
+    check("nach dem Desktopwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
     finish()
 
 

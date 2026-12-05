@@ -11,8 +11,9 @@ Format (Version 1):
 }
 Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster 12 × 12), die der
 Arbeitsraum nutzt; geprüft mit denselben Regeln wie im Editor.
-Eine Kachel hat entweder "url" (Web-Kachel) oder "art": "vorlage" (Vorlagen-Kachel, E4) bzw. "dateien"
-(Dateien-Kachel, F6) – nie beides.
+Eine Kachel hat entweder "url" (Web-Kachel) oder "art" (System-Kachel: vorlage, dateien, einstellungen,
+notizen, rechner) – nie beides. "slot" ist die Position der Kachel: Passen alle auf einen Desktop, ist es
+das Feld; sonst die Reihenfolge, aus der die Desktops entstehen (layout.seiten).
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
 werden mit einer Meldung abgelehnt, die die Stelle nennt.
 """
@@ -23,6 +24,9 @@ import re
 
 from . import layout as L
 from .urlcheck import UrlError, check_url
+
+# Arten der System-Kacheln (= core.SYSTEM_ARTEN; hier ohne Import, das Schema bleibt unabhängig)
+SYSTEM_ARTEN = ("vorlage", "dateien", "einstellungen", "notizen", "rechner")
 
 VERSION = 1
 MAX_BYTES = 64 * 1024
@@ -94,14 +98,13 @@ def validate(obj, blocked_ports=()):
                   % ", ".join(L.LAYOUT_NAMES))
         if not isinstance(o["tiles"], list):
             _fail(w + ".tiles", "Liste erwartet")
-        n = len(defs[o["layout"]]) if o["layout"] in defs else L.slot_count(o["layout"])
         tiles = []
         for j, t in enumerate(o["tiles"]):
             tw = "%s.tiles[%d]" % (w, j)
             if isinstance(t, dict) and "art" in t:
                 _keys(t, tw, ("art", "slot"))
-                if t["art"] not in ("vorlage", "dateien", "einstellungen"):
-                    _fail(tw + ".art", "nur \"vorlage\", \"dateien\" oder \"einstellungen\" erlaubt")
+                if t["art"] not in SYSTEM_ARTEN:
+                    _fail(tw + ".art", "nur %s erlaubt" % ", ".join('"%s"' % a for a in SYSTEM_ARTEN))
                 eintrag = {"art": t["art"]}
             else:
                 _keys(t, tw, ("url", "slot"))
@@ -109,8 +112,9 @@ def validate(obj, blocked_ports=()):
                     eintrag = {"url": check_url(t["url"], blocked_ports=blocked_ports)}
                 except UrlError as e:
                     _fail(tw + ".url", str(e))
-            if not _is_int(t["slot"]) or not 0 <= t["slot"] < n:
-                _fail(tw + ".slot", "ganze Zahl 0..%d erwartet (Layout %s)" % (n - 1, o["layout"]))
+            # slot = Position in der Reihenfolge (mehr Kacheln als Felder ergeben weitere Desktops)
+            if not _is_int(t["slot"]) or not 0 <= t["slot"] < MAX_TILES:
+                _fail(tw + ".slot", "ganze Zahl 0..%d erwartet (Position)" % (MAX_TILES - 1))
             eintrag["slot"] = t["slot"]
             tiles.append(eintrag)
         total += len(tiles)
