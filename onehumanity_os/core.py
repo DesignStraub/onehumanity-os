@@ -430,6 +430,17 @@ class Core(EventHandler):
     def _suche_offen(self):
         return self.suche is not None and self.suche.offen and self.suche.win is not None
 
+    def _feld_aus_suche(self, name):
+        """Öffnet die Suche etwas, bekommt die aktive Kachel (über der die Suche liegt) die neue Aufgabe: das Neue
+        kommt in ihr Feld, sie selbst rückt ans Ende (wie bei Favoriten; nichts geht verloren). Ohne Suche oder
+        ohne aktive Kachel auf dieser Ausgabe: None (nächstes freies Feld wie bisher)."""
+        if not self._suche_offen():
+            return None
+        t = self.tiles.get(self.focused_tile)
+        if t is None or t.output != name:
+            return None
+        return self._eff(t)
+
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
         Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Vorhang: immer seine Seite."""
@@ -1135,6 +1146,9 @@ class Core(EventHandler):
             self._ordnen(name)
             # Ohne Feld: hinten anhängen (füllt freie Felder, sonst entsteht ein weiterer Desktop).
             # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
+            # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt.
+            if slot is None:
+                slot = self._feld_aus_suche(name)
             pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art

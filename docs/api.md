@@ -261,6 +261,7 @@ Eine eigene System-Webview (`/einrichtung`, eigenes Token, Rolle `einrichtung`, 
 
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
+Was bei offener Suche geöffnet wird (Adresse, App, System-Kachel, Favorit ohne eigenes Feld), bekommt das Feld der aktiven Kachel: Die neue Kachel liegt dort, wo die Suche lag, und hat den Fokus; die bisherige rückt ans Ende (freies Feld oder weiterer Desktop, nichts wird geschlossen). Ohne aktive Kachel: nächstes freies Feld. Ein Favorit mit eigenem Feld behält sein Feld.
 
 - `GET /api/suche?q=TEXT` (höchstens 256 Zeichen) → `{"anfrage", "vorschlaege": [{"art", "titel", "detail", "befehl", "args"}]}`. Arten: `adresse` (geprüfte http(s)-URL), `kachel` (offene Kachel), `favorit`, `raum`, `system` (Layouts, merken, schließen, `speichern NAME`, `entfernen …`), `hinweis` (ohne Befehl), `web` ("Im Web suchen", DuckDuckGo). Die Such-Seite führt nur `befehl` mit `args` aus; der Daemon prüft wie bei jedem Befehl.
 - `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
