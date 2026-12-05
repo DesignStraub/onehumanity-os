@@ -367,7 +367,8 @@ def navigation_pruefen():
 
 
 def ladefehler(app, ziel):
-    """Zeile „<ziel> Page load error: …“ aus dem Log der Kachel der App, sonst None."""
+    """Zeile „<ziel> Page load error: …“ aus dem Log der Kachel der App, sonst None. Nur ganze Zeilen: cog
+    schreibt eine Zeile manchmal in zwei Teilen, die halbe endete einmal mitten im Wort („The URL was bl“)."""
     t = kachel(app)
     if not t:
         return None
@@ -376,7 +377,7 @@ def ladefehler(app, ziel):
         if n == "tile-%s.log" % t["id"] or n.startswith("tile-%s-" % t["id"]):
             with open(os.path.join(d, n), errors="replace") as f:
                 for z in f:
-                    if "<%s> Page load error" % ziel in z:
+                    if z.endswith("\n") and "<%s> Page load error" % ziel in z:
                         return z.strip()
     return None
 
