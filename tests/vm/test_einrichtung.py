@@ -1,0 +1,365 @@
+#!/usr/bin/env python3
+"""Schritt 10: Einrichtung beim ersten Start. Als root in der VM (Profil dev), Headless-Sitzung, echte Tasten über
+wtype.
+
+Ablauf: Merker löschen und neu starten (Testschalter OHNE_LAN als Drop-in: der WLAN-Schritt erscheint auch hier,
+die VM hat kein WLAN-Gerät). Geprüft von außen (Sway-Baum, CLI, HTTP, Dateien, timedatectl):
+- Nur die Einrichtungs-Seite ist sichtbar (ganze Ausgabe, Fokus); Leiste und eine wiederhergestellte Kachel liegen
+  im Scratchpad. Ihre Rolle liest nur den eigenen Zustand; andere Befehle 403, alle anderen Seiten und die CLI 423.
+- Durchklicken nur mit Tasten: Sprache (Pfeile, die Tastatur folgt), WLAN (kein Gerät → Überspringen), Zeit
+  (einmal NTP, Zone suchen und wählen), Passwort (verschieden → bleibt; gleich → gesetzt), Super+L mitten drin
+  und mit dem Passwort entsperren (es geht weiter), Darstellung (Pfeile), Fertig (Enter).
+- Danach: Desktop mit Kachel und Leiste, Seite beendet, Merker 0600 von one. Neustart: keine Einrichtung.
+  Erneut starten aus den Einstellungen (Rolle einstellungen) deckt wieder alles zu; ohne Schalter kein WLAN-Schritt.
+Aufräumen (immer): Schalter weg, Merker da, Passwort, Sprache, Tastatur, Zone, Darstellung und Leiste zurück.
+"""
+import json
+import os
+import pwd
+import stat
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import (SERVICE, STATE_DIR, TEST, check, clear_zuletzt, ctl, finish, http, info,  # noqa: E402
+                 restart_service, screenshot, sh, shell_pids, shell_token, start_probe_server, state, swaymsg,
+                 tasten, tiles, wait_until, window_of_tile, windows)
+
+MERKER = os.path.join(STATE_DIR, "einrichtung.json")
+EINST = os.path.join(STATE_DIR, "einstellungen.json")
+SPERRE = os.path.join(STATE_DIR, "sperre.json")
+ZULETZT = os.path.join(STATE_DIR, "zuletzt.json")
+SYNCHRON = "/run/systemd/timesync/synchronized"
+DROPIN_DIR = "/run/systemd/system/%s.service.d" % SERVICE
+DROPIN = os.path.join(DROPIN_DIR, "s10-einrichtung-test.conf")
+PW = "einr10test"               # nur für diesen Test; wird am Ende wieder entfernt
+ONE = pwd.getpwnam("one")
+A = TEST + "/A.html"
+
+
+# --- Hilfen ------------------------------------------------------------------------------------------------
+def key(*args):
+    tasten(*args)               # mit Vorlauf (Umschalttaste); die Seite übergeht Umschalttasten
+    time.sleep(0.5)             # Übergang der Seite (Animation 0,3 s)
+
+
+def befehl(*args):
+    return ctl("befehl", *args)
+
+
+def fehlercode(r):
+    return ((r or {}).get("error") or {}).get("code")
+
+
+def lesen(pfad):
+    try:
+        with open(pfad) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def seite_pid(pfad):
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*%s#token=" % pfad])
+    pids = [int(p) for p in out.split()]
+    return pids[0] if pids else None
+
+
+def einr_pid():
+    return seite_pid("/einrichtung")
+
+
+def token_von(pid, pfad):
+    if pid is None:
+        return None
+    with open("/proc/%d/cmdline" % pid, "rb") as f:
+        for a in f.read().split(b"\0"):
+            if (pfad + "#token=").encode() in a:
+                return a.split(b"#token=", 1)[1].split(b"&", 1)[0].decode()
+    return None
+
+
+def api(method, path, tok, body=None):
+    h = {"X-OneHumanity-Token": tok}
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    st, kopf, raw = http(method, path, h, data)
+    try:
+        return st, json.loads(raw)
+    except ValueError:
+        return st, None
+
+
+def ausgabe():
+    r = [o for o in swaymsg("-t", "get_outputs") if o["name"] == "HEADLESS-1"][0]["rect"]
+    return (r["x"], r["y"], r["width"], r["height"])
+
+
+def sichtbar():
+    return {w["pid"]: w["rect"] for w in windows() if not w["scratch"]}
+
+
+def nur(pid):
+    """Nur dieses Fenster sichtbar, über die ganze Ausgabe, mit Fokus."""
+    ws = [w for w in windows() if w["pid"] == pid]
+    return (pid is not None and len(ws) == 1 and not ws[0]["scratch"] and ws[0]["rect"] == ausgabe()
+            and ws[0]["focused"] and list(sichtbar()) == [pid])
+
+
+def zustand(tok):
+    st, z = api("GET", "/api/einrichtung", tok)
+    return z if st == 200 else None
+
+
+def zone():
+    return sh(["timedatectl", "show", "-p", "Timezone", "--value"])[1].strip()
+
+
+def dropin(an):
+    if an:
+        os.makedirs(DROPIN_DIR, exist_ok=True)
+        with open(DROPIN, "w") as f:
+            f.write("[Service]\nEnvironment=ONEHUMANITY_TESTSCHALTER_OHNE_LAN=1\n")
+    elif os.path.exists(DROPIN):
+        os.unlink(DROPIN)
+    sh(["systemctl", "daemon-reload"], check_rc=True)
+
+
+def merker_weg():
+    try:
+        os.unlink(MERKER)
+    except FileNotFoundError:
+        pass
+
+
+def vorher():
+    e = lesen(EINST) or {}
+    z = zone()
+    return {"sprache": e.get("sprache", "de"), "tastatur": e.get("tastatur"), "hintergrund": e.get("hintergrund"),
+            "akzent": e.get("akzent"), "leiste": e.get("leiste"), "zone": "UTC" if z in ("Etc/UTC", "UTC") else z}
+
+
+# --- Ablauf ------------------------------------------------------------------------------------------------
+def ablauf():
+    # 1. Eine Kachel offen, dann Merker weg und neu starten (die Kachel kommt aus zuletzt.json zurück)
+    restart_service()
+    ctl("open", A)
+    check("Kachel A offen und gespeichert",
+          wait_until(lambda: [t["url"] for o in (lesen(ZULETZT) or {}).get("outputs", []) for t in o["tiles"]] == [A],
+                     10))
+    dropin(True)
+    merker_weg()
+    restart_service(keep_state=True, wait_shell=False)
+    pid = wait_until(einr_pid, 30)
+    check("Erster Start: Einrichtungs-Seite läuft (eigener Prozess)", pid)
+    check("nur die Einrichtung sichtbar (ganze Ausgabe, Fokus)", wait_until(lambda: nur(einr_pid()), 20),
+          sichtbar())
+    check("Leiste läuft, liegt aber verdeckt", wait_until(lambda: any(
+        w["scratch"] for w in windows() if w["pid"] in shell_pids()), 10))
+    check("Kachel A wiederhergestellt, aber verdeckt", wait_until(kachel_verdeckt, 15), tiles())
+    rc, out, _ = sh(["journalctl", "-u", SERVICE, "-b", "-o", "cat", "--no-pager", "-n", "200"])
+    check("Protokoll: Erster Start mit Einrichtung", "Erster Start: Einrichtung" in out)
+    time.sleep(1.0)                                         # Seite geladen und gezeichnet
+    screenshot("s10-1-sprache")
+
+    tok = token_von(einr_pid(), "/einrichtung")
+    shell = shell_token()
+    z = zustand(tok)
+    check("GET /api/einrichtung (Rolle einrichtung)", z is not None and z["aktiv"] and not z["fertig"], z)
+    check("Testschalter: WLAN-Schritt, kein Kabel", z and z["schritte"][:2] == ["sprache", "wlan"]
+          and z["netz"]["lan"] is False, z and z["schritte"])
+    st, kopf, _ = http("GET", "/einrichtung")
+    check("Seite mit strenger CSP", st == 200 and "script-src 'self'" in kopf.get("Content-Security-Policy", ""))
+
+    # 2. Rechte während der Einrichtung
+    rc, r = befehl("kachel.oeffnen", "url=" + TEST + "/B.html")
+    check("CLI (Tastenkürzel): 423 setup_running", rc != 0 and fehlercode(r) == "setup_running", r)
+    st, r = api("POST", "/api/befehle/layout.setzen", shell, {"layout": "full"})
+    check("Leiste: 423 setup_running", st == 423 and fehlercode(r) == "setup_running", (st, r))
+    st, r = api("POST", "/api/befehle/kachel.oeffnen", tok, {"url": TEST + "/B.html"})
+    check("Einrichtungs-Seite: fremder Befehl 403", st == 403, st)
+    st, r = api("GET", "/api/state", tok)
+    check("Einrichtungs-Seite: /api/state 403", st == 403, st)
+    check("keine zweite Kachel", len(tiles()) == 1, tiles())
+
+    # 3. Sprache: Pfeil rechts = English (Tastatur folgt: us), Pfeil links = Deutsch (de), Enter = Weiter
+    key("-k", "Right")
+    z = wait_until(lambda: (lambda x: x if x and x["sprache"] == "en" and x["tastatur"] == "us" else None)(
+        zustand(tok)), 5)
+    check("Pfeil rechts: English, Tastatur folgt (us)", z, zustand(tok))
+    time.sleep(0.5)
+    screenshot("s10-2-sprache-englisch")
+    key("-k", "Left")
+    z = wait_until(lambda: (lambda x: x if x and x["sprache"] == "de" and x["tastatur"] == "de" else None)(
+        zustand(tok)), 5)
+    check("Pfeil links: Deutsch, Tastatur de", z, zustand(tok))
+    key("-k", "Return")
+
+    # 4. WLAN: kein Gerät in der VM → Hinweis, Überspringen (Fokus liegt auf dem Knopf)
+    time.sleep(1.5)                                         # Suche fragt den root-Dienst
+    screenshot("s10-3-wlan")
+    sync_vorher = os.stat(SYNCHRON).st_mtime if os.path.exists(SYNCHRON) else None
+    key("-k", "Return")
+
+    # 5. Zeit: einmal NTP (timesyncd neu), Zone suchen ("zurich") und wählen, Enter = Weiter
+    check("Zeit aus dem Netz geholt (timesyncd abgeglichen)", wait_until(
+        lambda: os.path.exists(SYNCHRON) and os.stat(SYNCHRON).st_mtime != sync_vorher, 25),
+        "kein neuer Abgleich")
+    z = zustand(tok)
+    check("Vorschlag zur Tastatur: Europe/Berlin", z and z["zeit"]["vorschlag"] == "Europe/Berlin",
+          z and z["zeit"])
+    time.sleep(1.0)
+    screenshot("s10-4-zeit")
+    key("-M", "shift", "-k", "Tab", "-k", "Tab", "-m", "shift")   # Weiter → Zurück → Ändern
+    key("-k", "Return")                                     # Ändern: Suchfeld
+    key("zurich")
+    time.sleep(0.5)
+    screenshot("s10-5-zone-suchen")
+    key("-k", "Return")                                     # erster Treffer
+    check("Zeitzone Europe/Zurich gesetzt (timedatectl)", wait_until(lambda: zone() == "Europe/Zurich", 10), zone())
+    key("-k", "Return")                                     # Weiter
+
+    # 6. Passwort: verschieden → bleibt; gleich → gesetzt
+    key(PW, "-k", "Return", "falsch10", "-k", "Return")
+    time.sleep(1.0)
+    check("verschiedene Passwörter: keins gesetzt", not os.path.exists(SPERRE) and not zustand(tok)["passwort"])
+    screenshot("s10-6-passwort-verschieden")
+    key(PW, "-k", "Return")                                 # zweites Feld (geleert, mit Fokus)
+    check("Passwort gesetzt", wait_until(lambda: zustand(tok)["passwort"], 8))
+
+    # 7. Super+L mitten drin: nur die Sperr-Seite; mit dem Passwort entsperren → die Einrichtung geht weiter
+    key("-M", "logo", "-k", "l", "-m", "logo")
+    sp = wait_until(lambda: seite_pid("/sperre"), 5)
+    check("Super+L sperrt auch während der Einrichtung", wait_until(lambda: nur(seite_pid("/sperre")), 10),
+          sichtbar())
+    time.sleep(1.0)
+    key(PW, "-k", "Return")
+    check("entsperrt: wieder nur die Einrichtung", wait_until(lambda: nur(einr_pid()), 10), sichtbar())
+    check("Sperr-Seite läuft weiter (versteckt)", sp and seite_pid("/sperre") == sp)
+    check("Einrichtung läuft noch", (state() or {}).get("einrichtung") is True)
+
+    # 8. Darstellung: Pfeil rechts = Hell, Pfeil links = Dunkel (Standard schwarz/weiß), Enter = Weiter
+    key("-k", "Right")
+    check("Pfeil rechts: Hell (Hintergrund weiß, Leiste weiß)", wait_until(
+        lambda: (lesen(EINST) or {}).get("hintergrund") == "#ffffff"
+        and ((lesen(EINST) or {}).get("leiste") or {}).get("farbe") == "#ffffff", 5), lesen(EINST))
+    screenshot("s10-7-darstellung")
+    key("-k", "Left")
+    check("Pfeil links: Dunkel (schwarz/weiß)", wait_until(
+        lambda: (lesen(EINST) or {}).get("hintergrund") == "#000000"
+        and (lesen(EINST) or {}).get("akzent") == "#ffffff", 5), lesen(EINST))
+    key("-k", "Return")
+    time.sleep(0.5)
+    screenshot("s10-8-fertig")
+
+    # 9. Fertig: Enter → Desktop
+    key("-k", "Return")
+    check("Einrichtung beendet (state)", wait_until(lambda: (state() or {}).get("einrichtung") is False, 10))
+    check("Seite beendet", wait_until(lambda: einr_pid() is None, 10), einr_pid())
+    m = lesen(MERKER)
+    st = os.lstat(MERKER) if os.path.exists(MERKER) else None
+    check("Merker geschrieben: 0600, gehört one",
+          m == {"version": 1, "fertig": True} and st and st.st_uid == ONE.pw_uid
+          and stat.S_IMODE(st.st_mode) == 0o600 and not stat.S_ISLNK(st.st_mode), (m, st))
+    check("Desktop: Kachel A und Leiste sichtbar", wait_until(lambda: len(sichtbar()) >= 2 and any(
+        p in shell_pids() for p in sichtbar()), 10), sichtbar())
+    rc, r = befehl("layout.setzen", "halves")
+    check("Befehle gehen wieder", rc == 0, r)
+    time.sleep(1.0)
+    screenshot("s10-9-desktop")
+
+    # 10. Neustart ohne Schalter: keine Einrichtung. Das Passwort aus der Einrichtung gilt: Start gesperrt
+    dropin(False)
+    restart_service(keep_state=True)
+    time.sleep(2.0)
+    check("Neustart mit Merker: keine Einrichtung", einr_pid() is None and not (state() or {}).get("einrichtung"))
+    check("Passwort aus der Einrichtung: Start gesperrt", (state() or {}).get("gesperrt") is True, state())
+    rc, r = befehl("sperre.entsperren", "passwort=" + PW)
+    check("entsperrt mit dem Passwort aus der Einrichtung",
+          rc == 0 and wait_until(lambda: not (state() or {}).get("gesperrt"), 5), r)
+
+    # 11. Erneut starten aus den Einstellungen (Rolle einstellungen) – ohne Schalter: kein WLAN-Schritt
+    befehl("einstellungen.oeffnen", "bereich=sprache")
+    est = wait_until(lambda: token_von(seite_pid("/einstellungen"), "/einstellungen"), 15)
+    st, _, raw = http("GET", "/einstellungen")
+    check("Einstellungen: Knopf „Erneut starten“", st == 200 and b'id="einrichtung-starten"' in raw)
+    if est:
+        st, r = api("POST", "/api/befehle/einrichtung.starten", est, {})
+        check("einrichtung.starten (Rolle einstellungen)", st == 200 and r.get("ergebnis") == {"einrichtung": True},
+              (st, r))
+    else:
+        rc, r = befehl("einrichtung.starten")
+        check("einrichtung.starten (CLI)", rc == 0, r)
+    check("erneut: nur die Einrichtung sichtbar", wait_until(lambda: nur(einr_pid()), 20), sichtbar())
+    tok = token_von(einr_pid(), "/einrichtung")
+    z = wait_until(lambda: zustand(tok), 5)
+    check("ohne Schalter: kein WLAN-Schritt (Kabel steckt)",
+          z and "wlan" not in z["schritte"] and z["netz"]["lan"] is True, z and z["schritte"])
+    check("erneut: Sprache, Tastatur und Passwort von vorhin",
+          z and (z["sprache"], z["tastatur"], z["passwort"]) == ("de", "de", True), z)
+    time.sleep(1.0)
+    screenshot("s10-10-erneut")
+    rc, r = befehl("einrichtung.abschliessen")
+    check("abschließen über die CLI", rc == 0 and wait_until(lambda: einr_pid() is None, 10), r)
+
+
+def kachel_verdeckt():
+    ts = tiles()
+    if len(ts) != 1:
+        return False
+    w = window_of_tile(list(ts)[0])
+    return w is not None and w["scratch"]
+
+
+def aufraeumen(alt):
+    dropin(False)
+    try:
+        if (state() or {}).get("gesperrt"):
+            befehl("sperre.entsperren", "passwort=" + PW)
+        if (state() or {}).get("einrichtung"):
+            befehl("einrichtung.abschliessen")
+        befehl("passwort.entfernen", "alt=" + PW)
+        befehl("sprache.setzen", "sprache=" + alt["sprache"])
+        if alt["tastatur"]:
+            befehl("tastatur.setzen", "layout=" + alt["tastatur"])
+        if alt["hintergrund"] and alt["akzent"]:
+            befehl("darstellung.setzen", "hintergrund=" + alt["hintergrund"], "akzent=" + alt["akzent"])
+        if alt["leiste"] is None:
+            befehl("leiste.zuruecksetzen")
+        elif "farbe" in alt["leiste"]:
+            befehl("leiste.setzen", "farbe=" + alt["leiste"]["farbe"])
+        if alt["zone"] and zone() not in (alt["zone"], "Etc/" + alt["zone"]):
+            befehl("zeitzone.setzen", "zone=" + alt["zone"])
+    except Exception as e:      # noqa: BLE001 – Aufräumen soll nie den Bericht verdecken
+        info("Aufräumen über die CLI: %s" % e)
+    if not os.path.exists(MERKER):
+        sh(["runuser", "-u", "one", "--", "sh", "-c",
+            'umask 077; printf "%s" \'{"version": 1, "fertig": true}\' > "$1.neu" && mv -f "$1.neu" "$1"',
+            "sh", MERKER])
+    clear_zuletzt()
+    restart_service()
+    e = lesen(EINST) or {}
+    check("aufgeräumt: Merker da, kein Passwort, keine Einrichtung, Sprache/Tastatur/Zone wie vorher",
+          lesen(MERKER) == {"version": 1, "fertig": True} and not os.path.exists(SPERRE)
+          and not (state() or {}).get("einrichtung") and e.get("sprache") == alt["sprache"]
+          and e.get("tastatur") == alt["tastatur"] and zone() in (alt["zone"], "Etc/" + alt["zone"]),
+          (lesen(MERKER), e, zone()))
+
+
+def main():
+    print("S10 – Einrichtung beim ersten Start")
+    start_probe_server()
+    restart_service()
+    alt = vorher()
+    info("vorher: %s" % json.dumps(alt, sort_keys=True))
+    try:
+        ablauf()
+    finally:
+        aufraeumen(alt)
+    finish()
+
+
+if __name__ == "__main__":
+    main()

@@ -78,6 +78,16 @@ done
 chown one:one "$H/.cache"
 chmod 0700 "$H/.cache"
 
+# Einrichtung beim ersten Start (Schritt 10): Ohne Merker beginnt die Sitzung mit ihr. Im Profil dev setzt
+# install.sh den Merker, damit die automatischen Tests den Desktop vorfinden (test_einrichtung.py löscht ihn
+# gezielt). Im Profil user bleibt er aus: Der erste Start zeigt die Einrichtung. Geschrieben als one (kein root
+# im Ordner von one: ein Symlink dort könnte sonst eine fremde Datei treffen).
+if [ "$PROFIL" = dev ]; then
+  runuser -u one -- sh -c 'umask 077; f="$1"; [ -e "$f" ] || [ -L "$f" ] || \
+    { printf "%s" "{\"version\": 1, \"fertig\": true}" > "$f.neu" && mv -f "$f.neu" "$f"; }' \
+    sh "$H/.local/state/onehumanity-os/einrichtung.json"
+fi
+
 # --- Profil user: kein SSH, keine Konsolen-Logins --------------------------
 if [ "$PROFIL" = user ]; then
   systemctl mask ssh.service ssh.socket
