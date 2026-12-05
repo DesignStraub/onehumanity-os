@@ -169,6 +169,85 @@ def sauber_melden(einstellungen, version, versuche=2, pause=0.5, timeout=1.0):
     return _an_starter_melden(einstellungen, "update.sauber", version, "sauber beendet", versuche, pause, timeout)
 
 
+class Beenden(BaseException):
+    """Erstes SIGTERM/SIGINT: bricht im Haupt-Thread das Warten auf Sway ab; geordnet_beenden übernimmt.
+    BaseException wie KeyboardInterrupt: kein `except Exception` fängt es ab."""
+
+
+class Signale:
+    """SIGTERM und SIGINT. Der Handler merkt sich nur das Signal (keine Locks, kein Warten). Solange der Haupt-Thread
+    auf Sway wartet (abbrechen), wirft das erste Signal Beenden; danach bricht keins mehr etwas ab."""
+
+    def __init__(self):
+        self.empfangen = []
+        self.abbrechen = True
+
+    def einrichten(self):
+        signal.signal(signal.SIGTERM, self._handler)
+        signal.signal(signal.SIGINT, self._handler)
+
+    def _handler(self, sig, _frm):
+        self.empfangen.append(sig)
+        if self.abbrechen:
+            self.abbrechen = False
+            raise Beenden()
+
+
+def _schritt(name, fn, *args):
+    """Ein Schritt des Beendens: ein Fehler darf die folgenden Schritte nicht verhindern."""
+    try:
+        return fn(*args)
+    except Exception:
+        log.exception("Beenden: %s fehlgeschlagen", name)
+        return None
+
+
+def webviews_abwarten(prozesse, frist):
+    """Wartet höchstens frist Sekunden (zusammen), bis alle Webviews samt Kindern beendet und ihre Profile gelöscht
+    sind (tiles.WebviewProcess.warten). Gibt die Zahl der nicht beendeten zurück."""
+    ende = time.monotonic() + frist
+    return len([p for p in prozesse if not p.warten(max(0.0, ende - time.monotonic()))])
+
+
+# Höchstdauer der Schritte von geordnet_beenden in Sekunden. TimeoutStopSec der Units liegt darüber (Unit-Test).
+BEENDEN_WEBVIEWS_S = 8.0
+BEENDEN_EBENE_S = 1.0           # je Stufe: stdin zu, SIGTERM, SIGKILL
+BEENDEN_SWAY_S = 5.0
+BEENDEN_HOECHSTENS_S = BEENDEN_WEBVIEWS_S + 3 * BEENDEN_EBENE_S + BEENDEN_SWAY_S
+
+
+def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, webviews_s=BEENDEN_WEBVIEWS_S,
+                     ebene_s=BEENDEN_EBENE_S, sway_s=BEENDEN_SWAY_S):
+    """Beenden auf SIGTERM (Neustart, Herunterfahren, systemctl stop). Die Units setzen KillMode=mixed: systemd
+    schickt SIGTERM nur dem Daemon und beendet erst nach dessen Ende, was noch übrig ist (SIGKILL). Reihenfolge:
+      1. letzten Stand sichern, solange Sway und alle Kacheln laufen (bisher bekamen alle das Signal zugleich; war
+         Sway schneller, fehlte die Änderung der letzten Sekunde);
+      2. alle Webviews schließen (höflich, dann SIGTERM) und warten, bis ihre Prozesse weg und die Profile gelöscht
+         sind – ab hier startet der Kern nichts mehr neu;
+      3. die System-Ebene (endet selbst, kein Rückfall, kein Neustart);
+      4. Sway.
+    Gibt den Exit-Code von Sway zurück (None, wenn es nach sway_s noch läuft; dann beendet es systemd)."""
+    _schritt("Stand sichern", zuletzt.sauber_beenden)
+    prozesse = _schritt("Webviews schließen", core.shutdown, True) or []
+    offen = _schritt("Webviews abwarten", webviews_abwarten, prozesse, webviews_s)
+    if offen:
+        log.warning("Beenden: %d von %d Webviews nach %.0f s nicht beendet", offen, len(prozesse), webviews_s)
+    _schritt("System-Ebene beenden", ebene.stop, ebene_s)
+    _schritt("Sway beenden", comp.stop)
+    code = _schritt("auf Sway warten", comp.wait, sway_s)
+    if code is None:
+        log.warning("Beenden: Sway läuft nach %.0f s noch – systemd beendet es", sway_s)
+    try:
+        reste = sorted(os.listdir(profile)) if profile else []
+    except OSError:
+        reste = []
+    if reste:
+        log.warning("Beenden: Profile nicht gelöscht: %s", ", ".join(reste[:20]))
+    log.info("Beendet: %d Webviews, %s, Sway Code %s", len(prozesse),
+             "Profile gelöscht" if not reste else "%d Profile übrig" % len(reste), code)
+    return code
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s %(levelname)s: %(message)s", stream=sys.stderr)
     meine_version = eigene_version()        # Updater U3: gleich beim Start, bevor sich 'aktuell' ändern kann
@@ -498,26 +577,27 @@ def main():
     zuletzt.wiederherstellen()
     zuletzt.starten()
 
-    angehalten = []
-
-    def _term(_sig, _frm):
-        # Sauberes Ende: Stand sichern, solange alle Kacheln noch da sind; Startzähler zurück.
-        angehalten.append(_sig)
-        zuletzt.sauber_beenden()
-        comp.stop()
-
-    signal.signal(signal.SIGTERM, _term)
-    signal.signal(signal.SIGINT, _term)
-    code = comp.wait()
-    log.info("Sway beendet (Code %s)", code)
-    zuletzt.halt()
-    ebene.stop()
-    core.shutdown()
+    signale = Signale()
+    try:
+        signale.einrichten()
+        code = comp.wait()
+        signale.abbrechen = False
+    except Beenden:
+        # Sauberes Ende (SIGTERM von systemd, KillMode=mixed): Sway und alle Kacheln laufen noch.
+        log.info("Signal %d: Sitzung wird geordnet beendet", signale.empfangen[0])
+        code = geordnet_beenden(zuletzt, core, ebene, comp, profiles)
+    else:
+        # Sway endete von selbst (Absturz oder exit): nichts mehr sichern – die Kacheln enden gerade mit, der
+        # gespeicherte Stand bliebe sonst leer. Was noch läuft, ohne Neustart beenden.
+        log.info("Sway beendet (Code %s)", code)
+        zuletzt.halt()
+        prozesse = _schritt("Webviews beenden", core.shutdown) or []
+        _schritt("System-Ebene beenden", ebene.stop)
+        _schritt("Webviews abwarten", webviews_abwarten, prozesse, 5.0)
     tcp.shutdown()
     unix.shutdown()
-    # Beim Anhalten (systemctl stop, Neustart, Ausschalten) schickt systemd SIGTERM an alle Prozesse der
-    # Sitzung zugleich: Sway endet dann mit -15, oft bevor unser "exit" ankommt. Das ist kein Absturz.
-    return 0 if code == 0 or angehalten or code == -signal.SIGTERM else 1
+    # Wird Sway von außen mit SIGTERM beendet, ist das kein Absturz.
+    return 0 if code == 0 or signale.empfangen or code == -signal.SIGTERM else 1
 
 
 if __name__ == "__main__":

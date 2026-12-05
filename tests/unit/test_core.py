@@ -13,12 +13,17 @@ class FakeProc:
         self.key, self.url, self.on_exit, self.on_url = key, url, on_exit, on_url
         self.pid = None
         self.stopping = False
+        self.polite = None
 
     def start(self):
         self.pid = next(_pids)
 
     def stop(self, polite=0.0, grace=3.0):
         self.stopping = True
+        self.polite = polite
+
+    def warten(self, timeout):
+        return self.stopping
 
 
 class FakeComp(Compositor):

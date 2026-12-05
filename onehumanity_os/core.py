@@ -2119,19 +2119,27 @@ class Core(EventHandler):
             self.eigene_layouts.schreiben()
         return {"loaded": True, "tiles": opened}
 
-    def shutdown(self):
+    def shutdown(self, hoeflich=False, frist=2.0):
+        """Ende der Sitzung: ab jetzt nichts mehr neu anordnen oder neu starten (shutting_down) und alle Webviews
+        beenden – Kacheln, Leisten, Suche, Sperr-Seite, Einrichtung. hoeflich (Sway läuft noch): erst über den
+        Compositor schließen lassen, nach `frist` Sekunden SIGTERM. Gibt die Prozesse zurück (zum Warten)."""
         with self.lock:
             self.shutting_down = True
             self._pruefen.set()          # Nachkontrolle-Thread endet
-            for t in self.tiles.values():
-                t.proc.stop()
-            for s in self.shells.values():
-                if s.proc:
-                    s.proc.stop()
-            if self.suche is not None and self.suche.proc:
-                self.suche.proc.stop()
-            if self.sperre_view is not None and self.sperre_view.proc:
-                self.sperre_view.proc.stop()
-            if self.einrichtung_view is not None and self.einrichtung_view.proc:
-                self.einrichtung_view.proc.stop()
+            ansichten = list(self.tiles.values()) + list(self.shells.values())
+            ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view) if v is not None]
+            prozesse = []
+            for v in ansichten:
+                if not v.proc:
+                    continue
+                polite = 0.0
+                if hoeflich and v.win is not None:
+                    try:
+                        self.comp.close(v.win)
+                        polite = frist
+                    except Exception as e:  # Compositor antwortet nicht: gleich SIGTERM
+                        log.warning("Fenster %s nicht über den Compositor geschlossen: %s", v.win, e)
+                v.proc.stop(polite=polite)
+                prozesse.append(v.proc)
             self._bump()
+            return prozesse

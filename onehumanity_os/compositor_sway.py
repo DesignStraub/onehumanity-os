@@ -125,8 +125,11 @@ class SwayCompositor(Compositor):
             raise RuntimeError("kein Wayland-Socket gefunden")
         self.wayland_display = new[0]
 
-    def wait(self):
-        return self.proc.wait()
+    def wait(self, timeout=None):
+        try:
+            return self.proc.wait(timeout)
+        except subprocess.TimeoutExpired:
+            return None
 
     def rebase_pointer(self):
         try:

@@ -43,8 +43,9 @@ class Compositor:
         """Startet den Compositor und wartet, bis er bereit ist."""
         raise NotImplementedError
 
-    def wait(self):
-        """Blockiert, bis der Compositor beendet ist. Rückgabe: Exit-Code."""
+    def wait(self, timeout=None):
+        """Blockiert, bis der Compositor beendet ist (mit timeout höchstens so viele Sekunden).
+        Rückgabe: Exit-Code; None, wenn er nach timeout noch läuft."""
         raise NotImplementedError
 
     def stop(self):
