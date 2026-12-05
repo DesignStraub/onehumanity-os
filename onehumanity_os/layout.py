@@ -1,8 +1,9 @@
 """Layout-Engine: reine Funktionen, kennt keinen Compositor.
 
-Ein Format für alle Layouts (E5): Jede Ausgabe hat ein Raster von 12 × 12 Einheiten.
-Ein Layout ist eine Liste von Rechtecken (x, y, Breite, Höhe) in ganzen Einheiten.
-Die fünf Standard-Layouts sind so beschrieben; eigene Layouts (Editor) kommen dazu.
+Ein Format für alle Layouts (E5): Ein Layout ist eine Liste von Rechtecken (x, y, Breite, Höhe) in ganzen
+Einheiten eines quadratischen Rasters über der Fläche. Standard ist das Raster 12 × 12 (Standard-Layouts,
+Editor, ältere Dateien). Aufteilungen, die per Ziehen angepasst wurden (Schritt 9), liegen im feinen Raster
+48 × 48 – das Raster gehört zum Layout (Definition), beide gelten nebeneinander.
 
 Eingabe: Layout-Name, Fläche (Rechteck in Pixeln), Kacheln (id + Feld).
 Ausgabe: Rechteck je Kachel. Felder überlappen nie. Eigene Layouts dürfen Lücken haben.
@@ -10,14 +11,18 @@ Ausgabe: Rechteck je Kachel. Felder überlappen nie. Eigene Layouts dürfen Lüc
 Mehr Kacheln als Felder: weitere Desktops (seiten, anordnen) – je volle Gruppe ein Desktop im Layout,
 ein Rest je Kachel ein Einzel-Desktop. Sichtbar ist genau ein Desktop je Ausgabe.
 
+Teilungen (teilungen, spielraum, verschiebe, griffe): Grenzen zwischen Feldern, die sich verschieben lassen.
+Daraus zeichnet die System-Ebene ihre Griffe; der Kern schiebt damit die Aufteilung, die gerade angepasst wird
+(ENTWURF – nie gespeichert, nie gelistet, kein gültiger Name für eigene Layouts).
+
 Altes Reiter-Modell (mehrere Kacheln übereinander in einem Feld): effective_slot, next_free_slot und
 arrange nutzt der Daemon seit G nicht mehr. Sie bleiben mit ihren Tests stehen, bis sie aufgeräumt werden.
 
 Darstellung: Kacheln sind schwebende Fenster mit exakter Position, die nur der Daemon setzt
 (compositor_sway.py). Sways Tiling kann nur Anordnungen abbilden, die durch fortlaufendes
 Teilen entstehen (z. B. kein "Windrad" aus vier Rechtecken um ein Mittelfeld); mit exakten
-Positionen geht jede gültige Rechteck-Anordnung. Nutzer können Fenster nicht frei ziehen oder
-in der Größe ändern – nur Kacheln zwischen Feldern tauschen (Alt+Ziehen).
+Positionen geht jede gültige Rechteck-Anordnung. Nutzer können Fenster nicht frei ziehen –
+nur Kacheln zwischen Feldern tauschen (Alt+Ziehen) und die Teilungen einer Aufteilung verschieben.
 """
 from __future__ import annotations
 
@@ -25,15 +30,27 @@ import re
 from collections import namedtuple
 from fractions import Fraction as F
 
-RASTER = 12
-MIN_SEITE = 2       # jedes Feld mindestens 2 × 2 Einheiten
+RASTER = 12         # Standard-Raster (Standard-Layouts, Editor, ältere Dateien)
+FEIN = 48           # feines Raster für per Ziehen angepasste Aufteilungen (Schritte von 1/48 der Fläche)
+RASTER_ERLAUBT = (RASTER, FEIN)
+MIN_SEITE = 2       # jedes Feld mindestens 2 × 2 Einheiten im Raster 12 (1/6 der Fläche; fein: 8 × 8)
 MAX_SLOTS = 9       # höchstens 9 Felder pro Layout
 MAX_EIGENE = 32     # höchstens so viele eigene Layouts
+ENTWURF = "~entwurf"  # Aufteilung, die gerade angepasst wird (intern; "~" ist in Namen nicht erlaubt)
 
 Rect = namedtuple("Rect", "x y w h")
 Placement = namedtuple("Placement", "rect slot visible")
 # Desktops (Seiten): wie Placement, dazu die Seite, auf der die Kachel liegt
 Platz = namedtuple("Platz", "rect slot visible seite")
+# Ein Layout: Raster und Felder (x, y, w, h) in dessen Einheiten
+Definition = namedtuple("Definition", "raster felder")
+# Teilung: achse "x" = senkrechte Linie bei x = pos von y = von bis y = bis; achse "y" = waagrechte Linie bei
+# y = pos von x = von bis x = bis. vorne: anliegende Felder links bzw. oben, hinten: rechts bzw. unten
+# (Indizes). Eine Seite darf leer sein (Lücke in einem eigenen Layout).
+Teilung = namedtuple("Teilung", "achse pos von bis vorne hinten")
+# Griff in Pixeln: linie = Mitte des Abstands zwischen den Feldern, von/bis = Länge entlang der Felder,
+# stufen = erlaubte Lagen [[Einheit, Pixel], …] (dazwischen rastet der Griff ein)
+Griff = namedtuple("Griff", "nr achse linie von bis stufen")
 
 # Standard-Layouts in Einheiten (x, y, w, h). Reihenfolge = Füllreihenfolge für "nächstes freies Feld".
 STANDARD = {
@@ -45,7 +62,8 @@ STANDARD = {
 }
 LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…5)
 
-_eigene = {}                      # eigene Layouts: Name -> [(x, y, w, h)] (vom Daemon registriert)
+_eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
+_entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$")
 
 
@@ -53,17 +71,32 @@ class LayoutFehler(ValueError):
     pass
 
 
-def felder(layout):
-    """Rechtecke (Einheiten) eines bekannten Layouts."""
+def _ganz(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _definition(layout):
     if isinstance(layout, str):
         if layout in STANDARD:
-            return STANDARD[layout]
-        if layout in _eigene:
-            return _eigene[layout]
+            return Definition(RASTER, STANDARD[layout])
+        d = _eigene.get(layout) or _entwuerfe.get(layout)
+        if d is not None:
+            return d
     raise ValueError("unbekanntes Layout: %r" % (layout,))
 
 
+def felder(layout):
+    """Rechtecke (Einheiten seines Rasters) eines bekannten Layouts."""
+    return _definition(layout).felder
+
+
+def raster_von(layout):
+    """Raster eines bekannten Layouts (12 oder 48)."""
+    return _definition(layout).raster
+
+
 def bekannt(layout):
+    """Standard- oder eigenes Layout (der Entwurf zählt nicht: ihn kann niemand setzen)."""
     return isinstance(layout, str) and (layout in STANDARD or layout in _eigene)
 
 
@@ -73,25 +106,37 @@ def namen():
 
 
 def eigene():
-    return {n: list(v) for n, v in _eigene.items()}
+    return {n: list(d.felder) for n, d in _eigene.items()}
 
 
-def pruefe_felder(rects):
+def min_seite(raster=RASTER):
+    """Kleinste Feldseite in Einheiten des Rasters (immer 1/6 der Fläche)."""
+    return MIN_SEITE * raster // RASTER
+
+
+def _pruefe_raster(raster):
+    if not _ganz(raster) or raster not in RASTER_ERLAUBT:
+        raise LayoutFehler("raster: %s erwartet" % " oder ".join(str(r) for r in RASTER_ERLAUBT))
+    return raster
+
+
+def pruefe_felder(rects, raster=RASTER):
     """Prüfregeln für ein Layout. Rückgabe: bereinigte Liste von Tupeln. Wirft LayoutFehler."""
+    _pruefe_raster(raster)
+    m = min_seite(raster)
     if not isinstance(rects, (list, tuple)):
         raise LayoutFehler("Felder: Liste erwartet")
     if not 1 <= len(rects) <= MAX_SLOTS:
         raise LayoutFehler("1 bis %d Felder erlaubt (sind %d)" % (MAX_SLOTS, len(rects)))
     out = []
     for i, r in enumerate(rects):
-        if not isinstance(r, (list, tuple)) or len(r) != 4 or \
-                not all(isinstance(v, int) and not isinstance(v, bool) for v in r):
+        if not isinstance(r, (list, tuple)) or len(r) != 4 or not all(_ganz(v) for v in r):
             raise LayoutFehler("Feld %d: vier ganze Zahlen (x, y, Breite, Höhe) erwartet" % (i + 1))
         x, y, w, h = r
-        if x < 0 or y < 0 or x + w > RASTER or y + h > RASTER:
-            raise LayoutFehler("Feld %d liegt nicht im Raster %d × %d" % (i + 1, RASTER, RASTER))
-        if w < MIN_SEITE or h < MIN_SEITE:
-            raise LayoutFehler("Feld %d ist kleiner als %d × %d Einheiten" % (i + 1, MIN_SEITE, MIN_SEITE))
+        if x < 0 or y < 0 or x + w > raster or y + h > raster:
+            raise LayoutFehler("Feld %d liegt nicht im Raster %d × %d" % (i + 1, raster, raster))
+        if w < m or h < m:
+            raise LayoutFehler("Feld %d ist kleiner als %d × %d Einheiten" % (i + 1, m, m))
         for j, (ox, oy, ow, oh) in enumerate(out):
             if x < ox + ow and ox < x + w and y < oy + oh and oy < y + h:
                 raise LayoutFehler("Feld %d überlappt Feld %d" % (i + 1, j + 1))
@@ -99,9 +144,27 @@ def pruefe_felder(rects):
     return out
 
 
-def luecken(rects):
+def pruefe_definition(obj):
+    """Ein Layout aus einer Datei (layouts.json, Arbeitsraum): schlichte Liste von Feldern im Raster 12 (älteres
+    Format) oder {"raster": 12|48, "felder": [...]}. Rückgabe: Definition. Wirft LayoutFehler."""
+    if isinstance(obj, dict):
+        if set(obj) != {"raster", "felder"}:
+            raise LayoutFehler("genau die Schlüssel raster und felder erwartet")
+        raster = _pruefe_raster(obj["raster"])
+        return Definition(raster, pruefe_felder(obj["felder"], raster))
+    return Definition(RASTER, pruefe_felder(obj))
+
+
+def als_json(layout):
+    """Gegenstück zu pruefe_definition: Raster 12 als schlichte Liste (so lesen es auch ältere Versionen)."""
+    d = _definition(layout)
+    rects = [list(r) for r in d.felder]
+    return rects if d.raster == RASTER else {"raster": d.raster, "felder": rects}
+
+
+def luecken(rects, raster=RASTER):
     """Zahl der Einheiten, die kein Feld abdeckt (Hinweis im Editor; erlaubt)."""
-    return RASTER * RASTER - sum(w * h for _, _, w, h in rects)
+    return raster * raster - sum(w * h for _, _, w, h in rects)
 
 
 def felder_aus_text(text):
@@ -119,34 +182,64 @@ def pruefe_name(name):
     return name
 
 
-def registrieren(name, rects):
+def registrieren(name, rects, raster=RASTER):
     """Eigenes Layout anmelden (Aufrufer hält das Lock des Kerns)."""
     pruefe_name(name)
-    rects = pruefe_felder(rects)
+    rects = pruefe_felder(rects, raster)
     if name not in _eigene and len(_eigene) >= MAX_EIGENE:
         raise LayoutFehler("höchstens %d eigene Layouts" % MAX_EIGENE)
-    _eigene[name] = rects
+    _eigene[name] = Definition(raster, rects)
 
 
 def entfernen(name):
     _eigene.pop(name, None)
 
 
+def entwurf_setzen(rects, raster=FEIN):
+    """Die Aufteilung, die gerade angepasst wird (Name ENTWURF). Setzt nur der Kern; nie gespeichert."""
+    _entwuerfe[ENTWURF] = Definition(raster, pruefe_felder(rects, raster))
+
+
+def entwurf_weg():
+    _entwuerfe.pop(ENTWURF, None)
+
+
+def verfeinern(rects, raster, ziel=FEIN):
+    """Felder in ein feineres Raster umrechnen (ziel ist ein Vielfaches von raster)."""
+    if ziel % raster:
+        raise LayoutFehler("Raster %d lässt sich nicht in %d umrechnen" % (raster, ziel))
+    k = ziel // raster
+    return [tuple(v * k for v in r) for r in rects]
+
+
+def kuerzen(rects, raster):
+    """Gröbstes erlaubtes Raster, in dem die Felder genau liegen: (Raster, Felder). Liegt eine angepasste
+    Aufteilung wieder auf dem 12er-Raster, bleibt sie im einfachen Format (Editor, ältere Versionen)."""
+    for r in sorted(RASTER_ERLAUBT):
+        if r <= raster and raster % r == 0:
+            k = raster // r
+            if all(v % k == 0 for f in rects for v in f):
+                return r, [tuple(v // k for v in f) for f in rects]
+    return raster, [tuple(f) for f in rects]
+
+
 def bruchteile(layout):
     """Felder als Bruchteile [x0, y0, x1, y1] (für die Symbole der Leiste)."""
-    return [[x / RASTER, y / RASTER, (x + w) / RASTER, (y + h) / RASTER] for x, y, w, h in felder(layout)]
+    d = _definition(layout)
+    r = d.raster
+    return [[x / r, y / r, (x + w) / r, (y + h) / r] for x, y, w, h in d.felder]
 
 
 def _check_layout(layout):
     felder(layout)
 
 
-def _check_area(area):
+def _check_area(area, raster=RASTER):
     x, y, w, h = area
     for v in (x, y, w, h):
-        if not isinstance(v, int) or isinstance(v, bool):
+        if not _ganz(v):
             raise ValueError("Fläche muss aus ganzen Zahlen bestehen")
-    if w < RASTER or h < RASTER:
+    if w < raster or h < raster:
         raise ValueError("Fläche zu klein")
 
 
@@ -154,39 +247,153 @@ def slot_count(layout):
     return len(felder(layout))
 
 
-def _check_gap(gap, area):
-    if not isinstance(gap, int) or isinstance(gap, bool) or gap < 0 or gap % 2:
+def _check_gap(gap, area, raster=RASTER):
+    if not _ganz(gap) or gap < 0 or gap % 2:
         raise ValueError("Abstand muss eine gerade ganze Zahl >= 0 sein")
-    need = RASTER + gap * (RASTER // MIN_SEITE + 1)  # jede Einheit mindestens 1 Pixel
+    need = raster + gap * (raster // min_seite(raster) + 1)  # jede Einheit mindestens 1 Pixel
     if area[2] < need or area[3] < need:
         raise ValueError("Abstand zu groß für die Fläche")
+
+
+def _kante(a0, laenge, u, raster):
+    """Pixel der Rasterlinie u: abgerundet, so teilen sich Nachbarn dieselbe Kante (keine Lücken)."""
+    return a0 + int(F(u, raster) * laenge)  # int() rundet positive Brüche ab
+
+
+def _innen(area, gap):
+    g = gap // 2
+    return area[0] + g, area[1] + g, area[2] - gap, area[3] - gap
 
 
 def slot_rects(layout, area, gap=0):
     """Rechtecke aller Felder eines Layouts in der Fläche `area` (x, y, w, h).
 
-    Kanten werden aus Einheiten/12 mit Abrunden berechnet. Benachbarte Felder
+    Kanten werden aus Einheiten/Raster mit Abrunden berechnet. Benachbarte Felder
     teilen sich dieselbe Kante, daher entstehen weder Lücken noch Überlappungen.
     gap (gerade): Abstand in Pixeln zwischen den Feldern und zum Rand. Dazu wird
     die Fläche um gap/2 verkleinert und danach jedes Feld um gap/2 – so sind
     äußere und innere Abstände gleich groß.
     """
-    _check_layout(layout)
-    _check_area(area)
-    _check_gap(gap, area)
+    d = _definition(layout)
+    _check_area(area, d.raster)
+    _check_gap(gap, area, d.raster)
     g = gap // 2
-    ax, ay, aw, ah = area[0] + g, area[1] + g, area[2] - gap, area[3] - gap
-
-    def ex(u):
-        return ax + int(F(u, RASTER) * aw)  # int() rundet positive Brüche ab
-
-    def ey(u):
-        return ay + int(F(u, RASTER) * ah)
-
+    ax, ay, aw, ah = _innen(area, gap)
     out = []
-    for x, y, w, h in felder(layout):
-        left, top, right, bottom = ex(x), ey(y), ex(x + w), ey(y + h)
+    for x, y, w, h in d.felder:
+        left, top = _kante(ax, aw, x, d.raster), _kante(ay, ah, y, d.raster)
+        right, bottom = _kante(ax, aw, x + w, d.raster), _kante(ay, ah, y + h, d.raster)
         out.append(Rect(left + g, top + g, right - left - gap, bottom - top - gap))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Teilungen: Grenzen zwischen Feldern verschieben (Aufteilung anpassen, Schritt 9)
+# ---------------------------------------------------------------------------
+def _spannen(f, achse):
+    """(a0, a1, b0, b1): Ausdehnung quer zur Linie (a) und entlang der Linie (b)."""
+    x, y, w, h = f
+    return (x, x + w, y, y + h) if achse == "x" else (y, y + h, x, x + w)
+
+
+def teilungen(rects, raster=RASTER):
+    """Grenzen zwischen Feldern, die sich per Ziehen verschieben lassen (reine Ableitung aus den Feldern).
+
+    Auf jeder inneren Linie x = c (bzw. y = c) zählen die Abschnitte, an denen Felder anliegen (vorne endet
+    ein Feld bei c, hinten beginnt eines). Benachbarte Abschnitte bilden eine Teilung, wenn ein anliegendes Feld
+    über die Stelle zwischen ihnen hinwegreicht – sie können sich nur zusammen bewegen. Endet dort alles, sind
+    es zwei Teilungen: Viertel haben oben und unten je eine senkrechte, links und rechts je eine waagrechte.
+    Reihenfolge: senkrechte vor waagrechten, dann nach Lage. Rückgabe: [Teilung].
+    """
+    out = []
+    for achse in ("x", "y"):
+        linien = sorted({c for f in rects for c in _spannen(f, achse)[:2] if 0 < c < raster})
+        for c in linien:
+            anliegend = []          # (b0, b1, Index, vorne?)
+            for i, f in enumerate(rects):
+                a0, a1, b0, b1 = _spannen(f, achse)
+                if a1 == c:
+                    anliegend.append((b0, b1, i, True))
+                elif a0 == c:
+                    anliegend.append((b0, b1, i, False))
+            punkte = sorted({p for b0, b1, _i, _v in anliegend for p in (b0, b1)})
+            gruppen, offen = [], None
+            for p0, p1 in zip(punkte, punkte[1:]):
+                if not any(b0 <= p0 and p1 <= b1 for b0, b1, _i, _v in anliegend):
+                    offen = None                      # hier liegt nichts an: Teilung endet
+                    continue
+                if offen is not None and any(b0 < p0 < b1 for b0, b1, _i, _v in anliegend):
+                    offen[1] = p1                     # ein Feld reicht über p0: gehört dazu
+                else:
+                    offen = [p0, p1]
+                    gruppen.append(offen)
+            for von, bis in gruppen:
+                dabei = [(i, v) for b0, b1, i, v in anliegend if b0 < bis and b1 > von]
+                out.append(Teilung(achse, c, von, bis, sorted(i for i, v in dabei if v),
+                                   sorted(i for i, v in dabei if not v)))
+    return out
+
+
+def _versetzt(rects, t, pos):
+    """Felder, wenn Teilung t auf Lage pos liegt (ohne Prüfung)."""
+    d = pos - t.pos
+    out = list(rects)
+    for i in t.vorne:
+        x, y, w, h = rects[i]
+        out[i] = (x, y, w + d, h) if t.achse == "x" else (x, y, w, h + d)
+    for i in t.hinten:
+        x, y, w, h = rects[i]
+        out[i] = (x + d, y, w - d, h) if t.achse == "x" else (x, y + d, w, h - d)
+    return out
+
+
+def _gueltig(rects, raster):
+    try:
+        pruefe_felder(rects, raster)
+    except LayoutFehler:
+        return False
+    return True
+
+
+def spielraum(rects, raster, t):
+    """(kleinste, größte) Lage, auf die sich Teilung t schieben lässt; jede Lage dazwischen ist gültig
+    (Mindestgröße, Raster, keine Überlappung – wer weiter schiebt, verletzt sie nur mehr)."""
+    lo = hi = t.pos
+    while _gueltig(_versetzt(rects, t, lo - 1), raster):
+        lo -= 1
+    while _gueltig(_versetzt(rects, t, hi + 1), raster):
+        hi += 1
+    return lo, hi
+
+
+def verschiebe(rects, raster, nr, pos):
+    """Teilung nr (Index in teilungen()) auf Lage pos schieben, begrenzt auf ihren Spielraum.
+    Rückgabe: (neue Felder, tatsächliche Lage). Wirft LayoutFehler bei unbekannter Teilung."""
+    ts = teilungen(rects, raster)
+    if not _ganz(nr) or not 0 <= nr < len(ts):
+        raise LayoutFehler("Teilung %r gibt es nicht (%d vorhanden)" % (nr, len(ts)))
+    if not _ganz(pos):
+        raise LayoutFehler("Lage muss eine ganze Zahl sein")
+    t = ts[nr]
+    lo, hi = spielraum(rects, raster, t)
+    pos = max(lo, min(hi, pos))
+    return pruefe_felder(_versetzt(rects, t, pos), raster), pos
+
+
+def griffe(layout, area, gap=0):
+    """Griffe zum Ziehen in Pixeln (Fläche und Abstand wie slot_rects). Rückgabe: [Griff]."""
+    d = _definition(layout)
+    _check_area(area, d.raster)
+    _check_gap(gap, area, d.raster)
+    g = gap // 2
+    ax, ay, aw, ah = _innen(area, gap)
+    out = []
+    for nr, t in enumerate(teilungen(d.felder, d.raster)):
+        (q0, ql), (l0, ll) = ((ax, aw), (ay, ah)) if t.achse == "x" else ((ay, ah), (ax, aw))
+        lo, hi = spielraum(d.felder, d.raster, t)
+        out.append(Griff(nr, t.achse, _kante(q0, ql, t.pos, d.raster),
+                         _kante(l0, ll, t.von, d.raster) + g, _kante(l0, ll, t.bis, d.raster) - g,
+                         [[u, _kante(q0, ql, u, d.raster)] for u in range(lo, hi + 1)]))
     return out
 
 

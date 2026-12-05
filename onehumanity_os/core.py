@@ -152,6 +152,11 @@ class Core(EventHandler):
         self.gesperrt = False
         self.sperre_seq = 0          # zählt Sperren und Entsperren (die Sperr-Seite wartet darauf)
         self.auto_sperre_s = 0       # automatisch sperren nach so vielen Sekunden ohne Eingabe (0 = nie; Ebene meldet)
+        # Aufteilung anpassen (Schritt 9): {"ausgabe", "vorher" (Layout davor), "stand" (zählt jede Änderung)}
+        # oder None. Solange gilt auf dieser Ausgabe der Entwurf L.ENTWURF (feines Raster); Zustand und
+        # zuletzt.json nennen weiter "vorher" – ein Neustart mitten im Anpassen verliert nur den Entwurf.
+        self.anpassen = None
+        self._griffe_merk = None     # (Schlüssel, Griffe) – die Ebene fragt bei jedem _bump
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -181,10 +186,22 @@ class Core(EventHandler):
                 "fokus": fokus,
                 "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
             }
+            a = self.anpassen
+            if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
+                ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
             if self.gesperrt:
                 ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": []}
         return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben,
                 "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0}
+
+    def _griffe(self, o):
+        """Griffe des Entwurfs in Ausgabe-Koordinaten (gemerkt, bis sich Entwurf, Fläche oder Abstand ändern)."""
+        flaeche = Rect(0, 0, o.w, o.h - BAR_HEIGHT)
+        key = (tuple(L.felder(L.ENTWURF)), flaeche, self.gap)
+        if self._griffe_merk is None or self._griffe_merk[0] != key:
+            self._griffe_merk = (key, [{"nr": g.nr, "achse": g.achse, "linie": g.linie, "von": g.von, "bis": g.bis,
+                                        "stufen": g.stufen} for g in L.griffe(L.ENTWURF, flaeche, self.gap)])
+        return self._griffe_merk[1]
 
     def _ebene_senden(self):
         if self.ebene is None or self.shutting_down:
@@ -217,7 +234,7 @@ class Core(EventHandler):
                 return
             if gap is not None and gap != self.gap:
                 for o in self.outputs:
-                    L.slot_rects(self.layouts[o.name], self._area(o), gap)   # wirft bei zu großem Abstand
+                    L.slot_rects(self._layout(o.name), self._area(o), gap)   # wirft bei zu großem Abstand
                 self.gap = gap
                 for t in self.tiles.values():
                     t.applied = None
@@ -271,6 +288,13 @@ class Core(EventHandler):
     def _tiles_on(self, name):
         return [t for t in self.tiles.values() if t.output == name]
 
+    def _layout(self, name):
+        """Layout, nach dem die Ausgabe angeordnet wird: beim Anpassen der Entwurf, sonst ihr Layout."""
+        a = self.anpassen
+        if a is not None and a["ausgabe"] == name:
+            return L.ENTWURF
+        return self.layouts[name]
+
     def _area(self, o):
         return Rect(o.x, o.y, o.w, o.h - BAR_HEIGHT)
 
@@ -286,7 +310,7 @@ class Core(EventHandler):
         belegte Felder bleiben, neue oder doppelte Kacheln (z. B. ANS_ENDE) bekommen das erste freie Feld.
         Sonst lückenlos 0..n-1 in der bisherigen Reihenfolge (daraus entstehen die Desktops)."""
         reihe = self._reihe(name)
-        n = L.slot_count(self.layouts[name])
+        n = L.slot_count(self._layout(name))
         if len(reihe) > n:
             for i, t in enumerate(reihe):
                 t.slot = i
@@ -304,7 +328,7 @@ class Core(EventHandler):
         """(Plätze je Kachel, Desktops, sichtbarer Desktop) einer Ausgabe – reine Ableitung über layout.anordnen."""
         o = self._get_output(name)
         eintraege = [(t.id, t.slot) for t in self._reihe(name)]
-        return L.anordnen(self.layouts[name], self._area(o), eintraege, self.seite.get(name, 0), self.gap)
+        return L.anordnen(self._layout(name), self._area(o), eintraege, self.seite.get(name, 0), self.gap)
 
     def _eff(self, t):
         """Feld der Kachel auf ihrem Desktop."""
@@ -825,6 +849,8 @@ class Core(EventHandler):
                 self.layouts.setdefault(name, self.default_layout)
                 self.seite.setdefault(name, 0)
             # Getrennte Ausgaben: Shell beenden, Kacheln als weitere Desktops auf die erste verbleibende Ausgabe.
+            if self.anpassen is not None and self.anpassen["ausgabe"] in removed:
+                self._anpassen_ende(anwenden=False)
             for name in removed:
                 s = self.shells.pop(name, None)
                 if s and s.proc:
@@ -891,7 +917,10 @@ class Core(EventHandler):
                     "slots": L.slot_count(lay),
                     # Desktops: Layout je Desktop (Rest-Desktops "full") und ihre Kacheln; seite = sichtbarer
                     "seite": seite,
-                    "seiten": [{"layout": sl, "kacheln": [tiles[i].id for i in pos]} for sl, pos in teile],
+                    "seiten": [{"layout": lay if sl == L.ENTWURF else sl, "kacheln": [tiles[i].id for i in pos]}
+                               for sl, pos in teile],
+                    # Aufteilung anpassen möglich: der sichtbare Desktop zeigt das Layout, und es hat Teilungen
+                    "anpassbar": self._anpassbar(o.name, teile[seite][0]),
                     "tiles": [{
                         "id": t.id,
                         "art": t.art,
@@ -918,8 +947,22 @@ class Core(EventHandler):
                 "suche_offen": bool(self.suche and self.suche.offen),
                 "gesperrt": self.gesperrt,
                 "darstellung": {"bg": self.bg, "akzent": self.akzent, "abstand": self.gap},
+                "anpassen": self._anpassen_zustand(),
                 "outputs": outs,
             }
+
+    def _anpassbar(self, name, sichtbar):
+        if sichtbar == L.ENTWURF:
+            return True
+        lay = self.layouts[name]
+        return sichtbar == lay and bool(L.teilungen(L.felder(lay), L.raster_von(lay)))
+
+    def _anpassen_zustand(self):
+        a = self.anpassen
+        if a is None:
+            return None
+        return {"ausgabe": a["ausgabe"], "vorher": a["vorher"], "stand": a["stand"],
+                "vorschlag": self._vorschlag(a["vorher"]), "felder": L.bruchteile(L.ENTWURF)}
 
     def wait_for_change(self, since, timeout=25.0):
         deadline = time.monotonic() + timeout
@@ -998,7 +1041,7 @@ class Core(EventHandler):
 
     def slot_count_on(self, output=None):
         with self.lock:
-            return L.slot_count(self.layouts[self._resolve_output(output)])
+            return L.slot_count(self._layout(self._resolve_output(output)))
 
     def close_tile(self, tid):
         with self.lock:
@@ -1051,6 +1094,8 @@ class Core(EventHandler):
             name = self._resolve_output(output)
             if not L.bekannt(layout):
                 raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.namen()))
+            if self.anpassen is not None and self.anpassen["ausgabe"] == name:
+                self._anpassen_ende(anwenden=False)      # anderes Layout gewählt: Entwurf verwerfen
             self.layouts[name] = layout
             ft = self.tiles.get(self.focused_tile)
             if ft is not None and ft.output == name:
@@ -1075,6 +1120,8 @@ class Core(EventHandler):
         """Eigenes Layout löschen; Ausgaben, die es nutzen, wechseln auf "halves". Rückgabe: diese Ausgaben."""
         with self.lock:
             betroffen = sorted(o for o, lay in self.layouts.items() if lay == name)
+            if self.anpassen is not None and self.anpassen["vorher"] == name:
+                self._anpassen_ende(anwenden=False)
             for o in betroffen:
                 self.layouts[o] = "halves"
             L.entfernen(name)
@@ -1097,7 +1144,7 @@ class Core(EventHandler):
                     pos = ANS_ENDE if target != old else t.slot
                 else:
                     schritt = 1 if direction == "next" else -1
-                    n = L.slot_count(self.layouts[old])
+                    n = L.slot_count(self._layout(old))
                     if len(self._tiles_on(old)) > n:
                         # Mehrere Desktops: mit der Nachbarkachel in der Reihenfolge tauschen (ringsum)
                         target, pos = old, (t.slot + schritt) % len(self._tiles_on(old))
@@ -1118,6 +1165,118 @@ class Core(EventHandler):
             self._focus(t)
             self._bump()
             return {"id": t.id, "output": target, "slot": self._eff(t)}
+
+    # ------------------------------------------------------------------
+    # Aufteilung anpassen (Schritt 9): Teilungen ziehen, als eigenes Layout speichern
+    # ------------------------------------------------------------------
+    def _vorschlag(self, vorher):
+        """Name zum Speichern: das angepasste eigene Layout selbst, sonst das erste freie "Eigene-N"."""
+        if vorher in L.eigene():
+            return vorher
+        n = 1
+        while L.bekannt("Eigene-%d" % n):
+            n += 1
+        return "Eigene-%d" % n
+
+    def _anpassen_antwort(self):
+        a = self.anpassen
+        rects = L.felder(L.ENTWURF)
+        return {"ausgabe": a["ausgabe"], "vorher": a["vorher"], "stand": a["stand"], "raster": L.FEIN,
+                "felder": [list(r) for r in rects], "vorschlag": self._vorschlag(a["vorher"]),
+                "teilungen": [{"nr": i + 1, "achse": t.achse, "lage": t.pos, "von": t.von, "bis": t.bis}
+                              for i, t in enumerate(L.teilungen(rects, L.FEIN))]}
+
+    def _anpassen_ende(self, anwenden=True):
+        """Anpassen beenden und den Entwurf verwerfen (Aufrufer hält das Lock)."""
+        a = self.anpassen
+        if a is None:
+            return
+        self.anpassen = None
+        self._griffe_merk = None
+        L.entwurf_weg()
+        if anwenden and not self.shutting_down:
+            self._apply(a["ausgabe"])
+
+    def aufteilung_anpassen(self, output=None):
+        """Aufteilung eines Bildschirms anpassen: Entwurf im feinen Raster (48 × 48) anlegen; die System-Ebene
+        zeigt Griffe an den Teilungen. Ende mit aufteilung_speichern oder aufteilung_abbrechen."""
+        with self.lock:
+            self._nicht_gesperrt()
+            name = self._resolve_output(output)
+            a = self.anpassen
+            if a is not None and a["ausgabe"] == name:
+                return self._anpassen_antwort()
+            lay = self.layouts[name]
+            fein = L.verfeinern(L.felder(lay), L.raster_von(lay))
+            if not L.teilungen(fein, L.FEIN):
+                raise ApiError(409, "nothing_to_adjust", "Diese Aufteilung hat keine Teilung zum Ziehen")
+            self._anpassen_ende()                     # lief auf einem anderen Bildschirm: dort verwerfen
+            L.entwurf_setzen(fein)
+            self.anpassen = {"ausgabe": name, "vorher": lay, "stand": 1}
+            # Den Desktop mit der Aufteilung zeigen (Rest-Desktops sind Einzelansichten ohne Teilung)
+            self._ordnen(name)
+            _place, teile, seite = self._plan(name)
+            if teile[seite][0] != L.ENTWURF:
+                self.seite[name] = 0
+                erste = teile[0][1]
+                ft = self.tiles.get(self.focused_tile)
+                if erste and ft is not None and ft.output == name:
+                    self._focus(self._reihe(name)[erste[0]])
+            self._apply(name)
+            self._bump()
+            log.info("Aufteilung anpassen: %s (%s)", name, lay)
+            return self._anpassen_antwort()
+
+    def aufteilung_verschieben(self, nr, lage, stand=None, ausgabe=None):
+        """Teilung nr (0-basiert wie layout.teilungen) des Entwurfs auf lage (feines Raster) schieben, begrenzt auf
+        ihren Spielraum. stand (von der Ebene): passt er nicht mehr, ist die Meldung veraltet – nichts tun."""
+        with self.lock:
+            a = self.anpassen
+            if a is None or (ausgabe is not None and ausgabe != a["ausgabe"]):
+                raise ApiError(409, "not_adjusting", "Gerade wird keine Aufteilung angepasst")
+            if stand is not None and stand != a["stand"]:
+                return dict(self._anpassen_antwort(), veraltet=True)
+            try:
+                neu, echt = L.verschiebe(L.felder(L.ENTWURF), L.FEIN, nr, lage)
+            except L.LayoutFehler as e:
+                raise bad_request("bad_divider", str(e))
+            if neu != L.felder(L.ENTWURF):
+                L.entwurf_setzen(neu)
+                a["stand"] += 1
+                self._apply(a["ausgabe"])
+            self._bump()                               # auch unverändert: die Ebene zeichnet den Griff zurück
+            return dict(self._anpassen_antwort(), lage=echt)
+
+    def aufteilung_speichern(self, name=None):
+        """Entwurf als eigenes Layout speichern und auf dem Bildschirm setzen. Liegt er auf dem 12er-Raster, im
+        einfachen Format, sonst im feinen. Ohne Namen: das angepasste eigene Layout bzw. "Eigene-N"."""
+        with self.lock:
+            a = self.anpassen
+            if a is None:
+                raise ApiError(409, "not_adjusting", "Gerade wird keine Aufteilung angepasst")
+            if self.eigene_layouts is None:
+                raise ApiError(501, "not_available", "Eigene Layouts nicht verfügbar")
+            if not name:
+                name = self._vorschlag(a["vorher"])
+            raster, rects = L.kuerzen(L.felder(L.ENTWURF), L.FEIN)
+            r = self.eigene_layouts.speichern(name, rects, raster)   # prüft Name und Felder, schreibt layouts.json
+            ausgabe = a["ausgabe"]
+            self._anpassen_ende(anwenden=False)
+            self.layouts[ausgabe] = name
+            self._apply(ausgabe)
+            self._bump()
+            log.info("Aufteilung gespeichert: %s auf %s (Raster %d)", name, ausgabe, raster)
+            return dict(r, ausgabe=ausgabe)
+
+    def aufteilung_abbrechen(self):
+        """Anpassen beenden, ohne zu speichern: der Bildschirm zeigt wieder das Layout davor."""
+        with self.lock:
+            a = self.anpassen
+            if a is None:
+                return {"abgebrochen": False}
+            self._anpassen_ende()
+            self._bump()
+            return {"abgebrochen": True, "ausgabe": a["ausgabe"], "layout": a["vorher"]}
 
     def on_drag_start(self):
         """Alt + linke Taste über einer Kachel: die Ebene fängt den Zeiger bis zum Loslassen."""
@@ -1248,6 +1407,7 @@ class Core(EventHandler):
             self.gesperrt = True
             self.sperre_seq += 1
             log.info("Gesperrt (%s)", grund)
+            self._anpassen_ende(anwenden=False)          # Anpassen endet ohne Speichern (alles wird versteckt)
             self._sperre_zeigen()
             self._close_suche(refocus=False)
             self._apply_all()
@@ -1317,12 +1477,13 @@ class Core(EventHandler):
         with self.lock:
             if not self.outputs:
                 raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
+            self._anpassen_ende(anwenden=False)
             # Eigene Layouts, die der Arbeitsraum mitbringt und die hier fehlen, übernehmen (E5)
             neu = [(n, r) for n, r in ws.get("layouts", {}).items() if not L.bekannt(n)]
             if len(L.eigene()) + len(neu) > L.MAX_EIGENE:
                 raise ApiError(409, "too_many_layouts", "zu viele eigene Layouts (höchstens %d)" % L.MAX_EIGENE)
-            for n, r in neu:
-                L.registrieren(n, r)
+            for n, d in neu:
+                L.registrieren(n, d.felder, d.raster)
             for t in list(self.tiles.values()):
                 if t.win is not None:
                     self.comp.close(t.win)

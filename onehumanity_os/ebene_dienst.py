@@ -1,4 +1,4 @@
-"""Daemon-Seite der System-Ebene (ebene.py): Prozess starten, Bild senden, Ablegen ausführen.
+"""Daemon-Seite der System-Ebene (ebene.py): Prozess starten, Bild senden, Ablegen und Teilungen ausführen.
 
 Die Ebene ist ein eigener Prozess (Wayland-Client), außerhalb der Web-cgroup, ohne Netz-
 oder API-Zugang: sie spricht nur über ihre Standard-Ein- und -Ausgabe mit dem Daemon.
@@ -95,6 +95,8 @@ class EbeneDienst:
                 self.comp.rebase_pointer()
             elif isinstance(msg.get("abgelegt"), dict):
                 self._ablegen(msg["abgelegt"])
+            elif isinstance(msg.get("teilung"), dict):
+                self._teilung(msg["teilung"])
             elif "abbruch" in msg:
                 log.info("Ziehen abgebrochen: %s", str(msg["abbruch"])[:80])
             elif msg.get("leerlauf") is True:
@@ -131,6 +133,20 @@ class EbeneDienst:
             log.info("Abgelegt %s -> %s: %s", von, nach, r)
         except ApiError as e:
             log.info("Ablegen nicht möglich: %s", e.message)
+
+
+    def _teilung(self, t):
+        """Griff losgelassen (Aufteilung anpassen): Teilung nr auf Lage pos. Der Kern prüft und begrenzt."""
+        try:
+            nr, pos, stand, ausgabe = t.get("nr"), t.get("pos"), t.get("stand"), t.get("ausgabe")
+            if not all(isinstance(v, int) and not isinstance(v, bool) for v in (nr, pos, stand)):
+                return
+            if not isinstance(ausgabe, str):
+                return
+            r = self.core.aufteilung_verschieben(nr, pos, stand=stand, ausgabe=ausgabe)
+            log.info("Teilung %d auf %d: %s", nr, pos, "veraltet" if r.get("veraltet") else r.get("lage"))
+        except ApiError as e:
+            log.info("Teilung nicht verschoben: %s", e.message)
 
 
 def cwd_of_package():

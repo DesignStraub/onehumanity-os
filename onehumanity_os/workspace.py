@@ -22,7 +22,7 @@ class Workspaces:
     def export(self):
         snap = self.core.snapshot()
         eigene = L.eigene()
-        defs = {o["layout"]: [list(r) for r in eigene[o["layout"]]] for o in snap["outputs"] if o["layout"] in eigene}
+        defs = {o["layout"]: L.als_json(o["layout"]) for o in snap["outputs"] if o["layout"] in eigene}
         out = {
             "version": schema.VERSION,
             "outputs": [{

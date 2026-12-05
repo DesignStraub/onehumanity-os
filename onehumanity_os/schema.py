@@ -10,7 +10,8 @@ Format (Version 1):
   ]
 }
 Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster 12 × 12), die der
-Arbeitsraum nutzt; geprüft mit denselben Regeln wie im Editor.
+Arbeitsraum nutzt; per Ziehen angepasste als {"raster": 48, "felder": [[x, y, b, h], …]} (feines Raster).
+Geprüft mit denselben Regeln wie im Editor (layout.pruefe_definition).
 Eine Kachel hat entweder "url" (Web-Kachel) oder "art" (System-Kachel: vorlage, dateien, einstellungen,
 notizen, rechner) – nie beides. "slot" ist die Position der Kachel: Passen alle auf einen Desktop, ist es
 das Feld; sonst die Reihenfolge, aus der die Desktops entstehen (layout.seiten).
@@ -74,7 +75,7 @@ def validate(obj, blocked_ports=()):
         for name, rects in obj["layouts"].items():
             try:
                 L.pruefe_name(name)
-                defs[name] = L.pruefe_felder(rects)
+                defs[name] = L.pruefe_definition(rects)
             except L.LayoutFehler as e:
                 _fail("layouts.%s" % name, str(e))
     outs = obj["outputs"]

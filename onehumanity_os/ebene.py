@@ -1,4 +1,4 @@
-"""System-Ebene über allen Kacheln: runde Ecken, Fokusrahmen, Alt+Ziehen.
+"""System-Ebene über allen Kacheln: runde Ecken, Fokusrahmen, Alt+Ziehen, Griffe zum Anpassen der Aufteilung.
 
 Eigener Prozess (Wayland-Client, wlr-layer-shell, Ebene "top"), gestartet vom Daemon.
 Debians Sway kann keine runden Fensterecken. Diese Ebene legt deshalb an jede Kachelecke
@@ -8,6 +8,11 @@ Abstand. Die Eingabe-Region ist leer: alle Klicks gehen durch die Ebene hindurch
 Nur beim Ziehen (Alt + linke Taste, Sway meldet die Belegung an den Daemon) fängt die
 Ebene den Zeiger, zeigt das Zielfeld an und meldet beim Loslassen Start- und Zielpunkt.
 
+Aufteilung anpassen (Schritt 9): Steht im Bild einer Ausgabe "anpassen", zeichnet die Ebene die Felder als
+Umriss und an jeder Teilung einen Griff. Nur die Griff-Streifen fangen die Maus (Eingabe-Region), alles
+andere bleibt bedienbar. Beim Ziehen rastet der Griff auf den erlaubten Stufen ein; beim Loslassen meldet die
+Ebene die Stufe. Den Entwurf ändert nur der Daemon – danach kommt ein neues Bild.
+
 Außerdem misst sie den Leerlauf für das automatische Sperren (ext-idle-notify-v1): "leerlauf" im Bild ist die
 Zeit in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}.
 
@@ -15,12 +20,16 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
   Daemon -> Ebene (stdin):
     {"bild": {"bg": "#rrggbb", "akzent": "#rrggbb", "radius": r,
               "ausgaben": {NAME: {"kacheln": [[x,y,w,h],...], "fokus": [x,y,w,h]|null,
-                                  "felder": [[x,y,w,h],...]}},
+                                  "felder": [[x,y,w,h],...],
+                                  "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
+                                               "linie": px, "von": px, "bis": px,
+                                               "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
               "leerlauf": SEKUNDEN}}                                    (Koordinaten je Ausgabe)
     {"fangen": true}
   Ebene -> Daemon (stdout):
     {"bereit": true}
     {"abgelegt": {"von": [AUSGABE, x, y], "nach": [AUSGABE, x, y]}}
+    {"teilung": {"ausgabe": AUSGABE, "nr": i, "pos": EINHEIT, "stand": N}}   Griff losgelassen
     {"abbruch": GRUND}
     {"leerlauf": true}            so lange keine Eingabe wie eingestellt
     {"leerlauf_fehlt": true}      der Compositor bietet ext-idle-notify-v1 nicht an
@@ -35,6 +44,7 @@ import re
 import select
 import sys
 import time
+from collections import namedtuple
 
 from . import wayland as W
 
@@ -45,9 +55,19 @@ RING_BREITE = 2.5    # Breite des Fokusrahmens (px)
 FANG_ZEIT = 8.0
 DEBUG = os.environ.get("ONEHUMANITY_EBENE_DEBUG") == "1"      # so lange wartet die Ebene höchstens auf das Loslassen
 
+# Griffe (Aufteilung anpassen)
+GRIFF_FANG = 18      # so breit fängt ein Griff die Maus (px, mittig auf der Teilung)
+PILLE = 44           # Länge des Griffs in der Mitte der Teilung (px; kürzer bei kurzen Teilungen)
+MAX_GRIFFE = 64
+MAX_STUFEN = 400
+WARTE_ZEIT = 1.0     # so lange bleibt die neue Lage nach dem Loslassen stehen, bis das Bild des Daemons kommt
+ZEIGER_GROESSE = 24
+Griff = namedtuple("Griff", "nr achse linie von bis stufen")
+VOLL = ((0, 0, 1 << 15, 1 << 15),)
+
 # wl_seat / wl_pointer
 SEAT_GET_POINTER = 0
-POINTER_RELEASE = 1
+POINTER_SET_CURSOR, POINTER_RELEASE = 0, 1
 EV_SEAT_CAPABILITIES = 0
 CAP_POINTER = 1
 EV_PTR_ENTER, EV_PTR_LEAVE, EV_PTR_MOTION, EV_PTR_BUTTON = 0, 1, 2, 3
@@ -205,9 +225,10 @@ class Leinwand:
             self._zeile(x + r + 1, x + w - r - 1, py, voll)
 
 
-def zeichne(lw, bild, ausgabe, ziel=None, quelle=None):
+def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None):
     """Malt den Zustand einer Ausgabe. Beim Ziehen: ziel = Feld unter dem Zeiger,
-    quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst)."""
+    quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst).
+    Aufteilung anpassen: zug = (nr, pixel) – Griff nr wird gerade dorthin gezogen; hover = nr unter dem Zeiger."""
     bg = farbe(bild.get("bg", "#000000"))
     akzent = farbe(bild.get("akzent", "#ffffff"))
     radius = float(bild.get("radius", 10))
@@ -226,6 +247,110 @@ def zeichne(lw, bild, ausgabe, ziel=None, quelle=None):
         return
     if a.get("fokus"):
         lw.ring(_rect(a["fokus"]), radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
+    griffe = griffe_von(a)
+    if not griffe:
+        return
+    # Anpassen: alle Felder als feiner Umriss (auch leere sind so zu sehen), dann die Griffe
+    for f in a.get("felder", []):
+        lw.ring(_rect(f), radius, -1.5, 1.5, akzent, 0.35)
+    for g in griffe:
+        if zug is not None and zug[0] == g.nr:
+            _griff(lw, g, g.linie, akzent, bg, 0.3)
+            _griff(lw, g, zug[1], akzent, bg, 1.0, ziehen=True)
+        else:
+            _griff(lw, g, g.linie, akzent, bg, 1.0 if hover == g.nr else 0.8)
+
+
+def _griff(lw, g, linie, akzent, bg, staerke, ziehen=False):
+    """Linie über die ganze Teilung, in der Mitte ein Griff (mit Kontur in Hintergrundfarbe: sichtbar auf jedem
+    Kachelinhalt). Beim Ziehen kräftiger."""
+    laenge = g.bis - g.von
+    if laenge <= 0:
+        return
+    dicke = 4 if ziehen else 2
+    pl = max(8, min(PILLE, laenge // 3))
+    mitte = g.von + laenge // 2
+    teile = [((linie - dicke // 2, g.von, dicke, laenge), 1, akzent, (0.9 if ziehen else 0.5) * staerke),
+             ((linie - 5, mitte - pl // 2 - 2, 10, pl + 4), 5, bg, 0.85 * staerke),
+             ((linie - 3, mitte - pl // 2, 6, pl), 3, akzent, staerke)]
+    for (q, l, dq, dl), r, rgb, alpha in teile:
+        lw.flaeche((q, l, dq, dl) if g.achse == "x" else (l, q, dl, dq), r, rgb, alpha)
+
+
+def griffe_von(a):
+    """Griffe einer Ausgabe aus dem Bild – geprüft (ganze Zahlen, feste Grenzen); ungültig: keine."""
+    an = a.get("anpassen") if isinstance(a, dict) else None
+    roh = an.get("griffe") if isinstance(an, dict) else None
+    if not isinstance(roh, list) or len(roh) > MAX_GRIFFE:
+        return []
+    out = []
+    for g in roh:
+        if not isinstance(g, dict) or g.get("achse") not in ("x", "y"):
+            return []
+        werte = [g.get(k) for k in ("nr", "linie", "von", "bis")]
+        stufen = g.get("stufen")
+        if not all(_zahl(v) for v in werte) or not isinstance(stufen, list) or not 0 < len(stufen) <= MAX_STUFEN:
+            return []
+        if not all(isinstance(st, list) and len(st) == 2 and _zahl(st[0]) and _zahl(st[1]) for st in stufen):
+            return []
+        nr, linie, von, bis = werte
+        out.append(Griff(nr, g["achse"], linie, von, bis, tuple((u, px) for u, px in stufen)))
+    return out
+
+
+def _zahl(v):
+    return isinstance(v, int) and not isinstance(v, bool) and -16384 <= v <= 1 << 15
+
+
+def griff_rect(g):
+    """Eingabe-Streifen eines Griffs: die ganze Teilung, GRIFF_FANG breit."""
+    if g.achse == "x":
+        return (g.linie - GRIFF_FANG // 2, g.von, GRIFF_FANG, max(1, g.bis - g.von))
+    return (g.von, g.linie - GRIFF_FANG // 2, max(1, g.bis - g.von), GRIFF_FANG)
+
+
+def griff_bei(griffe, x, y):
+    """Griff, dessen Streifen (x, y) enthält; an Kreuzungen der mit der nächsten Linie. Sonst None."""
+    best, bd = None, None
+    for g in griffe:
+        gx, gy, gw, gh = griff_rect(g)
+        if gx <= x < gx + gw and gy <= y < gy + gh:
+            d = abs((x if g.achse == "x" else y) - g.linie)
+            if bd is None or d < bd:
+                best, bd = g, d
+    return best
+
+
+def stufe_bei(g, wert):
+    """Nächste erlaubte Stufe (Einheit, Pixel) zur Zeigerlage entlang der Achse des Griffs."""
+    return min(g.stufen, key=lambda st: abs(st[1] - wert))
+
+
+def zeiger_bild(achse, n=ZEIGER_GROESSE):
+    """Doppelpfeil als Mauszeiger (ARGB8888, vormultipliziert): weiß mit schwarzem Rand. achse "x" = Teilung
+    wandert waagrecht (↔), "y" = senkrecht (↕). Spitze bei 10,5 px, Mitte = Hotspot (n/2, n/2)."""
+    m = n / 2.0
+
+    def innen(i, j):
+        dx, dy = abs(i + 0.5 - m), abs(j + 0.5 - m)
+        if achse == "y":
+            dx, dy = dy, dx
+        if dy <= 1.5 and dx <= 7.0:
+            return True
+        return 5.5 <= dx <= 10.5 and dy <= (10.5 - dx) * 1.05
+    maske = [[innen(i, j) for i in range(n)] for j in range(n)]
+    weiss, schwarz, leer = b"\xff\xff\xff\xff", b"\x00\x00\x00\xff", b"\x00\x00\x00\x00"
+    out = bytearray()
+    for j in range(n):
+        for i in range(n):
+            if maske[j][i]:
+                out += weiss
+            elif any(0 <= j + b < n and 0 <= i + a < n and maske[j + b][i + a]
+                     for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                out += schwarz
+            else:
+                out += leer
+    return bytes(out)
 
 
 def _rect(v):
@@ -267,7 +392,8 @@ class Flaeche:
         c.send(self.layer, W.LS_SET_ANCHOR, W.enc_uint(W.ANCHOR_ALL))
         c.send(self.layer, W.LS_SET_EXCLUSIVE_ZONE, W.enc_int(-1))
         c.send(self.layer, W.LS_SET_KEYBOARD, W.enc_uint(0))
-        self.set_input(False)
+        self.region = ()
+        self.set_input(())
         c.send(self.surface, W.SURFACE_COMMIT)
         self.w = self.h = 0
         self.buffers = []    # [(id, offset, busy)]
@@ -276,14 +402,17 @@ class Flaeche:
         self.dirty = True
         self.ziel = None
         self.quelle = None
+        self.hover = None      # Griff unter dem Zeiger (Aufteilung anpassen)
+        self.warte = None      # nach dem Loslassen: {"nr", "px", "stand", "bis"} bis das neue Bild kommt
         self.closed = False
 
-    def set_input(self, fangen):
+    def set_input(self, rects):
+        """Eingabe-Region: leer (Klicks gehen durch), VOLL (Alt+Ziehen) oder die Griff-Streifen."""
         c = self.e.c
         region = c.new_id()
         c.send(self.e.compositor, W.COMPOSITOR_CREATE_REGION, W.enc_uint(region))
-        if fangen:
-            c.send(region, 1, W.enc_int(0) + W.enc_int(0) + W.enc_int(1 << 15) + W.enc_int(1 << 15))  # wl_region.add
+        for x, y, w, h in rects:
+            c.send(region, 1, W.enc_int(x) + W.enc_int(y) + W.enc_int(w) + W.enc_int(h))  # wl_region.add
         c.send(self.surface, W.SURFACE_SET_INPUT_REGION, W.enc_uint(region))
         c.send(region, W.REGION_DESTROY)
 
@@ -338,8 +467,15 @@ class Flaeche:
             return  # wartet auf release
         b = frei[0]
         lw = Leinwand(self.mm, self.w, self.h, b[1])
+        z = self.e.zug
+        if z is not None and z["flaeche"] is self:
+            zug = (z["griff"].nr, z["px"])
+        elif self.warte is not None:
+            zug = (self.warte["nr"], self.warte["px"])
+        else:
+            zug = None
         try:
-            zeichne(lw, self.e.bild, self.out.name, self.ziel, self.quelle)
+            zeichne(lw, self.e.bild, self.out.name, self.ziel, self.quelle, zug, self.hover)
         except ValueError as ex:
             self.e.melde({"abbruch": "ungültiges Bild: %s" % ex})
             lw.leeren()
@@ -366,6 +502,11 @@ class Ebene:
         self.fang_bis = 0.0
         self.von = None
         self.zeiger = None   # (flaeche, x, y)
+        self.zug = None      # Griff wird gezogen: {"flaeche", "griff", "u", "px", "start", "stand"}
+        self.enter_serial = None
+        self.zeiger_achse = None
+        self.zeiger_flaechen = None   # eigener Doppelpfeil je Achse (wl_surface), beim ersten Griff angelegt
+        self._zeiger_mm = None
         try:
             self.idle = self.c.bind("ext_idle_notifier_v1", 1)
         except W.WaylandError:
@@ -431,11 +572,19 @@ class Ebene:
         if DEBUG:
             sys.stderr.write("ebene: zeiger op=%d fangen=%s\n" % (op, self.fangen))
         if op == EV_PTR_ENTER:
-            r.uint()
+            self.enter_serial = r.uint()
+            self.zeiger_achse = None          # neuer Eintritt: Zeigerbild neu setzen
             f = self._flaeche_von_surface(r.uint())
             x, y = r.int() / 256.0, r.int() / 256.0
             if f is not None:
                 self._zeiger(f, x, y)
+        elif op == EV_PTR_LEAVE:
+            if not self.fangen and self.zug is None:
+                for f in self.flaechen.values():
+                    if f.hover is not None:
+                        f.hover = None
+                        f.dirty = True
+                        self.pending = True
         elif op == EV_PTR_MOTION:
             r.uint()
             x, y = r.int() / 256.0, r.int() / 256.0
@@ -445,6 +594,7 @@ class Ebene:
             r.uint(); r.uint()
             button, state = r.uint(), r.uint()
             if not self.fangen:
+                self._griff_taste(button, state)
                 return
             if state == 0 and button == W.BTN_LEFT and self.von is not None and self.zeiger is not None:
                 f, x, y = self.zeiger
@@ -458,6 +608,7 @@ class Ebene:
     def _zeiger(self, f, x, y):
         self.zeiger = (f, x, y)
         if not self.fangen:
+            self._griff_zeiger(f, x, y)
             return
         if self.von is None:
             self.von = (f.out.name, int(x), int(y))
@@ -473,6 +624,115 @@ class Ebene:
                 g.dirty = True
         self.pending = True
 
+    # --- Aufteilung anpassen: Griffe ziehen ---------------------------------------------------
+    def _griffe(self, name):
+        return griffe_von((self.bild.get("ausgaben") or {}).get(name) or {})
+
+    def _stand(self, name):
+        an = ((self.bild.get("ausgaben") or {}).get(name) or {}).get("anpassen")
+        return an.get("stand") if isinstance(an, dict) else None
+
+    def _griff_zeiger(self, f, x, y):
+        z = self.zug
+        if z is not None:
+            if z["flaeche"] is f:
+                u, px = stufe_bei(z["griff"], x if z["griff"].achse == "x" else y)
+                if u != z["u"]:
+                    z["u"], z["px"] = u, px
+                    f.dirty = True
+                    self.pending = True
+            return
+        g = griff_bei(self._griffe(f.out.name), x, y)
+        nr = g.nr if g is not None else None
+        if nr != f.hover:
+            f.hover = nr
+            f.dirty = True
+            self.pending = True
+        if g is not None:
+            self._zeigerbild(g.achse)
+
+    def _griff_taste(self, button, state):
+        if button != W.BTN_LEFT or self.zeiger is None:
+            return
+        f, x, y = self.zeiger
+        if state == 1 and self.zug is None:
+            g = griff_bei(self._griffe(f.out.name), x, y)
+            if g is None:
+                return
+            u, px = min(g.stufen, key=lambda st: abs(st[1] - g.linie))
+            self.zug = {"flaeche": f, "griff": g, "u": u, "px": px, "start": u, "stand": self._stand(f.out.name)}
+            f.warte = None
+            f.dirty = True
+            self.pending = True
+        elif state == 0 and self.zug is not None:
+            z, self.zug = self.zug, None
+            zf = z["flaeche"]
+            if z["u"] != z["start"] and z["stand"] is not None:
+                self.melde({"teilung": {"ausgabe": zf.out.name, "nr": z["griff"].nr, "pos": z["u"],
+                                        "stand": z["stand"]}})
+                zf.warte = {"nr": z["griff"].nr, "px": z["px"], "stand": z["stand"],
+                            "bis": time.monotonic() + WARTE_ZEIT}
+            zf.dirty = True
+            self.pending = True
+
+    def _zeigerbild(self, achse):
+        """Doppelpfeil über einem Griff (wl_pointer.set_cursor mit dem Serial des letzten Eintritts)."""
+        if achse == self.zeiger_achse or self.pointer is None or self.enter_serial is None:
+            return
+        if self.zeiger_flaechen is None:
+            self._zeiger_anlegen()
+        self.c.send(self.pointer, POINTER_SET_CURSOR, W.enc_uint(self.enter_serial)
+                    + W.enc_uint(self.zeiger_flaechen[achse]) + W.enc_int(ZEIGER_GROESSE // 2)
+                    + W.enc_int(ZEIGER_GROESSE // 2))
+        self.zeiger_achse = achse
+
+    def _zeiger_anlegen(self):
+        c, n = self.c, ZEIGER_GROESSE
+        size = n * n * 4
+        fd = os.memfd_create("onehumanity-zeiger", os.MFD_CLOEXEC)
+        try:
+            os.ftruncate(fd, size * 2)
+            self._zeiger_mm = mmap.mmap(fd, size * 2)
+            pool = c.new_id()
+            c.send(self.shm, W.SHM_CREATE_POOL, W.enc_uint(pool) + W.enc_int(size * 2), fds=[fd])
+        finally:
+            os.close(fd)
+        self.zeiger_flaechen = {}
+        for k, achse in enumerate(("x", "y")):
+            self._zeiger_mm[k * size:(k + 1) * size] = zeiger_bild(achse, n)
+            bid = c.new_id()
+            c.send(pool, W.POOL_CREATE_BUFFER, W.enc_uint(bid) + W.enc_int(k * size) + W.enc_int(n) + W.enc_int(n)
+                   + W.enc_int(n * 4) + W.enc_uint(W.SHM_FORMAT_ARGB8888))
+            sid = c.new_id()
+            c.send(self.compositor, W.COMPOSITOR_CREATE_SURFACE, W.enc_uint(sid))
+            c.send(sid, W.SURFACE_ATTACH, W.enc_uint(bid) + W.enc_int(0) + W.enc_int(0))
+            c.send(sid, W.SURFACE_DAMAGE_BUFFER, W.enc_int(0) + W.enc_int(0) + W.enc_int(n) + W.enc_int(n))
+            c.send(sid, W.SURFACE_COMMIT)
+            self.zeiger_flaechen[achse] = sid
+
+    def _regionen(self):
+        """Eingabe-Region je Fläche: VOLL beim Alt+Ziehen, sonst die Griff-Streifen (meist: keine)."""
+        for f in self.flaechen.values():
+            want = VOLL if self.fangen else tuple(griff_rect(g) for g in self._griffe(f.out.name))
+            if want != f.region:
+                f.region = want
+                f.set_input(want)
+                self.c.send(f.surface, W.SURFACE_COMMIT)
+
+    def _neues_bild(self):
+        """Neues Bild: Lage nach dem Loslassen aufgeben, sobald der Daemon geantwortet hat; ein Ziehen abbrechen,
+        wenn sich der Entwurf inzwischen anders geändert hat oder das Anpassen endete."""
+        for f in self.flaechen.values():
+            st = self._stand(f.out.name)
+            if f.warte is not None and (st is None or st != f.warte["stand"]):
+                f.warte = None
+            if f.hover is not None and st is None:
+                f.hover = None
+        z = self.zug
+        if z is not None and self._stand(z["flaeche"].out.name) != z["stand"]:
+            self.zug = None
+        self._regionen()
+
     def _felder(self, name):
         try:
             return [_rect(v) for v in ((self.bild.get("ausgaben") or {}).get(name) or {}).get("felder", [])]
@@ -484,9 +744,8 @@ class Ebene:
         self.fang_bis = time.monotonic() + FANG_ZEIT
         self.von = None
         self.zeiger = None
-        for f in self.flaechen.values():
-            f.set_input(True)
-            self.c.send(f.surface, W.SURFACE_COMMIT)
+        self.zug = None
+        self._regionen()
         self.c.roundtrip()
         self.melde({"bereit": True})
 
@@ -494,10 +753,10 @@ class Ebene:
         self.fangen = False
         self.von = None
         for f in self.flaechen.values():
-            f.set_input(False)
             f.ziel = None
             f.quelle = None
             f.dirty = True
+        self._regionen()
         self.pending = True
 
     def eingabe(self, line):
@@ -511,6 +770,7 @@ class Ebene:
             self.bild = msg["bild"]
             for f in self.flaechen.values():
                 f.dirty = True
+            self._neues_bild()
             self.pending = True
             sek = self.bild.get("leerlauf", 0)
             if isinstance(sek, int) and not isinstance(sek, bool) and 0 <= sek <= MAX_LEERLAUF:
@@ -532,6 +792,18 @@ class Ebene:
                     self.melde({"abbruch": "zeit"})
                     self._ende()
                     continue
+            jetzt = time.monotonic()
+            for f in self.flaechen.values():
+                if f.warte is not None:
+                    if f.warte["bis"] <= jetzt:      # keine Antwort (z. B. unverändert): alte Lage zeigen
+                        f.warte = None
+                        f.dirty = True
+                        self.pending = True
+                    else:
+                        bleibt = f.warte["bis"] - jetzt
+                        timeout = bleibt if timeout is None else min(timeout, bleibt)
+            if self.pending:
+                continue
             rd, _, _ = select.select([self.c, stdin], [], [], timeout)
             if self.c in rd and not self.c.read():
                 return 0

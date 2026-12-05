@@ -1,7 +1,8 @@
 """Eigene Layouts (E5): speichern, laden, löschen. Datei layouts.json im Zustandsverzeichnis.
 
-Format: {"version": 1, "layouts": {"NAME": [[x, y, b, h], …]}} in Einheiten des 12 × 12-Rasters.
-Die Datei wird vor dem Laden vollständig geprüft (Regeln aus layout.pruefe_felder);
+Format: {"version": 1, "layouts": {"NAME": [[x, y, b, h], …]}} in Einheiten des 12 × 12-Rasters; per Ziehen
+angepasste Aufteilungen (Schritt 9) als {"raster": 48, "felder": [[x, y, b, h], …]} im feinen Raster.
+Die Datei wird vor dem Laden vollständig geprüft (Regeln aus layout.pruefe_definition);
 eine ungültige Datei wird abgelehnt und als layouts-ungueltig.json beiseitegelegt (nicht überschrieben);
 die Meldung steht in state()["fehler"] (Hinweis in der Leiste), nichts wird geladen.
 """
@@ -20,7 +21,7 @@ BEISEITE = "layouts-ungueltig.json"
 
 
 def pruefe_datei(obj):
-    """Inhalt von layouts.json -> {name: [(x, y, w, h)]}. Wirft L.LayoutFehler mit Stelle."""
+    """Inhalt von layouts.json -> {name: Definition(raster, [(x, y, w, h)])}. Wirft L.LayoutFehler mit Stelle."""
     if not isinstance(obj, dict) or set(obj) != {"version", "layouts"}:
         raise L.LayoutFehler("genau die Schlüssel version und layouts erwartet")
     if obj["version"] != VERSION or isinstance(obj["version"], bool):
@@ -31,15 +32,15 @@ def pruefe_datei(obj):
     for name, rects in obj["layouts"].items():
         try:
             L.pruefe_name(name)
-            out[name] = L.pruefe_felder(rects)
+            out[name] = L.pruefe_definition(rects)
         except L.LayoutFehler as e:
             raise L.LayoutFehler("layouts.%s: %s" % (name, e))
     return out
 
 
 def beschreibung(name):
-    rects = L.felder(name)
-    return {"name": name, "felder": [list(r) for r in rects], "luecken": L.luecken(rects),
+    rects, raster = L.felder(name), L.raster_von(name)
+    return {"name": name, "felder": [list(r) for r in rects], "raster": raster, "luecken": L.luecken(rects, raster),
             "standard": name in L.STANDARD}
 
 
@@ -77,13 +78,13 @@ class EigeneLayouts:
                 pass
             return
         with self.core.lock:
-            for name, rects in defs.items():
-                L.registrieren(name, rects)
+            for name, d in defs.items():
+                L.registrieren(name, d.felder, d.raster)
 
     def schreiben(self):
         """Aktuelle eigene Layouts atomar speichern (Aufrufer muss das Lock nicht halten)."""
         with self.core.lock:
-            data = {"version": VERSION, "layouts": {n: [list(r) for r in v] for n, v in sorted(L.eigene().items())}}
+            data = {"version": VERSION, "layouts": {n: L.als_json(n) for n in sorted(L.eigene())}}
         raw = json.dumps(data, indent=1, ensure_ascii=False).encode("utf-8")
         os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
         tmp = self.path + ".tmp"
@@ -92,14 +93,14 @@ class EigeneLayouts:
             f.write(raw)
         os.replace(tmp, self.path)
 
-    def speichern(self, name, felder):
-        """felder: Liste von (x, y, b, h) oder Text "x,y,b,h;…"."""
+    def speichern(self, name, felder, raster=L.RASTER):
+        """felder: Liste von (x, y, b, h) oder Text "x,y,b,h;…" in Einheiten von raster (12 oder 48)."""
         try:
             if isinstance(felder, str):
                 felder = L.felder_aus_text(felder)
             with self.core.lock:
                 neu = not L.bekannt(name)
-                L.registrieren(name, felder)
+                L.registrieren(name, felder, raster)
         except L.LayoutFehler as e:
             raise ApiError(400, "bad_layout", str(e))
         self.schreiben()
@@ -122,5 +123,6 @@ class EigeneLayouts:
         with self.core.lock:
             namen = L.namen()
             out = [beschreibung(n) for n in namen]
+        # raster/min_seite: Standard für neue Layouts; jedes Layout nennt sein eigenes Raster (fein: 48)
         return {"layouts": out, "raster": L.RASTER, "min_seite": L.MIN_SEITE, "max_felder": L.MAX_SLOTS,
-                "max_eigene": L.MAX_EIGENE, "fehler": self.fehler}
+                "raster_erlaubt": list(L.RASTER_ERLAUBT), "max_eigene": L.MAX_EIGENE, "fehler": self.fehler}

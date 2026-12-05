@@ -204,7 +204,7 @@ class MitKern(Base):
             with self.subTest(defs=defs):
                 self.assertRaises(schema.SchemaError, schema.validate, dict(base, layouts=defs))
         ok = schema.validate(dict(base, layouts={"x": [[0, 0, 12, 12]], "unbenutzt": [[0, 0, 12, 12]]}))
-        self.assertEqual(ok["layouts"], {"x": [(0, 0, 12, 12)]})
+        self.assertEqual(ok["layouts"], {"x": L.Definition(12, [(0, 0, 12, 12)])})
         # slot ist die Position: hinter dem letzten Feld beginnt ein weiterer Desktop (gültig), 16+ nicht
         ws = {"version": 1, "outputs": [{"name": "A", "layout": "x", "tiles": [{"url": "https://a.example/", "slot": 1}]}],
               "layouts": {"x": [[0, 0, 12, 12]]}}

@@ -224,13 +224,31 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             raise ApiError(501, "not_available", "Eigene Layouts nicht verfügbar")
         return eigene_layouts
     reg.register("layout.speichern", "Speichert ein eigenes Layout im Raster 12 × 12 (Felder x,y,Breite,Höhe; "
-                 "mit ; getrennt; je Feld mindestens 2 × 2; 1–9 Felder; keine Überlappung).",
+                 "mit ; getrennt; je Feld mindestens 2 × 2; 1–9 Felder; keine Überlappung). Mit raster=48 im "
+                 "feinen Raster (je Feld mindestens 8 × 8).",
                  [Param("name", "text", "Name des Layouts (A-Z, a-z, 0-9, _ . -)", max_len=64),
-                  Param("felder", "text", "Felder, z. B. 0,0,8,12;8,0,4,6;8,6,4,6", max_len=200)],
-                 lambda name, felder: eig().speichern(name, felder))
+                  Param("felder", "text", "Felder, z. B. 0,0,8,12;8,0,4,6;8,6,4,6", max_len=200),
+                  Param("raster", "wahl", "Raster (Standard 12)", pflicht=False,
+                        werte=[str(r) for r in L.RASTER_ERLAUBT])],
+                 lambda name, felder, raster=None: eig().speichern(name, felder, int(raster or L.RASTER)))
     reg.register("layout.loeschen", "Löscht ein eigenes Layout. Bildschirme, die es nutzen, wechseln auf Hälften.",
                  [Param("name", "text", "Name des eigenen Layouts", max_len=64)],
                  lambda name: eig().loeschen(name))
+    # Aufteilung anpassen (Schritt 9): Teilungen ziehen (Griffe der System-Ebene), als eigenes Layout speichern
+    reg.register("aufteilung.anpassen", "Aufteilung des Bildschirms anpassen: die Ränder zwischen den Feldern lassen "
+                 "sich mit der Maus ziehen; danach speichern oder abbrechen.", [ausgabe],
+                 lambda ausgabe=None: core.aufteilung_anpassen(ausgabe))
+    reg.register("aufteilung.verschieben", "Verschiebt beim Anpassen eine Teilung (Nummer wie in der Antwort von "
+                 "aufteilung.anpassen) auf eine Lage im feinen Raster 48 × 48; begrenzt auf den erlaubten Bereich.",
+                 [Param("teilung", "zahl", "Nummer der Teilung (1 = erste)", min=1, max=64),
+                  Param("lage", "zahl", "Lage im Raster 48 × 48", min=0, max=L.FEIN)],
+                 lambda teilung, lage: core.aufteilung_verschieben(teilung - 1, lage))
+    reg.register("aufteilung.speichern", "Speichert die angepasste Aufteilung als eigenes Layout und setzt sie.",
+                 [Param("name", "text", "Name (A-Z, a-z, 0-9, _ . -); ohne Angabe ein Vorschlag", pflicht=False,
+                        max_len=64)],
+                 lambda name=None: core.aufteilung_speichern(name))
+    reg.register("aufteilung.abbrechen", "Beendet das Anpassen der Aufteilung ohne zu speichern.", [],
+                 lambda: core.aufteilung_abbrechen())
     reg.register("leiste.fokus", "Setzt den Fokus auf die Leiste (Adresszeile) eines Bildschirms.", [ausgabe],
                  lambda ausgabe=None: core.focus_shell(ausgabe))
 
