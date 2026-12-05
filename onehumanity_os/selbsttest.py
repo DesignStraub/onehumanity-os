@@ -89,6 +89,9 @@ def checks(p):
     check("Sitzung aktiv", active("onehumanity-os-session.service"))
     check("seatd aktiv", active("seatd.service"))
     check("Netzsperre geladen", run(["nft", "list", "table", "inet", "onehumanity_os"])[0] == 0)
+    check("Netz des Daemons: nur Loopback und GitHub",
+          run(["nft", "list", "chain", "inet", "onehumanity_os_dienst", "dienst"])[0] == 0)
+    check("DNS für die GitHub-Hosts aktiv", active("onehumanity-os-dns-github.service"))
     n = sum(1 for l in read("/var/lib/onehumanity-os-werbeblocker/sperrliste.conf").splitlines()
             if l.startswith("server=/"))
     check("Werbeblocker aktiv (DNS)", active("onehumanity-os-dns.service") and n > 0, "%d Domains" % n)

@@ -105,6 +105,8 @@ fi
 
 # --- Werbeblocker: DNS-Sperre mit den uBlock-Standardlisten -----------------
 # Programme -> dnsmasq 127.0.0.53:53 (Sperrliste) -> systemd-resolved 127.0.0.3:53 -> Internet
+# Ausnahme (A4): die GitHub-Hosts des App-Stores -> dnsmasq 127.0.0.4:53 (onehumanity-os-dns-github.service,
+# trägt ihre Adressen in die nft-Sets der Netzsperre des Daemons ein) -> resolved -> Internet
 command -v dnsmasq >/dev/null || { echo "install.sh: Paket dnsmasq-base fehlt" >&2; exit 1; }
 getent passwd onehumanity-filter >/dev/null || \
   useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin onehumanity-filter
@@ -155,9 +157,10 @@ if [ -f /usr/lib/systemd/system/iwd.service ]; then
 fi
 
 systemctl daemon-reload
-systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns.service \
-  onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
+systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
+  onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
 systemctl restart onehumanity-os-einstellungen.service
+systemctl restart onehumanity-os-dns-github.service
 systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer
 # Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)

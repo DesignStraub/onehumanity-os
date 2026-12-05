@@ -12,7 +12,15 @@ Aufbau:
 nft löst den cgroup-Pfad beim Laden der Regel in eine Kennung auf. Deshalb wird
 die Tabelle bei jedem Dienststart neu geladen, nachdem "web" angelegt ist.
 
+Netz des Dienstes (A4, App-Store): Alles in der cgroup des Dienstes außer "web"
+(Daemon, Sway, Shell, System-Kacheln) erreicht außer Loopback nur die GitHub-Hosts,
+Port 443. Deren Adressen trägt dnsmasq beim Auflösen in die Sets github4/github6 der
+Tabelle onehumanity_os_dienst ein (nftset, onehumanity-os-dns-github.service). Die Sets
+bleiben beim Neuladen der Regeln stehen: dnsmasq trägt nur bei Antworten von außen ein,
+nicht bei Antworten aus dem Cache.
+
 Aufruf (root): python3 -m onehumanity_os.netguard setup --user one [--erlaube-loopback-port 8099]
+               python3 -m onehumanity_os.netguard sets   (nur Tabelle und Sets, vor dnsmasq)
 """
 from __future__ import annotations
 
@@ -27,6 +35,9 @@ TABLE = "onehumanity_os"
 WEB = "web"
 CGROOT = "/sys/fs/cgroup"
 RESOLVER = "127.0.0.53"  # dnsmasq mit Werbeblocker (resolved dahinter auf 127.0.0.3, für Kacheln gesperrt)
+DIENST_TABLE = "onehumanity_os_dienst"
+GITHUB_DNS = "127.0.0.4"  # dnsmasq nur für die GitHub-Hosts, trägt in die Sets ein (für Kacheln gesperrt)
+NFT = "/usr/sbin/nft"
 
 BLOCK4 = ("0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 BLOCK6 = ("::/128", "::1/128", "fe80::/10", "fc00::/7")
@@ -80,8 +91,63 @@ def ruleset(web_path, allow_loopback_ports=()):
     return "\n".join(lines) + "\n"
 
 
-def setup(user, allow_loopback_ports=(), cgroot=CGROOT, nft="/usr/sbin/nft"):
+def sets_text():
+    """Tabelle des Dienstes mit den Sets für die Adressen der GitHub-Hosts. Laden legt an, was fehlt;
+    vorhandene Einträge bleiben."""
+    return ("table inet %s {\n"
+            "  set github4 { type ipv4_addr; }\n"
+            "  set github6 { type ipv6_addr; }\n"
+            "}\n" % DIENST_TABLE)
+
+
+def dienst_ruleset(dienst_path):
+    """nft-Regeln für die cgroup des Dienstes ohne ihre Web-cgroup (A4). Reine Funktion, unit-getestet.
+
+    Außer Loopback (Daemon-API, DNS, Testserver im Profil dev) nur die GitHub-Hosts auf Port 443. Lädt die
+    Ketten neu (neue cgroup-Kennung), leert aber nie die Sets."""
+    if not _PATH_RE.match(dienst_path):
+        raise ValueError("ungültiger cgroup-Pfad: %r" % dienst_path)
+    t = DIENST_TABLE
+    level = dienst_path.count("/") + 1
+    lines = [
+        "table inet %s {" % t,
+        "  chain output { type filter hook output priority filter; policy accept; }",
+        "  chain dienst { }",
+        "}",
+        "flush chain inet %s output" % t,
+        "flush chain inet %s dienst" % t,
+        "table inet %s {" % t,
+        "  chain output {",
+        "    # Web-Kacheln und Apps: eigene Regeln in der Tabelle %s" % TABLE,
+        '    socket cgroupv2 level %d "%s/%s" accept' % (level + 1, dienst_path, WEB),
+        '    socket cgroupv2 level %d "%s" jump dienst' % (level, dienst_path),
+        "  }",
+        "  chain dienst {",
+        "    # Loopback: Daemon-API, DNS (%s), Testserver im Profil dev" % RESOLVER,
+        "    ip daddr 127.0.0.0/8 accept",
+        "    ip6 daddr ::1 accept",
+        "    # App-Store: Adressen der GitHub-Hosts, von dnsmasq beim Auflösen eingetragen (nftset)",
+        "    ip daddr @github4 tcp dport 443 accept",
+        "    ip6 daddr @github6 tcp dport 443 accept",
+        "    counter reject with icmpx admin-prohibited",
+        "  }",
+        "}",
+    ]
+    return sets_text() + "\n".join(lines) + "\n"
+
+
+def transaktion(dienst_path, allow_loopback_ports=()):
+    """Alles, was setup() lädt, als eine nft-Transaktion (reine Funktion): Tabelle der Web-cgroup sicher
+    anlegen, löschen (alte cgroup-Kennung weg) und neu laden; Ketten des Dienstes neu laden, Sets behalten.
+    Schlägt ein Teil fehl, ändert nft nichts und der Dienst startet nicht."""
+    web_path = (dienst_path + "/" + WEB) if dienst_path else WEB
+    return ("table inet %s {}\ndelete table inet %s\n" % (TABLE, TABLE) + ruleset(web_path, allow_loopback_ports)
+            + dienst_ruleset(dienst_path))
+
+
+def setup(user, allow_loopback_ports=(), cgroot=CGROOT, nft=NFT):
     me = own_cgroup()
+    text = transaktion(me, allow_loopback_ports)
     web_path = (me + "/" + WEB) if me else WEB
     web_dir = os.path.join(cgroot, web_path)
     pw = pwd.getpwnam(user)
@@ -89,23 +155,25 @@ def setup(user, allow_loopback_ports=(), cgroot=CGROOT, nft="/usr/sbin/nft"):
         os.mkdir(web_dir, 0o755)
     for name in ("", "cgroup.procs", "cgroup.threads", "cgroup.subtree_control"):
         os.chown(os.path.join(web_dir, name), pw.pw_uid, pw.pw_gid)
-    # In einer Transaktion: Tabelle sicher anlegen, löschen (alte cgroup-Kennung weg), neu laden.
-    text = "table inet %s {}\ndelete table inet %s\n" % (TABLE, TABLE) + ruleset(web_path, allow_loopback_ports)
     subprocess.run([nft, "-f", "-"], input=text.encode(), check=True)
     return web_path
 
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="onehumanity_os.netguard")
-    ap.add_argument("aktion", choices=["setup", "regeln"])
+    ap.add_argument("aktion", choices=["setup", "regeln", "sets"])
     ap.add_argument("--user", default="one")
     ap.add_argument("--erlaube-loopback-port", type=int, action="append", default=[])
     a = ap.parse_args(argv)
     if a.aktion == "regeln":
-        sys.stdout.write(ruleset(own_cgroup() + "/" + WEB, a.erlaube_loopback_port))
+        sys.stdout.write(transaktion(own_cgroup(), a.erlaube_loopback_port))
+        return 0
+    if a.aktion == "sets":
+        subprocess.run([NFT, "-f", "-"], input=sets_text().encode(), check=True)
+        print("Sets für die GitHub-Hosts bereit (Tabelle %s)" % DIENST_TABLE)
         return 0
     path = setup(a.user, a.erlaube_loopback_port)
-    print("Netzsperre aktiv für cgroup %s" % path)
+    print("Netzsperre aktiv für cgroup %s, Dienst nur Loopback und GitHub" % path)
     return 0
 
 
