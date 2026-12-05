@@ -349,7 +349,7 @@ Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Up
 
 ## 3f. Ergänzung Stromsparen (Auftrag: `docs/auftrag/stromsparen.md`)
 
-Stand 5.12.: Plan. **Umsetzung erst nach deinem OK.** Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag; zuletzt grün, siehe 3e). „Arbeitsraum“ im Auftrag heißt hier: Desktop in der Leiste (`core.seite`).
+Stand 5.12.: **Freigegeben am 5.12. („Ja, freigeben“), mit meinen Vorschlägen zu allen Fragen:** S0 wird mitgebaut; Ton (10 Pakete) kommt mit S3, Video und FFmpeg nur auf deinen Wunsch; die Zielhardware bleibt offen, bis du ein Gerät nennst (bis dahin bleibt alles Hardware-Abhängige als ungetestet markiert). **Umsetzung nach dem App-Store** (läuft in einer eigenen Sitzung), danach Erweiterung 3. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). „Arbeitsraum“ im Auftrag heißt hier: Desktop in der Leiste (`core.seite`).
 
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
@@ -361,7 +361,7 @@ Stand 5.12.: Plan. **Umsetzung erst nach deinem OK.** Vor dem ersten Schritt lau
 - **Ton erkennen ohne neue Abhängigkeit:** `/proc/asound/card*/pcm*p/sub*/status` nennt beim Abspielen `owner_pid` (für alle lesbar; in der VM gibt es eine HDA-Karte, Stand `closed`), `pcm*c` dasselbe fürs Mikrofon; zu welcher Kachel der Prozess gehört, steht in `/proc/<pid>/cgroup`. Kamera: offene `/dev/video*` (die VM hat keine).
 - **Hardware-Videodekodierung** hängt am Gerät (Intel/AMD: VA-API, Raspberry Pi: V4L2) und braucht zuerst die Video-Pakete. In der VM (virtio-gpu) nicht prüfbar (Frage 3).
 
-**Entscheidungen (Vorschlag)**
+**Entscheidungen** (Vorschläge, freigegeben am 5.12.)
 - **Einstellung** `stromsparen` in `einstellungen.json`: `aus | an | automatisch`, Standard `automatisch`. Wirksam = `an`, oder `automatisch` auf einem Laptop. Die stärkeren Maßnahmen kommen dazu, solange Stromsparen wirkt und das Gerät am Akku läuft – bei `an` wie bei `automatisch`; ohne Akku also nie.
 - **Laptop** = Systemakku (Regel wie heute) und ein passendes Gehäuse. Als mobil gelten die SMBIOS-Werte 8 Portable, 9 Laptop, 10 Notebook, 11 Hand Held, 14 Sub Notebook, 30 Tablet, 31 Convertible, 32 Detachable. Nennt das Gehäuse keinen Typ (Datei fehlt wie bei vielen ARM-Geräten, 1 Other, 2 Unknown), entscheidet der Akku allein. Meldet es einen anderen, festen Typ (z. B. 3 Desktop, 7 Tower, 35 Mini PC), gilt ein gemeldeter Akku als Fehlmeldung der Firmware. Mobil ohne Akku (z. B. ausgebaut) ist kein Laptop – laut Auftrag gilt ohne Systemakku „aus“. Die Einstellungen nennen den Grund.
 - **Netzteil** = ein `power_supply` vom Typ `Mains`, `USB` (auch die alten `USB_*`) oder `Wireless`, nicht `scope=Device`, mit `online=1`. Gibt es keinen solchen Eintrag, entscheidet der Akku-Status (`Discharging` = Akkubetrieb). Ohne Systemakku: Netzteil = ja.
@@ -376,10 +376,10 @@ Stand 5.12.: Plan. **Umsetzung erst nach deinem OK.** Vor dem ersten Schritt lau
   - Helligkeit −20 Prozentpunkte (mindestens 5 %, wie bei `helligkeit.setzen`), am Netzteil wieder der eingestellte Wert; nur mit `/sys/class/backlight`.
 - **Befehl und Variablen:** `energie.stromsparen_setzen aus|an|automatisch` (Registry, Rolle `einstellungen`, die Suche findet ihn). Variablen `stromsparen` (`an`/`aus`) und `netzteil` (`ja`/`nein`) im Variablen-Endpunkt, nur lesbar.
 - **Einstellungen › Energie:** Auswahl Aus/An/Automatisch und eine Zeile mit Stand und Grund, z. B. „Aktiv – Automatisch: Akkubetrieb“, „Aus – Automatisch: kein Systemakku“, „Aktiv – An: am Netzteil nur leichte Maßnahmen“.
-- **Pakete:** Das Stromsparen selbst braucht kein neues Paket (Standardbibliothek, sysfs, cgroupfs, Sway-IPC). Pakete kommen nur für Ton und Video dazu, wenn du Frage 2 mit Ja beantwortest. Hardware-Videodekodierung erst nach Frage 2 und 3; bis dahin wird nichts installiert, und sie bleibt als ungetestet markiert.
+- **Pakete:** Das Stromsparen selbst braucht kein neues Paket (Standardbibliothek, sysfs, cgroupfs, Sway-IPC). Pakete kommen nur für Ton und Video dazu: Ton (`gstreamer1.0-plugins-base` + `gstreamer1.0-alsa`, 10 Pakete) mit S3, Video und FFmpeg nur auf deinen Wunsch (Frage 2). Hardware-Videodekodierung erst mit den Video-Paketen und einem echten Gerät (Frage 3); bis dahin bleibt sie als ungetestet markiert.
 
 **Schritte** (jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
-- **S0** – nur falls Frage 1 = ja: die Lücke aus Erweiterung 2.
+- **S0** – die Lücke aus Erweiterung 2 (Frage 1 = ja).
   - Energie-Profile im Einstellungs-Dienst: root, feste Werte, sysfs; kein `power-profiles-daemon` (eigener Dienst mit D-Bus). Reihenfolge: `/sys/firmware/acpi/platform_profile` (`low-power`/`balanced`/`performance`), wo vorhanden; sonst `energy_performance_preference` der CPU (`power`/`balance_performance`/`performance`); sonst `scaling_governor` (`powersave`/`schedutil`/`performance`). In der VM gibt es nichts davon: „nicht verfügbar“, Test-Backend, auf Hardware ungetestet.
   - „Bildschirm aus nach X Minuten“: nie, 1, 2, 5, 10, 15 oder 30; Standard 10; Dimmen nach der halben Zeit. Den Leerlauf misst die vorhandene System-Ebene (ext-idle-notify-v1, weitere Meldungen neben dem automatischen Sperren). Ausschalten über Sway (`output * power off`, bei der ersten Eingabe wieder an). Dimmen über die Hintergrundbeleuchtung; ohne sie (VM, externer Monitor) als halbdurchsichtige schwarze Fläche der System-Ebene, durch die Eingaben gehen.
 - **S1** – Erkennung, Einstellung, Befehl, Variablen, Anzeige in den Einstellungen.
@@ -389,12 +389,12 @@ Stand 5.12.: Plan. **Umsetzung erst nach deinem OK.** Vor dem ersten Schritt lau
 - **S2** – eine cgroup je Kachel, `kern` für den Rest. Alle bisherigen Netzsperre-Proben in der VM wieder grün; fail-closed bleibt.
 - **S3** – Einfrieren und Auftauen.
   - VM-Test: Testseite mit Zähler und Eingabefeld auf einem anderen Desktop; nach 30 s `cgroup.events` = `frozen 1`, der Zähler steht. Zurückwechseln: Sie läuft weiter, Zählerstand und Eingabe sind erhalten.
-  - Ton-Ausnahme: Unit-Test mit einer Attrappe von `/proc/asound`. Ein VM-Test „Kachel mit Ton wird nicht eingefroren“ geht erst, wenn Ton in Kacheln funktioniert (Frage 2).
+  - Ton-Ausnahme: Unit-Test mit einer Attrappe von `/proc/asound`. Dazu kommt Ton in Kacheln (Frage 2: die 10 Ton-Pakete, mit Begründung in `docs/packages.md`), danach der VM-Test „Kachel mit Ton wird nicht eingefroren“.
 - **S4** – Drosseln, mit CPU-Messung in der VM: Testseite mit Daueranimation in einer Kachel ohne Fokus, `cpu.stat usage_usec` über 30 s ohne und mit Stromsparen. Ergebnis in `docs/webview.md`.
 - **S5** – stärkere Maßnahmen mit Test-Backend (Profil, früher dimmen und ausschalten, Helligkeit). Dimmen und Ausschalten prüfe ich in der VM per Screenshot. Profil, Helligkeit und Akku sind **nur auf einem echten Laptop testbar**.
 - **S6** – Doku (`CLAUDE.md`, `docs/api.md`, `docs/security.md`, `docs/packages.md`), alle Tests, Bericht.
 
-**Offene Fragen an dich**
+**Offene Fragen an dich** (beantwortet am 5.12.: alle Vorschläge angenommen; Frage 3 bleibt offen, bis du ein Gerät nennst)
 1. **Lücke aus Erweiterung 2:** Energie-Profile und „Bildschirm aus nach X Minuten“ fehlen. Soll ich sie als S0 mitbauen (Vorschlag)? Ohne sie entfallen von den stärkeren Maßnahmen das Profil „Sparen“ und das frühere Dimmen und Ausschalten; es bliebe nur die Helligkeit.
 2. **Ton und Video in Kacheln** gehen heute gar nicht (keine GStreamer-Plugins). Soll ich sie einbauen? Vorschlag in zwei Stufen:
    - Ton (10 Pakete) gleich mit S3, weil der Test „Kachel mit Ton wird nicht eingefroren“ ihn braucht.
