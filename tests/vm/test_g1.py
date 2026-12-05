@@ -235,8 +235,9 @@ def pruefen():
             check("Ein/Aus: Menü mit „Ausschalten“ (rot) rechts neben dem Dock", rote_pixel(p2, rechts2 + 1, W) > 15,
                   rote_pixel(p2, rechts2 + 1, W))
             check("  als eigene Pille (Lücke zum Dock)", p2(rechts2 + 4, DOCK_Y) != WEISS, p2(rechts2 + 4, DOCK_Y))
+            # Toleranz 8: WebKit glättet Kanten nach einem Umbau mitunter um 1–4 Stufen anders
             check("Ein/Aus: verdeckt nichts – das Dock ist unverändert (höchstens verschoben)",
-                  [p2(x + v, DOCK_Y) for x in range(links, knopf - 20)] == dock)
+                  all(nah(p2(x + v, DOCK_Y), dock[x - links], 8) for x in range(links, knopf - 20)))
         screenshot("g1-ein-aus")
         time.sleep(8.6)
         p3 = bild()
@@ -268,12 +269,14 @@ def pruefen():
     time.sleep(0.7)
     q2 = bild()
     nachher = band(q2)
-    neu = [x for x in range(knopf_b - 20) if nachher[x] != vorher[x]]
+    # Toleranz 8 wie oben (Kantenglättung); das Menü weicht um 13 und mehr ab
+    neu = [x for x in range(knopf_b - 20) if not all(nah(a, b, 8) for a, b in zip(vorher[x], nachher[x]))]
     check("Ein/Aus (breit): Menü erscheint", len(neu) > 150 and rote_pixel(q2, min(neu or [0]), knopf_b - 20,
                                                                            MITTE_Y, hell=False) > 15,
           (len(neu), neu[:1], neu[-1:]))
     check("Ein/Aus (breit): verdeckt nichts (darunter nur leere Leiste)", all(vorher[x] == leer for x in neu),
           [x for x in neu if vorher[x] != leer][:10])
+    check("  sonst ändert sich nichts in der Leiste (nur der Knopf)", min(neu or [0]) > W // 2, neu[:5])
     screenshot("g1-ein-aus-breit")
     rc, r = ctl("befehl", "leiste.setzen",
                 "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,einstellungen:aus,energie:aus")

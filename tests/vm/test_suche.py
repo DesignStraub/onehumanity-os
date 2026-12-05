@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""F4 – Zentrale Suche als eigene System-Webview. Als root in der VM (Profil dev)."""
+"""F4 – Zentrale Suche als eigene System-Webview. Als root in der VM (Profil dev).
+
+Was die Suche öffnet, bekommt das Feld der aktiven Kachel (über der sie lag); die bisherige rückt ans Ende."""
 import json
 import os
 import sys
@@ -58,8 +60,9 @@ def main():
     check("Escape schließt die Suche", wait_until(lambda: not offen(), 5))
     check("Fokus zurück auf der Kachel", wait_until(lambda: (window_of_tile(b["id"]) or {}).get("focused"), 5))
 
-    # --- Adresse eintippen -> neue Kachel ------------------------------------
+    # --- Adresse eintippen -> neue Kachel im Feld der aktiven Kachel ----------
     n = len(tiles())
+    feld_b = (window_of_tile(b["id"]) or {}).get("rect")       # B ist aktiv: [A B] in Hälften
     key("-M", "logo", "-k", "space", "-m", "logo")
     check("Super+Leertaste öffnet die Suche", wait_until(offen, 5))
     time.sleep(0.5)
@@ -69,6 +72,12 @@ def main():
     check("Adresse + Enter öffnet eine Kachel", d and len(tiles()) == n + 1, tiles())
     if d:
         wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10)
+        wd = window_of_tile(d[0]["id"]) or {}
+        check("  im Feld der aktiven Kachel B (dort, wo die Suche lag)", feld_b and wd.get("rect") == feld_b,
+              (wd.get("rect"), feld_b))
+        seiten = [x["kacheln"] for x in state()["outputs"][0]["seiten"]]
+        check("  B rückt ans Ende, nichts geschlossen", seiten and seiten[-1][-1] == b["id"] and b["id"] in tiles(),
+              seiten)
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
     # --- Favorit finden und öffnen -------------------------------------------
