@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Rechner</title>
+<link rel="stylesheet" href="/rechner.css">
+<script src="/rechner.js" defer></script>
+</head>
+<body>
+<main id="rechner" aria-label="Rechner">
+  <div id="verlauf" aria-hidden="true"></div>
+  <output id="anzeige" aria-live="polite">0</output>
+  <div id="tasten">
+    <button type="button" class="f" data-t="c">AC</button>
+    <button type="button" class="f" data-t="pm">±</button>
+    <button type="button" class="f" data-t="%">%</button>
+    <button type="button" class="o" data-t="/">÷</button>
+    <button type="button" data-t="7">7</button>
+    <button type="button" data-t="8">8</button>
+    <button type="button" data-t="9">9</button>
+    <button type="button" class="o" data-t="*">×</button>
+    <button type="button" data-t="4">4</button>
+    <button type="button" data-t="5">5</button>
+    <button type="button" data-t="6">6</button>
+    <button type="button" class="o" data-t="-">−</button>
+    <button type="button" data-t="1">1</button>
+    <button type="button" data-t="2">2</button>
+    <button type="button" data-t="3">3</button>
+    <button type="button" class="o" data-t="+">+</button>
+    <button type="button" class="null" data-t="0">0</button>
+    <button type="button" data-t=",">,</button>
+    <button type="button" class="o gleich" data-t="=">=</button>
+  </div>
+</main>
+</body>
+</html>

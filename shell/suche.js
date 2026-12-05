@@ -7,7 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const q = $("q");
   const liste = $("liste");
-  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤" };
+  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤", app: "◆" };
+  let appsKey = "";
   let items = [];
   let sel = 0;
   let anfrageNr = 0;
@@ -50,6 +51,31 @@
     q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
   }
 
+  // Apps (G): bei leerer Eingabe als Raster über der Liste (Symbol = Farbe + Zeichen, über CSSOM)
+  function appsZeichnen(apps) {
+    const box = $("apps"), key = JSON.stringify(apps);
+    if (key === appsKey) return;
+    appsKey = key;
+    box.replaceChildren();
+    apps.forEach((a) => {
+      const sym = el("span", { className: "sym" }, [a.zeichen]);
+      sym.style.background = a.farbe;
+      const b = el("button", { type: "button", className: "app", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
+      b.dataset.app = a.name;
+      b.addEventListener("click", async () => {
+        try {
+          await api("POST", "/api/befehle/app.oeffnen", { name: a.name });
+          await schliessen();
+        } catch (e) {
+          items = [{ art: "hinweis", titel: "Nicht möglich", detail: e.message, befehl: null, args: {} }].concat(items);
+          sel = 0;
+          zeichnen();
+        }
+      });
+      box.appendChild(b);
+    });
+  }
+
   function markieren() {
     Array.from(liste.children).forEach((li, i) => li.setAttribute("aria-selected", i === sel ? "true" : "false"));
     const cur = liste.children[sel];
@@ -70,6 +96,7 @@
       items = out.vorschlaege;
       sel = 0;
       zeichnen();
+      appsZeichnen(out.apps || []);
     } catch (e) {
       items = [{ art: "hinweis", titel: "Fehler", detail: e.message, befehl: null, args: {} }];
       sel = 0;
@@ -85,6 +112,7 @@
     q.value = "";
     items = [];
     zeichnen();
+    appsZeichnen([]);
     q.focus();  // bereit für die nächste Öffnung: erste Taste landet sofort im Feld
   }
 

@@ -31,6 +31,7 @@ from .compositor_sway import SwayCompositor
 from .core import Core
 from .state import ensure_dir, migrate
 from .server import Api, TcpServer, UnixServer
+from .sway_ipc import IpcError
 from .tiles import WebviewProcess
 
 log = logging.getLogger("onehumanity_os")
@@ -66,7 +67,9 @@ def bindings():
         b("%s+Left" % mod, "kachel.verschieben", "zurueck")
         b("%s+Shift+Right" % mod, "kachel.verschieben", "andere-ausgabe")
         b("%s+Shift+Left" % mod, "kachel.verschieben", "andere-ausgabe")
-        b("%s+Tab" % mod, "kachel.wechseln")
+        # Desktops (mehr Kacheln als Felder): nächster / voriger, jeweils ringsum
+        b("%s+Tab" % mod, "seite.weiter")
+        b("%s+Shift+Tab" % mod, "seite.zurueck")
         b("%s+q" % mod, "kachel.schliessen")
         b("%s+Return" % mod, "leiste.fokus")
     return out
@@ -115,6 +118,9 @@ def main():
     dateien_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Einstellungs-Kachel: Zustand lesen und nur server.EINSTELLUNGEN_BEFEHLE.
     einstellungen_token = secrets.token_urlsafe(32)
+    # Mitgelieferte Apps (G): Notizen (nur notiz.* und Lesen in ~/Dateien/Notizen), Rechner (gar keine API).
+    notizen_token = secrets.token_urlsafe(32)
+    rechner_token = secrets.token_urlsafe(32)
 
     comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
     comp.start()
@@ -151,7 +157,11 @@ def main():
 
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
                 dateien_url=dateien_url, einstellungen_url=einstellungen_url,
-                default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"))
+                default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"),
+                system_urls={
+                    "notizen": lambda: "http://127.0.0.1:%d/notizen#token=%s" % (port, notizen_token),
+                    "rechner": lambda: "http://127.0.0.1:%d/rechner#token=%s" % (port, rechner_token),
+                })
 
     from . import commands
     from .favorites import Favorites
@@ -203,10 +213,21 @@ def main():
     einstellungen = Einstellungen(core, state_dir)
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
-    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen)
-    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen)
+    try:
+        einstellungen.anwenden()
+    except (ValueError, OSError, IpcError) as e:
+        log.error("Gespeicherte Einstellungen nicht angewendet: %s", e)
+    # Die Leiste (Shell) liest ihre Einstellung und die Zeitzone für die Uhr aus GET /api/state.
+    core.extra_state["leiste"] = einstellungen.leiste
+    core.extra_state["uhr"] = einstellungen.uhr
+    from .notizen import Notizen
+    notizen = Notizen(dateien)
+    registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
+                              notizen)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
-                           "einstellungen": einstellungen_token}, api, shell_dir)
+                           "einstellungen": einstellungen_token, "notizen": notizen_token,
+                           "rechner": rechner_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -224,8 +245,11 @@ def main():
     zuletzt.wiederherstellen()
     zuletzt.starten()
 
+    angehalten = []
+
     def _term(_sig, _frm):
         # Sauberes Ende: Stand sichern, solange alle Kacheln noch da sind; Startzähler zurück.
+        angehalten.append(_sig)
         zuletzt.sauber_beenden()
         comp.stop()
 
@@ -238,7 +262,9 @@ def main():
     core.shutdown()
     tcp.shutdown()
     unix.shutdown()
-    return 0 if code == 0 else 1
+    # Beim Anhalten (systemctl stop, Neustart, Ausschalten) schickt systemd SIGTERM an alle Prozesse der
+    # Sitzung zugleich: Sway endet dann mit -15, oft bevor unser "exit" ankommt. Das ist kein Absturz.
+    return 0 if code == 0 or angehalten or code == -signal.SIGTERM else 1
 
 
 if __name__ == "__main__":

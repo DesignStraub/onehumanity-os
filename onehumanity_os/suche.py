@@ -37,9 +37,10 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
           for name, titel in LAYOUT_NAMEN.items()] + [
     ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
-    ("Nächster Reiter im Feld", "reiter tab wechseln", "kachel.wechseln", {}),
+    ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
+    ("Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", "seite.zurueck", {}),
     ("Einstellungen öffnen", "einstellungen ton lautstärke helligkeit wlan netz energie neustart ausschalten "
-     "suchmaschine", "einstellungen.oeffnen", {}),
+     "suchmaschine leiste dock uhr farbe hintergrund darstellung tastatur zeitzone", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
     ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
@@ -54,10 +55,11 @@ DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "
 
 # Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
+                     "seite.weiter", "seite.zurueck", "seite.zeigen",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
-                     "dateien.oeffnen", "einstellungen.oeffnen"])
+                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen"])
 
 
 def _norm(s):
@@ -135,6 +137,11 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         add(_punkte(q, titel, k["art"] if system else k["url"]), 1,
             {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
+    # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster)
+    for a in quellen.get("apps", []) if q else []:
+        add(_punkte(q, a["titel"], a.get("stichwoerter", "")), 1,
+            {"art": "app", "titel": a["titel"], "detail": "App · " + a.get("beschreibung", ""),
+             "befehl": "app.oeffnen", "args": {"name": a["name"]}})
     for f in quellen.get("favoriten", []):
         if f.get("typ") == "raum":
             titel, detail = "Raum " + f["name"], "Favorit · Arbeitsraum"

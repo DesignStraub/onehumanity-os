@@ -1,0 +1,62 @@
+/* Notizen: Liste links, Text rechts – ruhig, rund, wie die anderen System-Kacheln */
+:root {
+  --bg: #f5f5f7; --seite: #ececf0; --fg: #1d1d1f; --dim: #6e6e73; --linie: rgba(0, 0, 0, .08);
+  --accent: #ffb800; --wahl: rgba(255, 184, 0, .22); --gefahr: #d70015; --r: 10px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  font: 400 13px/1.4 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  border: 0; border-radius: 8px; height: 28px; padding: 0 12px; cursor: pointer; background: rgba(0, 0, 0, .05);
+  transition: background-color .12s ease;
+}
+button:hover { background: rgba(0, 0, 0, .09); }
+button:disabled { opacity: .4; cursor: default; }
+button.leise { background: transparent; }
+button.leise:hover:not(:disabled) { background: rgba(0, 0, 0, .06); }
+button.gefahr { color: var(--gefahr); }
+button:focus-visible, input:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 184, 0, .45); }
+
+#app { display: flex; height: 100%; }
+#seite { width: 240px; flex: none; background: var(--seite); display: flex; flex-direction: column; padding: 12px 8px; gap: 8px; }
+.kopf { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 0; font-weight: 700; font-size: 15px; }
+button.rund { width: 28px; padding: 0; border-radius: 50%; background: var(--accent); position: relative; }
+button.rund:hover { background: #f0ac00; }
+.plus::before, .plus::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff; border-radius: 1px; }
+.plus::before { width: 12px; height: 2px; transform: translate(-50%, -50%); }
+.plus::after { width: 2px; height: 12px; transform: translate(-50%, -50%); }
+#filter { height: 30px; border: 0; border-radius: 8px; padding: 0 10px; background: rgba(0, 0, 0, .06); }
+#liste { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; }
+#liste li { padding: 8px 10px; border-radius: var(--r); cursor: pointer; }
+#liste li:hover { background: rgba(0, 0, 0, .04); }
+#liste li[aria-selected="true"] { background: var(--wahl); }
+#liste .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#liste .d { color: var(--dim); font-size: 12px; }
+#liste .leer { color: var(--dim); padding: 10px; cursor: default; }
+#liste .leer:hover { background: none; }
+
+#haupt { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #fff; }
+#leiste { display: flex; align-items: center; gap: 10px; padding: 12px 18px 6px; }
+#titel { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 20px; font-weight: 700; letter-spacing: -.01em; padding: 4px 6px; border-radius: 8px; }
+#titel:hover { background: rgba(0, 0, 0, .03); }
+#status { color: var(--dim); font-size: 12px; white-space: nowrap; }
+#text {
+  flex: 1; border: 0; resize: none; outline: none; padding: 6px 24px 24px; background: transparent;
+  font-size: 15px; line-height: 1.6; tab-size: 4;
+}
+
+#meldung {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: calc(100% - 32px);
+  background: rgba(29, 29, 31, .92); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 12px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: 0; transition: opacity .18s ease;
+}
+#meldung.sichtbar { opacity: 1; }
+
+/* Schmale Kachel (Viertel, Drittel): Liste oben als Leiste, Text darunter */
+@media (max-width: 560px) {
+  #app { flex-direction: column; }
+  #seite { width: auto; max-height: 38%; }
+}

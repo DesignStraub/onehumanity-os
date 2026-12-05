@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Notizen</title>
+<link rel="stylesheet" href="/notizen.css">
+<script src="/notizen.js" defer></script>
+</head>
+<body>
+<div id="app">
+  <nav id="seite" aria-label="Notizen">
+    <div class="kopf">
+      <span>Notizen</span>
+      <button id="neu" type="button" class="rund" title="Neue Notiz (Strg+N)" aria-label="Neue Notiz"><span class="plus" aria-hidden="true"></span></button>
+    </div>
+    <input id="filter" type="search" placeholder="Suchen" aria-label="Notizen durchsuchen" autocomplete="off" spellcheck="false">
+    <ul id="liste" role="listbox" aria-label="Notizen"></ul>
+  </nav>
+  <main id="haupt">
+    <header id="leiste">
+      <input id="titel" type="text" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Titel der Notiz" placeholder="Neue Notiz">
+      <span id="status" role="status"></span>
+      <button id="loeschen" type="button" class="leise gefahr" title="In den Papierkorb" disabled>Löschen</button>
+    </header>
+    <textarea id="text" spellcheck="true" aria-label="Text der Notiz" placeholder="Einfach losschreiben …"></textarea>
+  </main>
+</div>
+<div id="meldung" role="status"></div>
+</body>
+</html>

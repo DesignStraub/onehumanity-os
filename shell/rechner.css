@@ -1,0 +1,21 @@
+/* Rechner (G): rund, groß, passt sich der Kachel an */
+:root { --bg: #1c1c1e; --taste: #3a3a3c; --f: #a5a5aa; --o: #ff9f0a; --fg: #fff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  font: 400 16px/1 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased; }
+body { display: flex; align-items: center; justify-content: center; }
+#rechner { width: min(92vw, 62vh, 420px); display: flex; flex-direction: column; gap: 10px; }
+#verlauf { min-height: 1.2em; text-align: right; color: var(--f); font-size: clamp(13px, 2.4vh, 18px); padding: 0 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+#anzeige { display: block; text-align: right; font-size: clamp(36px, 9vh, 72px); font-weight: 300; padding: 0 8px 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+#tasten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+button { font: inherit; font-size: clamp(18px, 3.6vh, 28px); color: var(--fg); background: var(--taste); border: 0;
+  border-radius: 999px; aspect-ratio: 1; cursor: pointer; transition: filter .1s ease, background-color .15s ease; }
+button:hover { filter: brightness(1.15); }
+button:active, button.gedrueckt { filter: brightness(1.45); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 159, 10, .6); }
+button.f { background: var(--f); color: #000; }
+button.o { background: var(--o); }
+button.o.aktiv { background: #fff; color: var(--o); }
+button.null { grid-column: span 2; aspect-ratio: auto; text-align: left; padding-left: 9%; }

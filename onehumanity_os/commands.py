@@ -16,7 +16,7 @@ import unicodedata
 
 from . import layout as L
 from . import suche
-from .core import ApiError
+from .core import MAX_TILES, ApiError
 
 NAME_RE = re.compile(r"^[a-z]+\.[a-z]+$")
 TYPES = ("text", "zahl", "wahl")
@@ -32,7 +32,7 @@ def bad_params(msg):
 
 class Param:
     def __init__(self, name, typ, beschreibung, pflicht=True, werte=None, min=None, max=None, max_len=256,
-                 zeilen=False):
+                 zeilen=False, freitext=False):
         if typ not in TYPES:
             raise ValueError("unbekannter Typ %r" % typ)
         if typ == "wahl" and not werte:
@@ -46,6 +46,9 @@ class Param:
         self.max = max
         self.max_len = max_len
         self.zeilen = zeilen  # Zeilenumbrüche erlaubt (sonst gilt \n als Steuerzeichen)
+        # Freitext (Inhalt einer Notiz, nie Name oder Pfad): darf leer sein, Tab/Zeilenumbruch und Zeichen wie
+        # U+200D (Emoji-Folgen) enthalten; verboten bleiben andere Steuerzeichen und Surrogate.
+        self.freitext = freitext
 
     @property
     def werte(self):
@@ -75,6 +78,13 @@ class Param:
         if self.typ == "wahl":
             if value not in self.werte:
                 raise bad_params("%s: muss eines von %s sein" % (where, ", ".join(self.werte)))
+            return value
+        if self.freitext:
+            if len(value) > self.max_len:
+                raise bad_params("%s: höchstens %d Zeichen" % (where, self.max_len))
+            if any((unicodedata.category(c) == "Cc" and c not in "\n\t\r") or unicodedata.category(c) == "Cs"
+                   for c in value):
+                raise bad_params("%s: enthält Steuerzeichen" % where)
             return value
         if not value:
             raise bad_params("%s: darf nicht leer sein" % where)
@@ -154,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None):
+          einstellungen=None, notizen=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -171,7 +181,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         return favorites
 
     # Kacheln
-    reg.register("kachel.oeffnen", "Öffnet eine Webseite als neue Kachel im nächsten freien Feld.",
+    reg.register("kachel.oeffnen", "Öffnet eine Webseite als neue Kachel im nächsten freien Feld "
+                 "(sonst auf einem weiteren Desktop).",
                  [Param("url", "text", "Adresse (nur http und https)", max_len=2048), ausgabe],
                  lambda url, ausgabe=None: core.open_tile(url, ausgabe))
     reg.register("kachel.schliessen", "Schließt die aktive Kachel.", [],
@@ -179,11 +190,21 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("kachel.verschieben", "Verschiebt die aktive Kachel ins nächste oder vorige Feld oder auf den anderen Bildschirm.",
                  [Param("richtung", "wahl", "Richtung", werte=list(RICHTUNGEN))],
                  lambda richtung: core.move_tile("focused", direction=RICHTUNGEN[richtung]))
-    reg.register("kachel.wechseln", "Zeigt den nächsten Reiter im Feld der aktiven Kachel.", [],
+    reg.register("kachel.wechseln", "Zeigt den nächsten Desktop des Bildschirms der aktiven Kachel "
+                 "(älterer Name für seite.weiter).", [],
                  lambda: core.cycle_tab("focused"))
     reg.register("kachel.zeigen", "Holt eine offene Kachel nach vorn und gibt ihr den Fokus.",
                  [Param("id", "text", "Kennung der Kachel (z. B. t3)", max_len=64)],
                  lambda id: core.focus_tile(id))
+
+    # Desktops: mehr Kacheln als Felder im Layout -> weitere Desktops (Rest je ein Einzel-Desktop)
+    reg.register("seite.weiter", "Zeigt den nächsten Desktop des Bildschirms (nach dem letzten kommt der erste).",
+                 [ausgabe], lambda ausgabe=None: core.seite_wechseln(ausgabe, schritt=1))
+    reg.register("seite.zurueck", "Zeigt den vorigen Desktop des Bildschirms (vor dem ersten kommt der letzte).",
+                 [ausgabe], lambda ausgabe=None: core.seite_wechseln(ausgabe, schritt=-1))
+    reg.register("seite.zeigen", "Zeigt einen bestimmten Desktop des Bildschirms (1 = erster).",
+                 [Param("nummer", "zahl", "Nummer des Desktops (1 = erster)", min=1, max=MAX_TILES), ausgabe],
+                 lambda nummer, ausgabe=None: core.seite_wechseln(ausgabe, nummer=nummer))
 
     # Suche
     reg.register("suche.oeffnen", "Öffnet die zentrale Suche über der aktiven Kachel.", [],
@@ -294,6 +315,70 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("suchmaschine.setzen", "Wählt die Suchmaschine für „Im Web suchen“.",
                  [Param("name", "wahl", "Suchmaschine", werte=list(suche.SUCHMASCHINEN))],
                  lambda name: ein().suchmaschine_setzen(name))
+    farbe = "Farbe als #rrggbb"
+    reg.register("darstellung.setzen", "Ändert Hintergrund zwischen den Kacheln, Akzentfarbe und/oder Abstand.",
+                 [Param("hintergrund", "text", farbe, pflicht=False, max_len=7),
+                  Param("akzent", "text", farbe, pflicht=False, max_len=7),
+                  Param("abstand", "zahl", "Abstand in Pixeln (0, 4, 8, 12, 16 oder 24)", pflicht=False, min=0, max=24)],
+                 lambda hintergrund=None, akzent=None, abstand=None:
+                     ein().darstellung_setzen(hintergrund, akzent, abstand))
+    from . import leiste as LEISTE
+    an_aus = ["an", "aus"]
+
+    def leiste_setzen(farbe=None, form=None, elemente=None, datum=None, sekunden=None, animationen=None):
+        if elemente is not None:
+            try:
+                elemente = LEISTE.elemente_aus_text(elemente)
+            except ValueError as e:
+                raise bad_params(str(e))
+        schalter = {k: (v == "an") for k, v in (("datum", datum), ("sekunden", sekunden),
+                                                ("animationen", animationen)) if v is not None}
+        return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, elemente=elemente,
+                                   **schalter)
+    reg.register("leiste.setzen", "Stellt die Leiste unten ein: Farbe, Form, welche Elemente wo stehen, Uhr und "
+                 "Animationen. Nur angegebene Werte ändern sich.",
+                 [Param("farbe", "text", farbe, pflicht=False, max_len=7),
+                  Param("form", "wahl", "schwebend (rund, mittig) oder breit (volle Breite)", pflicht=False,
+                        werte=[n for n, _t in LEISTE.FORMEN]),
+                  Param("elemente", "text", "Reihenfolge und Ort, z. B. suche:links,uhr:rechts,energie:aus "
+                        "(Orte: links, mitte, rechts, aus; Elemente: %s). Nicht genannte stehen an ihrem "
+                        "Standardort dahinter." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
+                  Param("datum", "wahl", "Datum neben der Uhr", pflicht=False, werte=an_aus),
+                  Param("sekunden", "wahl", "Sekunden in der Uhr", pflicht=False, werte=an_aus),
+                  Param("animationen", "wahl", "Ein- und Ausblenden in der Leiste animieren", pflicht=False,
+                        werte=an_aus)],
+                 leiste_setzen)
+    reg.register("leiste.zuruecksetzen", "Setzt die Leiste auf den Standard zurück.", [],
+                 lambda: ein().leiste_zuruecksetzen())
+    from .einstellungen import TASTATUREN
+    reg.register("tastatur.setzen", "Wählt die Tastaturbelegung.",
+                 [Param("layout", "wahl", "Belegung (xkb-Name)", werte=[n for n, _t in TASTATUREN])],
+                 lambda layout: ein().tastatur_setzen(layout))
+    reg.register("zeitzone.setzen", "Setzt die Zeitzone des Systems (z. B. Europe/Berlin).",
+                 [Param("zone", "text", "Name der Zeitzone aus tzdata", max_len=64)],
+                 lambda zone: ein().zeitzone_setzen(zone))
+
+    # Apps (G): fester Katalog, eigene Apps als System-Kachel, Web-Apps als normale Kachel
+    from . import apps
+    meldung = apps.Meldung(core)          # Hinweis der App kurz in der Leiste (state.meldung)
+    reg.register("app.oeffnen", "Öffnet eine mitgelieferte App (Liste: apps.NAMEN).",
+                 [Param("name", "wahl", "Name der App", werte=list(apps.NAMEN)), ausgabe],
+                 lambda name, ausgabe=None: apps.oeffnen(core, name, ausgabe, meldung))
+
+    def noz():
+        if notizen is None:
+            raise ApiError(501, "not_available", "Notizen nicht verfügbar")
+        return notizen
+    notizname = Param("name", "text", "Dateiname der Notiz (.txt oder .md)", max_len=255)
+    reg.register("notiz.speichern", "Speichert eine Notiz (ohne Namen: neue Notiz mit Datum).",
+                 [Param("text", "text", "Inhalt", max_len=100000, freitext=True),
+                  Param("name", "text", "Dateiname; leer = neue Notiz", pflicht=False, max_len=255)],
+                 lambda text, name=None: noz().speichern(text, name))
+    reg.register("notiz.umbenennen", "Benennt eine Notiz um (Endung bleibt).",
+                 [notizname, Param("neu", "text", "Neuer Name ohne Endung", max_len=200)],
+                 lambda name, neu: noz().umbenennen(name, neu))
+    reg.register("notiz.loeschen", "Legt eine Notiz in den Papierkorb.", [notizname],
+                 lambda name: noz().loeschen(name))
 
     # Letzter Zustand (E3)
     def zustand_laden():

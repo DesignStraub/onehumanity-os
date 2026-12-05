@@ -155,6 +155,13 @@ class Dateien:
             self._geaendert()
         return dict(self.auswahl)
 
+    def warte_nur(self, seit, timeout=25.0):
+        """Wartet nur, bis version != seit (oder timeout); ohne Liste (Notizen holen ihre selbst)."""
+        with self._lock:
+            if seit == self.version:
+                self._lock.wait_for(lambda: self.version != seit, timeout)
+            return self.version
+
     def warte(self, seit, timeout=25.0):
         """Long-Poll für die Kachel: kehrt zurück, sobald version != seit (oder nach timeout)."""
         with self._lock:
@@ -232,6 +239,47 @@ class Dateien:
         return data[:limit], typ(name), MIME.get(endung(name)), len(data) > limit
 
     # --- Ändern ---------------------------------------------------------------
+    def text_schreiben(self, ordner, name, data, neu=False):
+        """Schreibt eine Datei atomar (versteckte Zwischendatei im selben Ordner, dann rename).
+        Legt den Ordner an, falls er fehlt. neu=True: Fehler, wenn es den Namen schon gibt.
+        Ein vorhandener Symlink unter dem Namen wird ersetzt, nie verfolgt (rename arbeitet am Eintrag)."""
+        ordner, name = pruefe_name(ordner, "Ordner"), pruefe_name(name)
+        with self._lock:
+            wfd = self._oeffne_wurzel()
+            try:
+                try:
+                    os.mkdir(ordner, 0o700, dir_fd=wfd)
+                except FileExistsError:
+                    pass
+                ofd = self._ordner(wfd, ordner)
+                try:
+                    if self._existiert(ofd, name):
+                        if neu:
+                            raise ApiError(409, "exists", "%r gibt es schon" % name)
+                        st = os.stat(name, dir_fd=ofd, follow_symlinks=False)
+                        if not (stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode)):
+                            raise ApiError(400, "not_a_file", "%r ist keine Datei" % name)
+                    tmp = ".~%s.tmp" % secrets.token_hex(6)
+                    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=ofd)
+                    try:
+                        with os.fdopen(fd, "wb") as f:
+                            f.write(data)
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.rename(tmp, name, src_dir_fd=ofd, dst_dir_fd=ofd)
+                    except BaseException:
+                        try:
+                            os.unlink(tmp, dir_fd=ofd)
+                        except OSError:
+                            pass
+                        raise
+                    self._geaendert()
+                finally:
+                    os.close(ofd)
+            finally:
+                os.close(wfd)
+        return {"ordner": ordner, "name": name}
+
     def ordner_anlegen(self, ordner):
         ordner = pruefe_name(ordner, "Ordner")
         with self._lock:

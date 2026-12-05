@@ -25,12 +25,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import layout as L
+from . import apps
 from . import suche
 from .core import ApiError, bad_request
 
 log = logging.getLogger("onehumanity_os.api")
 
-MAX_BODY = 64 * 1024
+MAX_BODY = 256 * 1024          # Notizen bis 200 KB (UTF-8) plus JSON
 TOKEN_HEADER = "X-OneHumanity-Token"
 
 CSP = (
@@ -41,6 +42,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/shell.css": ("shell.css", "text/css; charset=utf-8"),
+    "/bewegung.js": ("bewegung.js", "text/javascript; charset=utf-8"),
     "/suche": ("suche.html", "text/html; charset=utf-8"),
     "/suche.js": ("suche.js", "text/javascript; charset=utf-8"),
     "/suche.css": ("suche.css", "text/css; charset=utf-8"),
@@ -53,16 +55,26 @@ STATIC = {
     "/einstellungen": ("einstellungen.html", "text/html; charset=utf-8"),
     "/einstellungen.js": ("einstellungen.js", "text/javascript; charset=utf-8"),
     "/einstellungen.css": ("einstellungen.css", "text/css; charset=utf-8"),
+    "/notizen": ("notizen.html", "text/html; charset=utf-8"),
+    "/notizen.js": ("notizen.js", "text/javascript; charset=utf-8"),
+    "/notizen.css": ("notizen.css", "text/css; charset=utf-8"),
+    "/rechner": ("rechner.html", "text/html; charset=utf-8"),
+    "/rechner.js": ("rechner.js", "text/javascript; charset=utf-8"),
+    "/rechner.css": ("rechner.css", "text/css; charset=utf-8"),
 }
 # Die Dateien-Seite zeigt Bildvorschauen als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 CSP_SEITE = {"/dateien": CSP.replace("img-src 'self'", "img-src 'self' blob:")}
-ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen")
+ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner")
+# Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
+NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
                              "datei.wiederherstellen"])
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
-                                   "energie.neustart", "energie.ausschalten", "suchmaschine.setzen"])
+                                   "energie.neustart", "energie.ausschalten", "suchmaschine.setzen",
+                                   "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen",
+                                   "leiste.setzen", "leiste.zuruecksetzen"])
 
 
 class Roh:
@@ -79,8 +91,9 @@ class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
     def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None,
-                 einstellungen=None):
+                 einstellungen=None, notizen=None):
         self.core = core
+        self.notizen = notizen
         self.einstellungen = einstellungen
         self.dateien = dateien
         self.vorlage = vorlage
@@ -113,6 +126,9 @@ class Api:
             ("GET", r(r"^/api/dateien/inhalt$"), self.get_datei_inhalt),
             ("GET", r(r"^/api/einstellungen$"), self.get_einstellungen),
             ("GET", r(r"^/api/einstellungen/wlan$"), self.get_wlan_netze),
+            ("GET", r(r"^/api/einstellungen/zeitzonen$"), self.get_zeitzonen),
+            ("GET", r(r"^/api/notizen$"), self.get_notizen),
+            ("GET", r(r"^/api/notizen/inhalt$"), self.get_notiz),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
@@ -120,10 +136,12 @@ class Api:
             "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
             "vorlage": (self.get_variablen,),
             "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
-            "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.run_command),
+            "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
+            "notizen": (self.get_notizen, self.get_notiz, self.run_command),
+            "rechner": (),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
-                             "einstellungen": EINSTELLUNGEN_BEFEHLE}
+                             "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -193,6 +211,28 @@ class Api:
         if self.einstellungen is None:
             raise ApiError(501, "not_available", "Einstellungen nicht verfügbar")
         return self.einstellungen
+
+    def _need_notizen(self):
+        if self.notizen is None:
+            raise ApiError(501, "not_available", "Notizen nicht verfügbar")
+        return self.notizen
+
+    def get_notizen(self, _p, query, _b):
+        n = self._need_notizen()
+        try:
+            seit = int(query.get("seit", "-1"))
+        except ValueError:
+            raise bad_request("bad_since", "seit muss eine Zahl sein")
+        if seit >= 0:
+            n.dateien.warte_nur(seit, timeout=25.0)   # Long-Poll: zurück, sobald sich in ~/Dateien etwas ändert
+        return 200, n.liste()
+
+    def get_notiz(self, _p, query, _b):
+        return 200, self._need_notizen().lesen(query.get("name", ""))
+
+    def get_zeitzonen(self, _p, _q, _b):
+        from .einstellungen import zeitzonen
+        return 200, {"zonen": zeitzonen(self._need_einstellungen().zone_tab)}
 
     def get_einstellungen(self, _p, _q, _b):
         return 200, self._need_einstellungen().zustand()
@@ -287,8 +327,11 @@ class Api:
             "dateien": self.dateien.liste()["dateien"] if self.dateien is not None else [],
             "suchmaschine": self.einstellungen.suchmaschine if self.einstellungen is not None
             else suche.STANDARD_SUCHMASCHINE,
+            "apps": [dict(a, stichwoerter=apps.stichwoerter(a["name"])) for a in apps.katalog()],
         }
-        return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port)}
+        # Leere Anfrage: die Such-Seite zeigt die Apps als Raster über der Liste
+        return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port),
+                     "apps": apps.katalog() if not q.strip() else []}
 
     def get_suche_zustand(self, _p, query, _b):
         try:
