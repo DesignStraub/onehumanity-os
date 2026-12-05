@@ -174,6 +174,7 @@
       m.hidden = !text;
       m.classList.toggle("ok", art === "ok");
       zonenPflegen();
+      energieNachfuehren();
     });
     if (text) msgTimer = setTimeout(() => msg(""), dauer || 6000);
   }
@@ -618,14 +619,87 @@
     uhrTimer = setTimeout(renderUhr, schritt - (jetzt.getTime() % schritt) + 25);
   }
 
-  // Ein/Aus: erster Klick zeigt "Sperren", "Neu starten" und "Ausschalten", der zweite führt aus. Das Menü legt
-  // sich neben den Knopf über die Leiste (zur Bildmitte hin): nichts verschiebt sich, unter dem Mauszeiger
-  // bleibt der Ein/Aus-Knopf. Klicks in den ersten 450 ms zählen nicht (kein versehentlicher Doppelklick).
-  // Schließt nach 8 s, mit Escape oder einem Klick daneben.
+  // Ein/Aus: erster Klick zeigt "Sperren", "Neu starten" und "Ausschalten", der zweite führt aus. Das Menü
+  // verdeckt nichts von der Leiste: Form "schwebend" – eine eigene kleine Pille neben dem Dock, auf der Seite des
+  // Knopfs; reicht dort der Platz nicht, gleitet das Dock so weit zur Seite wie nötig. Form "breit" – in der freien
+  // Fläche neben der Gruppe des Knopfs (zur Bildmitte hin). Nur wenn das alles nicht passt (sehr schmaler
+  // Bildschirm), legt es sich wie früher neben dem Knopf über die Leiste. Klicks in den ersten 450 ms zählen
+  // nicht (kein versehentlicher Doppelklick). Schließt nach 8 s, mit Escape oder einem Klick daneben.
   const SPERRE_MS = 450;
+  const MENUE_LUFT = 8;          // Abstand zwischen Menü und Dock bzw. Nachbar
+  const MENUE_RAND = 6;          // Mindestabstand zum Bildschirmrand
   let energieOffen = false;
   let energieTimer = 0;
   let energieSeit = 0;
+  let energieVersatz = 0;        // wie weit das Dock gerade zur Seite gerückt ist (Form "schwebend")
+
+  // Lage ohne das Rücken des Docks (das gilt für alles in der Leiste gleich)
+  function ohneVersatz(r) {
+    return { left: r.left - energieVersatz, right: r.right - energieVersatz, width: r.width };
+  }
+  function sichtbareElemente(behaelter) {
+    return Array.from(behaelter.children).filter((c) => !c.hidden && c.getClientRects().length > 0);
+  }
+  function huelle(rs) {
+    return { left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)) };
+  }
+
+  // Wohin das Menü kommt: { x, versatz, rechts } in Bildschirm-Koordinaten (ohne Versatz) oder null (über die Leiste)
+  function energieZiel(mw) {
+    const w = window.innerWidth;
+    const knopf = ohneVersatz($("ein-aus").getBoundingClientRect());
+    const km = (knopf.left + knopf.right) / 2;
+    if (!document.body.classList.contains("breit")) {
+      const d = ohneVersatz($("dock-hg").getBoundingClientRect());
+      const rechts = km >= (d.left + d.right) / 2;
+      if (d.right - d.left + MENUE_LUFT + mw > w - 2 * MENUE_RAND) return null;
+      if (rechts) {
+        const x = d.right + MENUE_LUFT;
+        return { x: x, versatz: Math.min(0, w - MENUE_RAND - (x + mw)), rechts: true };
+      }
+      const x = d.left - MENUE_LUFT - mw;
+      return { x: x, versatz: Math.max(0, MENUE_RAND - x), rechts: false };
+    }
+    // Form "breit": freie Fläche neben der Gruppe (Ort) des Knopfs, bis zum nächsten Element eines anderen Orts
+    const zone = $("energie").parentNode;
+    const gruppe = huelle(sichtbareElemente(zone).map((e) => ohneVersatz(e.getBoundingClientRect())));
+    const andere = [];
+    ["z-links", "z-mitte", "z-rechts"].forEach((id) => {
+      if ($(id) !== zone) sichtbareElemente($(id)).forEach((e) => andere.push(ohneVersatz(e.getBoundingClientRect())));
+    });
+    const grenzeL = Math.max(MENUE_RAND, ...andere.filter((r) => r.right <= gruppe.left).map((r) => r.right + MENUE_LUFT));
+    const grenzeR = Math.min(w - MENUE_RAND, ...andere.filter((r) => r.left >= gruppe.right).map((r) => r.left - MENUE_LUFT));
+    const links = { x: gruppe.left - MENUE_LUFT - mw, versatz: 0, rechts: false };
+    const rechts = { x: gruppe.right + MENUE_LUFT, versatz: 0, rechts: true };
+    const passt = (z) => z.x >= grenzeL && z.x + mw <= grenzeR;
+    const reihe = (gruppe.left + gruppe.right) / 2 > w / 2 ? [links, rechts] : [rechts, links];   // zur Bildmitte hin
+    return reihe.find(passt) || null;
+  }
+
+  // Menü (sichtbar) an seinen Platz legen; das Dock rückt dabei, falls nötig (gleitet mit der Leiste)
+  function energiePlatz(m) {
+    const e = $("energie");
+    const ziel = energieZiel(m.offsetWidth);
+    const k = ohneVersatz($("ein-aus").getBoundingClientRect());
+    const rechts = ziel ? ziel.rechts : (k.left + k.right) / 2 < window.innerWidth / 2;   // Knopf links: nach rechts
+    m.classList.toggle("daneben", !!ziel);
+    e.classList.toggle("nach-rechts", !ziel && rechts);
+    if (ziel) {
+      m.style.left = (ziel.x - ohneVersatz(e.getBoundingClientRect()).left) + "px";
+      m.style.right = "auto";
+    } else {
+      m.style.left = m.style.right = "";
+    }
+    dockRuecken(ziel ? ziel.versatz : 0);
+    return rechts;
+  }
+  function dockRuecken(v) {
+    v = Math.round(v);
+    if (v === energieVersatz) return;
+    energieVersatz = v;
+    $("dock").style.transform = v ? "translateX(" + v + "px)" : "";
+  }
+
   function energie(auf) {
     if (auf === energieOffen) return;
     energieOffen = auf;
@@ -634,16 +708,20 @@
     $("ein-aus").setAttribute("aria-expanded", String(auf));
     $("energie").classList.toggle("offen", auf);
     if (auf) {
-      const r = $("ein-aus").getBoundingClientRect();
-      const rechts = r.left + r.width / 2 < window.innerWidth / 2;     // Knopf links: Menü öffnet nach rechts
-      $("energie").classList.toggle("nach-rechts", rechts);
       m.hidden = false;
+      let rechts = true;
+      umbau(() => { rechts = energiePlatz(m); });
       energieSeit = performance.now();
       B.gleiten(m, rechts ? -10 : 10);
       energieTimer = setTimeout(() => energie(false), 8000);
     } else {
       B.ausblenden(m, () => { if (!energieOffen) m.hidden = true; });
+      if (energieVersatz) umbau(() => dockRuecken(0));
     }
+  }
+  // Ändert sich die Leiste bei offenem Menü (Uhr, Meldung, Zustand): Platz neu bestimmen (innerhalb des Umbaus)
+  function energieNachfuehren() {
+    if (energieOffen && gezeigt("energie")) energiePlatz($("energie-menue"));
   }
   function energieBefehl(name, textSchluessel) {
     return () => {
@@ -670,6 +748,7 @@
       renderGeraete();
       renderUhr();
       zonenPflegen();
+      energieNachfuehren();
     });
     ersterLauf = false;
     const hinweis = neueMeldung();
@@ -704,6 +783,7 @@
   document.addEventListener("click", (e) => {
     if (energieOffen && !$("energie").contains(e.target)) energie(false);
   });
+  window.addEventListener("resize", () => { if (energieOffen) umbau(energieNachfuehren); });
   // Rechtsklick auf die Leiste: Einstellungen, gleich im Bereich "Leiste" (Farbe, Form, Elemente)
   $("dock").addEventListener("contextmenu", (e) => {
     e.preventDefault();

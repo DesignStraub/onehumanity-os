@@ -162,7 +162,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .uhr-zeit { font-weight: 600; letter-spacing: .01em; }
 .uhr-datum { color: var(--dim); }
 
-/* Ein/Aus: Menü legt sich neben den Knopf über die Leiste (verschiebt nichts) */
+/* Ein/Aus: Menü als eigene kleine Pille neben dem Dock (Lage setzt shell.js, Klasse "daneben"), in der Form
+   "breit" bündig in der freien Fläche der Leiste. Ohne Platz (sehr schmal) wie früher neben dem Knopf über der
+   Leiste. Beide Arten gleich breit: shell.js misst vor dem Umschalten. Rückt das Dock dafür zur Seite
+   (transform am #dock), gleitet es über den Umbau der Leiste (bewegung.js, folgt der Einstellung Animationen). */
 .energie { display: flex; align-items: center; }
 .energie-menue {
   position: absolute; z-index: 2; top: -5px; bottom: -5px; right: calc(100% + 2px);
@@ -171,6 +174,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 }
 .energie.nach-rechts .energie-menue { right: auto; left: calc(100% + 2px); box-shadow: 10px 0 12px -6px rgba(0, 0, 0, .25); }
 body.breit .energie-menue { top: -12px; bottom: -12px; border-radius: 0; }
+.energie-menue.daneben { border-radius: 13px; box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .14); }
+body.dunkel .energie-menue.daneben { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
+body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 .energie-menue button { background: var(--flaeche); }
 .energie-menue button:hover { background: var(--hover); }
 .energie-menue .sperren { display: flex; align-items: center; gap: 6px; padding: 0 11px 0 9px; }

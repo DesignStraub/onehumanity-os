@@ -5,6 +5,7 @@
                                   linke Taste bei (X1,Y1) drücken, nach (X2,Y2) ziehen, (warten,) loslassen
   zeiger.py klick X Y BREITE HOEHE
   zeiger.py rechtsklick X Y BREITE HOEHE
+  zeiger.py bewegen X Y BREITE HOEHE    nur hinbewegen (z. B. damit kein Element mehr "hover" hat)
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -73,6 +74,13 @@ def main(argv):
         c.roundtrip()
         time.sleep(0.06)              # wie ein echter Klick: Drücken und Loslassen nicht im selben Augenblick
         button(False)
+        c.roundtrip()
+    elif cmd == "bewegen":
+        x, y, w, h = map(int, argv[1:5])
+        move(x - 4, y - 4, w, h)
+        c.roundtrip()
+        time.sleep(0.05)
+        move(x, y, w, h)
         c.roundtrip()
     else:
         print(__doc__)

@@ -7,8 +7,9 @@ Einzel-Desktop; sichtbar ist immer der Desktop der aktiven Kachel, nie liegen zw
 Einstellungen (Rolle einstellungen): Hintergrund zwischen den Kacheln, Abstand, Akzent (Fokusrahmen), Tastatur,
 Zeitzone über den root-Dienst; danach wieder wie vorher.
 Leiste: Einstellung und Zeitzone im Zustand; leiste.setzen nur mit der Einstellungs-Rolle (nicht der Suche);
-Form "breit" färbt die volle Breite in der gewählten Farbe; Ein/Aus öffnet sich neben dem Knopf, ohne dass
-sich etwas verschiebt, und schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die Einstellungen.
+Form "breit" färbt die volle Breite in der gewählten Farbe; Ein/Aus öffnet sein Menü als eigene Pille neben dem
+Dock (das Dock rückt höchstens etwas zur Seite) bzw. in Form "breit" in der freien Fläche – es verdeckt nichts – und
+schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die Einstellungen.
 "Neu starten" und "Ausschalten" werden nie gedrückt.
 """
 import json
@@ -82,15 +83,26 @@ def nah(a, b, tol):
     return all(abs(x - y) <= tol for x, y in zip(a, b))
 
 
-def rote_pixel(p, x0, x1):
-    """Rote Schrift ("Ausschalten", #d70015) in einem Streifen der Leiste."""
+def rote_pixel(p, x0, x1, y0=DOCK_Y, hell=True):
+    """Rote Schrift ("Ausschalten") in einem Streifen der Leiste: #d70015 auf heller, #ff6961 auf dunkler Leiste."""
     n = 0
     for x in range(max(0, x0), min(W, x1)):
-        for y in range(DOCK_Y - 8, DOCK_Y + 8):
+        for y in range(y0 - 8, y0 + 8):
             r, g, b = p(x, y)
-            if r > 170 and g < 90 and b < 90:
+            if (r > 170 and g < 90 and b < 90) if hell else (r > 200 and r - g > 100 and r - b > 100):
                 n += 1
     return n
+
+
+def erstes_weiss(p, y=DOCK_Y):
+    return next((x for x in range(0, W // 2) if p(x, y) == WEISS), None)
+
+
+def minute_abwarten():
+    """Nicht kurz vor einem Minutenwechsel vergleichen: sonst ändert sich die Uhr der Leiste zwischen zwei Bildern."""
+    rest = 60 - time.time() % 60
+    if rest < 6:
+        time.sleep(rest + 0.5)
 
 
 def einstellungen_token():
@@ -200,24 +212,36 @@ def pruefen():
     p = bild()
     check("Form schwebend: Leiste nicht über die volle Breite", p(3, DOCK_Y) == bg, p(3, DOCK_Y))
     rechts = next((x for x in range(W - 1, W // 2, -1) if p(x, DOCK_Y) == WEISS), None)
-    check("Leiste gefunden (weiße Fläche rechts)", rechts is not None)
-    if rechts is not None:
+    links = erstes_weiss(p)
+    check("Leiste gefunden (weiße Fläche)", rechts is not None and links is not None, (links, rechts))
+    if rechts is not None and links is not None:
         knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
-        streifen = (rechts - 300, knopf - 16)
-        # Das Menü (Sperren, Neu starten, Ausschalten) legt sich über die rechten ~330 px der Leiste
-        frei = rechts - 400
-        links_vorher = [p(x, DOCK_Y) for x in range(0, frei)]
-        check("vorher kein rotes „Ausschalten“", rote_pixel(p, *streifen) == 0, rote_pixel(p, *streifen))
+        zeiger("bewegen", knopf, DOCK_Y)          # kein anderes Element unter dem Zeiger (hover)
+        minute_abwarten()
+        time.sleep(0.3)
+        p = bild()
+        dock = [p(x, DOCK_Y) for x in range(links, knopf - 20)]     # alles links vom Ein/Aus-Knopf
+        check("vorher kein rotes „Ausschalten“ neben der Leiste", rote_pixel(p, rechts + 1, W) == 0,
+              rote_pixel(p, rechts + 1, W))
         zeiger("klick", knopf, DOCK_Y)
         time.sleep(0.7)
         p2 = bild()
-        check("Ein/Aus: Menü mit „Ausschalten“ (rot) neben dem Knopf", rote_pixel(p2, *streifen) > 15,
-              rote_pixel(p2, *streifen))
-        check("Ein/Aus: links davon hat sich nichts verschoben",
-              [p2(x, DOCK_Y) for x in range(0, frei)] == links_vorher)
+        links2 = erstes_weiss(p2)
+        v = links2 - links if links2 is not None else None
+        # Bei 1280 px reicht der Platz rechts knapp nicht: das Dock gleitet etwas nach links (nie nach rechts)
+        check("Ein/Aus: Dock rückt höchstens etwas zur Seite", v is not None and -80 <= v <= 0, v)
+        if v is not None:
+            rechts2 = rechts + v
+            check("Ein/Aus: Menü mit „Ausschalten“ (rot) rechts neben dem Dock", rote_pixel(p2, rechts2 + 1, W) > 15,
+                  rote_pixel(p2, rechts2 + 1, W))
+            check("  als eigene Pille (Lücke zum Dock)", p2(rechts2 + 4, DOCK_Y) != WEISS, p2(rechts2 + 4, DOCK_Y))
+            check("Ein/Aus: verdeckt nichts – das Dock ist unverändert (höchstens verschoben)",
+                  [p2(x + v, DOCK_Y) for x in range(links, knopf - 20)] == dock)
         screenshot("g1-ein-aus")
         time.sleep(8.6)
-        check("Ein/Aus: Menü schließt nach 8 s von selbst", rote_pixel(bild(), *streifen) == 0)
+        p3 = bild()
+        check("Ein/Aus: Menü schließt nach 8 s von selbst, das Dock kehrt an seinen Platz zurück",
+              rote_pixel(p3, rechts + 1, W) == 0 and erstes_weiss(p3) == links, (erstes_weiss(p3), links))
         check("  (nichts ausgelöst: Daemon läuft, Kacheln da)", len(tiles()) == 3, tiles())
 
     # --- Leiste: Form, Farbe, Elemente ---------------------------------------------
@@ -229,6 +253,28 @@ def pruefen():
           bild()(3, MITTE_Y))
     time.sleep(0.5)
     screenshot("g1-leiste-breit")
+    # Ein/Aus in Form "breit": Menü in der freien Fläche neben der rechten Gruppe; jede Spalte, in der es
+    # erscheint, war vorher leere Leiste (verdeckt nichts), sonst ändert sich nichts außer dem Knopf selbst
+    knopf_b = W - 10 - 16                         # letzter Knopf rechts (Leiste 10 px Rand), 32 px breit
+    zeiger("bewegen", knopf_b, MITTE_Y)
+    minute_abwarten()
+    time.sleep(0.3)
+
+    def band(q):
+        return [tuple(q(x, y) for y in range(MITTE_Y - 12, MITTE_Y + 13)) for x in range(W)]
+    vorher = band(bild())
+    leer = tuple([dunkel] * 25)
+    zeiger("klick", knopf_b, MITTE_Y)
+    time.sleep(0.7)
+    q2 = bild()
+    nachher = band(q2)
+    neu = [x for x in range(knopf_b - 20) if nachher[x] != vorher[x]]
+    check("Ein/Aus (breit): Menü erscheint", len(neu) > 150 and rote_pixel(q2, min(neu or [0]), knopf_b - 20,
+                                                                           MITTE_Y, hell=False) > 15,
+          (len(neu), neu[:1], neu[-1:]))
+    check("Ein/Aus (breit): verdeckt nichts (darunter nur leere Leiste)", all(vorher[x] == leer for x in neu),
+          [x for x in neu if vorher[x] != leer][:10])
+    screenshot("g1-ein-aus-breit")
     rc, r = ctl("befehl", "leiste.setzen",
                 "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,einstellungen:aus,energie:aus")
     check("Elemente ausblenden: rechts bleibt die Leiste leer", rc == 0 and wait_until(

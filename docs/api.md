@@ -282,7 +282,7 @@ Die Leiste unten ist selbst eine Webview (Rolle `shell`). Ihre Einstellung steht
 - `leiste.zuruecksetzen` – Standard: weiß, schwebend, Suche/Desktops/Aufteilungen links, Favoriten Mitte, Uhr/Einstellungen/Ein/Aus rechts, Datum an, Sekunden aus, Animationen an.
 - Nur die Leiste und die Einstellungs-Kachel dürfen das (die Suche nicht).
 - Uhr: Die Leiste formatiert die Zeit mit `Intl.DateTimeFormat` in der Zone aus `uhr.zeitzone` (Ziel des Symlinks `/etc/localtime`). WebKit liest die Zone nur beim Start; so stimmt die Uhr auch direkt nach `zeitzone.setzen`.
-- Ein/Aus öffnet "Neu starten" und "Ausschalten" neben dem Knopf, über der Leiste (es verschiebt sich nichts unter dem Zeiger); Klicks in den ersten 450 ms nach dem Öffnen zählen nicht; das Menü schließt nach 8 s, mit Escape oder einem Klick daneben. Rechtsklick auf die Leiste öffnet die Einstellungen.
+- Ein/Aus öffnet "Sperren", "Neu starten" und "Ausschalten". Das Menü verdeckt nichts von der Leiste: in der Form "schwebend" als eigene kleine Pille neben dem Dock, auf der Seite des Knopfs (reicht der Platz dort nicht, gleitet das Dock so weit wie nötig zur Seite); in der Form "breit" in der freien Fläche neben der Gruppe des Knopfs, zur Bildmitte hin. Nur wenn auch das nicht passt (sehr schmaler Bildschirm), legt es sich wie früher neben dem Knopf über die Leiste. Klicks in den ersten 450 ms nach dem Öffnen zählen nicht; das Menü schließt nach 8 s, mit Escape oder einem Klick daneben. Rechtsklick auf die Leiste öffnet die Einstellungen.
 - Animationen: eigene kleine Hilfe `bewegung.js` (Web Animations API, kein Framework): Elemente gleiten an ihren neuen Platz (FLIP), neue blenden ein, entfernte blenden aus. Aus, wenn `animationen=aus` oder das System weniger Bewegung wünscht.
 
 ### Apps (G)
