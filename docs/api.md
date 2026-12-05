@@ -28,20 +28,23 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `aufteilung.anpassen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
    | `vorlage` | `GET /api/variablen` |
    | `dateien` | `GET /api/dateien`, `GET /api/dateien/inhalt`; Befehle aus `server.DATEIEN_BEFEHLE`: `ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen` |
-   | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`, `GET /api/einstellungen/bilder`, `GET /api/sperre/bild`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`, `sperre.sperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen`, `cache.schalten`, `cache.leeren` |
+   | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`, `GET /api/einstellungen/bilder`, `GET /api/sperre/bild`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`, `sperre.sperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen`, `cache.schalten`, `cache.leeren`, `einrichtung.starten` |
    | `notizen` | `GET /api/notizen`, `GET /api/notizen/inhalt`; Befehle aus `server.NOTIZEN_BEFEHLE`: `notiz.speichern`, `notiz.umbenennen`, `notiz.loeschen` |
    | `rechner` | nichts – der Rechner rechnet nur in der Seite |
    | `sperre` | `GET /api/sperre`, `GET /api/sperre/bild`; Befehl aus `server.SPERRE_BEFEHLE`: `sperre.entsperren` |
+   | `einrichtung` | `GET /api/einrichtung`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`; Befehle aus `server.EINRICHTUNG_BEFEHLE`: `sprache.setzen`, `tastatur.setzen`, `wlan.verbinden`, `zeit.synchronisieren`, `zeitzone.setzen`, `passwort.setzen`, `einrichtung.darstellung`, `einrichtung.abschliessen` |
 
    Den Zustand (`GET /api/state`) liest nur die Leiste.
 
    **Gesperrt (S5):** Solange der Bildschirm gesperrt ist, bekommt jede Rolle und auch der Unix-Socket (also auch Tastenkürzel) für alles außer `GET` **423 `locked`** – ausgenommen `sperre.entsperren` und `sperre.sperren`. Siehe Sperrbildschirm.
+
+   **Einrichtung läuft (Schritt 10):** Solange die Einrichtung beim ersten Start läuft, bekommt jede andere Rolle und der Unix-Socket (also auch Tastenkürzel) für alles außer `GET` **423 `setup_running`** – ausgenommen `sperre.sperren`, `sperre.entsperren`, `einrichtung.abschliessen` und `einrichtung.starten`. Gesperrt bekommt auch die Einrichtung **423 `locked`**. Siehe Einrichtung.
 4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`, `GET /sperre(.js|.css)`. Sie enthalten keine Geheimnisse. Nur die Seiten Dateien, Einstellungen und Sperre haben `img-src 'self' blob:` (Bildvorschau bzw. Hintergrundbild aus dem eigenen `fetch`).
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`, `GET /sperre(.js|.css)`, `GET /einrichtung(.js|.css)`, `GET /herz.svg` (Weltherz für Einstellungen und Einrichtung). Sie enthalten keine Geheimnisse. Nur die Seiten Dateien, Einstellungen und Sperre haben `img-src 'self' blob:` (Bildvorschau bzw. Hintergrundbild aus dem eigenen `fetch`).
 
 ## Fehlerformat
 ```json
@@ -57,8 +60,9 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 | 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available`, `nothing_to_adjust`, `not_adjusting` |
 | 413 | `too_large` |
 | 415 | `bad_content_type`, `not_an_image` |
-| 423 | `locked` (Bildschirm gesperrt) |
+| 423 | `locked` (Bildschirm gesperrt), `setup_running` (Einrichtung läuft) |
 | 429 | `too_many_attempts` (Wartezeit nach falschen Passwörtern) |
+| 500 | `write_failed` (Merker der Einrichtung nicht geschrieben) |
 
 ## Endpunkte
 
@@ -244,6 +248,17 @@ Eine eigene System-Webview (`/sperre`, eigenes Token, Rolle `sperre`). Sie läuf
 - Die Seite: Uhr und Datum (Sprache und Zeitzone wie die Leiste) und ein rundes Passwortfeld. Ohne Passwort steht dort ein Knopf „Entsperren“, und jede Taste entsperrt (erst 0,8 s nach dem Sperren, damit Super+L selbst nicht zählt). Falsches Passwort: Das Feld wackelt, darunter ein Hinweis; eine Wartezeit läuft als Countdown. Escape leert das Feld. Deutsch/Englisch.
 - Stürzt die Sperr-Seite ab, startet der Daemon sie neu; gesperrt bleibt gesperrt (nach mehr als 3 Abstürzen in 60 s alle 10 s ein neuer Versuch).
 
+### Einrichtung beim ersten Start (Schritt 10)
+Eine eigene System-Webview (`/einrichtung`, eigenes Token, Rolle `einrichtung`, nicht in der Web-cgroup). Fehlt der Merker, beginnt die Sitzung mit ihr: Sie liegt wie die Sperr-Seite über der ganzen Ausgabe und hat den Fokus; Kacheln, Leisten und Suche liegen im Scratchpad. Das Startbild endet erst mit ihrer ersten Anfrage an `GET /api/einrichtung` – der Desktop blitzt vorher nicht auf.
+- **Schritte** (welche, sagt der Daemon in `schritte`): `sprache` (Deutsch oder English; darunter die Tastatur: passt sie zur Sprache, nur eine Zeile, sonst die Auswahl im selben Schritt), `wlan` (nur ohne Kabelverbindung und mit WLAN-Hardware; überspringbar), `zeit` (Uhrzeit einmal aus dem Netz über `zeit.synchronisieren`; Zeitzone mit Vorschlag aus der Tastatur, z. B. `de` → `Europe/Berlin`, ändern über eine Suche), `passwort` (freiwillig, für den Sperrbildschirm), `darstellung` (Dunkel oder Hell), `fertig` (die wichtigsten Tasten).
+- `GET /api/einrichtung` (Rolle `einrichtung`) → `{"aktiv", "fertig", "schritte", "sprache", "sprachen", "tastatur", "tastaturen", "tastatur_zur_sprache", "netz": {…wie `geraete.netz`…, "lan", "wlan_moeglich"}, "zeit": {"zone", "vorschlag", "abgleich", "jetzt"}, "passwort", "passwort_laenge", "darstellung", "darstellungen"}`. `zeit.abgleich` = Zeitpunkt (Unix-Sekunden) des letzten erfolgreichen NTP-Abgleichs (Änderungszeit von `/run/systemd/timesync/synchronized`) oder null; nach `zeit.synchronisieren` wartet die Seite bis zu 20 s, dass er sich ändert. `zeit.vorschlag`: eine schon gesetzte Zone außer UTC bleibt, sonst die Zone zur Tastatur. `darstellung`: `dunkel` oder `hell`, wenn die Farben genau einem Vorschlag entsprechen, sonst null.
+- **Befehle:** die der Einstellungen (`sprache.setzen`, `tastatur.setzen`, `wlan.verbinden`, `zeit.synchronisieren`, `zeitzone.setzen`, `passwort.setzen`) und drei eigene: `einrichtung.darstellung dunkel|hell` (Hintergrund, Akzent und Farbe der Leiste in einem Schritt: Dunkel = `#000000`/`#ffffff`, Leiste schwarz; Hell = `#ffffff`/`#000000`, Leiste weiß), `einrichtung.abschliessen` (schreibt den Merker, zeigt den Desktop, beendet die Seite; geht das Schreiben nicht: **500 `write_failed`**, die Einrichtung bleibt offen), `einrichtung.starten` (Rolle `einstellungen`: Knopf „Erneut starten“ unter Sprache & Region; verdeckt wird erst, wenn das Fenster der Seite da ist; der Merker bleibt, ein Neustart zeigt also den Desktop).
+- **Merker:** `~/.local/state/onehumanity-os/einrichtung.json` = `{"version": 1, "fertig": true}` (`0600`, atomar, kein Symlink, höchstens 4 KiB). Fehlt er oder ist er ungültig (Meldung im Journal), kommt die Einrichtung. Im Profil dev legt `install.sh` ihn an (die Tests erwarten den Desktop); im Profil user fehlt er, der erste Start zeigt die Einrichtung.
+- **Sperren geht vor:** Super+L sperrt auch während der Einrichtung; nach dem Entsperren geht sie weiter. Automatisch gesperrt wird während der Einrichtung nicht. Ein in der Einrichtung gesetztes Passwort gilt sofort: Die nächste Sitzung startet gesperrt.
+- Stürzt die Seite ab, startet der Daemon sie neu. Nach mehr als 3 Abstürzen in 60 s zeigt er den Desktop ohne Einrichtung (sie schützt nichts, ein schwarzer Bildschirm hilft niemandem) und lässt den Merker ungesetzt – beim nächsten Start kommt sie wieder.
+- `GET /api/state` meldet `einrichtung` (true, solange sie läuft).
+- Die Seite: eine runde Karte auf Schwarz, Punkte für den Fortschritt, Zurück und Weiter. Ganz mit der Tastatur bedienbar (Enter = Weiter, Pfeiltasten in Auswahlgruppen, Tab wie überall). Deutsch/Englisch sofort beim Wählen. Nichts verlässt das Gerät außer der WLAN-Anmeldung und dem NTP-Abgleich: Die Zeitzone kommt nicht aus einer Standort-Abfrage.
+
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
 
@@ -329,6 +344,7 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `einstellungen.oeffnen`, `darstellung.setzen`, `tastatur.setzen`, `zeitzone.setzen`, `ton.*`, `helligkeit.setzen`, `wlan.*`, `energie.*`, `suchmaschine.setzen` | siehe Einstellungen | |
 | `sperre.sperren`, `sperre.entsperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen` | siehe Sperrbildschirm | |
 | `cache.schalten`, `cache.leeren` | siehe Einstellungen (Browser-Cache) | |
+| `einrichtung.darstellung`, `einrichtung.abschliessen`, `einrichtung.starten` | siehe Einrichtung | |
 
 Die vollständige, aktuelle Liste mit allen Parametern liefert `GET /api/befehle` (bzw. `onectl befehle`).
 
