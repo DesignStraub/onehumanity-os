@@ -468,6 +468,39 @@ Zwei Fehler, beide nicht von U3:
 - **`test_a6`, „Manifest von 1.1.0 über raw“:** Die Prüfung wartete nicht auf die raw-Abfrage. Der Daemon macht sie erst nach der Antwort der API, im selben Hintergrund-Thread. Behoben in cdbbb9f (warten wie bei der API-Abfrage).
 - **`test_m4`, „Profil der Kachel ist gelöscht“:** Das scheiterte im ersten vollen Lauf einmal, in rund 30 Läufen davor nie. Fünf Wiederholungen waren grün, der zweite volle Lauf auch. Vermutlich ist es ein seltener Wettlauf: `tiles._reap` löscht das Profil mit `rmtree(ignore_errors=True)` direkt nach dem Ende von cog, während WebKit-Kindprozesse dort vielleicht noch schreiben. Nicht behoben.
 
+**Stand 5.12. spät: U3 Teil 2b fertig.** Die Stabil-Marke kommt jetzt vom Daemon, „zurück“ ist ein Befehl.
+- **Stabil:** Sobald ein Start nach der Regel des sicheren Starts stabil ist (`zuletzt.py`), meldet der Daemon das über den Einstellungs-Dienst (`update.stabil`). Startet der Dienst gerade neu, versucht er es bis zu sechsmal. Er nennt dabei die Version, aus der er läuft, also den Versionsordner seines Pakets, beim Start bestimmt. Der Dienst schreibt die Marke nur, wenn das die aktive Version ist.
+- **Warum die Version vom Daemon kommt:** Das habe ich beim Durchsehen des VM-Tests gefunden. Vorher bestimmte der Dienst die Version selbst aus `aktuell`. Eine verspätete Meldung eines Daemons aus einem älteren Ordner hätte so eine neue, kaputte Version für stabil erklären können.
+- **Zurück:** Der Befehl `update.zuruecksetzen` (Rolle `einstellungen`, `onectl`) merkt die Rückkehr zur vorherigen Version vor; sie wirkt beim nächsten Neustart. Ohne vorherige Version kommt 409 `not_possible`. `update.verlauf` zeigt die aktive und die vorherige Version, die Probe und die letzten 50 Wechsel, nur mit geprüften Feldern.
+- **Einstellungs-Dienst:** Er darf zusätzlich in `/var/lib/onehumanity-os/update` schreiben, aber nur die Marken `stabil` und `zurueck`. `zustand.json` und `verlauf.json` liest er nur.
+
+**Unabhängige Durchsicht** des Starters und der Update-Teile (ein zweiter Agent, ohne meine Schlüsse) mit fünf Punkten:
+- **Stimmte nicht:** „Die Sitzung startet nach einem Fehlstart nie neu“ (wegen `OnFailure=plymouth-quit` und `Conflicts=`). Laut Journal der VM startet `OnFailure=` zwar `plymouth-quit`, der Neustart-Auftrag der Sitzung beendet es aber wieder, und die Sitzung startet neu.
+- **Behoben:**
+  - Zeigt `aktuell` auf einen Ordner, den es nicht gibt, repariert der Gerätestart den Verweis jetzt. Vorher scheiterte jede Unit am Arbeitsordner, auch der Starter vor der Sitzung. Ein vorhandener, aber unsicherer Ordner bleibt wie bisher unangetastet.
+  - Die Reparatur lässt eine Version in Probe in der Probe.
+  - Ein nachgetragener Wechsel (Strom weg zwischen Umsetzen und Speichern) behält wie der Wechsel selbst die letzte bewährte Version als `vorherige`.
+  - `install.sh` löscht vorgemerktes `wartend` und `zurueck`, bevor er den Verweis umsetzt.
+- **Bleibt als Grenze** (siehe unten): Der Wechsel ist nicht vorab protokolliert, und ein sauberes Herunterfahren zählt als Start.
+
+Geprüft:
+- `make test`: 935 grün (Python 3.9 und 3.12).
+- VM `test_u3.py` 23/23:
+  - Beim Gerätestart wird eine wartende Testversion aktiv. Die Sitzung läuft aus ihrem Ordner, und die Stabil-Meldung beendet die Probe.
+  - „Zurück“ wirkt erst beim nächsten Gerätestart; die verlassene Version kommt weg.
+  - Eine Testversion mit absichtlichem Startfehler: Die echte tty1-Sitzung scheitert zweimal. Beim dritten Start springt der Starter zurück und startet den Einstellungs-Dienst neu; die Sitzung läuft wieder, und `update.verlauf` zeigt den Rücksprung.
+  - Ein Verweis ins Leere wird beim nächsten Gerätestart repariert.
+- `make vm-test`: komplett grün, 1062 Prüfungen.
+- Unterwegs zwei Tests robuster gemacht, beide Timing, beide schon vor U3 einmal rot: `test_suche` tippte, bevor die Suche den Tastaturfokus hatte (b373da0). `test_aufteilung` startete neu, bevor der Daemon den Stand gesichert hatte, und zählte das SIGTERM beim Neustart als Absturz der System-Ebene (e1bf881).
+
+**Grenzen:**
+- Eine Einstellungen-Seite für Updates gibt es erst mit U5, bis dahin nur `onectl`.
+- **Wechsel nicht vorab protokolliert:** Der Starter setzt erst `aktuell` um und speichert dann seinen Zustand. Fällt der Strom genau dazwischen (nur beim Wechsel, Millisekunden), muss der nächste Start raten. Nach „zurück“ oder einem Rücksprung fehlen dann der Verlaufseintrag und der Eintrag auf „abgelehnt“. Nach `install.sh` bleibt außerdem `vorherige`, was sie war (nur Entwicklung). Vorschlag: die Entscheidung mit dem Vermerk „Wechsel läuft“ vor dem Umsetzen speichern.
+- **Sauberes Herunterfahren zählt als Start:** Wer eine neue Version zweimal kurz nach dem Start, innerhalb von etwa 30 s, neu startet oder ausschaltet, löst beim dritten Start den Rücksprung aus, und die Version kommt auf „abgelehnt“. Die Regel des sicheren Starts zählt saubere Enden nicht. Vorschlag: Der Daemon meldet ein sauberes Ende, und der Starter zählt diesen Start dann nicht.
+- Der Rücksprung ist nur mit einer Version geprüft, die beim Start abbricht. Eine Version, die startet und dann hängt, ohne abzustürzen, zählt erst beim nächsten Start der Sitzung, also nach einem Neustart des Geräts: Nach zwei solchen Neustarts geht es zurück.
+
+Weiter mit U4. Dafür brauche ich `brew install minisign` auf dem Host, erst nach deinem OK.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
