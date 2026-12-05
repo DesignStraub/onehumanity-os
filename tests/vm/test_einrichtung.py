@@ -6,12 +6,15 @@ Ablauf: Merker löschen und neu starten (Testschalter OHNE_LAN als Drop-in: der 
 die VM hat kein WLAN-Gerät). Geprüft von außen (Sway-Baum, CLI, HTTP, Dateien, timedatectl):
 - Nur die Einrichtungs-Seite ist sichtbar (ganze Ausgabe, Fokus); Leiste und eine wiederhergestellte Kachel liegen
   im Scratchpad. Ihre Rolle liest nur den eigenen Zustand; andere Befehle 403, alle anderen Seiten und die CLI 423.
-- Durchklicken nur mit Tasten: Sprache (Pfeile, die Tastatur folgt), WLAN (kein Gerät → Überspringen), Zeit
-  (einmal NTP, Zone suchen und wählen), Passwort (verschieden → bleibt; gleich → gesetzt), Super+L mitten drin
-  und mit dem Passwort entsperren (es geht weiter), Darstellung (Pfeile), Fertig (Enter).
+- Uhrzeit ohne eigenen Schritt: Die Seite holt sie beim ersten Start einmal aus dem Netz (timesyncd).
+- Durchklicken nur mit Tasten: erste Seite = Sprache (Pfeile, die Tastatur folgt), Tastaturliste auf und mit
+  Escape zu, Zeitzone suchen und wählen; WLAN (kein Gerät → Überspringen); Passwort (verschieden → bleibt;
+  gleich → gesetzt, der Schritt fällt weg); Super+L mitten drin und mit dem Passwort entsperren (es geht weiter);
+  Fertig (Enter). Keine Darstellung: die Farben bleiben.
 - Danach: Desktop mit Kachel und Leiste, Seite beendet, Merker 0600 von one. Neustart: keine Einrichtung.
-  Erneut starten aus den Einstellungen (Rolle einstellungen) deckt wieder alles zu; ohne Schalter kein WLAN-Schritt.
-Aufräumen (immer): Schalter weg, Merker da, Passwort, Sprache, Tastatur, Zone, Darstellung und Leiste zurück.
+  Erneut starten aus den Einstellungen (Rolle einstellungen) deckt wieder alles zu; ohne Schalter kein WLAN-Schritt,
+  mit gesetztem Passwort kein Passwort-Schritt.
+Aufräumen (immer): Schalter weg, Merker da, Passwort, Sprache, Tastatur und Zone zurück.
 """
 import json
 import os
@@ -138,11 +141,15 @@ def vorher():
     e = lesen(EINST) or {}
     z = zone()
     return {"sprache": e.get("sprache", "de"), "tastatur": e.get("tastatur"), "hintergrund": e.get("hintergrund"),
-            "akzent": e.get("akzent"), "leiste": e.get("leiste"), "zone": "UTC" if z in ("Etc/UTC", "UTC") else z}
+            "akzent": e.get("akzent"), "zone": "UTC" if z in ("Etc/UTC", "UTC") else z}
+
+
+def sync_stand():
+    return os.stat(SYNCHRON).st_mtime if os.path.exists(SYNCHRON) else None
 
 
 # --- Ablauf ------------------------------------------------------------------------------------------------
-def ablauf():
+def ablauf(alt):
     # 1. Eine Kachel offen, dann Merker weg und neu starten (die Kachel kommt aus zuletzt.json zurück)
     restart_service()
     ctl("open", A)
@@ -151,6 +158,7 @@ def ablauf():
                      10))
     dropin(True)
     merker_weg()
+    sync_vorher = sync_stand()
     restart_service(keep_state=True, wait_shell=False)
     pid = wait_until(einr_pid, 30)
     check("Erster Start: Einrichtungs-Seite läuft (eigener Prozess)", pid)
@@ -161,6 +169,8 @@ def ablauf():
     check("Kachel A wiederhergestellt, aber verdeckt", wait_until(kachel_verdeckt, 15), tiles())
     rc, out, _ = sh(["journalctl", "-u", SERVICE, "-b", "-o", "cat", "--no-pager", "-n", "200"])
     check("Protokoll: Erster Start mit Einrichtung", "Erster Start: Einrichtung" in out)
+    check("Uhrzeit ohne eigenen Schritt aus dem Netz (timesyncd abgeglichen)", wait_until(
+        lambda: sync_stand() is not None and sync_stand() != sync_vorher, 25), "kein neuer Abgleich")
     time.sleep(1.0)                                         # Seite geladen und gezeichnet
     screenshot("s10-1-sprache")
 
@@ -168,8 +178,11 @@ def ablauf():
     shell = shell_token()
     z = zustand(tok)
     check("GET /api/einrichtung (Rolle einrichtung)", z is not None and z["aktiv"] and not z["fertig"], z)
-    check("Testschalter: WLAN-Schritt, kein Kabel", z and z["schritte"][:2] == ["sprache", "wlan"]
-          and z["netz"]["lan"] is False, z and z["schritte"])
+    check("Schritte: Sprache, WLAN (Testschalter: kein Kabel), Passwort, Fertig",
+          z and z["schritte"] == ["sprache", "wlan", "passwort", "fertig"] and z["netz"]["lan"] is False,
+          z and z["schritte"])
+    check("gleich zu Beginn: Tastatur zur Sprache gesetzt (de)",
+          wait_until(lambda: (zustand(tok) or {}).get("tastatur") == "de", 5), (zustand(tok) or {}).get("tastatur"))
     st, kopf, _ = http("GET", "/einrichtung")
     check("Seite mit strenger CSP", st == 200 and "script-src 'self'" in kopf.get("Content-Security-Policy", ""))
 
@@ -195,39 +208,40 @@ def ablauf():
     z = wait_until(lambda: (lambda x: x if x and x["sprache"] == "de" and x["tastatur"] == "de" else None)(
         zustand(tok)), 5)
     check("Pfeil links: Deutsch, Tastatur de", z, zustand(tok))
-    key("-k", "Return")
-
-    # 4. WLAN: kein Gerät in der VM → Hinweis, Überspringen (Fokus liegt auf dem Knopf)
-    time.sleep(1.5)                                         # Suche fragt den root-Dienst
-    screenshot("s10-3-wlan")
-    sync_vorher = os.stat(SYNCHRON).st_mtime if os.path.exists(SYNCHRON) else None
-    key("-k", "Return")
-
-    # 5. Zeit: einmal NTP (timesyncd neu), Zone suchen ("zurich") und wählen, Enter = Weiter
-    check("Zeit aus dem Netz geholt (timesyncd abgeglichen)", wait_until(
-        lambda: os.path.exists(SYNCHRON) and os.stat(SYNCHRON).st_mtime != sync_vorher, 25),
-        "kein neuer Abgleich")
-    z = zustand(tok)
-    check("Vorschlag zur Tastatur: Europe/Berlin", z and z["zeit"]["vorschlag"] == "Europe/Berlin",
+    check("Zeitzone vorgeschlagen (zur Tastatur): Europe/Berlin", z and z["zeit"]["vorschlag"] == "Europe/Berlin",
           z and z["zeit"])
-    time.sleep(1.0)
-    screenshot("s10-4-zeit")
-    key("-M", "shift", "-k", "Tab", "-k", "Tab", "-m", "shift")   # Weiter → Zurück → Ändern
-    key("-k", "Return")                                     # Ändern: Suchfeld
+
+    # 4. Auf derselben Seite: Tastaturliste auf (Tab, Enter) und mit Escape zu; Zeitzone suchen ("zurich") und
+    #    wählen (Tab, Enter, tippen, Enter); Enter = Weiter
+    key("-k", "Tab", "-k", "Return")                        # Sprache → Tastatur „Ändern“
+    time.sleep(0.3)
+    screenshot("s10-3-tastatur")
+    key("-k", "Escape")                                     # zu, Fokus wieder auf „Ändern“
+    check("Tastaturliste zu, Tastatur unverändert (de)", (zustand(tok) or {}).get("tastatur") == "de")
+    key("-k", "Tab", "-k", "Return")                        # Zeitzone „Ändern“: Suchfeld
     key("zurich")
     time.sleep(0.5)
-    screenshot("s10-5-zone-suchen")
+    screenshot("s10-4-zone-suchen")
     key("-k", "Return")                                     # erster Treffer
     check("Zeitzone Europe/Zurich gesetzt (timedatectl)", wait_until(lambda: zone() == "Europe/Zurich", 10), zone())
+    time.sleep(0.5)
+    screenshot("s10-5-sprache-zone")
     key("-k", "Return")                                     # Weiter
+
+    # 5. WLAN: kein Gerät in der VM → Hinweis, Überspringen (Fokus liegt auf dem Knopf)
+    time.sleep(1.5)                                         # Suche fragt den root-Dienst
+    screenshot("s10-6-wlan")
+    key("-k", "Return")
 
     # 6. Passwort: verschieden → bleibt; gleich → gesetzt
     key(PW, "-k", "Return", "falsch10", "-k", "Return")
     time.sleep(1.0)
     check("verschiedene Passwörter: keins gesetzt", not os.path.exists(SPERRE) and not zustand(tok)["passwort"])
-    screenshot("s10-6-passwort-verschieden")
+    screenshot("s10-7-passwort-verschieden")
     key(PW, "-k", "Return")                                 # zweites Feld (geleert, mit Fokus)
     check("Passwort gesetzt", wait_until(lambda: zustand(tok)["passwort"], 8))
+    check("gesetzt: der Passwort-Schritt fällt weg", zustand(tok)["schritte"] == ["sprache", "wlan", "fertig"],
+          zustand(tok)["schritte"])
 
     # 7. Super+L mitten drin: nur die Sperr-Seite; mit dem Passwort entsperren → die Einrichtung geht weiter
     key("-M", "logo", "-k", "l", "-m", "logo")
@@ -240,21 +254,9 @@ def ablauf():
     check("Sperr-Seite läuft weiter (versteckt)", sp and seite_pid("/sperre") == sp)
     check("Einrichtung läuft noch", (state() or {}).get("einrichtung") is True)
 
-    # 8. Darstellung: Pfeil rechts = Hell, Pfeil links = Dunkel (Standard schwarz/weiß), Enter = Weiter
-    key("-k", "Right")
-    check("Pfeil rechts: Hell (Hintergrund weiß, Leiste weiß)", wait_until(
-        lambda: (lesen(EINST) or {}).get("hintergrund") == "#ffffff"
-        and ((lesen(EINST) or {}).get("leiste") or {}).get("farbe") == "#ffffff", 5), lesen(EINST))
-    screenshot("s10-7-darstellung")
-    key("-k", "Left")
-    check("Pfeil links: Dunkel (schwarz/weiß)", wait_until(
-        lambda: (lesen(EINST) or {}).get("hintergrund") == "#000000"
-        and (lesen(EINST) or {}).get("akzent") == "#ffffff", 5), lesen(EINST))
-    key("-k", "Return")
+    # 8. Fertig (nach dem Passwort direkt): Enter → Desktop
     time.sleep(0.5)
     screenshot("s10-8-fertig")
-
-    # 9. Fertig: Enter → Desktop
     key("-k", "Return")
     check("Einrichtung beendet (state)", wait_until(lambda: (state() or {}).get("einrichtung") is False, 10))
     check("Seite beendet", wait_until(lambda: einr_pid() is None, 10), einr_pid())
@@ -263,6 +265,9 @@ def ablauf():
     check("Merker geschrieben: 0600, gehört one",
           m == {"version": 1, "fertig": True} and st and st.st_uid == ONE.pw_uid
           and stat.S_IMODE(st.st_mode) == 0o600 and not stat.S_ISLNK(st.st_mode), (m, st))
+    e = lesen(EINST) or {}
+    check("keine Darstellung in der Einrichtung: Farben wie vorher",
+          (e.get("hintergrund"), e.get("akzent")) == (alt["hintergrund"], alt["akzent"]), e)
     check("Desktop: Kachel A und Leiste sichtbar", wait_until(lambda: len(sichtbar()) >= 2 and any(
         p in shell_pids() for p in sichtbar()), 10), sichtbar())
     rc, r = befehl("layout.setzen", "halves")
@@ -270,7 +275,7 @@ def ablauf():
     time.sleep(1.0)
     screenshot("s10-9-desktop")
 
-    # 10. Neustart ohne Schalter: keine Einrichtung. Das Passwort aus der Einrichtung gilt: Start gesperrt
+    # 9. Neustart ohne Schalter: keine Einrichtung. Das Passwort aus der Einrichtung gilt: Start gesperrt
     dropin(False)
     restart_service(keep_state=True)
     time.sleep(2.0)
@@ -280,7 +285,8 @@ def ablauf():
     check("entsperrt mit dem Passwort aus der Einrichtung",
           rc == 0 and wait_until(lambda: not (state() or {}).get("gesperrt"), 5), r)
 
-    # 11. Erneut starten aus den Einstellungen (Rolle einstellungen) – ohne Schalter: kein WLAN-Schritt
+    # 10. Erneut starten aus den Einstellungen (Rolle einstellungen) – ohne Schalter: kein WLAN-Schritt, mit
+    #     Passwort kein Passwort-Schritt
     befehl("einstellungen.oeffnen", "bereich=sprache")
     est = wait_until(lambda: token_von(seite_pid("/einstellungen"), "/einstellungen"), 15)
     st, _, raw = http("GET", "/einstellungen")
@@ -295,8 +301,8 @@ def ablauf():
     check("erneut: nur die Einrichtung sichtbar", wait_until(lambda: nur(einr_pid()), 20), sichtbar())
     tok = token_von(einr_pid(), "/einrichtung")
     z = wait_until(lambda: zustand(tok), 5)
-    check("ohne Schalter: kein WLAN-Schritt (Kabel steckt)",
-          z and "wlan" not in z["schritte"] and z["netz"]["lan"] is True, z and z["schritte"])
+    check("ohne Schalter und mit Passwort: nur Sprache und Fertig (Kabel steckt)",
+          z and z["schritte"] == ["sprache", "fertig"] and z["netz"]["lan"] is True, z and z["schritte"])
     check("erneut: Sprache, Tastatur und Passwort von vorhin",
           z and (z["sprache"], z["tastatur"], z["passwort"]) == ("de", "de", True), z)
     time.sleep(1.0)
@@ -324,12 +330,6 @@ def aufraeumen(alt):
         befehl("sprache.setzen", "sprache=" + alt["sprache"])
         if alt["tastatur"]:
             befehl("tastatur.setzen", "layout=" + alt["tastatur"])
-        if alt["hintergrund"] and alt["akzent"]:
-            befehl("darstellung.setzen", "hintergrund=" + alt["hintergrund"], "akzent=" + alt["akzent"])
-        if alt["leiste"] is None:
-            befehl("leiste.zuruecksetzen")
-        elif "farbe" in alt["leiste"]:
-            befehl("leiste.setzen", "farbe=" + alt["leiste"]["farbe"])
         if alt["zone"] and zone() not in (alt["zone"], "Etc/" + alt["zone"]):
             befehl("zeitzone.setzen", "zone=" + alt["zone"])
     except Exception as e:      # noqa: BLE001 – Aufräumen soll nie den Bericht verdecken
@@ -355,7 +355,7 @@ def main():
     alt = vorher()
     info("vorher: %s" % json.dumps(alt, sort_keys=True))
     try:
-        ablauf()
+        ablauf(alt)
     finally:
         aufraeumen(alt)
     finish()
