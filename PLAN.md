@@ -172,7 +172,7 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 ## 3c. Freier App-Store – Web-Apps aus GitHub (Auftrag: `docs/auftrag/app-store.md`)
 
-Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). **Umsetzung erst nach deinem OK.**
+Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). **Freigegeben am 5.12. („Ja, App-Store zuerst“): Umsetzung mit meinen Vorschlägen zu allen 8 Fragen (jede Antwort lässt sich noch ändern). Läuft in einer eigenen Sitzung, A1 in Arbeit.**
 
 **Geprüft (nicht geraten), 5.12.**
 - `topic:` funktioniert in `search/repositories`: `topic:pwa topic:static-site` → 467 Treffer, alle mit beiden Topics. `topic:onehumanity-app` → **0 Treffer** – der Store ist leer, bis Repos das Topic tragen.
@@ -200,7 +200,7 @@ Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `
 - **A6 Updates**: Prüfung beim Öffnen des Stores und einmal täglich (eine API-Abfrage je App), Angebot im Store; geänderte Domains werden vor der Bestätigung hervorgehoben; die vorherige Version bleibt.
 - **A7 Doku**: `CLAUDE.md`, `docs/api.md`, `docs/security.md` (offener Punkt: App-Daten liegen auf dem Gerät, später Datendienst), `docs/packages.md` (erwartet: kein neues Paket).
 
-**Offene Fragen an dich**
+**Offene Fragen an dich** (seit 5.12. gelten die Vorschläge als angenommen, siehe oben)
 1. **Größenlimit**: Vorschlag 50 MB Download, 200 MB entpackt, höchstens 5 000 Dateien, 50 MB je Datei, Pfadtiefe 16. Begründung: typische statische Web-Apps haben 1–20 MB (mit Schriften und Bildern); genug Luft, aber 10 Apps brauchen selbst im schlimmsten Fall nur 2 GB (VM: 5,5 GB frei). Gezählt wird beim Entpacken, damit Zip-Bomben früh abbrechen.
 2. **Paket-Regel**: genau eine Datei `onehumanity-app.zip` je Release; Prüfsumme nur aus GitHubs `digest` (gibt es für Uploads seit Mitte 2025; ältere Releases würden abgelehnt). Einverstanden – oder zusätzlich eine Datei `onehumanity-app.zip.sha256` erlauben?
 3. **CSP-Strenge**: `script-src 'self'` (kein Inline-Script, kein `eval`), `style-src 'self' 'unsafe-inline'`, WebAssembly nur mit `"wasm": true` im Manifest, keine Frames, keine Plugins. Ältere „einfache“ Apps mit Inline-Script laufen dann nicht. OK?
@@ -321,7 +321,7 @@ Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `
   - Messung mit allen 6 Bausteinen, sichtbar und pausiert: Speicher (PSS) mit `pss.py`, CPU aus `/proc/<pid>/stat`. Ergebnis in `docs/webview.md`.
   - Doku: `CLAUDE.md`, `docs/api.md`, `docs/shortcuts.md`, `docs/security.md` und `docs/packages.md` (erwartet: kein neues Paket).
 
-**Offene Fragen an dich**
+**Offene Fragen an dich** (1 beantwortet am 5.12.: erst der App-Store; 2 und 3 offen)
 1. **Reihenfolge**: Laut Auftrag kommt der App-Store zuerst; er wartet noch auf dein OK zu 3c. Technisch hängt der Baukasten nicht vom App-Store ab, ich bereite nur das Stil-Format für später vor. Soll ich nach deinem OK erst den App-Store (A1–A7) und dann G1–G7 bauen? Oder den Baukasten vorziehen?
 2. **Farben „One Humanity“**: Ich brauche fünf Farben als #rrggbb: Hintergrund, Fläche, Text, leiser Text und Akzent. Alternativ eine Vorlage, aus der ich sie ableite. Im Repo gibt es nur das Weltherz-Logo (hell auf Schwarz), aber keine Palette. Bis zur Antwort nehme ich markierte Platzhalter.
 3. **Ruhebildschirm ab Werk**: aus (mein Vorschlag, damit nichts ungefragt läuft) oder gleich die Vorlage „Ruhebildschirm“?
@@ -346,6 +346,62 @@ Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Up
 | Nebenbei: Traceback beim Herunterfahren (System-Ebene und Sway enden zugleich) | ✅ behoben (cbb6a80) | 4 Unit-Tests |
 
 **Bekannt (nur im sichtbaren QEMU-Fenster):** Auf einem Retina-Mac meldet QEMU die Fenstergröße in Punkten statt in Pixeln. Die VM läuft im Fenster deshalb mit 640 × 400 statt 1280 × 800 (`/sys/class/drm/card0-Virtual-1/modes`: 640x400 bevorzugt). Ein Neustart im Fenster bleibt dann in der UEFI-Firmware hängen (edk2: `ASSERT GraphicsConsoleDxe … MaxColumns >= 80 && MaxRows >= 25`); Abhilfe: Fenster schließen und `make vm-show` neu. Ohne Fenster (alle Tests) läuft die VM mit 1280 × 800. Kein Fehler des Systems; Abhilfe in `vm/qemu-up.sh` offen.
+
+## 3f. Ergänzung Stromsparen (Auftrag: `docs/auftrag/stromsparen.md`)
+
+Stand 5.12.: Plan. **Umsetzung erst nach deinem OK.** Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag; zuletzt grün, siehe 3e). „Arbeitsraum“ im Auftrag heißt hier: Desktop in der Leiste (`core.seite`).
+
+**Geprüft (nicht geraten), 5.12.**
+- **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
+- **Akku:** `geraete.akku()` liest `/sys/class/power_supply` schon alle 3 s und zählt nur `type=Battery` ohne `scope=Device` (Funkmaus usw.) – genau die Regel des Auftrags. Es fehlen `chassis_type` und das Netzteil als eigener Wert. VM: `/sys/class/power_supply` ist leer, `chassis_type` = 1 („Other“), keine Hintergrundbeleuchtung, kein cpufreq, kein `platform_profile`.
+- **cog hat keine eigene Funktion zum Einfrieren:** `cog --help-all` (0.18.5, WPE WebKit 2.48.3) bietet nichts zum Pausieren, Verstecken oder Einfrieren; einzig `--web-extensions-dir` – eine Web-Extension wäre kompilierter C-Code im WebProcess. → **`cgroup.freeze`**, wie im Auftrag vorgesehen.
+- **Unsichtbare Desktops:** Deren Kacheln liegen im Sway-Scratchpad (`core._verdeckt`). Sway schickt ihnen keine Frame-Callbacks; Animationen über `requestAnimationFrame` stehen dort also schon heute. Timer, Worker und Netz laufen weiter – das spart erst das Einfrieren.
+- **cgroups:** Alle Web-Kacheln liegen heute **zusammen** in `<Dienst>/web` (Unit mit `Delegate=yes`; nft: `socket cgroupv2 level 3 "system.slice/onehumanity-os-session.service/web"`). In der VM bietet die Dienst-cgroup `cpuset cpu io memory pids` an, `subtree_control` ist leer, `web` hat `cgroup.freeze`. Einzeln einfrieren und drosseln geht nur mit einer Unter-cgroup je Kachel (`web/<kachel>`); die nft-Regel prüft den Vorfahren auf Ebene 3 und sollte dort weiter greifen (nachweisen mit allen Netzsperre-Proben). Für `cpu.max` je Kachel muss der cpu-Controller nach unten freigegeben werden, und cgroup v2 erlaubt das nur in cgroups ohne eigene Prozesse: Daemon, Sway, Leiste und System-Seiten (in der VM gerade 19 Prozesse direkt in der Dienst-cgroup) ziehen in eine Unter-cgroup `kern` (systemd 257 kann das mit `DelegateSubgroup=`), Kacheln gibt es nur noch in `web/<kachel>`.
+- **Ton und Video gehen in Kacheln heute gar nicht:** In der VM sind nur die GStreamer-Bibliotheken installiert, kein Plugin außer `coreelements`/`coretracers` – also weder Wiedergabe noch Decoder noch Tonausgabe. Das steht bisher nirgends (auch nicht in `docs/webview.md`). Kosten laut `apt-get -s` ohne Empfehlungen (GStreamer 1.26.2): Ton (`gstreamer1.0-plugins-base` + `gstreamer1.0-alsa`) 10 neue Pakete; dazu `gstreamer1.0-plugins-good` (u. a. VP8/VP9, MP4/WebM, V4L2-Hardware-Decoder) 40; dazu `gstreamer1.0-libav` (FFmpeg: H.264/AAC in Software) 99 (Frage 2).
+- **Ton erkennen ohne neue Abhängigkeit:** `/proc/asound/card*/pcm*p/sub*/status` nennt beim Abspielen `owner_pid` (für alle lesbar; in der VM gibt es eine HDA-Karte, Stand `closed`), `pcm*c` dasselbe fürs Mikrofon; zu welcher Kachel der Prozess gehört, steht in `/proc/<pid>/cgroup`. Kamera: offene `/dev/video*` (die VM hat keine).
+- **Hardware-Videodekodierung** hängt am Gerät (Intel/AMD: VA-API, Raspberry Pi: V4L2) und braucht zuerst die Video-Pakete. In der VM (virtio-gpu) nicht prüfbar (Frage 3).
+
+**Entscheidungen (Vorschlag)**
+- **Einstellung** `stromsparen` in `einstellungen.json`: `aus | an | automatisch`, Standard `automatisch`. Wirksam = `an`, oder `automatisch` auf einem Laptop. Die stärkeren Maßnahmen kommen dazu, solange Stromsparen wirkt und das Gerät am Akku läuft – bei `an` wie bei `automatisch`; ohne Akku also nie.
+- **Laptop** = Systemakku (Regel wie heute) und ein passendes Gehäuse. Als mobil gelten die SMBIOS-Werte 8 Portable, 9 Laptop, 10 Notebook, 11 Hand Held, 14 Sub Notebook, 30 Tablet, 31 Convertible, 32 Detachable. Nennt das Gehäuse keinen Typ (Datei fehlt wie bei vielen ARM-Geräten, 1 Other, 2 Unknown), entscheidet der Akku allein. Meldet es einen anderen, festen Typ (z. B. 3 Desktop, 7 Tower, 35 Mini PC), gilt ein gemeldeter Akku als Fehlmeldung der Firmware. Mobil ohne Akku (z. B. ausgebaut) ist kein Laptop – laut Auftrag gilt ohne Systemakku „aus“. Die Einstellungen nennen den Grund.
+- **Netzteil** = ein `power_supply` vom Typ `Mains`, `USB` (auch die alten `USB_*`) oder `Wireless`, nicht `scope=Device`, mit `online=1`. Gibt es keinen solchen Eintrag, entscheidet der Akku-Status (`Discharging` = Akkubetrieb). Ohne Systemakku: Netzteil = ja.
+- **Erkennung** im vorhandenen 3-s-Takt von `geraete.py`: beim Start und bei jedem Wechsel, ohne zusätzlichen Thread. Ein Wechsel schaltet die Maßnahmen sofort um.
+- **Kachel-cgroups:** `cgexec.py` tritt in `web/<kachel>` ein und prüft danach wie bisher den eigenen Pfad (fail-closed, Exit 126). Der Daemon legt die cgroup an und räumt sie nach dem Ende der Kachel weg. Leiste, Suche, Einstellungen, Dialoge und alle System-Seiten liegen in `kern` und werden nie eingefroren oder gedrosselt – die Ausnahme des Auftrags gilt damit baulich.
+- **Einfrieren:** Eine Web-Kachel (auch App-Kacheln aus dem App-Store), die seit 30 s nicht sichtbar ist, bekommt `cgroup.freeze = 1`. Nicht sichtbar heißt: anderer Desktop, gesperrt, unter der Einrichtung oder Bildschirm aus. Ausgenommen sind Kacheln, die Ton abspielen oder Mikrofon oder Kamera nutzen; das wird alle 5 s neu geprüft. Wird eine Kachel sichtbar, taut der Daemon sie **vor** dem Zeigen auf (Sway wartet beim Umlegen auf die Antwort des Fensters). Vor Schließen, Neuladen und Navigieren taut er sie ebenfalls auf (SIGKILL wirkt ohnehin auch auf eingefrorene Prozesse). Das System zeigt dabei nie eine Meldung. **Grenzen:** Timer holen nach, `Date.now()` springt. Offene Verbindungen (WebSocket, lange Abfragen) kann der Server inzwischen geschlossen haben; fängt die Seite das nicht ab, zeigt sie eine eigene Meldung. Ein stummes Video zählt nicht als Wiedergabe (kein ALSA-Strom) – eingefroren wird es aber nur, solange es unsichtbar ist.
+- **Drosseln:** Sichtbare Web-Kacheln ohne Fokus bekommen `cpu.max = 25000 100000` (höchstens 25 % eines Kerns). Die Kachel mit Fokus hat `max`, Kacheln mit Ton, Mikrofon oder Kamera auch. Ein Fokuswechsel schaltet sofort um. Warum 25 %: Seiten im Hintergrund bleiben lauffähig (Uhr, Chat, Ladebalken), Daueranimationen werden gedeckelt. Die CPU-Messung in der VM entscheidet über den endgültigen Wert.
+- **Anzeigen und Ruhebildschirm** kommen erst mit Erweiterung 3 (3d). Dort wird die Regel gleich eingebaut: Uhr ohne Sekunden und alle Intervalle × 2, solange `stromsparen` = an; die Anzeige liest die Variable aus ihrem Endpunkt. Zusätzlicher Vorschlag: auch die Uhr in der Leiste ohne Sekunden, solange Stromsparen wirkt.
+- **Stärkere Maßnahmen (nur Akkubetrieb):**
+  - Profil „Sparen“.
+  - Bildschirm aus nach 2 min statt der eigenen Einstellung (Standard 10 min); gedimmt wird immer nach der halben Zeit, hier also nach 1 min. Begründung: Der Bildschirm ist bei Laptops einer der größten Verbraucher. 2 min reichen zum Lesen ohne Eingabe, denn jede Eingabe setzt die Zeit zurück, und das Dimmen warnt vorher. Ein vergessener Laptop verliert so kaum Akku.
+  - Helligkeit −20 Prozentpunkte (mindestens 5 %, wie bei `helligkeit.setzen`), am Netzteil wieder der eingestellte Wert; nur mit `/sys/class/backlight`.
+- **Befehl und Variablen:** `energie.stromsparen_setzen aus|an|automatisch` (Registry, Rolle `einstellungen`, die Suche findet ihn). Variablen `stromsparen` (`an`/`aus`) und `netzteil` (`ja`/`nein`) im Variablen-Endpunkt, nur lesbar.
+- **Einstellungen › Energie:** Auswahl Aus/An/Automatisch und eine Zeile mit Stand und Grund, z. B. „Aktiv – Automatisch: Akkubetrieb“, „Aus – Automatisch: kein Systemakku“, „Aktiv – An: am Netzteil nur leichte Maßnahmen“.
+- **Pakete:** Das Stromsparen selbst braucht kein neues Paket (Standardbibliothek, sysfs, cgroupfs, Sway-IPC). Pakete kommen nur für Ton und Video dazu, wenn du Frage 2 mit Ja beantwortest. Hardware-Videodekodierung erst nach Frage 2 und 3; bis dahin wird nichts installiert, und sie bleibt als ungetestet markiert.
+
+**Schritte** (jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
+- **S0** – nur falls Frage 1 = ja: die Lücke aus Erweiterung 2.
+  - Energie-Profile im Einstellungs-Dienst: root, feste Werte, sysfs; kein `power-profiles-daemon` (eigener Dienst mit D-Bus). Reihenfolge: `/sys/firmware/acpi/platform_profile` (`low-power`/`balanced`/`performance`), wo vorhanden; sonst `energy_performance_preference` der CPU (`power`/`balance_performance`/`performance`); sonst `scaling_governor` (`powersave`/`schedutil`/`performance`). In der VM gibt es nichts davon: „nicht verfügbar“, Test-Backend, auf Hardware ungetestet.
+  - „Bildschirm aus nach X Minuten“: nie, 1, 2, 5, 10, 15 oder 30; Standard 10; Dimmen nach der halben Zeit. Den Leerlauf misst die vorhandene System-Ebene (ext-idle-notify-v1, weitere Meldungen neben dem automatischen Sperren). Ausschalten über Sway (`output * power off`, bei der ersten Eingabe wieder an). Dimmen über die Hintergrundbeleuchtung; ohne sie (VM, externer Monitor) als halbdurchsichtige schwarze Fläche der System-Ebene, durch die Eingaben gehen.
+- **S1** – Erkennung, Einstellung, Befehl, Variablen, Anzeige in den Einstellungen.
+  - Erkennung von Akku, Gehäuse und Netzteil.
+  - Test-Backend: Systemakku, Peripherie-Akku, Wechsel Akku/Netzteil, Mini-PC mit falsch gemeldetem Akku.
+  - VM-Test: „Automatisch“ ist aus („kein Systemakku“).
+- **S2** – eine cgroup je Kachel, `kern` für den Rest. Alle bisherigen Netzsperre-Proben in der VM wieder grün; fail-closed bleibt.
+- **S3** – Einfrieren und Auftauen.
+  - VM-Test: Testseite mit Zähler und Eingabefeld auf einem anderen Desktop; nach 30 s `cgroup.events` = `frozen 1`, der Zähler steht. Zurückwechseln: Sie läuft weiter, Zählerstand und Eingabe sind erhalten.
+  - Ton-Ausnahme: Unit-Test mit einer Attrappe von `/proc/asound`. Ein VM-Test „Kachel mit Ton wird nicht eingefroren“ geht erst, wenn Ton in Kacheln funktioniert (Frage 2).
+- **S4** – Drosseln, mit CPU-Messung in der VM: Testseite mit Daueranimation in einer Kachel ohne Fokus, `cpu.stat usage_usec` über 30 s ohne und mit Stromsparen. Ergebnis in `docs/webview.md`.
+- **S5** – stärkere Maßnahmen mit Test-Backend (Profil, früher dimmen und ausschalten, Helligkeit). Dimmen und Ausschalten prüfe ich in der VM per Screenshot. Profil, Helligkeit und Akku sind **nur auf einem echten Laptop testbar**.
+- **S6** – Doku (`CLAUDE.md`, `docs/api.md`, `docs/security.md`, `docs/packages.md`), alle Tests, Bericht.
+
+**Offene Fragen an dich**
+1. **Lücke aus Erweiterung 2:** Energie-Profile und „Bildschirm aus nach X Minuten“ fehlen. Soll ich sie als S0 mitbauen (Vorschlag)? Ohne sie entfallen von den stärkeren Maßnahmen das Profil „Sparen“ und das frühere Dimmen und Ausschalten; es bliebe nur die Helligkeit.
+2. **Ton und Video in Kacheln** gehen heute gar nicht (keine GStreamer-Plugins). Soll ich sie einbauen? Vorschlag in zwei Stufen:
+   - Ton (10 Pakete) gleich mit S3, weil der Test „Kachel mit Ton wird nicht eingefroren“ ihn braucht.
+   - Video mit `gstreamer1.0-plugins-good` (40 Pakete, VP8/VP9 und V4L2-Hardware-Decoder) erst, wenn du es willst.
+   - FFmpeg (`gstreamer1.0-libav`, 99 Pakete) nur auf ausdrücklichen Wunsch.
+3. **Zielhardware:** Auf welchem echten Gerät soll ich später Hardware-Videodekodierung, Akku, Helligkeit und Profile prüfen (Intel- oder AMD-Laptop → VA-API; Raspberry Pi → V4L2)? Bis dahin bleibt das als ungetestet markiert.
+4. **Reihenfolge:** Der App-Store läuft gerade in einer eigenen Sitzung. Danach Stromsparen, dann Erweiterung 3 (Vorschlag)? Erweiterung 3 wartet ohnehin noch auf die Farben und baut die Sparregeln für Anzeigen dann gleich ein. Stromsparen parallel zum App-Store geht schlecht: Es ändert Kern, Kachelstart und Netzsperre, und beide brauchen dieselbe VM.
 
 ## 4. Repo-Struktur (geplant)
 
