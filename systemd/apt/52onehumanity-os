@@ -1,0 +1,19 @@
+// One Humanity OS (Updater U1, PLAN.md 3g). Debians 50unattended-upgrades bleibt unverändert; diese Datei
+// kommt danach und ersetzt die Liste der erlaubten Quellen: nur trixie (Punkt-Updates), trixie-updates
+// (stabile Korrekturen, z. B. Zeitzonen) und trixie-security. Nie forky, nie backports.
+#clear Unattended-Upgrade::Allowed-Origins;
+#clear Unattended-Upgrade::Origins-Pattern;
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Debian,codename=${distro_codename},label=Debian";
+        "origin=Debian,codename=${distro_codename}-updates,label=Debian";
+        "origin=Debian,codename=${distro_codename}-security,label=Debian-Security";
+};
+// Nie von selbst neu starten: Die neue Version wirkt nach dem nächsten Neustart.
+Unattended-Upgrade::Automatic-Reboot "false";
+// Die Akku-Regel (im Akkubetrieb erst ab 30 %) steht allein in der ExecCondition der apt-Dienste
+// (onehumanity_os/apt_bedingung.py). unattended-upgrades bräche sonst im Akkubetrieb immer ab, sobald
+// powermgmt-base installiert ist (Standard "true"; ohne das Paket überspringt es die Prüfung).
+Unattended-Upgrade::OnlyOnACPower "false";
+// Bei jedem Lauf der Timer (5 min nach dem Start, dann alle 6 h), nicht nur einmal am Tag.
+APT::Periodic::Update-Package-Lists "always";
+APT::Periodic::Unattended-Upgrade "always";

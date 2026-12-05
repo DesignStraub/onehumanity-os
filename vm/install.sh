@@ -156,6 +156,18 @@ if [ -f /usr/lib/systemd/system/iwd.service ]; then
   systemctl enable iwd.service >/dev/null 2>&1 || true
 fi
 
+# --- Updater U1: Debian-Updates (PLAN.md 3g) --------------------------------
+# unattended-upgrades bleibt; die eigene apt-Datei kommt nach Debians 50unattended-upgrades und erlaubt nur
+# trixie, trixie-updates und trixie-security. Timer: 5 bzw. 10 min nach dem Start, dann alle 6 h; im Akkubetrieb
+# erst ab 30 %. policy-rc.d: Updates starten seatd und unsere Dienste nicht neu (die Sitzung bleibt).
+install -o root -g root -m 0644 "$SRC/systemd/apt/52onehumanity-os" /etc/apt/apt.conf.d/52onehumanity-os
+for t in apt-daily apt-daily-upgrade; do
+  install -d -m 0755 "/etc/systemd/system/$t.timer.d" "/etc/systemd/system/$t.service.d"
+  install -o root -g root -m 0644 "$SRC/systemd/apt/$t.timer.conf" "/etc/systemd/system/$t.timer.d/10-onehumanity-os.conf"
+  install -o root -g root -m 0644 "$SRC/systemd/apt/apt-akku.conf" "/etc/systemd/system/$t.service.d/10-onehumanity-os.conf"
+done
+install -o root -g root -m 0755 "$SRC/systemd/apt/policy-rc.d" /usr/sbin/policy-rc.d
+
 systemctl daemon-reload
 systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
   onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null

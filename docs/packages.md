@@ -67,6 +67,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Stromsparen S1 (Erkennung, Einstellung, Variablen): kein neues Paket.** Akku, Netzteil und Gehäusetyp liest der Daemon ohne root aus sysfs (`/sys/class/power_supply`, `/sys/class/dmi/id/chassis_type`), mit der Standardbibliothek.
 
+**Updater U1 (Debian-Updates, Timer, Sitzung schützen): kein neues Paket.** `unattended-upgrades` kommt schon mit dem Debian-Cloud-Image; dazu nur eine apt-Datei, systemd-Drop-ins, ein kleines `policy-rc.d` (sh) und `onehumanity_os/apt_bedingung.py` (Standardbibliothek).
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet
