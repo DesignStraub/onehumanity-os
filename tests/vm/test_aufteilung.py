@@ -22,6 +22,16 @@ from lib import (STATE_DIR, TEST, _pixels, check, ctl, finish, http, info, resta
 HERE = os.path.dirname(os.path.abspath(__file__))
 A, B = TEST + "/A.html", TEST + "/B.html"
 NAME = "Breit-Test"
+
+
+def zuletzt_layout():
+    try:
+        with open(os.path.join(STATE_DIR, "zuletzt.json")) as f:
+            return json.load(f)["outputs"][0]["layout"]
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
 BAR_Y = 800 - 52
 
 
@@ -194,7 +204,11 @@ def main():
           px(raw, w, neu_linie, mitte_y))
     screenshot("s9-5-gespeichert")
 
-    # 4) Neustart: Aufteilung bleibt
+    # 4) Neustart: Aufteilung bleibt. Den Stand schreibt der Daemon spätestens nach 1 s (zuletzt.py); erst dann neu
+    # starten. Beim Anhalten bekommen Sway und Daemon das SIGTERM von systemd zugleich: ist Sway schneller, fällt
+    # das letzte Sichern weg (kein Absturz, aber eine Änderung der letzten Sekunde ginge verloren).
+    check("Stand mit dem neuen Layout gesichert (zuletzt.json)", wait_until(lambda: zuletzt_layout() == NAME, 5),
+          zuletzt_layout())
     restart_service(keep_state=True)
     wait_until(lambda: all(rects()), 15)
     check("Nach dem Neustart: gleiches Layout", state()["outputs"][0]["layout"] == NAME, state()["outputs"][0]["layout"])
@@ -222,7 +236,9 @@ def main():
     ctl("befehl", "layout.loeschen", "name=" + NAME)
     rc, out, _ = sh(["journalctl", "-t", "onehumanity-os", "--since", start, "-o", "cat", "--no-pager"])
     check("keine Tracebacks im Journal", "Traceback" not in out, [l for l in out.splitlines() if "Error" in l][:5])
-    check("System-Ebene lief durch (kein Neustart nach einem Absturz)", "System-Ebene beendet" not in out,
+    # Code -15 = SIGTERM von systemd beim Neustart oben (ein Absturz endet anders)
+    abstuerze = [l for l in out.splitlines() if "System-Ebene beendet" in l and "(Code -15)" not in l]
+    check("System-Ebene lief durch (kein Neustart nach einem Absturz)", not abstuerze,
           [l for l in out.splitlines() if "System-Ebene" in l][:5])
     finish()
 
