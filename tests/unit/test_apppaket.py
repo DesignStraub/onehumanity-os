@@ -194,6 +194,34 @@ class TestCsp(unittest.TestCase):
                 self.assertNotIn("example.org", teil)     # fremde Domains nie für Code, Stile, Frames, Formulare
 
 
+class TestInhaltsfilter(unittest.TestCase):
+    """Regeln für cog --content-filter: zuerst alles über http(s) und ws(s) sperren, dann je Domain https und wss
+    wieder frei (ignore-previous-rules). Die Wirkung (auch auf die Navigation der Seite) prüft test_a2 in der VM."""
+
+    def test_ohne_domains(self):
+        self.assertEqual(json.loads(P.inhaltsfilter(P.pruefe_manifest(mf(domains=[])))), [
+            {"trigger": {"url-filter": "^https?:"}, "action": {"type": "block"}},
+            {"trigger": {"url-filter": "^wss?:"}, "action": {"type": "block"}}])
+
+    def test_domains(self):
+        r = json.loads(P.inhaltsfilter(P.pruefe_manifest(mf(domains=["API.example.org", "xn--mnchen-3ya.de",
+                                                                       "cdn-1.example.org"]))))
+        self.assertEqual([x["action"]["type"] for x in r], ["block"] * 2 + ["ignore-previous-rules"] * 6)
+        self.assertEqual([x["trigger"] for x in r[2:]], [
+            {"url-filter": "^https://api\\.example\\.org/"}, {"url-filter": "^wss://api\\.example\\.org/"},
+            {"url-filter": "^https://xn--mnchen-3ya\\.de/"}, {"url-filter": "^wss://xn--mnchen-3ya\\.de/"},
+            {"url-filter": "^https://cdn-1\\.example\\.org/"}, {"url-filter": "^wss://cdn-1\\.example\\.org/"}])
+        for x in r[2:]:
+            muster = x["trigger"]["url-filter"]
+            # nur ^, Schema, maskierte Punkte und der Schrägstrich danach: kein „|“, keine Klassen, kein Port
+            self.assertRegex(muster, r"^\^(https|wss)://([a-z0-9-]+\\\.)+[a-z0-9-]+/$")
+
+    def test_hoechstzahl(self):
+        r = json.loads(P.inhaltsfilter(P.pruefe_manifest(mf(domains=["d%d.example.org" % i
+                                                                       for i in range(P.MAX_DOMAINS)]))))
+        self.assertEqual(len(r), 2 + 2 * P.MAX_DOMAINS)
+
+
 class TestCspEinsetzen(unittest.TestCase):
     R = "default-src 'none'"
     M = (META % R).encode()
@@ -675,6 +703,40 @@ class TestEntpacken(Basis):
     def test_standardgrenzen_wie_geplant(self):
         g = P.Grenzen()
         self.assertEqual((g.paket, g.entpackt, g.dateien, g.datei, g.tiefe), (50 * MB, 200 * MB, 5000, 50 * MB, 16))
+
+
+class TestBeispielApp(unittest.TestCase):
+    """beispiele/zaehler: Das Paket, das die Anleitung dort baut, nimmt das System an (wie bei der Installation)."""
+    ORDNER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "beispiele", "zaehler")
+
+    def test_paket_wie_in_der_anleitung(self):
+        with open(os.path.join(self.ORDNER, "README.md"), encoding="utf-8") as f:
+            befehl = next(z.strip() for z in f if z.strip().startswith("zip -X onehumanity-app.zip "))
+        dateien = befehl.split()[3:]
+        # alles im Ordner außer der Anleitung, nichts vergessen
+        self.assertEqual(sorted(dateien), sorted(n for n in os.listdir(self.ORDNER) if n != "README.md"))
+        puffer = io.BytesIO()
+        with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for n in dateien:
+                zf.write(os.path.join(self.ORDNER, n), n)
+        with tempfile.TemporaryDirectory() as tmp:
+            pfad = os.path.join(tmp, P.PAKET_DATEI)
+            with open(pfad, "wb") as f:
+                f.write(puffer.getvalue())
+            with open(os.path.join(self.ORDNER, P.MANIFEST), "rb") as f:
+                im_repo = P.pruefe_manifest(f.read())          # das zeigt der Store vor der Installation
+            r = P.entpacken(pfad, os.path.join(tmp, "apps", "besitzer-zaehler"),
+                            hashlib.sha256(puffer.getvalue()).hexdigest(), erwartet=im_repo,
+                            tag="v" + im_repo["version"])
+            self.assertEqual((r["manifest"]["name"], r["manifest"]["domains"], r["manifest"]["wasm"]),
+                             ("Zähler", [], False))
+            with open(os.path.join(r["pfad"], "index.html"), "rb") as f:
+                html = f.read()
+        self.assertTrue(html.startswith(b"\xef\xbb\xbf<!DOCTYPE html>"), html[:40])
+        self.assertIn((META % P.csp(im_repo)).encode(), html)
+        self.assertEqual(json.loads(P.inhaltsfilter(im_repo)), [
+            {"trigger": {"url-filter": "^https?:"}, "action": {"type": "block"}},
+            {"trigger": {"url-filter": "^wss?:"}, "action": {"type": "block"}}])     # kein Netz
 
 
 if __name__ == "__main__":

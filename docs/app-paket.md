@@ -4,8 +4,8 @@ One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilde
 Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
 Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
 
-Stand: Schritt A6 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
-die System-API, Netz des Daemons nur zu GitHub, Store-Kachel, Updates).
+Stand: Schritt A7 (Paket prüfen und entpacken, installierte Apps als Kacheln mit CSP und Inhaltsfilter, Suchen und
+Installieren aus GitHub über die System-API, Netz des Daemons nur zu GitHub, Store-Kachel, Updates).
 
 ## So veröffentlichst du eine App
 
@@ -83,6 +83,28 @@ Domains und die Daemon-API blockiert die CSP. Das BOM erzwingt UTF-8 auch gegen 
 dem Doctype bringt kein Script an der CSP vorbei. **Nicht** durchgesetzt hat WebKit 2.48 das Fehlen von
 `'wasm-unsafe-eval'`: WebAssembly lief trotzdem. Deshalb schaltet das System WebAssembly im Prozess einer App ohne
 `"wasm": true` ganz ab (Option `JSC_useWasm=false` von JavaScriptCore, ebenfalls in der VM geprüft).
+
+### Navigation: nur eigene Seiten und Domains aus dem Manifest
+
+Die CSP hält keine Navigation der ganzen Seite auf. Ohne weitere Sperre könnte eine App ihre Kachel per Link oder
+`location.href` auf jede Website schicken und dabei Daten in der Adresse mitgeben (in der VM geprüft: die fremde Seite
+lud). Deshalb bekommt jede App-Kachel zusätzlich einen Inhaltsfilter von WebKit (`cog --content-filter`, Regeln aus
+`apppaket.inhaltsfilter`): Laden über `http:`/`https:` und `ws:`/`wss:` ist gesperrt, außer zu den Domains im Manifest
+(`https:` und `wss:`, Standard-Port) – für Seiten, Unterseiten und Verbindungen. Die eigenen Seiten
+(`oneapp://<app-id>/…`), `data:` und `blob:` betrifft er nicht.
+
+Was das für die App heißt:
+
+- Links und `location` nur auf eigene Seiten oder auf Domains aus dem Manifest. Ein Link auf eine andere Website (z. B.
+  die Projektseite auf GitHub) zeigt statt der App eine Fehlerseite („The URL was blocked by a content blocker“);
+  Schließen und erneut Öffnen startet die App wieder auf ihrer Startseite. Adressen von Websites besser als Text zeigen.
+- Neue Fenster (`window.open`, `target="_blank"`) öffnen nichts (in der VM geprüft).
+- Navigiert die App zu einer Domain aus dem Manifest, zeigt die Kachel diese Website. Für das System bleibt es die App:
+  Es übernimmt in einer App-Kachel nur Adressen `oneapp://<app-id>/…` dieser App.
+
+In der VM geprüft (`tests/vm/test_a2.py`, drei Test-Apps): Navigation zu einer fremden Domain und zur Daemon-API
+gesperrt, zu einer Domain aus dem Manifest nicht. Kann WebKit den Filter nicht übersetzen, lädt cog ohne ihn weiter (in
+der VM mit absichtlich kaputten Regeln geprüft); das System beendet die Kachel dann, sobald cog das meldet.
 
 ## Erlaubte Dateien
 
@@ -177,8 +199,9 @@ In der VM geprüft mit zwei Test-Apps (`tests/vm/test_a2.py`):
 - Adresse `oneapp://<app-id>/<start>`: ein eigener Origin je App, sicherer Kontext wie bei `https:`. Die Dateien liefert
   WebKit direkt aus dem Ordner der Version, es läuft kein Server.
 - Jede App hat eine eigene Kachel und einen eigenen Prozess mit derselben Sandbox und Netzsperre wie eine Web-Kachel:
-  keine Verbindungen ins lokale Netz und zum Gerät selbst, die Daemon-API ist nicht erreichbar. Eine App ist höchstens
-  einmal offen; „Öffnen“ holt die offene Kachel nach vorn.
+  keine Verbindungen ins lokale Netz und zum Gerät selbst, die Daemon-API ist nicht erreichbar. Dazu laden CSP und
+  Inhaltsfilter nur aus dem Paket und von den Domains im Manifest, auch beim Navigieren. Eine App ist höchstens einmal
+  offen; „Öffnen“ holt die offene Kachel nach vorn.
 - Daten der App (localStorage, IndexedDB …) bleiben auf dem Gerät, je App in einem eigenen Ordner
   (`~/.local/state/onehumanity-os/app-daten/<app-id>/`). Andere Apps sehen sie nicht. Der Ordner gehört zur App, nicht
   zur Version: Nach dem Schließen und beim Zurücksetzen sind die Daten noch da. „Entfernen“ löscht Dateien und Daten.

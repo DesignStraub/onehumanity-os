@@ -6,7 +6,7 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 
 | Zugang | Adresse | Für | Schutz |
 |---|---|---|---|
-| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Leiste (Shell), Suche, System-Kacheln | Token je Rolle, Host-, Origin-Prüfung |
+| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Leiste (Shell), Suche, System-Kacheln (auch der App-Store) | Token je Rolle, Host-, Origin-Prüfung |
 | Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
@@ -25,7 +25,7 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    | Rolle (Seite) | darf |
    |---|---|
    | `shell` (Leiste) | alles |
-   | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `aufteilung.anpassen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
+   | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`, `GET /api/apps/{kennung}/symbol`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `aufteilung.anpassen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen`, `store.oeffnen` |
    | `vorlage` | `GET /api/variablen` |
    | `dateien` | `GET /api/dateien`, `GET /api/dateien/inhalt`; Befehle aus `server.DATEIEN_BEFEHLE`: `ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen` |
    | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`, `GET /api/einstellungen/bilder`, `GET /api/sperre/bild`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`, `sperre.sperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen`, `cache.schalten`, `cache.leeren`, `einrichtung.starten` |
@@ -33,6 +33,7 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    | `rechner` | nichts – der Rechner rechnet nur in der Seite |
    | `sperre` | `GET /api/sperre`, `GET /api/sperre/bild`; Befehl aus `server.SPERRE_BEFEHLE`: `sperre.entsperren` |
    | `einrichtung` | `GET /api/einrichtung`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`; Befehle aus `server.EINRICHTUNG_BEFEHLE`: `sprache.setzen`, `tastatur.setzen`, `wlan.verbinden`, `zeit.synchronisieren`, `zeitzone.setzen`, `passwort.setzen`, `einrichtung.darstellung`, `einrichtung.abschliessen` |
+   | `store` (App-Store) | `GET /api/apps`, `GET /api/apps/{kennung}/symbol`, `GET /api/store/anfrage`; Befehle aus `server.STORE_BEFEHLE`: `store.suchen`, `store.details`, `store.updates`, `app.installieren`, `app.zuruecksetzen`, `app.entfernen`, `app.oeffnen` – mit GitHub spricht nur der Daemon |
 
    Den Zustand (`GET /api/state`) liest nur die Leiste.
 
@@ -44,12 +45,14 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`, `GET /sperre(.js|.css)`, `GET /einrichtung(.js|.css)`, `GET /herz.svg` (Weltherz für Einstellungen und Einrichtung). Sie enthalten keine Geheimnisse. Nur die Seiten Dateien, Einstellungen und Sperre haben `img-src 'self' blob:` (Bildvorschau bzw. Hintergrundbild aus dem eigenen `fetch`).
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`, `GET /sperre(.js|.css)`, `GET /einrichtung(.js|.css)`, `GET /store(.js|.css)`, `GET /herz.svg` (Weltherz für Einstellungen und Einrichtung). Sie enthalten keine Geheimnisse. Nur die Seiten Dateien, Einstellungen, Sperre, Suche und Store haben `img-src 'self' blob:` (Bildvorschau, Hintergrundbild bzw. Symbole installierter Apps aus dem eigenen `fetch`).
 
 ## Fehlerformat
 ```json
 {"error": {"code": "bad_url", "message": "Schema nicht erlaubt: 'file' (nur http, https)"}}
 ```
+Manche Fehler tragen weitere Felder, z. B. `rate_limited` die Wartezeit: `{"error": {"code": "rate_limited", "message": "…", "warten": 42}}`.
+
 | Status | Codes |
 |---|---|
 | 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params`, `bad_password`, `bad_divider` |
@@ -57,12 +60,15 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 | 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer`, `forbidden` (Rolle), `wrong_password` |
 | 404 | `not_found`, `unknown_command`, `unknown_app` |
 | 405 | `method_not_allowed` |
-| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available`, `nothing_to_adjust`, `not_adjusting` |
+| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available`, `nothing_to_adjust`, `not_adjusting`; App-Store: `not_shown`, `changed`, `up_to_date`, `already_installed`, `busy`, `app_busy`, `app_conflict`, `app_missing`, `version_exists`, `too_many_apps`, `no_previous`, `stale` |
 | 413 | `too_large` |
 | 415 | `bad_content_type`, `not_an_image` |
+| 422 | `bad_package` (App-Paket ungültig, siehe `docs/app-paket.md`) |
 | 423 | `locked` (Bildschirm gesperrt), `setup_running` (Einrichtung läuft) |
-| 429 | `too_many_attempts` (Wartezeit nach falschen Passwörtern) |
-| 500 | `write_failed` (Merker der Einrichtung nicht geschrieben) |
+| 429 | `too_many_attempts` (Wartezeit nach falschen Passwörtern), `rate_limited` (GitHub-Limit; Feld `warten` in Sekunden) |
+| 500 | `write_failed` (Merker der Einrichtung bzw. `apps.json` nicht geschrieben) |
+| 501 | `not_available` (Teil des Daemons nicht verfügbar, z. B. der App-Store in Tests) |
+| 502 | `github_unreachable`, `github_error`, `github_too_large` (App-Store: GitHub nicht erreichbar, unerwartete oder zu große Antwort) |
 
 ## Endpunkte
 
@@ -292,6 +298,23 @@ Ein fester Katalog (`onehumanity_os/apps.py`), nichts wird installiert. Die Such
 - **Notizen** (Rolle `notizen`): jede Notiz ist eine Datei `.txt` oder `.md` in `~/Dateien/Notizen` (damit auch in der Dateien-Kachel und der Suche). `GET /api/notizen[?seit=V]` → `{"ordner", "notizen": [{"name", "titel", "geaendert", "groesse"}], "version"}` (mit `seit`: Long-Poll bis 25 s); `GET /api/notizen/inhalt?name=` → `{"name", "titel", "text"}`. Befehle `notiz.speichern text [name]` (ohne Namen: neue Datei `Notiz JJJJ-MM-TT HH.MM.txt`; atomar über eine Zwischendatei, `0600`), `notiz.umbenennen name neu`, `notiz.loeschen name` (Papierkorb). Höchstens 200 KB je Notiz (**413 `too_large`**). Der Text ist ein Freitext-Parameter: leer, Zeilenumbrüche, Tabs und Emoji-Folgen (U+200D) erlaubt, andere Steuerzeichen nicht.
 - **Rechner** (Rolle `rechner`): rechnet nur in der Seite (eigener kleiner Parser, kein `eval`); er darf an der API nichts.
 
+### App-Store (A1–A6)
+Installierbar sind statische Web-Apps aus GitHub-Releases. Paket, Manifest, Grenzen und Updates für App-Autoren: `docs/app-paket.md`; Schutz: `docs/security.md`. Nur der Daemon spricht mit GitHub (`github.py`: Standardbibliothek, nur HTTPS, Netz nur zu den GitHub-Hosts, Antworten 10 Minuten zwischengespeichert). Die Store-Kachel (Rolle `store`) spricht nur mit dem Daemon.
+- **Installierte Apps:** `GET /api/apps` (Rollen `shell`, `store`; `onectl apps`) → `{"apps": [{"name", "titel", "repo", "version", "tag", "vorher", "domains"}], "fehler"}`. `name` ist die App-Kennung `<besitzer>-<repo>` in Kleinbuchstaben, `vorher` die vorherige Version oder `null`; `fehler` ist ein Text, wenn `apps.json` ungültig war (beiseitegelegt). `GET /api/apps/{kennung}/symbol` (auch Rolle `suche`) → das Symbol aus dem Paket mit passendem `Content-Type`; die Seiten zeigen es als `blob:`.
+- **Öffnen:** `app.oeffnen name` öffnet auch installierte Apps: eine eigene Kachel mit `oneapp://<kennung>/<start>`, höchstens eine je App (eine offene kommt nach vorn). `oneapp:` gibt es nur dafür; `kachel.oeffnen` und `POST /api/tiles` nehmen weiter nur `http:`/`https:`. Installierte Apps stehen in der Suche und im App-Raster.
+- `store.oeffnen [text] [repo] [ausgabe]` – öffnet die Store-Kachel oder holt sie nach vorn; mit `text` sucht sie, mit `repo` (`besitzer/repo` oder GitHub-Adresse) zeigt sie dieses Repo (beides zugleich: **400 `bad_params`**). Auch die Such-Seite darf das („Im App-Store suchen“).
+- `store.suchen [text]` → `{"suche", "treffer", "gesamt", "geprueft"[, "limit_warten"]}`: höchstens 20 Repos mit dem Topic `onehumanity-app`. Ein Treffer: `{"repo", "besitzer", "name", "kennung", "beschreibung", "sterne", "aktualisiert", "lizenz", "bekannt", "archiviert", "release", "manifest", "installierbar", "grund", "installiert", "update"}` mit `release` = `{"tag", "titel", "veroeffentlicht", "paket": {"sha256", "groesse"}}`, `grund` = warum nicht installierbar (Text), `installiert` = `{"version", "tag"}` der installierten App aus diesem Repo oder `null`, `update` = das gezeigte Release ist installierbar und neuer. Release und Manifest prüft die Suche nur für die ersten 5 Treffer (GitHub-Limit); die übrigen haben `installierbar: null`, bis `store.details` sie prüft.
+- `store.details repo` → ein Treffer wie oben, auch für Repos ohne Topic (`bekannt: false`: „unbekannte Quelle“). Unbekanntes oder privates Repo: **404 `not_found`**.
+- **Angebot:** Was `store.suchen`, `store.details` oder die Update-Prüfung als installierbar zeigt, merkt sich der Daemon eine Stunde: Repo, Tag, SHA-256 des Pakets (GitHubs `digest`) und das Manifest aus dem Repo.
+- `app.installieren repo release sha256` – installiert genau ein gezeigtes Angebot (nicht gezeigt oder über eine Stunde her: **409 `not_shown`**; andere Prüfsumme: **409 `changed`**). Der Daemon lädt das Paket (höchstens 50 MB, höchstens fünf Weiterleitungen und nur zu GitHub-Hosts), prüft die SHA-256 vor dem Öffnen, dann Inhalt und Manifest (muss dem gezeigten gleichen); sonst **422 `bad_package`**, und nichts bleibt zurück. → `{"name", "titel", "version", "vorher", "dateien", "bytes", "neu_gestartet"}`. Liegt genau dieses Paket als vorherige Version da, wird nur getauscht (`"getauscht": true`, kein Download). Weitere Fehler (409): `already_installed`, `busy` (es läuft schon eine Installation), `app_busy` (an der App wird gerade gearbeitet), `app_conflict` (die Kennung gehört schon zu einem anderen Repo), `version_exists` (dieselbe Version mit anderem Inhalt), `too_many_apps` (höchstens 100).
+- `app.aktualisieren name` – installiert das zuletzt gezeigte neuere Release dieser App wie `app.installieren`; nicht neuer: **409 `up_to_date`**, nichts gezeigt: **409 `not_shown`**. Die Store-Kachel nimmt stattdessen `app.installieren` mit Tag und Prüfsumme des gezeigten Updates.
+- `store.updates [pruefen=ja|nein]` → `{"updates": [{"name", "repo", "titel", "installiert": {"version", "tag"}, "release", "manifest", "installierbar", "grund"}], "geprueft", "nr"[, "limit_warten" | "fehler"]}`: nur Releases, die neuer sind als die installierte Version (Vergleich in `docs/app-paket.md`). Mit `pruefen=ja` fragt der Daemon vorher je installierter App einmal `releases/latest` ab (zwischengespeichert); GitHub-Limit oder kein Netz bricht ab (`limit_warten` in Sekunden bzw. `fehler`), schon Gefundenes bleibt. `geprueft` = letzte vollständige Prüfung (UTC, ISO 8601), `nr` zählt die Prüfungen. Von selbst prüft der Daemon, sobald die letzte vollständige Prüfung einen Tag her ist (frühestens 5 Minuten nach dem Start; Zeitpunkt in `store.json`).
+- `app.zuruecksetzen name [version]` – die vorherige Version wird wieder aktuell (die aktuelle wird zur vorherigen); eine offene Kachel startet am selben Platz neu. Mit `version` nur, wenn die vorherige Version diese ist, sonst **409 `stale`** (die Store-Kachel schickt die angezeigte mit). Keine vorherige: **409 `no_previous`**.
+- `app.entfernen name` – schließt die Kachel der App, löscht Dateien und App-Daten → `{"entfernt", "titel"[, "fehler"]}` (`fehler`: was sich nicht löschen ließ). Nicht installiert: **404 `not_found`**.
+- `GET /api/store/anfrage?seit=N[&apps=A][&updates=U]` (nur Rolle `store`) – Long-Poll (25 s) → `{"nr", "text", "repo", "apps", "updates"}`. Kommt zurück, sobald es eine neue Anfrage aus `store.oeffnen` gibt (`nr > seit`) oder sich `apps` (Stand der installierten Apps) bzw. `updates` (Nummer der letzten Prüfung) gegenüber dem mitgeschickten Wert geändert hat – auch bei Änderungen von außen (`onectl`, Leiste). `seit=-1`: sofort; eine eben geöffnete Seite bekommt `text` bzw. `repo` nur, wenn die Anfrage höchstens 30 s alt ist. Keine ganze Zahl: **400 `bad_since`**.
+- **GitHub-Fehler:** Limit erreicht **429 `rate_limited`** mit `warten` (ohne Anmeldung: Suche 10 je Minute, sonst 60 je Stunde); nicht erreichbar **502 `github_unreachable`**; unerwartete Antwort **502 `github_error`**; zu große Antwort **502 `github_too_large`**. Ohne App-Store (z. B. in Tests): **501 `not_available`**.
+- **Testschalter** (nur Profil `dev`): `ONEHUMANITY_TESTSCHALTER_GITHUB=http://127.0.0.1:<port>` lenkt alle GitHub-Abfragen auf einen Testserver (`tests/vm/github_server.py`); der Daemon schreibt das als Warnung ins Journal. In anderen Profilen oder mit anderer Adresse wird er ignoriert.
+
 ## Befehle (Befehlsmodell)
 
 Jede Aktion ist ein Befehl mit Namen und Parametern. Tastatur (Sway → `onectl`), Shell und später Sprache lösen dieselben Befehle aus. Die Registry (`onehumanity_os/commands.py`) kennt zu jedem Befehl Name, Beschreibung, Parameter-Schema und Funktion. Jeder Aufruf wird vor der Ausführung gegen das Schema geprüft.
@@ -367,6 +390,7 @@ Navigiert man in einer Kachel, weicht die aktuelle URL von der Start-URL ab. So 
 - `cog` schreibt bei jedem Ladeschritt eine Zeile auf stderr (`core/cog-webkit-utils.c`, `cog_handle_web_view_load_changed`), z. B. `Cog-Core-Message: 18:58:02.203: <http://…/B.html> Loading...`. Die URL kommt aus `webkit_web_view_get_uri()` im UI-Prozess, nicht aus dem Seiteninhalt.
 - Der Daemon liest stderr jeder Kachel über eine Pipe und wertet nur vollständige Zeilen in genau diesem Format aus (`Loading...` = Navigation festgeschrieben, `Loaded successfully.`). Zeilen über 8 KiB werden verworfen.
 - Jede gemeldete URL läuft erneut durch `urlcheck` (nur http/https, kein API-Port usw.). Andere Schemas (`about:`, `data:`, `file:`) werden ignoriert, die letzte gültige URL bleibt stehen.
+- In einer App-Kachel gilt nur eine Adresse `oneapp://<kennung>/…` genau dieser App (`urlcheck.check_app_url`), keine andere – auch keine Domain aus dem Manifest. Eine Navigation zu einer fremden Adresse sperrt dort der Inhaltsfilter (`docs/app-paket.md`); cog zeigt dann eine Fehlerseite unter der gesperrten Adresse, die der Daemon nicht übernimmt.
 - Untersucht und verworfen: die D-Bus-Schnittstelle von cog (`cogctl`) bietet nur Aktionen (öffnen, zurück, neu laden), keine Abfrage der URL. Der Fenstertitel ist fest "Cog". WebDriver/Automation bräuchte ein Zusatzpaket und öffnet eine Steuerschnittstelle.
 - Grenze: Reine Verlaufsänderungen ohne Ladevorgang (`history.pushState`, Änderungen nur am `#`-Teil) erscheinen erst beim nächsten Ladeschritt – cog meldet sie nicht. Folge: Ein Favorit merkt bei solchen Seiten die zuletzt geladene Adresse (geprüft 5.12.: CryptPad-Dokument → `https://cryptpad.fr/doc/` ohne den Schlüssel im `#`-Teil). Abhilfe bräuchte eine Änderung an cog (Meldung bei `notify::uri`).
 
@@ -380,6 +404,7 @@ onectl state | open URL [--output N] | close [ID] | focus ID | tab [ID]
 onectl layout NAME [--output N] | move next|prev|other-output [ID] | move-to ID OUTPUT [SLOT]
 onectl shell [--output N]
 onectl workspace export | import DATEI | save NAME | load NAME | list
+onectl apps                                     installierte Apps (App-Store)
 ```
 `tab [ID]` zeigt den nächsten Desktop (wie `seite.weiter`). Bei `befehl` gelten Werte ohne `PARAM=` der Reihe nach für die Parameter des Befehls; `onectl` holt dazu die Befehlsliste und wandelt Werte für `zahl`-Parameter in Zahlen um. Beispiele: `onectl befehl kachel.oeffnen https://example.org/`, `onectl befehl favorit.oeffnen 3`, `onectl befehl favorit.hinzufuegen raum=arbeit`.
 

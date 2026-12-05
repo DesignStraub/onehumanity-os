@@ -158,7 +158,8 @@ class TestInstallieren(Mit):
         self.assertEqual(b.liste()[0]["tag"], "v1.0.0")
         s = b.start("max-rechner")
         self.assertEqual(s, {"url": "oneapp://max-rechner/index.html", "ordner": ordner, "titel": "Test-App",
-                             "daten": os.path.join(self.state, "app-daten", "max-rechner"), "wasm": False})
+                             "daten": os.path.join(self.state, "app-daten", "max-rechner"), "wasm": False,
+                             "inhaltsfilter": P.inhaltsfilter({"domains": ["api.example.org"]})})
         self.assertEqual(b.symbol("max-rechner"), (SYMBOL, "image/svg+xml"))
 
     def test_versionen_wechseln(self):
@@ -370,8 +371,11 @@ class AppKern(Base):
                     "http://127.0.0.1:7777/api/state", "about:blank"):
             t.proc.on_url(t.proc, bad)
             self.assertEqual(t.current_url, "oneapp://max-rechner/seite.html?x=1", bad)
-        t.proc.on_url(t.proc, "https://example.org/")                         # aus der App heraus: wie immer
-        self.assertEqual(t.current_url, "https://example.org/")
+        # Navigation aus der App heraus: sperrt der Inhaltsfilter; cog zeigt die Fehlerseite unter der gesperrten
+        # Adresse, und auch eine erlaubte Domain ist nicht die Adresse der App
+        for fremd in ("https://example.org/?daten=x", "https://api.example.org/"):
+            t.proc.on_url(t.proc, fremd)
+            self.assertEqual(t.current_url, "oneapp://max-rechner/seite.html?x=1", fremd)
         w = self.core.tiles[self.open("https://a.example/")]
         w.proc.on_url(w.proc, "oneapp://max-rechner/index.html")              # Web-Kachel: nie oneapp
         self.assertEqual(w.current_url, "https://a.example/")
@@ -499,16 +503,21 @@ class TestWebview(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.tmp)
 
-    def starten(self, key, url, **kw):
-        """Startet den Prozess mit einem falschen Popen; gibt (Argumente, Umgebung) zurück, sobald er beendet und
-        sein Profil gelöscht ist."""
+    def starten(self, key, url, stderr=b"", **kw):
+        """Startet den Prozess mit einem falschen Popen (stderr: was cog ausgibt); gibt (Argumente, Umgebung)
+        zurück, sobald er beendet und sein Profil gelöscht ist."""
         gestartet = {}
 
         class Popen:
             def __init__(self, args, env, **kw):
                 gestartet.update(args=args, env=env)
+                for a in args:
+                    if a.startswith("--content-filter="):
+                        pfad = a.split("=", 1)[1]
+                        with open(pfad, encoding="utf-8") as f:
+                            gestartet["filter"] = (pfad, stat.S_IMODE(os.stat(pfad).st_mode), f.read())
                 self.pid, self.returncode = 4242, 0
-                self.stderr = io.BytesIO(b"")
+                self.stderr = io.BytesIO(stderr)
 
             def wait(self, timeout=None):
                 return 0
@@ -522,6 +531,7 @@ class TestWebview(unittest.TestCase):
                 break
             time.sleep(0.01)
         self.assertFalse(os.path.exists(profil))
+        self.filter = gestartet.get("filter")
         return gestartet["args"], gestartet["env"]
 
     def test_dir_handler_und_datenordner(self):
@@ -534,6 +544,38 @@ class TestWebview(unittest.TestCase):
         self.assertTrue(env["XDG_CACHE_HOME"].startswith(os.path.join(self.tmp, "profiles")))
         self.assertEqual(stat.S_IMODE(os.stat(daten).st_mode), 0o700)
         self.assertTrue(os.path.isdir(daten))     # die App-Daten bleiben
+
+    def test_inhaltsfilter(self):
+        regeln = P.inhaltsfilter({"domains": ["api.example.org"]})
+        profil = os.path.join(self.tmp, "profiles", "tile-t1")
+        args, _env = self.starten("tile-t1", "oneapp://max-rechner/index.html", app_ordner="/z/a/1.0.0",
+                                  daten_dir=os.path.join(self.tmp, "daten"), inhaltsfilter=regeln)
+        pfad = os.path.join(profil, "inhaltsfilter.json")
+        self.assertEqual(args, tiles.WEBVIEW + ["--dir-handler=oneapp:/z/a/1.0.0", "--content-filter=" + pfad,
+                                                "oneapp://max-rechner/index.html"])
+        self.assertEqual(self.filter, (pfad, 0o600, regeln))   # im Profil (tmpfs), gelöscht mit ihm
+        for key, url, kw in (("tile-t2", "oneapp://max-rechner/index.html", {"app_ordner": "/z/a/1.0.0"}),
+                             ("tile-t3", "https://example.org/", {})):
+            args, _env = self.starten(key, url, **kw)
+            self.assertEqual([a for a in args if a.startswith("--content-filter")], [], key)
+            self.assertIsNone(self.filter, key)
+
+    def test_filter_nicht_uebersetzt(self):
+        # cog lädt ohne Filter weiter, wenn WebKit ihn nicht übersetzen kann: die App-Kachel sofort beenden
+        zeile = b"(cog:7): Cog-WARNING **: 12:52:12.718: Cannot compile filter: Failed to parse the JSON String.\n"
+        for key, kw, erwartet in (
+                ("tile-t1", {"app_ordner": "/z/a/1.0.0", "inhaltsfilter": "[]"}, 1),
+                ("tile-t2", {"app_ordner": "/z/a/1.0.0", "inhaltsfilter": "[]", "stderr": b"Load started\n"}, 0),
+                ("tile-t3", {}, 0)):                         # Web-Kachel ohne Filter: geht cog allein an
+            with mock.patch.object(tiles.WebviewProcess, "stop") as stop:
+                kw = dict({"stderr": zeile}, **kw)
+                self.starten(key, "oneapp://max-rechner/index.html", **kw)
+                for _ in range(200):                         # stderr liest ein eigener Thread
+                    if stop.call_count >= erwartet and os.path.exists(os.path.join(self.tmp, "logs", key + ".log")):
+                        break
+                    time.sleep(0.01)
+                time.sleep(0.05)
+                self.assertEqual(stop.call_count, erwartet, key)
 
     def test_webassembly_nur_mit_freigabe(self):
         _args, env = self.starten("tile-t1", "oneapp://max-rechner/index.html", app_ordner="/z/a/1.0.0",

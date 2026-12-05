@@ -12,7 +12,7 @@ import time
 from . import layout as L
 from .compositor import EventHandler
 from .layout import Rect
-from .urlcheck import APP_SCHEMA, UrlError, check_app_url, check_url
+from .urlcheck import UrlError, check_app_url, check_url
 
 log = logging.getLogger("onehumanity_os.core")
 
@@ -617,14 +617,15 @@ class Core(EventHandler):
             v.applied = None
 
     def _on_url(self, proc, url):
-        """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen – und in einer App-Kachel Adressen
-        oneapp://<kennung>/… genau dieser App (urlcheck.check_app_url)."""
+        """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen – in einer App-Kachel nur Adressen
+        oneapp://<kennung>/… genau dieser App (urlcheck.check_app_url). Andere Ziele sperrt dort der Inhaltsfilter;
+        cog zeigt dann eine Fehlerseite unter der gesperrten Adresse, die der Daemon nicht übernimmt."""
         with self.lock:
             t = next((t for t in self.tiles.values() if t.proc is proc), None)
             if t is None:
                 return
             try:
-                if t.art == "app" and url[:len(APP_SCHEMA) + 1].lower() == APP_SCHEMA + ":":
+                if t.art == "app":
                     url = check_app_url(url, t.app)
                 else:
                     url = check_url(url, blocked_ports=(self.api_port,))

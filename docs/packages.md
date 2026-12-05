@@ -59,6 +59,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Aufteilung anpassen (Schritt 9): kein neues Paket.** Griffe, Umrisse und den Doppelpfeil-Zeiger zeichnet die eigene System-Ebene (`ebene.py`, Standardbibliothek); den Zeiger setzt sie über `wl_pointer.set_cursor` mit einem eigenen kleinen Bild – kein Cursor-Thema, kein Zusatzprogramm.
 
+**App-Store (A1–A7): kein neues Paket.** Laden von GitHub mit `http.client` und `ssl` aus der Standardbibliothek (`github.py`), Prüfen und Entpacken mit `zipfile`, `zlib`, `hashlib` und `xml.parsers.expat` (`apppaket.py`). Installierte Apps laufen in `cog` über dessen eigenes URL-Schema (`--dir-handler`) – kein App-Server; den Inhaltsfilter (`--content-filter`) übersetzt WPE WebKit selbst. Die Netzsperre des Daemons (A4) nutzt ein zweites Mal `dnsmasq-base` (siehe oben). In der VM geprüft: `cog` 0.18.5-1+b1, `libwpewebkit-2.0-1` 2.48.3-1.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet

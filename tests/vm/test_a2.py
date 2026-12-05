@@ -10,6 +10,9 @@ angehaltenem Dienst). Ihre Seiten prüfen sich selbst und melden das Ergebnis ü
   durch
 - WebAssembly nur mit "wasm": true: ohne gibt es im Prozess kein WebAssembly-Objekt (JSC_useWasm=false; die CSP
   ohne 'wasm-unsafe-eval' allein setzt WebKit 2.48 nicht durch)
+- Inhaltsfilter (cog --content-filter): Die Seite einer App navigiert nicht zu einer fremden Website und nicht zur
+  Daemon-API (die CSP hält das nicht auf), zu einer Domain aus ihrem Manifest schon; der Daemon behält die Adresse
+  der App
 - getrennte Daten: B sieht den localStorage von A nicht; A behält seine Daten nach dem Schließen (Datenordner
   app-daten/<kennung> auf der Platte); unter der Kennung von B im Prozess von A ist nichts von B zu sehen, und
   der Daemon übernimmt diese fremde Adresse nicht
@@ -35,6 +38,15 @@ from lib import (RT, STATE_DIR, check, ctl, finish, http, info, restart_service,
 
 PAKETE = "/var/tmp/a2-pakete"
 A, B = "a2-test-app-a", "a2-test-app-b"
+# Drei Apps, deren Startseite sofort die ganze Seite woandershin schickt (je App ein Ziel; die Seite ist danach weg):
+# (Kennung, Ziel, vom Inhaltsfilter gesperrt). Die Nummer macht die Zeilen im Log der Kachel eindeutig.
+NR = str(int(time.time()))
+WEG = (("a2-test-app-c", "https://fremd.example/a2-weg?daten=" + NR, True),
+       ("a2-test-app-d", "https://erlaubt.example/a2-weg?nr=" + NR, False),
+       ("a2-test-app-e", "http://127.0.0.1:7777/api/state?nr=" + NR, True))
+WEG_DOMAINS = ["erlaubt.example", "cdn-1.erlaubt.example", "xn--mnchen-3ya.example"]
+WEG_HTML = ('<!DOCTYPE html>\n<html lang="de"><head><meta charset="utf-8"><title>Weg</title>\n'
+            '<script src="weg.js"></script></head><body><p>weg</p></body></html>\n')
 INSTALL = ("import sys; sys.path.insert(0, '/usr/local/lib/onehumanity-os'); "
            "from onehumanity_os.meine_apps import InstallierteApps; "
            "print(InstallierteApps(sys.argv[1]).installieren(*sys.argv[2:6]))")
@@ -99,10 +111,11 @@ SYMBOL = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">'
           '<rect width="40" height="40" rx="9" fill="%s"/><circle cx="20" cy="20" r="10" fill="#fff"/></svg>')
 
 
-def paket(kennung, version, wasm, farbe, trick=False):
+def paket(kennung, version, wasm, farbe, trick=False, weg=None):
     m = {"name": "Test %s" % kennung[-1].upper(), "symbol": "symbol.svg", "version": version,
-         "domains": ["erlaubt.example"], "wasm": wasm}
-    dateien = {
+         "domains": WEG_DOMAINS if weg else ["erlaubt.example"], "wasm": wasm}
+    dateien = {"onehumanity.json": json.dumps(m), "index.html": WEG_HTML, "symbol.svg": SYMBOL % farbe,
+               "weg.js": '"use strict";\nlocation.href = %s;\n' % json.dumps(weg)} if weg else {
         "onehumanity.json": json.dumps(m),
         "index.html": (TRICK if trick else "") + INDEX,
         "test.js": TEST_JS % {"kennung": kennung, "version": version},
@@ -122,8 +135,8 @@ def paket(kennung, version, wasm, farbe, trick=False):
     return pfad, hashlib.sha256(puffer.getvalue()).hexdigest()
 
 
-def installieren(kennung, version, wasm=False, farbe="#0a84ff", trick=False):
-    pfad, sha = paket(kennung, version, wasm, farbe, trick)
+def installieren(kennung, version, wasm=False, farbe="#0a84ff", trick=False, weg=None):
+    pfad, sha = paket(kennung, version, wasm, farbe, trick, weg)
     repo = "a2-test/" + kennung[len("a2-test-"):]
     rc, out, err = sh(["python3", "-I", "-c", INSTALL, STATE_DIR, pfad, repo, "v" + version, sha], user="one")
     return rc == 0, (out + err).strip()[-300:]
@@ -205,12 +218,16 @@ def main():
                  (B, "1.1.0", False, "#ff9f0a", True)):
         good, out = installieren(*args)
         check("Installiert (als one, Code des Daemons): %s %s" % (args[0], args[1]), good, out)
+    for app, ziel, _gesperrt in WEG:
+        good, out = installieren(app, "1.0.0", farbe="#bf5af2", weg=ziel)
+        check("Installiert: %s (schickt die Seite beim Start nach %s)" % (app, ziel.split("?")[0]), good, out)
     restart_service()
 
     rc, liste = ctl("apps")
-    check("onectl apps: beide Apps, B mit vorheriger Version",
+    check("onectl apps: alle Apps, B mit vorheriger Version",
           rc == 0 and [(a["name"], a["version"], a["vorher"]) for a in liste["apps"]]
-          == [(A, "1.0.0", None), (B, "1.1.0", "1.0.0")] and liste["fehler"] is None, liste)
+          == [(A, "1.0.0", None), (B, "1.1.0", "1.0.0")] + [(w[0], "1.0.0", None) for w in WEG]
+          and liste["fehler"] is None, liste)
 
     # --- App A -------------------------------------------------------------------------------------------
     rc, r = ctl("befehl", "app.oeffnen", A)
@@ -279,6 +296,9 @@ def main():
     check("B: neuer Prozess auf dem Ordner von 1.0.0", neu_pid and neu_pid != alt_pid and
           "--dir-handler=oneapp:%s/apps/%s/1.0.0" % (STATE_DIR, B) in prozess(neu_pid)[0], neu_pid)
 
+    # --- Inhaltsfilter: aus der App heraus nur zu den Domains aus dem Manifest -------------------------------
+    navigation_pruefen()
+
     # --- Suche: installierte Apps im Raster ----------------------------------------------------------------
     tok = suche_token()
     st, _h, body = http("GET", "/api/suche?q=", headers={"X-OneHumanity-Token": tok})
@@ -320,6 +340,45 @@ def main():
     aufraeumen()
     shutil.rmtree(PAKETE, ignore_errors=True)
     finish()
+
+
+def navigation_pruefen():
+    """Je App ein Versuch, die ganze Seite woandershin zu schicken; cog meldet den Ladefehler im Log der Kachel.
+    Ohne Inhaltsfilter lädt cog dort jede Website (in der VM geprüft) – die CSP hält das nicht auf."""
+    for app, ziel, gesperrt in WEG:
+        ctl("befehl", "app.oeffnen", app)
+        zeile = wait_until(lambda: ladefehler(app, ziel), 20)
+        info("%s: %s" % (app, zeile.split("Page load error", 1)[1].lstrip(": ") if zeile else "kein Ladefehler"))
+        if gesperrt:
+            check("%s: Navigation nach %s vom Inhaltsfilter gesperrt" % (app, ziel.split("?")[0]),
+                  zeile and "blocked by a content blocker" in zeile, zeile)
+        else:
+            check("%s: Navigation zur Domain aus dem Manifest nicht gesperrt (Netzfehler ist hier egal)" % app,
+                  zeile and "content blocker" not in zeile, zeile)
+        t = kachel(app)
+        check("%s: Der Daemon behält die Adresse der App" % app,
+              t and t["current_url"] == "oneapp://%s/index.html" % app, t and t["current_url"])
+        if gesperrt and app == WEG[0][0]:
+            time.sleep(1.0)
+            screenshot("a2-3-navigation-gesperrt")
+            info("Gesperrte Navigation (Fehlerseite von cog): Screenshot a2-3-navigation-gesperrt.png")
+        rc, r = ctl("befehl", "app.entfernen", app)
+        check("%s entfernt" % app, rc == 0 and wait_until(lambda: kachel(app) is None, 15), r)
+
+
+def ladefehler(app, ziel):
+    """Zeile „<ziel> Page load error: …“ aus dem Log der Kachel der App, sonst None."""
+    t = kachel(app)
+    if not t:
+        return None
+    d = os.path.join(RT, "logs")
+    for n in os.listdir(d):
+        if n == "tile-%s.log" % t["id"] or n.startswith("tile-%s-" % t["id"]):
+            with open(os.path.join(d, n), errors="replace") as f:
+                for z in f:
+                    if "<%s> Page load error" % ziel in z:
+                        return z.strip()
+    return None
 
 
 def spoof_pruefen(t, zweiter=False):

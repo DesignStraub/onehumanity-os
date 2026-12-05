@@ -189,13 +189,14 @@ def main():
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
         # Installierte Apps (app = meine_apps.start) sind Web-Kacheln: gleiche cgroup und Sandbox, dazu der
         # Ordner ihrer Version (--dir-handler) und ihr Datenordner; der Website-Cache gilt für sie nicht.
-        # WebAssembly nur mit "wasm": true im Manifest.
+        # WebAssembly nur mit "wasm": true im Manifest; laden nur von den Domains aus dem Manifest (Inhaltsfilter).
         web = key.startswith("tile-")
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
                               on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None,
                               cache=webcache if web and app is None else None,
                               app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None,
-                              wasm_aus=bool(app) and not app["wasm"])
+                              wasm_aus=bool(app) and not app["wasm"],
+                              inhaltsfilter=app["inhaltsfilter"] if app else None)
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.

@@ -4,6 +4,7 @@ Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordne
 installierte App hat ihren Datenordner auf der Platte (meine_apps: XDG_DATA_HOME = app-daten/<kennung>)."""
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -13,6 +14,8 @@ import sys
 import threading
 
 from .urlcheck import APP_SCHEMA
+
+log = logging.getLogger("onehumanity_os.tiles")
 
 WEBVIEW = ["cog", "-P", "wl"]
 CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
@@ -26,6 +29,10 @@ _LOAD_RE = re.compile(r"^Cog-Core-Message: (?:[0-9:.]+: )?<(.+)> (Loading\.\.\.|
 
 
 _TOKEN_RE = re.compile(rb"token=[A-Za-z0-9_-]+")
+
+# Kann WebKit den Inhaltsfilter nicht übersetzen, warnt cog nur ("Cog-WARNING **: … Cannot compile filter: …") und
+# lädt ohne Filter weiter (in der VM geprüft). Eine App-Kachel beendet der Daemon dann sofort.
+FILTER_FEHLER = b"Cannot compile filter"
 
 
 def redact(raw):
@@ -43,7 +50,7 @@ def parse_load_line(line):
 
 class WebviewProcess:
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
-                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False):
+                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None):
         self.key = key
         # Installierte App: cog liefert oneapp://… aus diesem Ordner (nur dieser Version) und speichert die Daten
         # der App (localStorage, IndexedDB) dauerhaft in daten_dir statt im Profil auf tmpfs.
@@ -52,6 +59,9 @@ class WebviewProcess:
         # App ohne "wasm": true: WebAssembly in JavaScriptCore ganz aus. Die CSP allein reicht nicht: WebKit 2.48
         # lässt WebAssembly auch ohne 'wasm-unsafe-eval' zu (in der VM geprüft, tests/vm/test_a2.py).
         self.wasm_aus = wasm_aus
+        # Installierte App: Regeln für den Inhaltsfilter von WebKit (JSON, apppaket.inhaltsfilter). Liegt als Datei
+        # im Profil; cog --content-filter sperrt damit jedes Laden außer zu den Domains der App, auch die Navigation.
+        self.inhaltsfilter = inhaltsfilter
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
@@ -77,6 +87,12 @@ class WebviewProcess:
         self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
         if self.daten_dir:
             os.makedirs(self.daten_dir, mode=0o700, exist_ok=True)
+        filter_pfad = None
+        if self.inhaltsfilter is not None:
+            filter_pfad = os.path.join(self.profile, "inhaltsfilter.json")
+            fd = os.open(filter_pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(self.inhaltsfilter)
         env = {
             "PATH": "/usr/bin:/bin",
             "LANG": os.environ.get("LANG", "C.UTF-8"),
@@ -98,6 +114,8 @@ class WebviewProcess:
             args += ["--bg-color=" + self.bg]
         if self.app_ordner:
             args.append("--dir-handler=%s:%s" % (APP_SCHEMA, self.app_ordner))
+        if filter_pfad:
+            args.append("--content-filter=" + filter_pfad)
         args.append(self.url)
         if self.cgroup_dir:
             args = [sys.executable, "-E", "-s", "-B", CGEXEC, self.cgroup_dir] + args
@@ -117,13 +135,17 @@ class WebviewProcess:
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
-    def _read_stderr(self, log):
+    def _read_stderr(self, log_datei):
         """stderr ins Log schreiben und Navigationen melden (aktuelle URL)."""
         fresh = True  # nur Zeilen auswerten, die am Zeilenanfang beginnen
-        with log:
+        with log_datei:
             for raw in iter(lambda: self.proc.stderr.readline(MAX_LINE + 1), b""):
-                log.write(redact(raw))
-                log.flush()
+                log_datei.write(redact(raw))
+                log_datei.flush()
+                if self.inhaltsfilter is not None and FILTER_FEHLER in raw and not self.stopping:
+                    log.error("Kachel %s: Inhaltsfilter nicht übersetzt – beendet (ohne ihn darf keine App laufen)",
+                              self.key)
+                    self.stop()
                 whole = fresh and raw.endswith(b"\n")
                 fresh = raw.endswith(b"\n")
                 if self.on_url and whole:

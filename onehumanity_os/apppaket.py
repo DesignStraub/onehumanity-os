@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
 import re
 import shutil
@@ -378,6 +379,25 @@ def csp(m):
         ("form-action", ["'self'"]),
     )
     return "; ".join("%s %s" % (k, " ".join(v)) for k, v in teile)
+
+
+def inhaltsfilter(m):
+    """Regeln für den Inhaltsfilter von WebKit (cog --content-filter) aus einem geprüften Manifest; JSON-Text.
+
+    Die CSP hält keine Navigation der ganzen Seite auf: Ohne Filter könnte eine App ihre Kachel per Link oder
+    location auf jede Website schicken und Daten in der Adresse mitgeben (in der VM geprüft, tests/vm/test_a2.py).
+    Der Filter sperrt in der Kachel jedes Laden über http(s) und ws(s) – Seiten, Unterseiten, Verbindungen –
+    außer zu den Domains aus dem Manifest (wie die CSP: https und wss, Standard-Port). Eigene Seiten (oneapp:),
+    data: und blob: betrifft er nicht. Die Muster brauchen kein „|“ (das kennt WebKit dort nicht); Hostnamen
+    bestehen nach pruefe_domain nur aus a-z, 0-9, „-“ und „.“, zu maskieren ist nur der Punkt.
+    """
+    regeln = [{"trigger": {"url-filter": "^https?:"}, "action": {"type": "block"}},
+              {"trigger": {"url-filter": "^wss?:"}, "action": {"type": "block"}}]
+    for d in m["domains"]:
+        for schema in ("https", "wss"):
+            regeln.append({"trigger": {"url-filter": "^%s://%s/" % (schema, d.replace(".", "\\."))},
+                           "action": {"type": "ignore-previous-rules"}})
+    return json.dumps(regeln)
 
 
 def csp_einsetzen(daten, richtlinie, wo="HTML"):
