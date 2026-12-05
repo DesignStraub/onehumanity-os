@@ -15,7 +15,7 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import PORT, SERVICE, check, ctl, finish, info, restart_service, sh, wait_until  # noqa: E402
 
-CGEXEC = "/usr/local/lib/onehumanity-os/onehumanity_os/cgexec.py"
+CGEXEC = "/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/cgexec.py"
 TABELLE = "onehumanity_os_dienst"
 GH_DNS = "onehumanity-os-dns-github.service"
 DNS = "onehumanity-os-dns.service"

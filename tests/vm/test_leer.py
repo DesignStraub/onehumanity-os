@@ -13,7 +13,7 @@ from lib import (RT, TEST, check, ctl, finish, info, reports, restart_service, s
                  start_probe_server, state, suche_window, tasten, tiles, wait_painted, wait_until, wayland_display,
                  window_of_tile, windows)
 
-sys.path.insert(0, "/usr/local/lib/onehumanity-os")
+sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import ebene as E  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))

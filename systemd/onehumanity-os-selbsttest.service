@@ -5,7 +5,7 @@ After=onehumanity-os-session.service seatd.service nftables.service
 [Service]
 # exec statt oneshot: der Systemstart (multi-user.target) wartet nicht auf den Test.
 Type=exec
-WorkingDirectory=/usr/local/lib/onehumanity-os
+WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.selbsttest
 StandardOutput=journal+console
 StandardError=journal+console

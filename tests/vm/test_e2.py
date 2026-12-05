@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, RT, SERVICE, TEST, check, ctl, finish, info, reports, restart_service, screenshot, sh,  # noqa: E402
                  shell_pids, tiles, wait_until)
 
-LIB = "/usr/local/lib/onehumanity-os"
+LIB = "/usr/local/lib/onehumanity-os/aktuell"
 CGEXEC = LIB + "/onehumanity_os/cgexec.py"
 ONE = pwd.getpwnam("one")
 

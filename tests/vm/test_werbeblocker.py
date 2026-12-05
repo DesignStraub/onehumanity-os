@@ -56,7 +56,7 @@ def main():
 
     # Kaputte Liste: Aktualisierung behält die alte (Prüfung im Code: MIN_DOMAINS)
     rc, out, err = sh(["sudo", "-u", "onehumanity-filter", "python3", "-E", "-s", "-B", "-c",
-                       "import sys; sys.path.insert(0, '/usr/local/lib/onehumanity-os');"
+                       "import sys; sys.path.insert(0, '/usr/local/lib/onehumanity-os/aktuell');"
                        "from onehumanity_os import adblock; adblock.schreiben(%r, ['a.example'])" % LISTE])
     check("unplausible Liste wird abgelehnt, alte bleibt",
           rc != 0 and "unplausible" in err and sum(1 for l in open(LISTE) if l.startswith("server=/")) == n, err[-200:])

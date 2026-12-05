@@ -23,7 +23,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import SERVICE, check, finish, info, sh, wait_until  # noqa: E402
 
-LIB = "/usr/local/lib/onehumanity-os"
+LIB = "/usr/local/lib/onehumanity-os/aktuell"
 SITZUNG = "onehumanity-os-session"
 
 

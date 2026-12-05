@@ -1,13 +1,13 @@
 [Unit]
 Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie)
-Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/einstellungen_dienst.py
+Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/einstellungen_dienst.py
 # Nur der Daemon (Benutzer one) spricht mit ihm: Unix-Socket root:one 0660 + Prüfung der Peer-UID.
 After=sound.target iwd.service
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.einstellungen_dienst one
-WorkingDirectory=/usr/local/lib/onehumanity-os
+WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 RuntimeDirectory=onehumanity-os-einstellungen
 RuntimeDirectoryMode=0750
 # Der Dienst gibt das Verzeichnis und den Socket selbst der Gruppe one (nur one erreicht den Socket)

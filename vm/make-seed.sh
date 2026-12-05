@@ -24,7 +24,7 @@ mkdir -p "$SEED_DIR"
 EXTRA=()
 [ "$PROFIL" = dev ] && EXTRA=(tests/vm)
 COPYFILE_DISABLE=1 tar --no-xattrs --exclude '__pycache__' --exclude '*.pyc' -czf "$SEED_DIR/paket.tar.gz" \
-  onehumanity_os shell bin/onectl systemd startbild vm/install.sh ${EXTRA[@]+"${EXTRA[@]}"}
+  VERSION starter onehumanity_os shell bin/onectl systemd startbild vm/install.sh ${EXTRA[@]+"${EXTRA[@]}"}
 
 # Vorlage füllen (nur Python, kein sed mit Sonderzeichen).
 python3 -I - "$PROFIL" "$KEY.pub" "$SEED_DIR/paket.tar.gz" vm/cloud-init/user-data.in "$SEED_DIR/user-data" <<'PY'

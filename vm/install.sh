@@ -14,16 +14,37 @@ case "$PROFIL" in dev|user) ;; *) echo "install.sh: Profil muss dev oder user se
 LIB=/usr/local/lib/onehumanity-os
 TESTS=/usr/local/lib/onehumanity-os-tests
 
-# --- Programm ---------------------------------------------------------------
-install -d -o root -g root -m 0755 "$LIB"
-rm -rf "$LIB/onehumanity_os" "$LIB/shell"
-cp -r "$SRC/onehumanity_os" "$SRC/shell" "$LIB/"
+# --- Programm (Updater U3: Versionen) ---------------------------------------
+#   $LIB/versionen/<version>/{onehumanity_os,shell}  Code einer Version (root, nur lesbar)
+#   $LIB/aktuell -> versionen/<version>               von hier starten alle Units
+#   $LIB/starter.py                                   fest außerhalb der Versionen; ein OS-Update ersetzt ihn nie
+VERSION=$(cat "$SRC/VERSION")
+case "$VERSION" in ""|*[!0-9a-z.-]*) echo "install.sh: ungültige Version in VERSION" >&2; exit 2 ;; esac
+printf '%s\n' "$VERSION" | grep -Eqx '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[a-z0-9]{1,24}(\.[a-z0-9]{1,24}){0,3})?' \
+  || { echo "install.sh: ungültige Version in VERSION: $VERSION" >&2; exit 2; }
+install -d -o root -g root -m 0755 "$LIB" "$LIB/versionen"
+NEU=$(mktemp -d "$LIB/versionen/.neu-XXXXXX")
+cp -r "$SRC/onehumanity_os" "$SRC/shell" "$NEU/"
 # Weltherz auch für die Seiten des Daemons (Über dieses Gerät, Sperrbildschirm, Einrichtung)
-install -o root -g root -m 0644 "$SRC/startbild/herz.svg" "$LIB/shell/herz.svg"
+install -o root -g root -m 0644 "$SRC/startbild/herz.svg" "$NEU/shell/herz.svg"
+chown -R root:root "$NEU"
+chmod -R a+rX,go-w "$NEU"
+# Dieselbe Version noch einmal (Deploy in dev): alten Ordner beiseite, neuen an seinen Platz, Verweis atomar umsetzen.
+ALT=""
+if [ -e "$LIB/versionen/$VERSION" ]; then
+  ALT="$LIB/versionen/.alt-$$"
+  mv "$LIB/versionen/$VERSION" "$ALT"
+fi
+mv "$NEU" "$LIB/versionen/$VERSION"
+ln -s "versionen/$VERSION" "$LIB/.aktuell-$$"
+mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"
+[ -z "$ALT" ] || rm -rf "$ALT"
+# Bis U3 lag der Code flach in $LIB.
+rm -rf "$LIB/onehumanity_os" "$LIB/shell"
+install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"
+install -d -o root -g root -m 0755 /var/lib/onehumanity-os /var/lib/onehumanity-os/update
 install -o root -g root -m 0755 "$SRC/bin/onectl" /usr/local/bin/onectl
 install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
-chown -R root:root "$LIB"
-chmod -R a+rX,go-w "$LIB"
 if [ "$PROFIL" = dev ] && [ -d "$SRC/tests/vm" ]; then
   install -d -o root -g root -m 0755 "$TESTS"
   rm -rf "${TESTS:?}"/*
@@ -169,7 +190,7 @@ done
 install -o root -g root -m 0755 "$SRC/systemd/apt/policy-rc.d" /usr/sbin/policy-rc.d
 
 systemctl daemon-reload
-systemctl enable seatd.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
+systemctl enable seatd.service onehumanity-os-starter.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
   onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
 systemctl restart onehumanity-os-einstellungen.service
 systemctl restart onehumanity-os-dns-github.service

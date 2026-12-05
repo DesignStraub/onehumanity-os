@@ -163,7 +163,7 @@ def echter_lauf():
 
 def fail_closed():
     rc, out, err = sh(["systemd-run", "--wait", "--collect", "--quiet", "--unit=onehumanity-os-u2-fremd",
-                       "-p", "WorkingDirectory=/usr/local/lib/onehumanity-os", "/usr/bin/python3", "-E", "-s", "-B",
+                       "-p", "WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell", "/usr/bin/python3", "-E", "-s", "-B",
                        "-m", "onehumanity_os.netguard", "apt"], timeout=60)
     log = sh(["journalctl", "-u", "onehumanity-os-u2-fremd", "--no-pager", "-o", "cat", "-n", "5"])[1]
     check("fail-closed: „netguard apt“ in einer fremden cgroup scheitert und lädt nichts",

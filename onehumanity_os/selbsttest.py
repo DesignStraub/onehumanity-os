@@ -18,6 +18,7 @@ import time
 
 TAG = "ONEHUMANITY-SELBSTTEST"
 HOME = "/home/one"
+LIB = "/usr/local/lib/onehumanity-os"
 WRITABLE = (HOME + "/Dateien", HOME + "/.local/state/onehumanity-os", HOME + "/.cache")
 TERMINALS = ("x-terminal-emulator", "foot", "xterm", "alacritty", "kitty", "gnome-terminal", "konsole",
              "lxterminal", "urxvt", "rxvt", "st", "terminator", "sakura", "wezterm", "xfce4-terminal", "uxterm")
@@ -87,6 +88,15 @@ def checks(p):
         check("Profil dev: SSH aktiv", active("ssh.service") or active("ssh.socket"))
 
     check("Sitzung aktiv", active("onehumanity-os-session.service"))
+    # Updater U3: Code liegt in versionen/<version>, alle Units starten über den Verweis aktuell; der Starter lief.
+    try:
+        ziel = os.readlink(LIB + "/aktuell")
+    except OSError:
+        ziel = ""
+    check("OS-Version über den Verweis aktuell", ziel.startswith("versionen/") and os.path.isdir(LIB + "/" + ziel)
+          and os.path.realpath(os.getcwd()) == os.path.realpath(LIB + "/aktuell")
+          and run(["systemctl", "show", "-p", "Result", "--value", "onehumanity-os-starter.service"])[1] == "success",
+          ziel)
     check("seatd aktiv", active("seatd.service"))
     check("Netzsperre geladen", run(["nft", "list", "table", "inet", "onehumanity_os"])[0] == 0)
     check("Netz des Daemons: nur Loopback und GitHub",

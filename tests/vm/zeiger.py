@@ -18,7 +18,7 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity-os"))
+sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity-os/aktuell"))
 from onehumanity_os import wayland as W  # noqa: E402
 
 BTN_RIGHT = 0x111               # linux/input-event-codes.h

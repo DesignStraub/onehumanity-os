@@ -1,0 +1,39 @@
+[Unit]
+Description=One Humanity OS Starter: wartende OS-Version übernehmen oder zur vorherigen zurück (Updater U3)
+Documentation=file:/usr/local/lib/onehumanity-os/starter.py
+# Einmal je Gerätestart, bevor irgendetwas Code aus /usr/local/lib/onehumanity-os/aktuell startet.
+Before=onehumanity-os-einstellungen.service onehumanity-os-session.service onehumanity-os-headless.service
+Before=onehumanity-os-dns-github.service onehumanity-os-werbeblocker.service onehumanity-os-selbsttest.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Der Starter liegt fest außerhalb der Versionen; -I: keine Importe aus seinem Ordner, keine Umgebung.
+ExecStart=/usr/bin/python3 -I /usr/local/lib/onehumanity-os/starter.py boot
+WorkingDirectory=/
+# Schreibt nur den Verweis 'aktuell', räumt unter versionen/ auf und führt seinen Zustand (Zustandsordner legt
+# systemd an: root, 0755). Alles gehört root, also braucht er keine Capabilities.
+ProtectSystem=strict
+ReadWritePaths=/usr/local/lib/onehumanity-os
+StateDirectory=onehumanity-os/update
+StateDirectoryMode=0755
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

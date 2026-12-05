@@ -131,7 +131,7 @@ class AptDatei(unittest.TestCase):
     def test_akku_bedingung_ersetzt_acpower(self):
         zeilen = [z for z in lies("apt-dienst.conf").splitlines() if z and not z.startswith("#")]
         self.assertEqual(zeilen, ["[Unit]", "ConditionACPower=", "[Service]",
-                                  "WorkingDirectory=/usr/local/lib/onehumanity-os",
+                                  "WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell",
                                   "ExecCondition=/usr/bin/python3 -E -s -B -m onehumanity_os.apt_bedingung",
                                   # U2: Netzsperre je Lauf; ohne Präfix "-", also fail-closed
                                   "ExecStartPre=/usr/bin/python3 -E -s -B -m onehumanity_os.netguard apt"])

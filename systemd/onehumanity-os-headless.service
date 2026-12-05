@@ -10,11 +10,14 @@ Group=one
 Environment=XDG_RUNTIME_DIR=/run/onehumanity-os
 Environment=ONEHUMANITY_HEADLESS=1
 Restart=no
-WorkingDirectory=/usr/local/lib/onehumanity-os
+WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 # Fester Name im Journal. Lesen mit: journalctl -t onehumanity-os
 SyslogIdentifier=onehumanity-os
 # Profil (dev/user) und ggf. Ausnahmen der Netzsperre für den Testserver (nur dev).
 EnvironmentFile=-/etc/onehumanity-os/profil
+# Updater U3: vor jedem Start die Starts einer neuen OS-Version zählen; nach 2 Starts ohne „stabil“ zurück zur
+# vorherigen (starter.py liegt fest außerhalb der Versionen und hält den Start nie auf).
+ExecStartPre=+/usr/bin/python3 -I /usr/local/lib/onehumanity-os/starter.py sitzung
 # Netzsperre: als root die cgroup "web" anlegen und die nft-Regeln dafür laden.
 # Schlägt das fehl, startet der Dienst nicht (fail-closed).
 ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard setup --user one $NETZSPERRE_ARGS
@@ -30,7 +33,7 @@ Environment=ONEHUMANITY_STATE_DIR=/home/one/.local/state/onehumanity-os
 Environment=ONEHUMANITY_CACHE_DIR=/home/one/.cache/onehumanity-os
 # Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
 Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
-Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/shell
+Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/aktuell/shell
 Environment=ONEHUMANITY_CTL=/usr/local/bin/onectl
 Environment=LANG=C.UTF-8
 

@@ -1,6 +1,6 @@
 [Unit]
 Description=One Humanity OS DNS mit Werbeblocker (dnsmasq vor systemd-resolved)
-Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/adblock.py
+Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/adblock.py
 # Programme fragen 127.0.0.53:53 (/etc/resolv.conf). dnsmasq beantwortet gesperrte Domains
 # mit NXDOMAIN und reicht alles andere an resolved weiter (Stub dort: 127.0.0.3, siehe vm/install.sh).
 # Ausnahme: die vier GitHub-Hosts des App-Stores und deb.debian.org gehen an onehumanity-os-dns-github.service

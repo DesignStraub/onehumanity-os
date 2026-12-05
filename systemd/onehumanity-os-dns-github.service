@@ -1,6 +1,6 @@
 [Unit]
 Description=One Humanity OS DNS nur für die Hosts mit Netzsperre (GitHub für den App-Store, deb.debian.org; A4, U2)
-Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/netguard.py
+Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/netguard.py
 # dnsmasq auf 127.0.0.53 (onehumanity-os-dns.service) reicht nur Anfragen für die vier GitHub-Hosts und
 # deb.debian.org (und ihre Unter-Domains) hierher weiter. Diese Instanz trägt deren Adressen in die nft-Sets
 # github4/github6 bzw. debian4/debian6 der Tabelle onehumanity_os_dienst ein (nftset). Nur zu diesen Adressen,
@@ -16,7 +16,7 @@ Before=onehumanity-os-dns.service
 [Service]
 Type=simple
 DynamicUser=yes
-WorkingDirectory=/usr/local/lib/onehumanity-os
+WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 # Tabelle und Sets anlegen, bevor dnsmasq einträgt (vorhandene Einträge bleiben)
 ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard sets
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN

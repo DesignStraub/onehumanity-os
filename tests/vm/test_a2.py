@@ -47,7 +47,7 @@ WEG = (("a2-test-app-c", "https://fremd.example/a2-weg?daten=" + NR, True),
 WEG_DOMAINS = ["erlaubt.example", "cdn-1.erlaubt.example", "xn--mnchen-3ya.example"]
 WEG_HTML = ('<!DOCTYPE html>\n<html lang="de"><head><meta charset="utf-8"><title>Weg</title>\n'
             '<script src="weg.js"></script></head><body><p>weg</p></body></html>\n')
-INSTALL = ("import sys; sys.path.insert(0, '/usr/local/lib/onehumanity-os'); "
+INSTALL = ("import sys; sys.path.insert(0, '/usr/local/lib/onehumanity-os/aktuell'); "
            "from onehumanity_os.meine_apps import InstallierteApps; "
            "print(InstallierteApps(sys.argv[1]).installieren(*sys.argv[2:6]))")
 

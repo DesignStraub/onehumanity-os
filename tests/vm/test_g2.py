@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, sh, state, tiles,  # noqa: E402
                  wait_painted, wait_until, wayland_display, windows)
 
-sys.path.insert(0, "/usr/local/lib/onehumanity-os")
+sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import apps  # noqa: E402
 
 W, H = 1280, 800

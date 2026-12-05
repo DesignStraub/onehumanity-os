@@ -71,6 +71,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Updater U2 (Netz von apt und Daemon): kein neues Paket.** nftables und dnsmasq (mit `nftset`) sind seit A4 da; dazu nur eine weitere Kette je apt-Dienst und zwei Sets.
 
+**Updater U3 (Versionen und Starter): kein neues Paket.** Der Starter ist eine Python-Datei (Standardbibliothek); `mv -T` für den atomaren Verweis kommt aus coreutils.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet
