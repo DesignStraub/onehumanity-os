@@ -109,7 +109,7 @@ class Zuletzt:
         except schema.SchemaError as e:
             raise ApiError(400, "bad_workspace", "letzter Zustand ungültig – %s" % e)
         r = self.core.load_workspace(ws)
-        if testschalter and self.absturz_url and any(t["url"] == self.absturz_url for o in ws["outputs"] for t in o["tiles"]):
+        if testschalter and self.absturz_url and any(t.get("url") == self.absturz_url for o in ws["outputs"] for t in o["tiles"]):
             log.error("Testschalter: Absturz beim Wiederherstellen von %s", self.absturz_url)
             os._exit(70)
         return r

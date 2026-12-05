@@ -15,6 +15,7 @@
   onectl workspace save NAME
   onectl workspace load NAME
   onectl workspace list
+  onectl apps                       installierte Apps (App-Store)
   onectl befehle                    alle Befehle mit Beschreibung und Parametern
   onectl befehl NAME [WERT ...] [PARAM=WERT ...]
                                     Befehl ausführen. Werte ohne PARAM= gelten der Reihe
@@ -132,6 +133,8 @@ def main(argv):
         r = call("POST", "/api/tiles/%s/move" % q(args[0]), body)
     elif cmd == "shell":
         r = call("POST", "/api/outputs/%s/shell-focus" % q(output or "focused"))
+    elif cmd == "apps":
+        r = call("GET", "/api/apps")
     elif cmd == "befehle":
         r = call("GET", "/api/befehle")
     elif cmd == "befehl":

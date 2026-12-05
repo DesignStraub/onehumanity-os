@@ -73,16 +73,36 @@ APPS = [
 NAMEN = tuple(a["name"] for a in APPS)
 _NACH_NAME = {a["name"]: a for a in APPS}
 
+# Installierte Apps (App-Store, meine_apps): Symbol aus dem Paket; bis es geladen ist, Anfangsbuchstabe auf Grau.
+FARBE_INSTALLIERT = "#3a3a3c"
+
 # Beim Laden prüfen: jede Web-App hat eine gültige https-Adresse (gleiche Prüfung wie jede Kachel).
 for _a in APPS:
     if "url" in _a:
         assert _a["url"].startswith("https://") and check_url(_a["url"]) == _a["url"], _a["name"]
 
 
-def katalog():
-    """Für Suche und Kacheln: ohne interne Felder, in fester Reihenfolge."""
-    return [{k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen") if k in a}
-            for a in APPS]
+def katalog(installiert=None):
+    """Für Suche und App-Raster: mitgelieferte Apps (feste Reihenfolge, ohne interne Felder), dahinter die
+    installierten nach Titel. Titel kommen bei installierten Apps aus dem Manifest: nur als Text zeigen."""
+    out = [{k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen") if k in a} for a in APPS]
+    for a in (installiert.liste() if installiert is not None else ()):
+        out.append({"name": a["name"], "titel": a["titel"], "farbe": FARBE_INSTALLIERT,
+                    "zeichen": a["titel"][:1].upper(), "installiert": True, "version": a["version"],
+                    "beschreibung": "Installiert · %s · Version %s" % (a["repo"], a["version"])})
+    return out
+
+
+def suchquellen(installiert=None):
+    """Apps für die zentrale Suche: Katalog plus Stichwörter."""
+    out = []
+    for a in katalog(installiert):
+        if a.get("installiert"):
+            stich = a["titel"] + " " + a["beschreibung"] + " app programm anwendung installiert"
+        else:
+            stich = stichwoerter(a["name"])
+        out.append(dict(a, stichwoerter=stich))
+    return out
 
 
 class Meldung:
@@ -108,9 +128,11 @@ class Meldung:
 
 
 def oeffnen(core, name, ausgabe=None, meldung=None):
-    """Öffnet eine App. System-Apps gibt es nur einmal (eine offene wird nach vorn geholt)."""
+    """Öffnet eine App. System-Apps und installierte Apps gibt es nur einmal (eine offene kommt nach vorn)."""
     a = _NACH_NAME.get(name)
     if a is None:
+        if core.apps is not None and core.apps.installiert(name):
+            return core.open_app(name, ausgabe)
         raise ApiError(404, "unknown_app", "App %r gibt es nicht" % (name,))
     if "art" in a:
         offen = [t for t in core.tile_list() if t.get("art") == a["art"]]
@@ -126,3 +148,24 @@ def oeffnen(core, name, ausgabe=None, meldung=None):
 def stichwoerter(name):
     a = _NACH_NAME[name]
     return a["titel"] + " " + a.get("stichwoerter", "") + " app programm anwendung"
+
+
+def _installiert(core):
+    if core.apps is None:
+        raise ApiError(501, "not_available", "Installierte Apps nicht verfügbar")
+    return core.apps
+
+
+def entfernen(core, name):
+    """Installierte App entfernen: Kachel schließen, Dateien und App-Daten löschen (meine_apps)."""
+    erg = _installiert(core).entfernen(name, schliessen=lambda: core.app_schliessen(name))
+    core.notify()
+    return erg
+
+
+def zuruecksetzen(core, name):
+    """Vorherige Version wieder aktuell machen; eine offene Kachel startet am selben Platz neu."""
+    erg = _installiert(core).zuruecksetzen(name)
+    erg["neu_gestartet"] = core.app_neu_starten(name)
+    core.notify()
+    return erg

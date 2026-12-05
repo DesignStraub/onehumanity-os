@@ -75,7 +75,8 @@ STATIC = {
 }
 # Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
-CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB}
+# Die Suche zeigt die Symbole installierter Apps ebenso (GET /api/apps/<kennung>/symbol, dann blob:).
+CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB}
 ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
@@ -111,6 +112,7 @@ class Roh:
 _ID = r"(?P<id>[A-Za-z0-9_-]{1,64})"
 _NAME = r"(?P<name>[A-Za-z0-9_.-]{1,64})"
 _CMD = r"(?P<cmd>[^/]{1,80})"  # Prüfung in der Registry (klare Meldung)
+_KENNUNG = r"(?P<kennung>[a-z0-9-]{1,63})"   # installierte App (urlcheck.gueltige_kennung prüft genau)
 
 
 class Api:
@@ -162,11 +164,14 @@ class Api:
             ("GET", r(r"^/api/sperre/bild$"), self.get_sperre_bild),
             ("GET", r(r"^/api/einstellungen/bilder$"), self.get_einstellungen_bilder),
             ("GET", r(r"^/api/einrichtung$"), self.get_einrichtung),
+            ("GET", r(r"^/api/apps$"), self.get_apps),
+            ("GET", r(r"^/api/apps/%s/symbol$" % _KENNUNG), self.get_app_symbol),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
         self.role_routes = {
-            "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
+            "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts,
+                      self.get_app_symbol),
             "vorlage": (self.get_variablen,),
             "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
             "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen,
@@ -433,11 +438,28 @@ class Api:
             "dateien": self.dateien.liste()["dateien"] if self.dateien is not None else [],
             "suchmaschine": self.einstellungen.suchmaschine if self.einstellungen is not None
             else suche.STANDARD_SUCHMASCHINE,
-            "apps": [dict(a, stichwoerter=apps.stichwoerter(a["name"])) for a in apps.katalog()],
+            "apps": apps.suchquellen(self._apps()),
         }
         # Leere Anfrage: die Such-Seite zeigt die Apps als Raster über der Liste
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port),
-                     "apps": apps.katalog() if not q.strip() else []}
+                     "apps": apps.katalog(self._apps()) if not q.strip() else []}
+
+    # --- Installierte Apps (App-Store) -------------------------------------
+    def _apps(self):
+        return getattr(self.core, "apps", None)
+
+    def _need_apps(self):
+        if self._apps() is None:
+            raise ApiError(501, "not_available", "Installierte Apps nicht verfügbar")
+        return self._apps()
+
+    def get_apps(self, _p, _q, _b):
+        a = self._need_apps()
+        return 200, {"apps": a.liste(), "fehler": a.fehler}
+
+    def get_app_symbol(self, p, _q, _b):
+        data, mime = self._need_apps().symbol(p["kennung"])
+        return 200, Roh(data, mime)
 
     def get_suche_zustand(self, _p, query, _b):
         try:

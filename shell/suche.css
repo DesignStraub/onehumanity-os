@@ -57,6 +57,7 @@ html:not(.gezeigt) #karte { opacity: 0; }
 .app:hover, .app:focus-visible { background: rgba(0, 0, 0, .05); outline: none; }
 .app .sym { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 19px; font-weight: 700; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .12); }
+.app .sym img { display: block; width: 100%; height: 100%; border-radius: 11px; object-fit: contain; }
 .app .n { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v.app .ic { background: #ff9f0a; }
 .v {

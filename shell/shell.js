@@ -53,7 +53,7 @@
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
-    "system.notizen": "Notizen", "system.rechner": "Rechner",
+    "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
     "geraet.klick": "Klick: Einstellungen",
     "geraet.wlan": "WLAN verbunden, Empfang {s} von 4",
     "geraet.lan": "LAN verbunden",
@@ -108,7 +108,7 @@
     "layout.full": "Full", "layout.halves": "Halves", "layout.thirds": "Thirds (1/3 + 2/3)",
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
-    "system.notizen": "Notes", "system.rechner": "Calculator",
+    "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
     "geraet.klick": "Click: settings",
     "geraet.wlan": "Wi-Fi connected, signal {s} of 4",
     "geraet.lan": "Ethernet connected",
@@ -368,13 +368,18 @@
   function renderAdresse(o) {
     const t = o && o.tiles.find((x) => x.id === state.focused_tile);
     let host = "", unsicher = false, voll = "";
-    if (t && t.art === "web") {
+    // App-Kachel: unter oneapp:// der Name der App (aus dem Manifest, nur als Text); hat die App auf eine
+    // Web-Seite weitergeleitet, deren Domain wie bei jeder Web-Kachel.
+    const inApp = t && t.art === "app" && /^oneapp:/i.test(t.current_url || t.url || "");
+    if (t && (t.art === "web" || (t.art === "app" && !inApp))) {
       try {
         const u = new URL(t.current_url || t.url);
         host = u.hostname.replace(/^www\./, "");
         unsicher = u.protocol !== "https:";
         voll = u.origin;
       } catch (e) { host = ""; }
+    } else if (inApp) {
+      host = T("system.app", { name: t.titel || t.app || "" });
     } else if (t) {
       host = T("system." + t.art);
       if (host === "system." + t.art) host = "";

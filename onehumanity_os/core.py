@@ -12,7 +12,7 @@ import time
 from . import layout as L
 from .compositor import EventHandler
 from .layout import Rect
-from .urlcheck import UrlError, check_url
+from .urlcheck import APP_SCHEMA, UrlError, check_app_url, check_url
 
 log = logging.getLogger("onehumanity_os.core")
 
@@ -65,7 +65,10 @@ class Tile:
         self.proc = None
         self.win = None
         self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
-        self.art = "web"            # "web" oder eine System-Kachel des Daemons (SYSTEM_ARTEN: vorlage E4, dateien F6)
+        self.art = "web"            # "web", "app" (installierte App) oder eine System-Kachel (SYSTEM_ARTEN)
+        self.app = None             # Kennung der installierten App (art "app"), sonst None
+        self.neustart = False       # App-Kachel: nach dem Ende des Prozesses sofort neu starten (andere Version)
+        self.nr = 0                 # App-Kachel: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
 
 
 class Shell:
@@ -124,6 +127,7 @@ class Core(EventHandler):
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
         self.extra_state = {}
         self.webcache = None             # webcache.WebCache (setzt __main__), sonst Cache nur im Profil
+        self.apps = None                 # meine_apps.InstallierteApps (setzt __main__), sonst keine App-Kacheln
         self.suche_url = suche_url
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
         self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne
@@ -464,7 +468,18 @@ class Core(EventHandler):
         return {"vorlage": self.vorlage_url, "dateien": self.dateien_url,
                 "einstellungen": self.einstellungen_url}.get(art) or self.system_urls.get(art)
 
-    def _start_tile(self, t):
+    def _start_tile(self, t, app=None):
+        if t.art == "app":
+            # Installierte App: Web-Kachel (Schlüssel "tile-" -> Web-cgroup, Netzsperre), dazu --dir-handler für
+            # den Ordner der aktuellen Version und ein eigener, dauerhafter Datenordner (meine_apps).
+            info = app or self.apps.start(t.app)
+            t.url = info["url"]
+            t.nr += 1                                # neuer Prozess = neues Profil (das alte löscht sein _reap)
+            key = "tile-" + t.id if t.nr == 1 else "tile-%s-%d" % (t.id, t.nr)
+            t.proc = self.make_process(key, info["url"], None, self._on_process_exit, self._on_url, app=info)
+            t.proc.start()
+            log.info("App-Kachel %s (%s) gestartet (PID %s)", t.id, t.app, t.proc.pid)
+            return
         if t.art in SYSTEM_ARTEN:
             # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
             t.proc = self.make_process("sys-%s-%s" % (t.art, t.id), self._system_url(t.art)(), self.bg,
@@ -589,17 +604,22 @@ class Core(EventHandler):
             v.applied = None
 
     def _on_url(self, proc, url):
-        """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen."""
-        try:
-            url = check_url(url, blocked_ports=(self.api_port,))
-        except UrlError:
-            return
+        """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen – und in einer App-Kachel Adressen
+        oneapp://<kennung>/… genau dieser App (urlcheck.check_app_url)."""
         with self.lock:
-            for t in self.tiles.values():
-                if t.proc is proc and t.current_url != url:
-                    t.current_url = url
-                    self._bump()
-                    return
+            t = next((t for t in self.tiles.values() if t.proc is proc), None)
+            if t is None:
+                return
+            try:
+                if t.art == "app" and url[:len(APP_SCHEMA) + 1].lower() == APP_SCHEMA + ":":
+                    url = check_app_url(url, t.app)
+                else:
+                    url = check_url(url, blocked_ports=(self.api_port,))
+            except UrlError:
+                return
+            if t.current_url != url:
+                t.current_url = url
+                self._bump()
 
     def _on_process_exit(self, proc):
         with self.lock:
@@ -607,6 +627,19 @@ class Core(EventHandler):
                 return
             for t in list(self.tiles.values()):
                 if t.proc is proc:
+                    if t.neustart and t.art == "app":
+                        # Zurücksetzen/Update: erst jetzt (alter Prozess beendet, Datenordner frei) neu starten
+                        t.neustart = False
+                        t.win = None
+                        t.applied = None
+                        try:
+                            self._start_tile(t)
+                            if self.focused_tile == t.id:
+                                self._focus(t)
+                            self._bump()
+                            return
+                        except ApiError as e:
+                            log.warning("App-Kachel %s nicht neu gestartet: %s", t.id, e.message)
                     log.info("Kachel %s beendet (Code %s)", t.id, proc.proc.returncode)
                     self._remove_tile(t)
                     self._bump()
@@ -1003,6 +1036,7 @@ class Core(EventHandler):
                         "home_output": t.home_output,
                         "ready": t.win is not None,
                         "rect": dict(zip("xywh", place[t.id].rect)),
+                        **self._app_felder(t),
                     } for t in tiles],
                 })
             return {
@@ -1021,6 +1055,12 @@ class Core(EventHandler):
                 "anpassen": self._anpassen_zustand(),
                 "outputs": outs,
             }
+
+    def _app_felder(self, t):
+        """App-Kachel: Kennung und Name der App (für Leiste und Suche; der Name kommt aus dem Manifest = Text)."""
+        if t.art != "app":
+            return {}
+        return {"app": t.app, "titel": (self.apps.titel(t.app) if self.apps is not None else None) or t.app}
 
     def _anpassbar(self, name, sichtbar):
         if sichtbar == L.ENTWURF:
@@ -1068,9 +1108,16 @@ class Core(EventHandler):
             except Exception:  # ein Fehler hier darf die Shell-Anfrage nie scheitern lassen
                 log.exception("bei_erster_shell")
 
-    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web"):
+    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None):
         with self.lock:
-            if art in SYSTEM_ARTEN:
+            info = None
+            if art == "app":
+                # Nur über open_app (installierte Kennung); eine URL von außen gibt es für Apps nicht.
+                if self.apps is None:
+                    raise ApiError(501, "not_available", "Apps nicht verfügbar")
+                info = self.apps.start(app)
+                url = info["url"]
+            elif art in SYSTEM_ARTEN:
                 if self._system_url(art) is None:
                     raise ApiError(501, "not_available", "%s-Kachel nicht verfügbar" % SYSTEM_TITEL[art])
                 url = SYSTEM_ARTEN[art]
@@ -1090,12 +1137,13 @@ class Core(EventHandler):
             pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art
+            t.app = app if art == "app" else None
             self.tiles[t.id] = t
             self._setze(t, name, pos)       # eine Kachel im gewählten Feld rückt dabei ans Ende
             if home_output:
                 t.home_output = home_output
             self._ordnen(name)
-            self._start_tile(t)
+            self._start_tile(t, info)
             if focus:
                 self._focus(t)
             else:
@@ -1103,14 +1151,54 @@ class Core(EventHandler):
             self._bump()
             return {"id": t.id, "output": name, "slot": self._eff(t), "url": url}
 
+    def open_app(self, kennung, output=None):
+        """Öffnet eine installierte App. Je App eine Kachel: Ist sie offen, kommt sie nach vorn."""
+        with self.lock:
+            for t in self.tiles.values():
+                if t.art == "app" and t.app == kennung:
+                    self._focus(t)
+                    self._bump()
+                    return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
+            return self.open_tile(None, output, art="app", app=kennung)
+
+    def app_schliessen(self, kennung):
+        """Schließt die Kachel(n) einer App (vor dem Entfernen). Gibt die Prozesse zurück (zum Warten)."""
+        with self.lock:
+            prozesse = []
+            for t in list(self.tiles.values()):
+                if t.art == "app" and t.app == kennung:
+                    if t.win is not None:
+                        self.comp.close(t.win)
+                    t.proc.stop(polite=2.0)
+                    prozesse.append(t.proc)
+                    self._remove_tile(t)
+            if prozesse:
+                self._bump()
+            return prozesse
+
+    def app_neu_starten(self, kennung):
+        """Nach Zurücksetzen oder Update: offene Kachel der App am selben Platz mit der jetzt aktuellen Version.
+        Der neue Prozess startet erst, wenn der alte beendet ist (_on_process_exit) – nie zwei auf einem
+        Datenordner. Gibt die Zahl der betroffenen Kacheln zurück."""
+        with self.lock:
+            n = 0
+            for t in self.tiles.values():
+                if t.art == "app" and t.app == kennung and t.proc is not None and not t.neustart:
+                    t.neustart = True
+                    if t.win is not None:
+                        self.comp.close(t.win)
+                    t.proc.stop(polite=2.0)
+                    n += 1
+            return n
+
     def active_tile(self):
         """Die fokussierte Kachel (für Befehle ohne Kachel-Parameter)."""
         with self.lock:
             t = self.tiles.get(self.focused_tile)
             if t is None:
                 raise ApiError(409, "no_tile", "Keine aktive Kachel")
-            return {"id": t.id, "art": t.art, "url": t.url, "current_url": t.current_url,
-                    "output": t.output, "slot": self._eff(t)}
+            return dict({"id": t.id, "art": t.art, "url": t.url, "current_url": t.current_url,
+                         "output": t.output, "slot": self._eff(t)}, **self._app_felder(t))
 
     def slot_count_on(self, output=None):
         with self.lock:
@@ -1620,8 +1708,8 @@ class Core(EventHandler):
 
     def tile_list(self):
         with self.lock:
-            return [{"id": t.id, "url": t.current_url, "art": t.art, "aktiv": t.id == self.focused_tile}
-                    for t in self.tiles.values()]
+            return [dict({"id": t.id, "url": t.current_url, "art": t.art, "aktiv": t.id == self.focused_tile},
+                         **self._app_felder(t)) for t in self.tiles.values()]
 
     def load_workspace(self, ws):
         """Ersetzt alle Kacheln durch die eines (bereits geprüften) Arbeitsraums.
@@ -1649,12 +1737,26 @@ class Core(EventHandler):
             self.seite = {n: 0 for n in self._output_names()}
             names = self._output_names()
             opened = 0
+            apps_offen = set()
             for o in ws["outputs"]:
                 self.layouts[o["name"]] = o["layout"]
                 target = o["name"] if o["name"] in names else names[0]
                 for t in o["tiles"]:
                     art = t.get("art")
-                    if art in SYSTEM_ARTEN and self._system_url(art) is not None:
+                    info = None
+                    if "app" in t:
+                        # Installierte App: nur wenn (noch) installiert, je App eine Kachel
+                        if self.apps is None or t["app"] in apps_offen:
+                            continue
+                        try:
+                            info = self.apps.start(t["app"])
+                        except ApiError as e:
+                            log.warning("Arbeitsraum: App %s nicht geöffnet: %s", t["app"], e.message)
+                            continue
+                        apps_offen.add(t["app"])
+                        tile = Tile(self._new_id(), info["url"], target, t["slot"])
+                        tile.art, tile.app = "app", t["app"]
+                    elif art in SYSTEM_ARTEN and self._system_url(art) is not None:
                         tile = Tile(self._new_id(), SYSTEM_ARTEN[art], target, t["slot"])
                         tile.art = art
                     elif art is not None:
@@ -1665,7 +1767,7 @@ class Core(EventHandler):
                     if target != o["name"]:
                         tile.slot = ANS_ENDE + tile.slot
                     self.tiles[tile.id] = tile
-                    self._start_tile(tile)
+                    self._start_tile(tile, info)
                     opened += 1
             first = next(iter(self.tiles.values()), None)
             if first is not None:

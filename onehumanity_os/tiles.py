@@ -1,6 +1,7 @@
 """Webview-Prozesse (Kacheln und Shell): je ein eigener Prozess mit eigenem
 Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste.
-Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordner je Website)."""
+Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordner je Website), und eine
+installierte App hat ihren Datenordner auf der Platte (meine_apps: XDG_DATA_HOME = app-daten/<kennung>)."""
 from __future__ import annotations
 
 import os
@@ -10,6 +11,8 @@ import signal
 import subprocess
 import sys
 import threading
+
+from .urlcheck import APP_SCHEMA
 
 WEBVIEW = ["cog", "-P", "wl"]
 CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
@@ -40,8 +43,12 @@ def parse_load_line(line):
 
 class WebviewProcess:
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
-                 cache=None):
+                 cache=None, app_ordner=None, daten_dir=None):
         self.key = key
+        # Installierte App: cog liefert oneapp://… aus diesem Ordner (nur dieser Version) und speichert die Daten
+        # der App (localStorage, IndexedDB) dauerhaft in daten_dir statt im Profil auf tmpfs.
+        self.app_ordner = app_ordner
+        self.daten_dir = daten_dir
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
@@ -65,11 +72,13 @@ class WebviewProcess:
         for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
         self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
+        if self.daten_dir:
+            os.makedirs(self.daten_dir, mode=0o700, exist_ok=True)
         env = {
             "PATH": "/usr/bin:/bin",
             "LANG": os.environ.get("LANG", "C.UTF-8"),
             "HOME": self.profile,
-            "XDG_DATA_HOME": os.path.join(self.profile, "data"),
+            "XDG_DATA_HOME": self.daten_dir or os.path.join(self.profile, "data"),
             # HTTP-Cache, HSTS, CacheStorage und Shader: auf der Platte, wenn der Ordner der Website frei ist
             "XDG_CACHE_HOME": self.cache_dir or os.path.join(self.profile, "cache"),
             "XDG_CONFIG_HOME": os.path.join(self.profile, "config"),
@@ -82,6 +91,8 @@ class WebviewProcess:
         args = list(WEBVIEW)
         if self.bg:
             args += ["--bg-color=" + self.bg]
+        if self.app_ordner:
+            args.append("--dir-handler=%s:%s" % (APP_SCHEMA, self.app_ordner))
         args.append(self.url)
         if self.cgroup_dir:
             args = [sys.executable, "-E", "-s", "-B", CGEXEC, self.cgroup_dir] + args
@@ -125,6 +136,16 @@ class WebviewProcess:
         self._cache_frei()
         if self.on_exit:
             self.on_exit(self)
+
+    def warten(self, timeout):
+        """Wartet höchstens timeout Sekunden auf das Ende des Prozesses. True = beendet."""
+        if self.proc is None:
+            return True
+        try:
+            self.proc.wait(timeout)
+            return True
+        except subprocess.TimeoutExpired:
+            return False
 
     def _cache_frei(self):
         if self.cache is not None and self.cache_dir:

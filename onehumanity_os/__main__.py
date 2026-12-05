@@ -183,12 +183,15 @@ def main():
         webcache = WebCache(os.path.join(cache_root, "web"), an=browser_cache_an(state_dir))
         webcache.aufraeumen_spaeter()
 
-    def make_process(key, url, bg, on_exit, on_url=None):
+    def make_process(key, url, bg, on_exit, on_url=None, app=None):
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
+        # Installierte Apps (app = meine_apps.start) sind Web-Kacheln: gleiche cgroup und Sandbox, dazu der
+        # Ordner ihrer Version (--dir-handler) und ihr Datenordner; der Website-Cache gilt für sie nicht.
         web = key.startswith("tile-")
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
                               on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None,
-                              cache=webcache if web else None)
+                              cache=webcache if web and app is None else None,
+                              app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None)
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
@@ -235,6 +238,11 @@ def main():
                     "rechner": lambda: seite("/rechner", rechner_token),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
+    # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
+    from .meine_apps import InstallierteApps
+    core.apps = InstallierteApps(state_dir)
+    if core.apps.fehler:
+        log.error("%s", core.apps.fehler)
 
     # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
     from .sperre import Sperre

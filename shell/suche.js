@@ -51,6 +51,25 @@
     q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
   }
 
+  // Installierte Apps (App-Store): Symbol aus dem Paket über die API (mit Token) als blob:-Bild. Im <img> laufen
+  // auch in SVG keine Scripte; geprüft wurde es beim Installieren. Je App und Version nur einmal geladen.
+  const symbole = {};
+  async function symbolLaden(sym, a) {
+    let s = symbole[a.name];
+    if (!s || s.version !== a.version) {
+      try {
+        const r = await fetch("/api/apps/" + encodeURIComponent(a.name) + "/symbol",
+          { headers: { "X-OneHumanity-Token": token }, cache: "no-store" });
+        if (!r.ok) return;
+        const url = URL.createObjectURL(await r.blob());
+        if (symbole[a.name]) URL.revokeObjectURL(symbole[a.name].url);
+        s = symbole[a.name] = { version: a.version, url: url };
+      } catch (e) { return; }
+    }
+    if (!sym.isConnected) return;
+    sym.replaceChildren(el("img", { alt: "", src: s.url }));
+  }
+
   // Apps (G): bei leerer Eingabe als Raster über der Liste (Symbol = Farbe + Zeichen, über CSSOM)
   function appsZeichnen(apps) {
     const box = $("apps"), key = JSON.stringify(apps);
@@ -62,6 +81,7 @@
       sym.style.background = a.farbe;
       const b = el("button", { type: "button", className: "app", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
       b.dataset.app = a.name;
+      if (a.installiert) symbolLaden(sym, a);
       b.addEventListener("click", async () => {
         try {
           await api("POST", "/api/befehle/app.oeffnen", { name: a.name });

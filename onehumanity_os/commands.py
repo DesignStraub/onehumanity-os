@@ -478,9 +478,17 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     # Apps (G): fester Katalog, eigene Apps als System-Kachel, Web-Apps als normale Kachel
     from . import apps
     meldung = apps.Meldung(core)          # Hinweis der App kurz in der Leiste (state.meldung)
-    reg.register("app.oeffnen", "Öffnet eine mitgelieferte App (Liste: apps.NAMEN).",
-                 [Param("name", "wahl", "Name der App", werte=list(apps.NAMEN)), ausgabe],
+    def app_namen():
+        return list(apps.NAMEN) + list(core.apps.kennungen() if core.apps is not None else ())
+    reg.register("app.oeffnen", "Öffnet eine mitgelieferte oder installierte App (eine offene kommt nach vorn).",
+                 [Param("name", "wahl", "Name der App", werte=app_namen), ausgabe],
                  lambda name, ausgabe=None: apps.oeffnen(core, name, ausgabe, meldung))
+    # App-Store (PLAN.md 3c): installierte Apps (meine_apps); Installieren kommt mit A3
+    kennung = Param("name", "text", "Kennung der installierten App (onectl apps)", max_len=63)
+    reg.register("app.entfernen", "Entfernt eine installierte App samt ihren Daten (localStorage usw.).",
+                 [kennung], lambda name: apps.entfernen(core, name))
+    reg.register("app.zuruecksetzen", "Setzt eine installierte App auf die vorherige Version zurück.",
+                 [kennung], lambda name: apps.zuruecksetzen(core, name))
 
     def noz():
         if notizen is None:

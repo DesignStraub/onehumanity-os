@@ -3,17 +3,26 @@
 Lehnt ab: andere Schemas (file:, javascript:, data:, about:, ...), Steuer- und
 Leerzeichen, Zugangsdaten in der URL, ungültige Ports, zu lange URLs und
 Adressen, die auf die Daemon-API selbst zeigen.
+
+Einzige Ausnahme (App-Store, PLAN.md 3c): installierte Apps laufen unter oneapp://<kennung>/ in ihrer eigenen
+Kachel. Diese Adressen prüft check_app_url, und nur für die Kennung der Kachel; Arbeitsräume, Favoriten und
+kachel.oeffnen nehmen weiter nur http und https an.
 """
 from __future__ import annotations
 
 import ipaddress
+import re
 import socket
 import unicodedata
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import quote, urlsplit, urlunsplit
 
 MAX_URL_LEN = 2048
 ALLOWED_SCHEMES = ("http", "https")
 _DEFAULT_PORTS = {"http": 80, "https": 443}
+APP_SCHEMA = "oneapp"
+# Kennung einer installierten App (apppaket.kennung): klein, a-z 0-9, Bindestriche nur zwischen Zeichen, max. 63
+KENNUNG_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+MAX_KENNUNG = 63
 
 
 class UrlError(ValueError):
@@ -88,3 +97,36 @@ def check_url(url, blocked_ports=()):
     if effective_port in blocked_ports and _is_loopback_host(host):
         raise UrlError("Diese Adresse ist für Kacheln gesperrt")
     return urlunsplit((scheme, parts.netloc, parts.path, parts.query, parts.fragment))
+
+
+def gueltige_kennung(kennung):
+    return isinstance(kennung, str) and len(kennung) <= MAX_KENNUNG and bool(KENNUNG_RE.fullmatch(kennung))
+
+
+def app_url(kennung, pfad):
+    """Start-Adresse einer App: oneapp://<kennung>/<pfad> (Pfad schon geprüft, hier nur kodiert)."""
+    if not gueltige_kennung(kennung):
+        raise UrlError("ungültige App-Kennung")
+    return "%s://%s/%s" % (APP_SCHEMA, kennung, quote(pfad, safe="/"))
+
+
+def check_app_url(url, kennung):
+    """Adresse in einer App-Kachel: nur oneapp://<kennung>/… dieser App. Gibt die normalisierte URL zurück."""
+    if not gueltige_kennung(kennung):
+        raise UrlError("ungültige App-Kennung")
+    if not isinstance(url, str) or not url:
+        raise UrlError("URL ist leer")
+    if len(url) > MAX_URL_LEN:
+        raise UrlError("URL ist zu lang (max. %d Zeichen)" % MAX_URL_LEN)
+    if any(_bad_char(c) for c in url):
+        raise UrlError("URL enthält Leer-, Steuer- oder unzulässige Zeichen")
+    try:
+        parts = urlsplit(url)
+    except ValueError as e:
+        raise UrlError("URL ist ungültig: %s" % e)
+    if parts.scheme.lower() != APP_SCHEMA or not url.lower().startswith(APP_SCHEMA + "://"):
+        raise UrlError("keine App-Adresse")
+    # Exakt die Kennung: keine Zugangsdaten, kein Port, keine andere App (auch nicht in anderer Schreibweise)
+    if parts.netloc != kennung:
+        raise UrlError("Adresse einer anderen App")
+    return urlunsplit((APP_SCHEMA, kennung, parts.path or "/", parts.query, parts.fragment))

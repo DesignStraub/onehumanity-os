@@ -9,6 +9,16 @@ from . import schema
 from .core import ApiError, not_found
 
 
+def _kachel(t):
+    """Kachel aus dem Zustand -> Eintrag im Arbeitsraum: url (Web), art (System-Kachel) oder app (installierte App)."""
+    art = t.get("art", "web")
+    if art == "app":
+        return {"app": t["app"]}
+    if art != "web":
+        return {"art": art}
+    return {"url": t.get("current_url") or t["url"]}
+
+
 class Workspaces:
     def __init__(self, core, directory):
         self.core = core
@@ -28,9 +38,7 @@ class Workspaces:
             "outputs": [{
                 "name": o["name"],
                 "layout": o["layout"],
-                "tiles": [({"art": t["art"]} if t.get("art", "web") != "web" else
-                           {"url": t.get("current_url") or t["url"]}) | {"slot": t["stored_slot"]}
-                          for t in o["tiles"]],
+                "tiles": [_kachel(t) | {"slot": t["stored_slot"]} for t in o["tiles"]],
             } for o in snap["outputs"]],
         }
         if defs:

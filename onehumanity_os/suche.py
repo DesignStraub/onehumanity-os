@@ -151,8 +151,14 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                                     "befehl": "kachel.oeffnen", "args": {"url": url}}))
     for k in quellen.get("kacheln", []):
         system = k.get("art", "web") != "web"
-        titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
-        add(_punkte(q, titel, k["art"] if system else k["url"]), 1,
+        if k.get("art") == "app":
+            # Installierte App: Name aus dem Manifest (die Such-Seite zeigt ihn nur als Text)
+            titel = k.get("titel") or k.get("app") or "App"
+            stich = "app " + (k.get("app") or "")
+        else:
+            titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
+            stich = k["art"] if system else k["url"]
+        add(_punkte(q, titel, stich), 1,
             {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
     # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster)
