@@ -46,6 +46,7 @@ from .state import ensure_dir, migrate
 from .server import Api, TcpServer, UnixServer
 from .sway_ipc import IpcError
 from .tiles import WebviewProcess
+from .tiles import laufende as webviews_laufende
 
 log = logging.getLogger("onehumanity_os")
 
@@ -202,6 +203,20 @@ def _schritt(name, fn, *args):
         return None
 
 
+def alle_webviews(prozesse, laufende):
+    """Die Webviews, die der Kern eben beendet hat, und alle übrigen, deren Ende noch aussteht (z. B. eine gerade
+    geschlossene Kachel, die der Kern schon vergessen hat). Wer noch gar nicht beendet wird, bekommt jetzt SIGTERM."""
+    alle = list(prozesse)
+    bekannt = {id(p) for p in alle}
+    for p in laufende():
+        if id(p) in bekannt:
+            continue
+        if not p.stopping:
+            p.stop()
+        alle.append(p)
+    return alle
+
+
 def webviews_abwarten(prozesse, frist):
     """Wartet höchstens frist Sekunden (zusammen), bis alle Webviews samt Kindern beendet und ihre Profile gelöscht
     sind (tiles.WebviewProcess.warten). Gibt die Zahl der nicht beendeten zurück."""
@@ -216,19 +231,20 @@ BEENDEN_SWAY_S = 5.0
 BEENDEN_HOECHSTENS_S = BEENDEN_WEBVIEWS_S + 3 * BEENDEN_EBENE_S + BEENDEN_SWAY_S
 
 
-def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, webviews_s=BEENDEN_WEBVIEWS_S,
+def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, laufende=lambda: [], webviews_s=BEENDEN_WEBVIEWS_S,
                      ebene_s=BEENDEN_EBENE_S, sway_s=BEENDEN_SWAY_S):
     """Beenden auf SIGTERM (Neustart, Herunterfahren, systemctl stop). Die Units setzen KillMode=mixed: systemd
     schickt SIGTERM nur dem Daemon und beendet erst nach dessen Ende, was noch übrig ist (SIGKILL). Reihenfolge:
       1. letzten Stand sichern, solange Sway und alle Kacheln laufen (bisher bekamen alle das Signal zugleich; war
          Sway schneller, fehlte die Änderung der letzten Sekunde);
       2. alle Webviews schließen (höflich, dann SIGTERM) und warten, bis ihre Prozesse weg und die Profile gelöscht
-         sind – ab hier startet der Kern nichts mehr neu;
+         sind, auch die, die gerade schon enden (laufende: tiles.laufende) – ab hier startet der Kern nichts mehr neu;
       3. die System-Ebene (endet selbst, kein Rückfall, kein Neustart);
       4. Sway.
     Gibt den Exit-Code von Sway zurück (None, wenn es nach sway_s noch läuft; dann beendet es systemd)."""
     _schritt("Stand sichern", zuletzt.sauber_beenden)
     prozesse = _schritt("Webviews schließen", core.shutdown, True) or []
+    prozesse = _schritt("übrige Webviews beenden", alle_webviews, prozesse, laufende) or prozesse
     offen = _schritt("Webviews abwarten", webviews_abwarten, prozesse, webviews_s)
     if offen:
         log.warning("Beenden: %d von %d Webviews nach %.0f s nicht beendet", offen, len(prozesse), webviews_s)
@@ -585,13 +601,14 @@ def main():
     except Beenden:
         # Sauberes Ende (SIGTERM von systemd, KillMode=mixed): Sway und alle Kacheln laufen noch.
         log.info("Signal %d: Sitzung wird geordnet beendet", signale.empfangen[0])
-        code = geordnet_beenden(zuletzt, core, ebene, comp, profiles)
+        code = geordnet_beenden(zuletzt, core, ebene, comp, profiles, webviews_laufende)
     else:
         # Sway endete von selbst (Absturz oder exit): nichts mehr sichern – die Kacheln enden gerade mit, der
         # gespeicherte Stand bliebe sonst leer. Was noch läuft, ohne Neustart beenden.
         log.info("Sway beendet (Code %s)", code)
         zuletzt.halt()
         prozesse = _schritt("Webviews beenden", core.shutdown) or []
+        prozesse = _schritt("übrige Webviews beenden", alle_webviews, prozesse, webviews_laufende) or prozesse
         _schritt("System-Ebene beenden", ebene.stop)
         _schritt("Webviews abwarten", webviews_abwarten, prozesse, 5.0)
     tcp.shutdown()

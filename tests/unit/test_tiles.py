@@ -187,6 +187,15 @@ class Aufraeumen(unittest.TestCase):
         self.assertEqual(self.beim_ende, [{"kind_lebt": False, "profil": False, "fertig": True}])
         self.assertFalse(os.path.exists(p.profile))
 
+    def test_laufende_bis_alles_aufgeraeumt(self):
+        # Das geordnete Beenden wartet auch auf Webviews, die der Kern schon vergessen hat (tiles.laufende)
+        p = self.prozess("nachzuegler")
+        with _still():
+            p.start()
+            self.assertIn(p, tiles.laufende())          # cog läuft oder sein Kind schreibt noch
+            self.ende_abwarten(p)
+        self.assertNotIn(p, tiles.laufende())
+
     def test_haengendes_kind_wird_nach_frist_beendet(self):
         p = self.prozess("haengt")
         p.GRUPPE_FREI_S = 0.3

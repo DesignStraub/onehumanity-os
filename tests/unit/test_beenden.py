@@ -59,6 +59,20 @@ class Reihenfolge(unittest.TestCase):
         self.assertFalse([r for r in cm.records if r.levelname in ("WARNING", "ERROR")], cm.output)
         self.assertIn("Beendet: 2 Webviews, Profile gelöscht, Sway Code 0", cm.output[-1])
 
+    def test_auch_webviews_die_schon_enden(self):
+        # Eben geschlossene Kachel: der Kern kennt sie nicht mehr, sie endet aber noch (höflich) – abwarten, nicht
+        # neu beenden. Eine Webview, die niemand beendet, bekommt SIGTERM. Keine doppelt.
+        t = teile()
+        alt, vergessen = mock.Mock(stopping=True), mock.Mock(stopping=False)
+        t.attach_mock(alt, "alt")
+        t.attach_mock(vergessen, "vergessen")
+        with self.assertLogs("onehumanity_os", "INFO") as cm:
+            beenden(t, laufende=lambda: [t.p2, alt, vergessen])
+        self.assertEqual(namen(t), ["zuletzt.sauber_beenden", "core.shutdown", "vergessen.stop", "p1.warten",
+                                    "p2.warten", "alt.warten", "vergessen.warten", "ebene.stop", "comp.stop",
+                                    "comp.wait"])
+        self.assertIn("Beendet: 4 Webviews", cm.output[-1])
+
     def test_ein_fehler_haelt_die_folgenden_schritte_nicht_auf(self):
         t = teile()
         t.zuletzt.sauber_beenden.side_effect = OSError(28, "Kein Platz")

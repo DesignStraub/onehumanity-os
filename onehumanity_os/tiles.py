@@ -37,6 +37,17 @@ MAX_LINE = 8192
 # dazu führt, dass eine fremde Prozessgruppe mit derselben Nummer ein Signal bekommt.
 _POPEN = subprocess.Popen
 
+# Alle gestarteten Webviews, deren Ende (Prozessgruppe, Profil) noch aussteht – auch die, die der Kern schon vergessen
+# hat (eben geschlossene Kacheln). Das geordnete Beenden wartet auf sie (__main__.geordnet_beenden).
+_laufend = set()
+_laufend_lock = threading.Lock()
+
+
+def laufende():
+    with _laufend_lock:
+        return list(_laufend)
+
+
 # cog meldet jeden Ladeschritt auf stderr (core/cog-webkit-utils.c,
 # cog_handle_web_view_load_changed): "<URI> Loading..." beim Festschreiben der
 # Navigation. Die URI stammt aus webkit_web_view_get_uri() im UI-Prozess, nicht
@@ -215,6 +226,8 @@ class WebviewProcess:
             raise
         # start_new_session: cog führt eine eigene Prozessgruppe (Nummer = seine PID); seine Kinder erben sie
         self._gruppe = self.proc.pid if isinstance(self.proc, _POPEN) else None
+        with _laufend_lock:
+            _laufend.add(self)
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
@@ -253,6 +266,8 @@ class WebviewProcess:
         except Exception:  # Aufräumen darf das Melden des Endes nie verhindern
             log.exception("Kachel %s: Aufräumen nach dem Ende fehlgeschlagen", self.key)
         finally:
+            with _laufend_lock:
+                _laufend.discard(self)
             self.fertig.set()
         if self.on_exit:
             self.on_exit(self)
