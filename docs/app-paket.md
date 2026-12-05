@@ -1,0 +1,148 @@
+# App-Pakete für den App-Store (für App-Autoren)
+
+One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilder, Schriften, Ton) aus GitHub-Releases.
+Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
+Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
+
+Stand: Schritt A1 (Paket prüfen und entpacken). Wie eine installierte App läuft (eigener Origin, App-Daten), steht hier
+nach Schritt A2.
+
+## So veröffentlichst du eine App
+
+1. Das Repo bekommt das Topic `onehumanity-app` (z. B. `gh repo edit --add-topic onehumanity-app`). Nur solche Repos
+   zeigt die Standard-Suche; andere lassen sich über die Repo-Adresse finden, mit der Warnung „unbekannte Quelle“.
+2. Pro Release genau **eine** Datei `onehumanity-app.zip` hochladen (z. B. `gh release create v1.2.0 onehumanity-app.zip`).
+   GitHub nennt für hochgeladene Release-Dateien eine SHA-256 (`digest`). Das System prüft sie vor dem Entpacken. Releases
+   ohne diese Angabe lassen sich nicht installieren.
+3. Die Version im Manifest muss zum Tag passen, ohne führendes `v`: Tag `v1.2.0` → `"version": "1.2.0"`.
+4. Dasselbe `onehumanity.json` liegt im Repo (Stand des Tags) und im Paket. Vor der Installation zeigt die Store-Kachel das
+   Manifest aus dem Repo an. Weicht das im Paket davon ab, bricht die Installation ab.
+
+Paket bauen, z. B. aus dem fertigen Ordner `dist/`:
+
+```
+cd dist && zip -r -X ../onehumanity-app.zip .
+```
+
+## Aufbau des Pakets
+
+- Im obersten Ordner des ZIP liegt `onehumanity.json` (nicht in einem Unterordner wie `dist/onehumanity.json`).
+- Dazu die Startseite (Standard `index.html`) und alle Dateien der App.
+- ZIP ohne Kompression oder mit Deflate. Nicht erlaubt: Verschlüsselung, ZIP64, mehrteilige Archive, Links und Sonderdateien.
+
+## Manifest `onehumanity.json`
+
+```json
+{
+  "name": "Bildbearbeitung",
+  "symbol": "bilder/symbol.svg",
+  "version": "1.2.0",
+  "domains": ["api.example.org"],
+  "start": "index.html",
+  "wasm": false
+}
+```
+
+| Schlüssel | Pflicht | Regel |
+|---|---|---|
+| `name` | ja | Anzeigename, 1–40 Zeichen, keine Steuer- oder Formatzeichen, kein Leerraum am Rand |
+| `symbol` | ja | Pfad zu einem Bild im Paket: `.png`, `.svg` oder `.webp`, höchstens 256 KB |
+| `version` | ja | 1–32 Zeichen aus `A-Z a-z 0-9 . _ + -`, am Anfang und Ende ein Buchstabe oder eine Ziffer |
+| `domains` | ja | Liste mit höchstens 32 Hostnamen, die die App erreichen darf, z. B. `api.example.org`. Ohne Schema, ohne Port, ohne `*`, keine IP-Adressen, nicht `localhost`; internationale Namen als `xn--…`. Leere Liste = kein Netz. |
+| `start` | nein | Startseite im Paket (`.html` oder `.htm`), Standard `index.html` |
+| `wasm` | nein | `true` erlaubt WebAssembly, Standard `false` |
+
+Andere Schlüssel, doppelte Schlüssel und Dateien über 16 KB werden abgelehnt. Die Datei ist UTF-8.
+
+## Content-Security-Policy
+
+Das System setzt in **jede** HTML-Datei am Anfang (nach einem `<!DOCTYPE …>`) ein
+`<meta http-equiv="Content-Security-Policy">` und ein UTF-8-BOM. Die Richtlinie folgt aus dem Manifest:
+
+```
+default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline';
+img-src 'self' data: blob: https://<domain>…; media-src 'self' data: blob: https://<domain>…;
+font-src 'self' data: https://<domain>…; connect-src 'self' data: blob: https://<domain>… wss://<domain>…;
+worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'
+```
+
+Was das für die App heißt:
+
+- JavaScript nur aus Dateien im Paket. Inline-Script (`<script>…</script>`, `onclick="…"`), `eval` und `new Function`
+  laufen nicht. Scripte von fremden Servern (CDN) auch nicht: Bibliotheken gehören ins Paket.
+- CSS aus dem Paket, Inline-Stile sind erlaubt.
+- Netz (fetch, WebSocket), Bilder, Ton/Video und Schriften von außen nur von den Domains im Manifest, nur über `https:` und
+  `wss:`.
+- WebAssembly nur mit `"wasm": true` (dann `'wasm-unsafe-eval'`). Liegen `.wasm`-Dateien im Paket ohne diese Freigabe,
+  wird es abgelehnt.
+- Keine Frames, keine Plugins.
+
+Ob WebKit in cog jede dieser Regeln für Apps unter `oneapp://` genau so umsetzt (z. B. `'self'`, `'wasm-unsafe-eval'`),
+prüft Schritt A2 in der VM. **Bis dahin ungetestet.**
+
+## Erlaubte Dateien
+
+| Art | Endungen |
+|---|---|
+| Seiten (bekommen die CSP) | `.html`, `.htm` |
+| Code, Stil, Daten | `.js`, `.mjs`, `.css`, `.json`, `.webmanifest`, `.txt`, `.csv` |
+| WebAssembly (nur mit `"wasm": true`) | `.wasm` |
+| Bilder | `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.avif`, `.ico`, `.bmp`, `.svg` (geprüft, siehe unten) |
+| Schriften | `.woff`, `.woff2`, `.ttf`, `.otf` |
+| Ton und Video | `.mp3`, `.ogg`, `.oga`, `.opus`, `.wav`, `.flac`, `.m4a`, `.mp4`, `.webm`, `.ogv` |
+
+Alles andere wird abgelehnt, auch Dateien ohne Endung (`LICENSE` → `LICENSE.txt`), `.xml`, `.xhtml`, `.xsl` und `.svgz`.
+
+**Übersprungen** (nicht entpackt, kein Fehler): `__MACOSX/`, `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini` und
+Quellkarten `*.map`.
+
+### Warum so streng
+
+Die CSP steht als `<meta>` in den HTML-Dateien und schützt nur HTML-Dokumente. Würde WebKit eine andere Datei als Dokument
+mit Script öffnen, liefe sie ohne CSP. Deshalb gilt:
+
+- **HTML** muss UTF-8 sein.
+- **SVG** muss UTF-8 sein und darf nichts Aktives enthalten. Abgelehnt werden: `<script>`, `<foreignObject>` und andere
+  aktive Elemente, Elemente aus XHTML oder MathML, Ereignis-Attribute (`onload`, `onclick` …), Adressen mit Schema in
+  `href`/`xlink:href` (außer eingebetteten Bildern `data:image/png|jpeg|gif|webp`), Animationen von `href` oder
+  Ereignissen, `xml:base`, eine DTD mit eigenem Teil (`<!DOCTYPE svg [ … ]>`, Entities),
+  Verarbeitungsanweisungen wie `<?xml-stylesheet?>` und andere Kodierungen als UTF-8. Ein Doctype, der nur auf die
+  SVG-1.1-DTD verweist, ist in Ordnung.
+- **Alle anderen Dateien** dürfen nicht wie Markup beginnen: Steht in den ersten 1445 Bytes nach einem BOM und Leerraum
+  als Erstes ein `<`, wird das Paket abgelehnt.
+
+## Namen und Grenzen
+
+- Dateinamen nur aus ASCII-Buchstaben, Ziffern, Leerzeichen und `. _ - ~ + @ ( ) [ ] ! $ & ' , ; =`. Kein Leerzeichen am
+  Anfang oder Ende eines Namens; keine absoluten Pfade, kein `..`, kein `\`, keine doppelten Namen, keine Datei mit dem
+  Namen eines Ordners.
+- Höchstens 255 Zeichen je Name, 1024 je Pfad, 16 Ebenen.
+
+| Grenze | Wert |
+|---|---|
+| Paketdatei | 50 MB |
+| Entpackt zusammen | 200 MB |
+| Dateien | 5 000 |
+| Je Datei | 50 MB |
+| Je HTML- oder SVG-Datei (wird ganz geprüft) | 8 MB |
+| Einträge im ZIP-Inhaltsverzeichnis (mit Ordnern und übersprungenen Dateien) | 10 000 |
+
+Die Grenzen werden beim Entpacken mitgezählt; die Größenangaben im ZIP allein reichen nicht.
+
+## Was das System beim Installieren tut
+
+Die Schritte 1–5 setzt `entpacken()` um (A1). Laden von GitHub, Ablage und die Liste der installierten Apps kommen
+mit A2 und A3.
+
+1. SHA-256 der geladenen Datei mit GitHubs `digest` vergleichen, vorher wird nichts geöffnet.
+2. Inhaltsverzeichnis prüfen: Namen, Arten, Typen, Größen, überlappende Einträge (Zip-Bomben). Erst danach wird geschrieben.
+3. Manifest prüfen; Version gegen Tag und gegen das angezeigte Manifest.
+4. In einen frischen Zwischenordner entpacken, dabei HTML mit CSP versehen und SVG prüfen. Dateien sind danach nur lesbar
+   (0400), Ordner 0700; Rechte aus dem ZIP gelten nie.
+5. Erst wenn alles stimmt: auf die Platte schreiben lassen und den Zwischenordner atomar in
+   `~/.local/state/onehumanity-os/apps/<app-id>/<version>/` umbenennen (Ablage laut Plan). Bei jedem Fehler bleibt nichts
+   zurück.
+
+Die App-Kennung ist `<besitzer>-<repo>` in Kleinbuchstaben (nur `a-z 0-9 -`, höchstens 63 Zeichen; längere Namen werden
+gekürzt und bekommen 8 Zeichen einer Prüfsumme). Ergeben zwei Repos dieselbe Kennung (`foo-bar/baz` und `foo/bar-baz`),
+soll die Liste der installierten Apps das zweite ablehnen (kommt mit A2).
