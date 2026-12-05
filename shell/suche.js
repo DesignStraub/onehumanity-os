@@ -423,6 +423,7 @@
   function neu() {
     // Nicht leeren: das Feld wurde schon beim Schließen geleert. Was jetzt drinsteht, hat der Nutzer
     // gerade getippt (die Taste kann vor dieser Benachrichtigung ankommen) und darf nicht verloren gehen.
+    document.documentElement.classList.add("gezeigt");  // erst ab der ersten Öffnung sichtbar (suche.css)
     laden();
     q.focus();
     const k = $("karte");
