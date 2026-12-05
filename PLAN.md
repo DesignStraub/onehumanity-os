@@ -326,6 +326,27 @@ Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `
 2. **Farben „One Humanity“**: Ich brauche fünf Farben als #rrggbb: Hintergrund, Fläche, Text, leiser Text und Akzent. Alternativ eine Vorlage, aus der ich sie ableite. Im Repo gibt es nur das Weltherz-Logo (hell auf Schwarz), aber keine Palette. Bis zur Antwort nehme ich markierte Platzhalter.
 3. **Ruhebildschirm ab Werk**: aus (mein Vorschlag, damit nichts ungefragt läuft) oder gleich die Vorlage „Ruhebildschirm“?
 
+## 3e. Wünsche vom 5.12. – Stand
+
+Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Upload-Ansicht (wartet auf deine Entscheidung) und App-Store (in Arbeit, Abschnitt 3c). Geprüft: `make test` 577 grün, `make vm-test` komplett grün (747 Prüfungen plus M1/M7, kein Traceback im Journal), `make vm-test-user` grün (frische VM im Profil user). Nichts gepusht.
+
+| Wunsch | Stand | Geprüft |
+|---|---|---|
+| Kein Flackern beim Start | ✅ erledigt (cc74c3a): Plymouth wird vor Sway nur abgeschaltet (`deactivate`) und erst nach der ersten Seite mit `--retain-splash` beendet (fester root-Befehl `startbild.ende`). | Start Bild für Bild aufgenommen (QMP): Herz, ein schwarzes Bild, dann die Oberfläche. Unit-Tests für den Befehl. Am Abend erneut beim ersten Start mit Einrichtung aufgenommen: Firmware, Herz mit Balken, ein schwarzes Bild, dann die Einrichtung – kein Desktop dazwischen (`artifacts/s12-start-ablauf.png`). Kein automatischer VM-Test. |
+| Standardfarben Schwarz/Weiß | ✅ erledigt (204406c): Hintergrund Schwarz, Akzent Weiß, Leiste Schwarz mit feinem Rand. | `test_design.py`, `test_g1.py` |
+| Akku und Bluetooth in der Leiste | ✅ umgesetzt (204406c): Symbol nur, wenn es das Gerät gibt; ein Klick öffnet den passenden Bereich der Einstellungen. | Unit-Tests mit Attrappen (`test_geraete.py`, Bluetooth in `test_einstellungen.py`). **Auf echter Hardware ungetestet:** Die VM hat weder Akku noch Bluetooth-Adapter. |
+| Jedes Symbol optional, alles per Webview erreichbar | ✅ erledigt (204406c, ec98bc7): Jedes Element der Leiste lässt sich ausblenden und verschieben; die Suche findet jeden Bereich der Einstellungen. Symbole überarbeitet (Lupe, Zahnrad, Netzwerk). | `test_leiste.py`, `test_g1.py` |
+| Einstellungen als moderne Webview | ✅ erledigt (ec98bc7): Seitenleiste mit Filter, zehn Bereiche, drei Breiten, Deutsch/Englisch ohne Neuladen. | `test_f5.py`, Screenshots `s4-einstellungen-*.png` |
+| Sperrbildschirm: schlicht, runde Ecken, keine Nutzernamen, eigenes Hintergrundbild, im Ein/Aus-Menü | ✅ erledigt (42fcb81, a9f5184, 557aafa, 9489a7f, 3befaea, 421b115) | `test_sperre.py`, `test_sperrmodus.py`, VM `test_sperre.py`, Screenshots `s5-*.png` |
+| Browser darf Cache schreiben | ✅ erledigt (864fbb8, 56c3a4f): je Website ein Ordner auf der Platte, zusammen höchstens 512 MiB; leeren und abschalten in den Einstellungen. | `test_webcache.py`, VM `test_cache.py`, Screenshots `c6-*.png` |
+| Aufteilung per Ziehen ändern und als eigene Ansicht speichern | ✅ erledigt (a8765cd, edf54fe, 834dc75, ba933c6): Knopf in der Leiste und Super+R, Ränder ziehen mit Einrasten, Speichern unter einem Namen. | `test_teilungen.py`, `test_aufteilung.py`, VM `test_aufteilung.py`, Screenshots `s9-*.png` |
+| Einrichtung beim ersten Start | ✅ erledigt (df4fc4c, 0dbb519, d7eb7db, d4a4628): Sprache (Tastatur nur, wenn sie abweicht), WLAN nur ohne Kabel, Uhrzeit einmal aus dem Netz, Zeitzone wählbar; dazu freiwilliges Passwort und Dunkel/Hell. In den Einstellungen erneut startbar. | `test_einrichtung.py` (45 Unit-Tests), VM `test_einrichtung.py` (42/42), Screenshots `s10-*.png`; `make vm-test-user`: Die frische VM im Profil user zeigt beim Start die Einrichtung (`e2-user-profil.png`). **WLAN-Schritt auf echter Hardware ungetestet** (die VM hat kein WLAN). |
+| Upload über das eigene Dateisystem (Upload-Ansicht) | ⏸ wartet auf deine Entscheidung: A = WebKitGTK-Starter, B = cog bleibt | – |
+| Web-Apps aus GitHub lokal installieren (App-Store) | ▶ in Arbeit (du hast „App-Store zuerst“ gewählt), Plan in Abschnitt 3c | – |
+| Nebenbei: Traceback beim Herunterfahren (System-Ebene und Sway enden zugleich) | ✅ behoben (cbb6a80) | 4 Unit-Tests |
+
+**Bekannt (nur im sichtbaren QEMU-Fenster):** Auf einem Retina-Mac meldet QEMU die Fenstergröße in Punkten statt in Pixeln. Die VM läuft im Fenster deshalb mit 640 × 400 statt 1280 × 800 (`/sys/class/drm/card0-Virtual-1/modes`: 640x400 bevorzugt). Ein Neustart im Fenster bleibt dann in der UEFI-Firmware hängen (edk2: `ASSERT GraphicsConsoleDxe … MaxColumns >= 80 && MaxRows >= 25`); Abhilfe: Fenster schließen und `make vm-show` neu. Ohne Fenster (alle Tests) läuft die VM mit 1280 × 800. Kein Fehler des Systems; Abhilfe in `vm/qemu-up.sh` offen.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
