@@ -113,6 +113,7 @@ class Core(EventHandler):
         self._pending_bis = 0.0      # bis dahin ändern Sways eigene Fokus-Meldungen die Wahl nicht
         self.shutting_down = False
         self.first_shell_request = None
+        self.bei_erster_shell = []   # Funktionen ohne Argument, einmal nach der ersten Shell-Anfrage
         self._seq = 0
         # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
@@ -741,7 +742,8 @@ class Core(EventHandler):
         return self.snapshot()
 
     def note_shell_request(self):
-        """Misst die Startzeit: wann die erste Shell die API erreicht."""
+        """Misst die Startzeit: wann die erste Shell die API erreicht. Danach laufen die Funktionen aus
+        bei_erster_shell (z. B. Startbild beenden – Sway zeichnet dann sicher)."""
         if self.first_shell_request is not None:
             return
         try:
@@ -751,6 +753,11 @@ class Core(EventHandler):
             up = "?"
         self.first_shell_request = up
         log.info("Erste Shell-Anfrage an die API: %s s nach Systemstart", up)
+        for fn in list(self.bei_erster_shell):
+            try:
+                fn()
+            except Exception:  # ein Fehler hier darf die Shell-Anfrage nie scheitern lassen
+                log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web"):
         with self.lock:

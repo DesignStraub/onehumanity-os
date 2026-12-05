@@ -129,6 +129,17 @@ class OpenAndLayout(Base):
             self.core.set_layout("OUT-1", "hexagon")
 
 
+class ErsteShell(Base):
+    def test_bei_erster_shell_genau_einmal(self):
+        aufrufe = []
+        self.core.bei_erster_shell.append(lambda: aufrufe.append(1))
+        self.core.bei_erster_shell.append(lambda: 1 / 0)        # Fehler darf die Anfrage nicht stören
+        self.core.note_shell_request()
+        self.core.note_shell_request()
+        self.assertEqual(aufrufe, [1])
+        self.assertIsNotNone(self.core.first_shell_request)
+
+
 class Popup(Base):
     def test_zweites_fenster_einer_kachel_wird_geschlossen(self):
         a = self.open("https://a.example/")

@@ -31,6 +31,7 @@ log = logging.getLogger("onehumanity_os.einstellungen_dienst")
 
 SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 MAX_ZEILE = 4096
+STARTBILD_SPAETESTENS = 60      # Sekunden nach dem Start des Dienstes: Plymouth spätestens dann beenden
 
 
 class Fehler(Exception):
@@ -242,6 +243,32 @@ class Wlan:
         return self.status()
 
 
+# --- Startbild (Plymouth) ---------------------------------------------------------
+class Startbild:
+    """Übergabe Startbild -> Oberfläche ohne Flackern (wie GDM): Die Sitzung schaltet Plymouth vor Sway nur
+    ab (ExecStartPre "plymouth deactivate": zeichnet nicht mehr, lässt das letzte Bild stehen, Konsole bleibt im
+    Grafikmodus). Beendet wird Plymouth erst, wenn Sway zeichnet – mit --retain-splash, sonst schaltet Plymouth
+    die Konsole zurück in den Textmodus (schwarzes Bild über Sway). Nur root darf mit plymouthd sprechen,
+    darum macht das dieser Dienst. Läuft Plymouth nicht (headless, schon beendet), passiert nichts."""
+
+    def __init__(self, run=_run, plymouth="/usr/bin/plymouth"):
+        self.run, self.plymouth = run, plymouth
+
+    def laeuft(self):
+        if not os.path.exists(self.plymouth):
+            return False
+        rc, _out = self.run([self.plymouth, "--ping"], timeout=5)
+        return rc == 0
+
+    def ende(self):
+        if not self.laeuft():
+            return {"beendet": False}
+        rc, out = self.run([self.plymouth, "quit", "--retain-splash"], timeout=10)
+        if rc != 0:
+            raise Fehler("failed", "Startbild nicht beendet: %s" % out.strip()[:200])
+        return {"beendet": True}
+
+
 # --- Energie --------------------------------------------------------------------
 class Energie:
     def __init__(self, run=_run):
@@ -296,12 +323,13 @@ class Zeit:
 
 # --- Befehle ----------------------------------------------------------------------
 class Dienst:
-    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None):
+    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None):
         self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
         self.wlan = wlan or Wlan()
         self.energie = energie or Energie()
+        self.startbild = startbild or Startbild()
         self._lock = threading.Lock()
         a = lambda d, *k: tuple(d.get(x) for x in k)  # noqa: E731
         # Name -> (erlaubte Argumente, Funktion)
@@ -316,6 +344,7 @@ class Dienst:
             "energie.neustart": ((), lambda d: self.energie.neustart()),
             "energie.ausschalten": ((), lambda d: self.energie.ausschalten()),
             "zeit.zone": (("zone",), lambda d: self.zeit.zone(d.get("zone"))),
+            "startbild.ende": ((), lambda d: self.startbild.ende()),
         }
 
     def status(self):
@@ -397,8 +426,21 @@ def main(argv=None):
         log.error("muss als root laufen")
         return 2
     pw = pwd.getpwnam(benutzer)
-    srv = Server(SOCKET, Dienst(), pw.pw_uid, pw.pw_gid)
+    dienst = Dienst()
+    srv = Server(SOCKET, dienst, pw.pw_uid, pw.pw_gid)
     log.info("Einstellungs-Dienst bereit: %s (nur UID %d)", SOCKET, pw.pw_uid)
+
+    def startbild_notfalls_beenden():
+        # Rückfall: Kommt die Sitzung nicht hoch, wartete der Start sonst ewig auf Plymouth
+        # (plymouth-quit-wait.service hat kein Zeitlimit, multi-user.target und die Konsolen hängen daran).
+        try:
+            if dienst.startbild.ende().get("beendet"):
+                log.warning("Startbild nach %d s ohne Oberfläche beendet", STARTBILD_SPAETESTENS)
+        except (Fehler, OSError, subprocess.SubprocessError) as e:
+            log.error("Startbild nicht beendet: %s", e)
+    t = threading.Timer(STARTBILD_SPAETESTENS, startbild_notfalls_beenden)
+    t.daemon = True
+    t.start()
     srv.serve_forever()
     return 0
 

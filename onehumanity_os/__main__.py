@@ -75,6 +75,39 @@ def bindings():
     return out
 
 
+def startbild_beenden_einmal(einstellungen, core, spaetestens=10.0):
+    """Plymouth beenden, sobald Sway zeichnet: nach der ersten Anfrage der Leiste, spätestens nach `spaetestens`
+    Sekunden. Vorher hat die Sitzung Plymouth nur abgeschaltet (systemd-Unit: "plymouth deactivate"); erst
+    beenden, wenn Sway den Bildschirm hat, sonst blitzt dazwischen die Konsole auf. Der Einstellungs-Dienst
+    startet parallel zur Sitzung – darum einige Versuche."""
+    from .core import ApiError
+    erledigt = threading.Event()
+
+    def beenden():
+        for _ in range(40):
+            try:
+                erg = einstellungen.dienst("startbild.ende") or {}
+                if erg.get("beendet"):
+                    log.info("Startbild beendet")
+                return
+            except ApiError as e:
+                if e.code != "service_unavailable":
+                    log.warning("Startbild nicht beendet: %s", e.message)
+                    return
+            time.sleep(0.5)
+        log.warning("Startbild nicht beendet: Einstellungs-Dienst nicht erreichbar")
+
+    def einmal():
+        if not erledigt.is_set():
+            erledigt.set()
+            threading.Thread(target=beenden, name="startbild", daemon=True).start()
+
+    core.bei_erster_shell.append(einmal)
+    t = threading.Timer(spaetestens, einmal)
+    t.daemon = True
+    t.start()
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s %(levelname)s: %(message)s", stream=sys.stderr)
     # Eigene Variable: in der tty-Sitzung setzt PAM XDG_RUNTIME_DIR auf /run/user/UID.
@@ -220,6 +253,7 @@ def main():
     # Die Leiste (Shell) liest ihre Einstellung und die Zeitzone für die Uhr aus GET /api/state.
     core.extra_state["leiste"] = einstellungen.leiste
     core.extra_state["uhr"] = einstellungen.uhr
+    startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien)
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,

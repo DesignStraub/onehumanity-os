@@ -145,6 +145,43 @@ class Dienst(unittest.TestCase):
         self.assertEqual(self.energie.aufrufe, [["systemctl", "reboot"]])
 
 
+class Startbild(unittest.TestCase):
+    """Plymouth erst beenden, wenn Sway zeichnet – immer mit --retain-splash (sonst Textmodus über Sway)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.ply = os.path.join(self.tmp, "plymouth")
+        open(self.ply, "w").close()
+
+    def test_laeuft_nicht(self):
+        run = Aufrufe({self.ply: (1, "")})
+        self.assertEqual(E.Startbild(run=run, plymouth=self.ply).ende(), {"beendet": False})
+        self.assertEqual(run.aufrufe, [[self.ply, "--ping"]])
+
+    def test_beendet_mit_retain_splash(self):
+        run = Aufrufe({self.ply: (0, "")})
+        self.assertEqual(E.Startbild(run=run, plymouth=self.ply).ende(), {"beendet": True})
+        self.assertEqual(run.aufrufe, [[self.ply, "--ping"], [self.ply, "quit", "--retain-splash"]])
+
+    def test_fehler(self):
+        run = Aufrufe({(self.ply, "--ping"): (0, ""), (self.ply, "quit"): (1, "kaputt")})
+        with self.assertRaises(E.Fehler):
+            E.Startbild(run=run, plymouth=self.ply).ende()
+
+    def test_ohne_plymouth(self):
+        run = Aufrufe({})
+        self.assertEqual(E.Startbild(run=run, plymouth="/gibt/es/nicht").ende(), {"beendet": False})
+        self.assertEqual(run.aufrufe, [])
+
+    def test_fester_befehl_im_dienst(self):
+        run = Aufrufe({self.ply: (0, "")})
+        d = E.Dienst(ton=E.Ton(run=Aufrufe({}), asound="/gibt/es/nicht"), helligkeit=E.Helligkeit("/gibt/es/nicht"),
+                     wlan=E.Wlan(iwctl="/gibt/es/nicht"), startbild=E.Startbild(run=run, plymouth=self.ply))
+        self.assertEqual(d.ausfuehren({"befehl": "startbild.ende"}), {"ok": True, "ergebnis": {"beendet": True}})
+        self.assertFalse(d.ausfuehren({"befehl": "startbild.ende", "args": {"x": 1}})["ok"])
+
+
 class Zeit(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
