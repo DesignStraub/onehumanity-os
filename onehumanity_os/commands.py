@@ -488,7 +488,9 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("app.entfernen", "Entfernt eine installierte App samt ihren Daten (localStorage usw.).",
                  [kennung], lambda name: apps.entfernen(core, name))
     reg.register("app.zuruecksetzen", "Setzt eine installierte App auf die vorherige Version zurück.",
-                 [kennung], lambda name: apps.zuruecksetzen(core, name))
+                 [kennung, Param("version", "text", "Nur, wenn die vorherige Version diese ist (wie angezeigt); sonst "
+                                 "409 stale", pflicht=False, max_len=32)],
+                 lambda name, version=None: apps.zuruecksetzen(core, name, version))
 
     def laden():
         if store is None:
@@ -508,6 +510,11 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda repo, release, sha256: laden().installieren(repo, release, sha256))
     reg.register("app.aktualisieren", "Installiert das zuletzt angezeigte neuere Release einer App; die bisherige "
                  "Version bleibt für Zurücksetzen.", [kennung], lambda name: laden().aktualisieren(name))
+    reg.register("store.updates", "Zeigt neuere Releases der installierten Apps (Updates); mit pruefen=ja sieht der "
+                 "Store vorher bei GitHub nach (eine Abfrage je App, 10 Minuten zwischengespeichert).",
+                 [Param("pruefen", "wahl", "ja = jetzt nachsehen; sonst nur das zuletzt Gefundene", pflicht=False,
+                        werte=["ja", "nein"])],
+                 lambda pruefen="nein": laden().updates(pruefen == "ja"))
 
     # Store-Kachel (A5): System-Kachel mit eigener Rolle; „Im App-Store suchen“ der zentralen Suche kommt hierher
     def store_oeffnen(text=None, repo=None, ausgabe=None):

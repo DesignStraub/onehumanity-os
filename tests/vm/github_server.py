@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Testserver statt GitHub für tests/vm/test_a3.py und test_a5.py (nur 127.0.0.1; der Daemon nutzt ihn nur im Profil dev über
-den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB).
+"""Testserver statt GitHub für tests/vm/test_a3.py, test_a5.py und test_a6.py (nur 127.0.0.1; der Daemon nutzt ihn nur
+im Profil dev über den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB).
 
 Pfade wie bei github.GitHub mit Testbasis: /api/… (REST-API), /raw/… (Dateien eines Tags), /web/… (Downloads,
 leiten auf /assets/<sha> um). Nur für den Test: /_steuer/abfragen (alle Pfade), /_steuer/neu?repo=…&version=…
-(neues Release).
+[&domains=a.example,b.example] (neues Release, wahlweise mit erlaubten Domains im Manifest).
 
 Repos: a3-test/rechner (installierbar), a3-test/ohne-manifest, a3-test/beschreibung (Script und Steuerzeichen in
 der Beschreibung), a3-test/falsche-summe (digest passt nicht zu den Bytes), a3-test/fremder-host (Download leitet
@@ -39,14 +39,14 @@ REPOS = {}          # "besitzer/name" -> Angaben
 ASSETS = {}         # sha256 -> Bytes
 
 
-def manifest(name, version):
-    return json.dumps({"name": name, "symbol": "symbol.svg", "version": version, "domains": []}).encode()
+def manifest(name, version, domains=()):
+    return json.dumps({"name": name, "symbol": "symbol.svg", "version": version, "domains": list(domains)}).encode()
 
 
-def paket(name, version):
+def paket(name, version, domains=()):
     puffer = io.BytesIO()
     with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for n, daten in (("onehumanity.json", manifest(name, version)), ("index.html", INDEX.encode()),
+        for n, daten in (("onehumanity.json", manifest(name, version, domains)), ("index.html", INDEX.encode()),
                          ("app.js", (APP_JS % version).encode()), ("ok.html", OK.encode()),
                          ("symbol.svg", SYMBOL.encode())):
             zf.writestr(n, daten)
@@ -54,8 +54,8 @@ def paket(name, version):
 
 
 def veroeffentlichen(repo, name, version, themen=(THEMA,), beschreibung="Test-App für A3", mit_manifest=True,
-                     digest=None, weiterleitung=None):
-    daten = paket(name, version)
+                     digest=None, weiterleitung=None, domains=()):
+    daten = paket(name, version, domains)
     sha = hashlib.sha256(daten).hexdigest()
     tag = "v" + version
     with LOCK:
@@ -63,7 +63,8 @@ def veroeffentlichen(repo, name, version, themen=(THEMA,), beschreibung="Test-Ap
         r = REPOS.setdefault(repo, {"tags": {}})
         r.update(themen=list(themen), beschreibung=beschreibung, neuestes=tag)
         r["tags"][tag] = {"sha": sha, "digest": digest or sha, "groesse": len(daten),
-                          "manifest": manifest(name, version) if mit_manifest else None, "weiterleitung": weiterleitung}
+                          "manifest": manifest(name, version, domains) if mit_manifest else None,
+                          "weiterleitung": weiterleitung}
 
 
 def repo_json(repo):
@@ -112,7 +113,8 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 return self.json(list(ABFRAGEN))
         if pfad == "/_steuer/neu":
-            veroeffentlichen(q["repo"][0], q.get("name", ["A3 Rechner"])[0], q["version"][0])
+            domains = [d for d in q.get("domains", [""])[0].split(",") if d]
+            veroeffentlichen(q["repo"][0], q.get("name", ["A3 Rechner"])[0], q["version"][0], domains=domains)
             return self.json({"ok": True})
         with LOCK:
             ABFRAGEN.append(self.path)

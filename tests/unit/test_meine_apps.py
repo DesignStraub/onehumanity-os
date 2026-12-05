@@ -267,6 +267,30 @@ class TestEntfernenZuruecksetzen(Mit):
         self.assertEqual(self.apps().liste()[0]["version"], "1.0.0")         # gespeichert
         a.zuruecksetzen("max-rechner")                                         # und wieder vor
         self.assertTrue(a.start("max-rechner")["ordner"].endswith("/2.0.0"))
+        # Mit version (A6): nur, wenn die vorherige Version die angezeigte ist
+        self.assertEqual(self.status(a.zuruecksetzen, "max-rechner", "2.0.0"), (409, "stale"))
+        self.assertTrue(a.start("max-rechner")["ordner"].endswith("/2.0.0"))   # nichts geändert
+        self.assertEqual(a.zuruecksetzen("max-rechner", "1.0.0")["version"], "1.0.0")
+
+    def test_beobachter(self):
+        a = self.apps()
+        stand, gerufen = [], []
+        a.beobachten(lambda: stand.append(a.stand))
+        self.installieren(a)
+        self.installieren(a, version="2.0.0")
+        a.zuruecksetzen("max-rechner")
+        self.assertEqual(stand, [1, 2, 3])                                     # nach jeder Änderung, Stand schon neu
+
+        def kaputt():
+            gerufen.append(1)
+            raise RuntimeError("Beobachter kaputt")
+        a.beobachten(kaputt)
+        with mock.patch.object(M.log, "exception") as log:
+            a.zuruecksetzen("max-rechner")                                     # wieder vor: gilt trotzdem
+        self.assertEqual((stand, gerufen, log.call_count), ([1, 2, 3, 4], [1], 1))
+        self.assertTrue(self.apps().start("max-rechner")["ordner"].endswith("/2.0.0"))   # gespeichert
+        self.assertEqual(self.status(a.zuruecksetzen, "max-rechner", "9.9.9"), (409, "stale"))
+        self.assertEqual(stand, [1, 2, 3, 4])                                  # abgelehnt: keine Änderung
 
     def test_entfernen_wartet_und_loescht_alles(self):
         a = self.apps()
@@ -431,6 +455,9 @@ class AppSucheUndApi(AppKern):
         with self.assertRaises(ApiError) as cm:
             reg.call("app.zuruecksetzen", {"name": "max-rechner"})
         self.assertEqual(cm.exception.code, "no_previous")
+        with self.assertRaises(ApiError) as cm:
+            reg.call("app.zuruecksetzen", {"name": "max-rechner", "version": "x" * 33})
+        self.assertEqual(cm.exception.status, 400)                              # Version höchstens 32 Zeichen
         with self.assertRaises(ApiError) as cm:
             reg.call("app.entfernen", {"name": "gibt-es-nicht"})
         self.assertEqual(cm.exception.status, 404)

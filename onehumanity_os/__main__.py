@@ -254,7 +254,9 @@ def main():
     github_basis = testbasis(os.environ)
     if github_basis:
         log.warning("App-Store: Testserver %s statt GitHub (Testschalter, Profil dev)", github_basis)
-    store = Store(GitHub(github_basis), core.apps, os.path.join(state_dir, "laden"), core=core)
+    store = Store(GitHub(github_basis), core.apps, os.path.join(state_dir, "laden"), core=core,
+                  stand_pfad=os.path.join(state_dir, "store.json"))
+    store.waechter_starten()                   # Updates: einmal täglich nachsehen (A6)
 
     # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
     from .sperre import Sperre

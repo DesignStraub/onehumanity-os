@@ -96,10 +96,10 @@ OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "sperre.entsperren", "einrichtun
                               "einrichtung.starten"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
-# Nur diese Befehle darf die Store-Kachel ausführen (A5). Alles von GitHub geht über den Daemon.
+# Nur diese Befehle darf die Store-Kachel ausführen (A5, A6). Alles von GitHub geht über den Daemon.
 # Ein Update installiert die Seite mit app.installieren (genau das gezeigte Release und die gezeigte Prüfsumme).
-STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "app.installieren", "app.zuruecksetzen", "app.entfernen",
-                           "app.oeffnen"])
+STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "store.updates", "app.installieren", "app.zuruecksetzen",
+                           "app.entfernen", "app.oeffnen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
                              "datei.wiederherstellen"])
@@ -475,14 +475,18 @@ class Api:
         return 200, Roh(data, mime)
 
     def get_store_anfrage(self, _p, query, _b):
-        """Long-Poll der Store-Kachel: was sie suchen oder zeigen soll (store.oeffnen). seit=-1: sofort."""
+        """Long-Poll der Store-Kachel: was sie suchen oder zeigen soll (store.oeffnen); kommt auch, sobald sich die
+        installierten Apps (apps) oder die Updates (updates) gegenüber dem mitgeschickten Stand ändern.
+        seit=-1: sofort."""
         if self.store is None:
             raise ApiError(501, "not_available", "App-Store nicht verfügbar")
         try:
             seit = int(query.get("seit", "-1"))
+            apps = int(query["apps"]) if "apps" in query else None
+            updates = int(query["updates"]) if "updates" in query else None
         except ValueError:
-            raise bad_request("bad_since", "seit muss eine Zahl sein")
-        return 200, self.store.anfrage_warten(seit, timeout=0 if seit < 0 else 25.0)
+            raise bad_request("bad_since", "seit, apps und updates müssen Zahlen sein")
+        return 200, self.store.anfrage_warten(seit, timeout=0 if seit < 0 else 25.0, apps=apps, updates=updates)
 
     def get_suche_zustand(self, _p, query, _b):
         try:

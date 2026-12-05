@@ -4,8 +4,8 @@ One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilde
 Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
 Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
 
-Stand: Schritt A5 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
-die System-API, Netz des Daemons nur zu GitHub, Store-Kachel). Hinweise auf Updates kommen mit A6.
+Stand: Schritt A6 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
+die System-API, Netz des Daemons nur zu GitHub, Store-Kachel, Updates).
 
 ## So veröffentlichst du eine App
 
@@ -183,3 +183,42 @@ In der VM geprüft mit zwei Test-Apps (`tests/vm/test_a2.py`):
   (`~/.local/state/onehumanity-os/app-daten/<app-id>/`). Andere Apps sehen sie nicht. Der Ordner gehört zur App, nicht
   zur Version: Nach dem Schließen und beim Zurücksetzen sind die Daten noch da. „Entfernen“ löscht Dateien und Daten.
 - „Zurücksetzen“ wechselt zur vorherigen Version und startet eine offene Kachel der App am selben Platz neu.
+
+## Updates
+
+Eine neue Version veröffentlichst du wie die erste: neues Release mit höherer Version, Tag und Manifest passend
+(Tag `v1.3.0` → `"version": "1.3.0"`, in Paket und Repo). So kommt sie zu den Nutzern (A6, geprüft in
+`tests/unit/test_store_updates.py` und in der VM mit `tests/vm/test_a6.py`):
+
+1. Das System sieht nach, wenn jemand den Store öffnet oder den Reiter „Installiert“ wählt, und von selbst, sobald die
+   letzte vollständige Prüfung einen Tag her ist (frühestens 5 Minuten nach dem Start). Es fragt je installierter App
+   einmal `releases/latest` ab und speichert die Antwort 10 Minuten zwischen. Das Manifest des neuen Tags kommt über
+   raw.githubusercontent.com; geladen wird dabei nichts.
+2. Ist das Release neuer als die installierte Version, zeigt der Store einen Hinweis über der Suche, einen Punkt am
+   Reiter „Installiert“ und dort „Auf 1.3.0 aktualisieren“. Fehlt etwas (siehe oben), steht der Grund da.
+3. Installiert wird erst nach der Bestätigung, und nur genau das angezeigte Release mit der angezeigten SHA-256. Hat sich
+   die Liste der erlaubten Domains geändert, hebt der Dialog neue Domains hervor („neu“) und nennt weggefallene
+   („entfällt“). Die Warnung „unbekannte Quelle“ kommt nur beim ersten Installieren, nicht beim Update.
+
+Was als neuer zählt:
+
+- Verglichen wird die Version Teil für Teil: Zahlen als Zahlen (`1.10.0` ist neuer als `1.9.0`), andere Teile nach dem
+  Alphabet ohne Groß- und Kleinschreibung. Eine Vorabversion ist älter als dieselbe Version ohne Zusatz
+  (`1.3.0-beta.1` < `1.3.0`); was nach `+` steht, zählt nicht (`1.3.0+build.7` = `1.3.0`).
+- Es zählt nur das neueste Release auf GitHub (`releases/latest`): ohne Entwürfe und ohne als Vorabversion markierte
+  Releases.
+- Ein älteres oder gleiches Release bietet der Store nie an, auch wenn es das neueste auf GitHub ist (z. B. nachdem du
+  ein Release gelöscht hast).
+
+Nach dem Update:
+
+- Eine offene Kachel der App startet am selben Platz neu.
+- Die Daten der App bleiben (localStorage, IndexedDB …): Origin und Datenordner gehören zur App, nicht zur Version. Die
+  neue Version muss also mit den Daten der alten zurechtkommen, z. B. mit einer Versionsnummer im Speicher und einer
+  Umstellung beim Start.
+- Die bisherige Version bleibt auf dem Gerät: „Zurück auf 1.2.0“ wechselt ohne Download. Danach bietet der Store das
+  Update wieder an; erneut aktualisieren tauscht nur (auch ohne Download).
+
+Ohne Anmeldung erlaubt GitHub 60 Abfragen je Stunde. Ist das Limit erreicht, nennt der Store die Wartezeit, und die
+tägliche Prüfung versucht es frühestens nach einer Stunde wieder. Wann zuletzt vollständig geprüft wurde, steht in
+`~/.local/state/onehumanity-os/store.json`.

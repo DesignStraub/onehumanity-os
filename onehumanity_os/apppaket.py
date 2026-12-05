@@ -72,6 +72,7 @@ RESTE = (".DS_Store", "Thumbs.db", "desktop.ini")
 _MANIFEST_PFLICHT = frozenset(("name", "symbol", "version", "domains"))
 _MANIFEST_SCHLUESSEL = _MANIFEST_PFLICHT | {"start", "wasm"}
 _VERSION = re.compile(r"[0-9A-Za-z](?:[0-9A-Za-z._+-]{0,30}[0-9A-Za-z])?")
+_VERSION_TEILE = re.compile(r"[0-9]+|[^0-9]+")
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _TEIL = re.compile(r"[A-Za-z0-9._~+@()\[\]!$&',;= -]{1,255}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -195,6 +196,21 @@ def version_aus_tag(tag):
 def gueltiges_tag(tag):
     """Tag eines installierbaren Releases: eine gültige Version, davor höchstens ein v (v1.2.0 oder 1.2.0)."""
     return isinstance(tag, str) and bool(_VERSION.fullmatch(version_aus_tag(tag)))
+
+
+def version_schluessel(version):
+    """Sortierschlüssel für Versionen (Updates, A6): Zahlen zählen als Zahlen (1.10.0 nach 1.9.0), eine Vorabversion
+    (1.2.0-beta) kommt vor der Version selbst, Angaben nach + (Build) zählen nicht. Geht auch für freiere Formen
+    wie 2026.12 – das Manifest erlaubt mehr als SemVer."""
+    def teile(s):
+        return tuple((0, int(x), "") if x.isdigit() else (1, 0, x.lower()) for x in _VERSION_TEILE.findall(s))
+    kern, _, vorab = version.split("+", 1)[0].partition("-")
+    return teile(kern), ((1, ()) if not vorab else (0, teile(vorab)))
+
+
+def neuer(version, als):
+    """Ist version neuer als als? Gleiche Versionen sind nicht neuer."""
+    return version_schluessel(version) > version_schluessel(als)
 
 
 def sha256_aus_digest(digest):

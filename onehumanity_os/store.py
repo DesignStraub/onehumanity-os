@@ -1,5 +1,5 @@
-"""App-Store (PLAN.md 3c, Schritte A3 und A5): Suchen und Details über GitHub, Installieren und Aktualisieren aus
-Releases; Anfragen an die Store-Kachel (A5).
+"""App-Store (PLAN.md 3c, Schritte A3, A5 und A6): Suchen und Details über GitHub, Installieren und Aktualisieren
+aus Releases; Anfragen an die Store-Kachel (A5); Updates (A6).
 
 Angebot: Was store.suchen (die ersten PRUEFEN Treffer) oder store.details als installierbar zeigt, merkt sich der
 Store ANGEBOT_ZEIT Sekunden: Repo, Tag, SHA-256 des Pakets (GitHubs digest) und das Manifest aus dem Repo.
@@ -14,9 +14,18 @@ Anfrage (A5): store.oeffnen (z. B. „Im App-Store suchen“ in der zentralen Su
 zeigen soll – Suchwörter oder ein Repo. Die Seite holt sie per Long-Poll (GET /api/store/anfrage). Eine frisch
 geöffnete Seite übernimmt nur eine Anfrage, die höchstens ANFRAGE_FRISCH Sekunden alt ist: Sie kam mit dem Öffnen.
 Eine ältere (Store danach geschlossen) wiederholt sie nicht.
+
+Updates (A6): updates_pruefen fragt für jede installierte App das neueste Release ab – eine API-Abfrage je App,
+10 Minuten zwischengespeichert wie alle Antworten; das Manifest eines neueren Releases kommt über
+raw.githubusercontent.com (keine API-Abfrage). Ein neueres, installierbares Release wird ein Angebot wie in
+store.details; installiert wird erst nach der Bestätigung in der Store-Kachel (app.installieren mit Tag und
+Prüfsumme), die bisherige Version bleibt als vorherige. Geprüft wird beim Öffnen der Store-Kachel (store.updates
+pruefen=ja) und einmal täglich im Hintergrund (waechter_starten); wann zuletzt, steht in store.json, damit ein
+Neustart nicht jedes Mal eine Prüfung auslöst. Älteres als die installierte Version wird nie angeboten.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -41,6 +50,11 @@ MAX_BESCHREIBUNG = 300
 ANGEBOT_ZEIT = 3600.0          # so lange lässt sich ein gezeigtes Release installieren
 MAX_ANGEBOTE = 100
 ANFRAGE_FRISCH = 30.0          # so lange übernimmt eine eben geöffnete Store-Kachel die Anfrage, mit der sie kam
+TAEGLICH = 24 * 3600.0         # Updates (A6): einmal täglich nachsehen, dazu beim Öffnen der Store-Kachel
+START_PAUSE = 300.0            # die tägliche Prüfung frühestens so lange nach dem Start des Daemons
+NOCHMAL = 3600.0               # so oft sieht der Wächter nach, ob sie fällig ist; nach einem Fehler so viel später
+STAND = "store.json"           # {"version": 1, "updates_geprueft": <Unix-Zeit>} im Zustandsverzeichnis
+MAX_STAND = 4096
 _STEUER = frozenset(("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
 _ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -105,11 +119,21 @@ def _mb(n):
     return (n + 1024 * 1024 - 1) // (1024 * 1024)
 
 
+def _iso(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) if t is not None else None
+
+
+def _keine_konstante(name):
+    raise ValueError("Konstante %s" % name)
+
+
 class Store:
     """Suchen, Details, Installieren, Aktualisieren. github: github.GitHub; apps: meine_apps.InstallierteApps;
-    laden_dir: Ordner für Downloads (auf der Platte, wird beim Start geleert); core: für Neustart und Meldung."""
+    laden_dir: Ordner für Downloads (auf der Platte, wird beim Start geleert); core: für Neustart und Meldung;
+    stand_pfad: store.json (wann zuletzt nach Updates gesehen), None = nur im Speicher."""
 
-    def __init__(self, github, apps, laden_dir, core=None, grenzen=None, uhr=time.time, mono=time.monotonic):
+    def __init__(self, github, apps, laden_dir, core=None, grenzen=None, uhr=time.time, mono=time.monotonic,
+                 stand_pfad=None):
         self.gh = github
         self.apps = apps
         self.core = core
@@ -125,6 +149,13 @@ class Store:
         self._laden = threading.Lock()      # eine Installation zur Zeit
         self._anfrage = (0, None, None, None)                 # nr, Suchtext, Repo, Zeitpunkt (mono)
         self._anfrage_cond = threading.Condition()
+        self.stand_pfad = stand_pfad
+        self._updates = {}                  # Kennung -> neueres Release (letzte Prüfung)
+        self._updates_nr = 0                # zählt Prüfungen (die Store-Seite holt dann die Liste neu)
+        self._geprueft = self._stand_laden()                  # letzte vollständige Prüfung (uhr) oder None
+        self._pruefung = threading.Lock()   # eine Update-Prüfung zur Zeit
+        self._halt = threading.Event()
+        apps.beobachten(self._wecken)       # Apps geändert, auch von außen (onectl, Leiste): die Seite holt neu
 
     def _reste_entfernen(self):
         """Halbe Downloads (Absturz, Strom weg) löschen; nie einem Link folgen."""
@@ -151,14 +182,16 @@ class Store:
             self._anfrage_cond.notify_all()
             return {"nr": self._anfrage[0], "text": text, "repo": repo}
 
-    def anfrage_warten(self, seit, timeout=25.0):
-        """Long-Poll der Store-Seite: zurück, sobald es eine Anfrage nach seit gibt (seit < 0: sofort).
+    def anfrage_warten(self, seit, timeout=25.0, apps=None, updates=None):
+        """Long-Poll der Store-Seite: zurück, sobald es eine Anfrage nach seit gibt (seit < 0: sofort) oder sich etwas
+        gegenüber dem geändert hat, was die Seite kennt: apps (Stand der installierten Apps), updates (Nummer der
+        letzten Update-Prüfung). Ohne apps bzw. updates zählt nur die Anfrage.
 
-        Rückgabe {nr, text, repo}. Bei seit < 0 (Seite frisch geöffnet) nur mit Inhalt, wenn die Anfrage höchstens
-        ANFRAGE_FRISCH Sekunden alt ist."""
+        Rückgabe {nr, text, repo, apps, updates}. Bei seit < 0 (Seite frisch geöffnet) nur mit Inhalt, wenn die
+        Anfrage höchstens ANFRAGE_FRISCH Sekunden alt ist."""
         ende = time.monotonic() + max(0.0, timeout)
         with self._anfrage_cond:
-            while self._anfrage[0] <= seit:
+            while self._anfrage[0] <= seit and not self._anders(apps, updates):
                 rest = ende - time.monotonic()
                 if rest <= 0:
                     break
@@ -166,7 +199,18 @@ class Store:
             nr, text, repo, wann = self._anfrage
         if seit < 0 and (wann is None or self.mono() - wann > ANFRAGE_FRISCH):
             text = repo = None
-        return {"nr": nr, "text": text, "repo": repo}
+        with self._lock:
+            updates = self._updates_nr
+        return {"nr": nr, "text": text, "repo": repo, "apps": self.apps.stand, "updates": updates}
+
+    def _anders(self, apps, updates):
+        # Zähler nur lesen (ohne self._lock, sonst andere Reihenfolge der Locks als in updates_pruefen): wer sie
+        # ändert, weckt danach (_wecken), und der Long-Poll prüft unter _anfrage_cond erneut – es geht nichts verloren.
+        return (apps is not None and self.apps.stand != apps) or (updates is not None and self._updates_nr != updates)
+
+    def _wecken(self):
+        with self._anfrage_cond:
+            self._anfrage_cond.notify_all()
 
     # --- Angebote ------------------------------------------------------------------------------------------
     def _merken(self, repo, tag, sha256, manifest, groesse):
@@ -237,19 +281,26 @@ class Store:
             raise bad_request("bad_params", str(e))
 
     def _installiert_dazu(self, t):
-        t["installiert"] = None
+        """installiert: {version, tag} der installierten App aus diesem Repo (sonst None); update: das gezeigte
+        Release ist installierbar und neuer als sie."""
+        t["installiert"], t["update"] = None, False
         try:
             e = self.apps.eintrag(t["kennung"])
         except ApiError:
             return                                          # nicht installiert
         if e["repo"].lower() == t["repo"].lower():
-            t["installiert"] = {"version": e["aktuell"]["manifest"]["version"], "tag": e["aktuell"]["tag"]}
+            version = e["aktuell"]["manifest"]["version"]
+            t["installiert"] = {"version": version, "tag": e["aktuell"]["tag"]}
+            t["update"] = bool(t.get("installierbar") and t["release"]["tag"] != e["aktuell"]["tag"]
+                               and apppaket.neuer(t["manifest"]["version"], version))
 
     def _pruefen(self, t):
         """Neuestes Release und Manifest prüfen. Installierbar -> Angebot merken. Gibt die Felder release,
         manifest, installierbar und grund (warum nicht, als Text) zurück."""
+        return self._release_pruefen(t, self.gh.release(t["besitzer"], t["name"]))
+
+    def _release_pruefen(self, t, rel):
         out = {"release": None, "manifest": None, "installierbar": False, "grund": None}
-        rel = self.gh.release(t["besitzer"], t["name"])
         if not isinstance(rel, dict) or rel.get("draft") is True:
             out["grund"] = "Kein Release"
             return out
@@ -320,13 +371,14 @@ class Store:
         return self._aus_angebot(a)
 
     def aktualisieren(self, name):
-        """Installierte App auf das zuletzt gezeigte Release ihres Repos bringen; die bisherige Version bleibt."""
+        """Installierte App auf das zuletzt gezeigte Release ihres Repos bringen, wenn es neuer ist; die bisherige
+        Version bleibt."""
         e = self.apps.eintrag(name)
         a = self._angebot(e["repo"])
         if a is None:
             raise ApiError(409, "not_shown", "Kein neues Release angezeigt – bitte erst im App-Store nachsehen")
-        if a["tag"] == e["aktuell"]["tag"]:
-            m = e["aktuell"]["manifest"]
+        m = e["aktuell"]["manifest"]
+        if a["tag"] == e["aktuell"]["tag"] or not apppaket.neuer(a["manifest"]["version"], m["version"]):
             raise ApiError(409, "up_to_date", "%s ist aktuell (Version %s)" % (m["name"], m["version"]))
         return self._aus_angebot(a)
 
@@ -366,6 +418,158 @@ class Store:
         erg["neu_gestartet"] = self._neu_starten(k) if update else 0
         self._melden()
         return erg
+
+    # --- Updates (A6) --------------------------------------------------------------------------------------
+    def updates(self, pruefen=False):
+        """Bekannte neuere Releases der installierten Apps; pruefen: vorher nachsehen (updates_pruefen).
+
+        {"updates": [{name, repo, titel, installiert: {version, tag}, release, manifest, installierbar, grund}],
+         "geprueft": Zeit der letzten vollständigen Prüfung (ISO, UTC) oder None, "nr": Zähler der Prüfungen}
+        Nach einem Abbruch dazu "limit_warten" (Sekunden) oder "fehler" (Text)."""
+        return self.updates_pruefen() if pruefen else self._updates_liste()
+
+    def updates_pruefen(self):
+        """Für jede installierte App das neueste Release abfragen (eine API-Abfrage je App, zwischengespeichert).
+        GitHub-Limit oder kein Netz: Abbruch – was schon geprüft ist, gilt, der Rest bleibt wie vorher."""
+        fehler = None
+        with self._pruefung:
+            for a in self.apps.liste():
+                try:
+                    u = self._update_suchen(a)
+                except ApiError as e:
+                    if e.code in ("rate_limited", "github_unreachable"):
+                        fehler = e
+                        break
+                    log.warning("Update-Prüfung %s: %s", a["name"], e.message)
+                    continue                                # diese App: Bisheriges bleibt
+                with self._lock:
+                    if u is None:
+                        self._updates.pop(a["name"], None)
+                    else:
+                        self._updates[a["name"]] = u
+            installiert = set(self.apps.kennungen())
+            with self._lock:
+                for k in [k for k in self._updates if k not in installiert]:
+                    del self._updates[k]                    # inzwischen entfernt
+                if fehler is None:
+                    self._geprueft = self.uhr()
+                self._updates_nr += 1
+                geprueft = self._geprueft
+            self._wecken()                                  # die Store-Seite holt die Liste neu
+            if fehler is None:
+                self._stand_schreiben(geprueft)
+        erg = self._updates_liste()
+        if fehler is not None:
+            if fehler.code == "rate_limited":
+                erg["limit_warten"] = fehler.extra.get("warten")
+            else:
+                erg["fehler"] = fehler.message
+        return erg
+
+    def _update_suchen(self, a):
+        """Neueres Release für eine installierte App (Eintrag aus apps.liste()) oder None. Gleiches Tag, keine
+        gültige Versionsnummer oder nicht neuer: None (ohne weitere Abfrage)."""
+        besitzer, name = apppaket.repo_teile(a["repo"])
+        rel = self.gh.release(besitzer, name)
+        tag = rel.get("tag_name") if isinstance(rel, dict) and rel.get("draft") is not True else None
+        if (tag == a["tag"] or not apppaket.gueltiges_tag(tag)
+                or not apppaket.neuer(apppaket.version_aus_tag(tag), a["version"])):
+            return None
+        out = self._release_pruefen({"repo": a["repo"], "besitzer": besitzer, "name": name, "kennung": a["name"]},
+                                    rel)
+        return {"name": a["name"], "repo": a["repo"], "release": out["release"], "manifest": out["manifest"],
+                "installierbar": out["installierbar"], "grund": out["grund"]}
+
+    def _updates_liste(self):
+        """Nur, was noch neuer ist als die installierte Version: Nach Aktualisieren oder Zurücksetzen stimmt die
+        Liste sofort, ohne neue Abfrage."""
+        apps = {a["name"]: a for a in self.apps.liste()}
+        liste = []
+        with self._lock:
+            for k, u in self._updates.items():
+                a = apps.get(k)
+                if a is None or a["repo"].lower() != u["repo"].lower():
+                    continue
+                version = apppaket.version_aus_tag(u["release"]["tag"])
+                if not apppaket.neuer(version, a["version"]):
+                    continue
+                liste.append(dict(u, titel=a["titel"], installiert={"version": a["version"], "tag": a["tag"]}))
+            geprueft, nr = self._geprueft, self._updates_nr
+        liste.sort(key=lambda u: (u["titel"].casefold(), u["name"]))
+        return {"updates": liste, "geprueft": _iso(geprueft), "nr": nr}
+
+    def naechste_pruefung(self):
+        """Sekunden bis zur täglichen Prüfung; 0 = fällig (noch nie, vor über einem Tag, Uhr zurückgestellt)."""
+        with self._lock:
+            zuletzt = self._geprueft
+        jetzt = self.uhr()
+        if zuletzt is None or jetzt < zuletzt:
+            return 0.0
+        return max(0.0, TAEGLICH - (jetzt - zuletzt))
+
+    def _waechter_runde(self):
+        """Prüft, wenn fällig. Gibt zurück, wie viele Sekunden der Wächter bis zur nächsten Runde wartet."""
+        rest = self.naechste_pruefung()
+        if rest > 0:
+            return min(rest, NOCHMAL)
+        erg = self.updates_pruefen()
+        if "limit_warten" in erg or "fehler" in erg:
+            log.warning("Tägliche Update-Prüfung abgebrochen (%s) – später noch einmal",
+                        erg.get("fehler") or "GitHub-Limit")
+            return max(NOCHMAL, erg.get("limit_warten") or 0)
+        log.info("Tägliche Update-Prüfung: %d Update(s)", len(erg["updates"]))
+        return NOCHMAL
+
+    def waechter_starten(self):
+        """Tägliche Update-Prüfung im Hintergrund; die erste Runde frühestens START_PAUSE nach dem Start."""
+        def lauf():
+            warten = START_PAUSE
+            while not self._halt.wait(warten):
+                try:
+                    warten = self._waechter_runde()
+                except Exception:                       # der Wächter darf nicht stehen bleiben
+                    log.exception("Update-Prüfung")
+                    warten = NOCHMAL
+        threading.Thread(target=lauf, name="store-updates", daemon=True).start()
+
+    def _stand_laden(self):
+        """Letzte Prüfung aus store.json; fehlt, unlesbar oder ungültig -> None (dann prüft der Wächter bald)."""
+        if not self.stand_pfad:
+            return None
+        try:
+            fd = os.open(self.stand_pfad, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            log.warning("%s nicht lesbar: %s", STAND, e.strerror)
+            return None
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(MAX_STAND + 1)
+        try:
+            d = json.loads(raw.decode("utf-8"), parse_constant=_keine_konstante) if len(raw) <= MAX_STAND else None
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            d = None
+        zeit = d.get("updates_geprueft") if isinstance(d, dict) else None
+        if (isinstance(d, dict) and set(d) == {"version", "updates_geprueft"} and d["version"] == 1
+                and isinstance(zeit, int) and not isinstance(zeit, bool) and 0 <= zeit < 2 ** 40):
+            return float(zeit)
+        log.warning("%s ungültig – wird beim nächsten Prüfen neu geschrieben", STAND)
+        return None
+
+    def _stand_schreiben(self, zeit):
+        if not self.stand_pfad:
+            return
+        raw = json.dumps({"version": 1, "updates_geprueft": int(zeit)}).encode("utf-8")
+        tmp = self.stand_pfad + ".tmp"
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(raw)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.stand_pfad)
+        except OSError as e:
+            log.error("%s nicht gespeichert: %s", STAND, e.strerror or e)
 
     def _neu_starten(self, kennung):
         return self.core.app_neu_starten(kennung) if self.core is not None else 0

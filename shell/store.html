@@ -9,18 +9,23 @@
 <script src="/store.js" defer></script>
 </head>
 <body>
-<!-- App-Store (A5): System-Kachel mit eigener Rolle "store". Spricht nur mit dem Daemon (nur der Daemon spricht mit
+<!-- App-Store (A5, A6): System-Kachel mit eigener Rolle "store". Spricht nur mit dem Daemon (nur der Daemon spricht mit
      GitHub). Alles von GitHub kommt nur als textContent auf die Seite, nie als HTML; READMEs werden nicht gezeigt. -->
 <div id="app">
   <header id="kopf">
     <h1 data-t="store.titel">App-Store</h1>
     <div class="segmente" role="tablist" data-t-label="store.ansicht">
       <button type="button" role="tab" id="r-entdecken" aria-checked="true" aria-controls="entdecken" data-t="store.entdecken">Entdecken</button>
-      <button type="button" role="tab" id="r-installiert" aria-checked="false" aria-controls="installiert"><span data-t="store.installiert">Installiert</span><span id="anzahl" class="anzahl"></span></button>
+      <button type="button" role="tab" id="r-installiert" aria-checked="false" aria-controls="installiert"><span data-t="store.installiert">Installiert</span><span id="anzahl" class="anzahl"></span><span id="upd-punkt" class="upd-punkt" hidden><span class="vh" data-t="upd.verfuegbar">Update verfügbar</span></span></button>
     </div>
   </header>
 
   <section id="entdecken" role="tabpanel" aria-labelledby="r-entdecken">
+    <!-- Updates (A6): neuere Releases installierter Apps, gefunden beim Öffnen oder bei der täglichen Prüfung -->
+    <div id="upd-hinweis" class="upd-hinweis" hidden>
+      <p id="upd-text" role="status"></p>
+      <button type="button" id="upd-ansehen" class="klein" data-t="upd.ansehen">Ansehen</button>
+    </div>
     <div class="suche">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg>
       <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false" data-t-placeholder="store.suchen" data-t-label="store.suchen">

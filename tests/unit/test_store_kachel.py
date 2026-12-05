@@ -37,6 +37,9 @@ def neuer_store(tmp, uhr=None, mono=None):
     return S.Store(FakeGitHub(), apps, os.path.join(tmp, "state", "laden"), **kw)
 
 
+OHNE_ANFRAGE = {"text": None, "repo": None, "apps": 0, "updates": 0}    # apps, updates: Stände (A6)
+
+
 class Anfrage(unittest.TestCase):
     """store.oeffnen legt fest, was die Kachel zeigen soll; die Seite holt es per Long-Poll."""
 
@@ -47,12 +50,12 @@ class Anfrage(unittest.TestCase):
         self.store = neuer_store(self.tmp, mono=lambda: self.jetzt[0])
 
     def test_anfang_ohne_anfrage(self):
-        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), {"nr": 0, "text": None, "repo": None})
+        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), dict(OHNE_ANFRAGE, nr=0))
 
     def test_text_und_repo(self):
         r = self.store.anfrage_zeigen(text="  Rechner   App ")
         self.assertEqual(r, {"nr": 1, "text": "Rechner App", "repo": None})
-        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), r)
+        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), dict(r, apps=0, updates=0))
         r = self.store.anfrage_zeigen(repo="https://github.com/Besitzer/Mein-Repo.git")
         self.assertEqual(r, {"nr": 2, "text": None, "repo": "Besitzer/Mein-Repo"})
         r = self.store.anfrage_zeigen(repo="github.com/a/b/releases")        # ohne https://
@@ -71,7 +74,7 @@ class Anfrage(unittest.TestCase):
         self.jetzt[0] += S.ANFRAGE_FRISCH - 1
         self.assertEqual(self.store.anfrage_warten(-1, timeout=0)["text"], "rechner")     # kam mit dem Öffnen
         self.jetzt[0] += 2
-        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), {"nr": 1, "text": None, "repo": None})
+        self.assertEqual(self.store.anfrage_warten(-1, timeout=0), dict(OHNE_ANFRAGE, nr=1))
         # Eine offene Seite (seit >= 0) bekommt neue Anfragen immer
         self.store.anfrage_zeigen(text="notizen")
         self.jetzt[0] += 1000
@@ -80,7 +83,7 @@ class Anfrage(unittest.TestCase):
     def test_ohne_inhalt_nichts_neues(self):
         self.store.anfrage_zeigen(text="rechner")
         self.assertEqual(self.store.anfrage_zeigen(), {"nr": 2, "text": None, "repo": None})
-        self.assertEqual(self.store.anfrage_warten(1, timeout=0), {"nr": 2, "text": None, "repo": None})
+        self.assertEqual(self.store.anfrage_warten(1, timeout=0), dict(OHNE_ANFRAGE, nr=2))
 
     def test_long_poll_wacht_auf(self):
         erg = []
@@ -89,7 +92,7 @@ class Anfrage(unittest.TestCase):
         time.sleep(0.1)
         self.store.anfrage_zeigen(text="karte")
         t.join(3)
-        self.assertEqual(erg, [{"nr": 1, "text": "karte", "repo": None}])
+        self.assertEqual(erg, [dict(OHNE_ANFRAGE, nr=1, text="karte")])
         start = time.monotonic()
         self.assertEqual(self.store.anfrage_warten(1, timeout=0.2)["nr"], 1)              # nichts Neues: Zeit um
         self.assertGreaterEqual(time.monotonic() - start, 0.15)
@@ -179,7 +182,7 @@ class Kachel(Base):
         self.reg.call("app.oeffnen", {"name": "store"})
         self.map_all()
         self.assertEqual(len(self.store_kacheln()), 1)
-        self.assertEqual(self.store.anfrage_warten(1, timeout=0), {"nr": 2, "text": None, "repo": "a/b"})
+        self.assertEqual(self.store.anfrage_warten(1, timeout=0), dict(OHNE_ANFRAGE, nr=2, repo="a/b"))
 
     def test_ohne_store_501(self):
         reg = commands.build(self.core, None, None)
@@ -212,16 +215,23 @@ class Rolle(Base):
 
     def test_rolle_und_befehle(self):
         self.assertIn("store", ROLES)
-        self.assertEqual(STORE_BEFEHLE, {"store.suchen", "store.details", "app.installieren", "app.zuruecksetzen",
-                                         "app.entfernen", "app.oeffnen"})
+        self.assertEqual(STORE_BEFEHLE, {"store.suchen", "store.details", "store.updates", "app.installieren",
+                                         "app.zuruecksetzen", "app.entfernen", "app.oeffnen"})
         alle = {b["name"] for b in self.api.reg.list()}
         self.assertLessEqual(STORE_BEFEHLE, alle)
 
     def test_darf(self):
         self.assertEqual(self.st("GET", "/api/apps")[0], 200)
         st, out = self.st("GET", "/api/store/anfrage", query={"seit": "-1"})
-        self.assertEqual((st, out), (200, {"nr": 0, "text": None, "repo": None}))
+        self.assertEqual((st, out), (200, dict(OHNE_ANFRAGE, nr=0)))
         self.assertEqual(self.st("GET", "/api/store/anfrage", query={"seit": "x"})[0], 400)
+        # A6: Stand der Seite (apps, updates) – weicht er ab, sofort zurück; sonst Zahlen oder 400
+        start = time.monotonic()
+        st, out = self.st("GET", "/api/store/anfrage", query={"seit": "0", "apps": "5", "updates": "0"})
+        self.assertEqual((st, out["apps"], out["updates"]), (200, 0, 0))
+        self.assertLess(time.monotonic() - start, 1)
+        for q in ({"seit": "0", "apps": "x"}, {"seit": "0", "updates": ""}, {"seit": "0", "apps": "1.5"}):
+            self.assertEqual(self.st("GET", "/api/store/anfrage", query=q)[0], 400, q)
         self.assertEqual(self.st("POST", "/api/befehle/app.oeffnen", {"name": "store"})[0], 200)
         # Befehle des Stores sind erlaubt (Fehler kommen vom Store, nicht 403)
         self.assertEqual(self.st("POST", "/api/befehle/app.entfernen", {"name": "gibt-es-nicht"})[0], 404)

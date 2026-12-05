@@ -1,7 +1,11 @@
 "use strict";
-// App-Store (A5): System-Kachel mit eigenem Token (Rolle "store"). Darf nur die installierten Apps lesen (GET /api/apps,
+// App-Store (A5, A6): System-Kachel mit eigenem Token (Rolle "store"). Darf nur die installierten Apps lesen (GET /api/apps,
 // Symbole), die Anfrage aus store.oeffnen abholen (Long-Poll GET /api/store/anfrage) und die Befehle aus
 // server.STORE_BEFEHLE ausführen. Nur der Daemon spricht mit GitHub.
+// Updates (A6): beim Öffnen und beim Reiter „Installiert“ sieht der Daemon nach (store.updates pruefen=ja, Antworten
+// von GitHub 10 Minuten zwischengespeichert), dazu einmal täglich von selbst. Installiert wird erst nach der Bestätigung.
+// Ändern sich die installierten Apps (auch von außen: onectl, Leiste) oder gibt es eine neue Prüfung, weckt der
+// Long-Poll die Seite: Liste und Karten zeigen nie einen veralteten Stand.
 // Alles von GitHub (Namen, Beschreibungen, Lizenzen, Gründe, Domains) ist nicht vertrauenswürdig: Es kommt nur als
 // Text auf die Seite (createElement + Textknoten), nie als HTML. READMEs zeigt der Store nicht.
 (function () {
@@ -58,9 +62,16 @@
     "store.abbrechen": "Abbrechen",
     "m.installiert": "„{name}“ {v} installiert", "m.aktualisiert": "„{name}“ ist jetzt Version {v}",
     "m.entfernt": "„{name}“ entfernt", "m.zurueck": "„{name}“ ist jetzt Version {v}",
+    "m.geaendert": "Die installierten Apps haben sich inzwischen geändert – bitte noch einmal ansehen.",
     "meine.leer": "Noch keine Apps installiert.", "meine.fehler": "Liste der Apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "vorher {v}", "meine.zurueck": "Zurück auf {v}",
     "meine.entfernen": "Entfernen", "meine.oeffnen": "Öffnen",
+    "meine.update": "Update verfügbar: Version {v}",
+    "meine.update_nicht": "Neues Release {tag} lässt sich nicht installieren: {grund}",
+    "upd.hinweis_1": "Update für „{name}“: Version {v}", "upd.hinweis": "Updates für {n} Apps",
+    "upd.ansehen": "Ansehen", "upd.verfuegbar": "Update verfügbar", "upd.sucht": "Sieht nach Updates …",
+    "upd.geprueft": "Nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
+    "upd.fehler": "Updates: {text}",
     "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} Byte",
     "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
   }, {
@@ -110,9 +121,16 @@
     "store.abbrechen": "Cancel",
     "m.installiert": "“{name}” {v} installed", "m.aktualisiert": "“{name}” is now version {v}",
     "m.entfernt": "“{name}” removed", "m.zurueck": "“{name}” is now version {v}",
+    "m.geaendert": "The installed apps have changed in the meantime – please take another look.",
     "meine.leer": "No apps installed yet.", "meine.fehler": "List of apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "previous {v}", "meine.zurueck": "Back to {v}",
     "meine.entfernen": "Remove", "meine.oeffnen": "Open",
+    "meine.update": "Update available: version {v}",
+    "meine.update_nicht": "New release {tag} cannot be installed: {grund}",
+    "upd.hinweis_1": "Update for “{name}”: version {v}", "upd.hinweis": "Updates for {n} apps",
+    "upd.ansehen": "Show", "upd.verfuegbar": "Update available", "upd.sucht": "Checking for updates …",
+    "upd.geprueft": "Checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
+    "upd.fehler": "Updates: {text}",
     "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} bytes",
     "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
   });
@@ -155,6 +173,10 @@
     const d = new Date(iso);
     return isNaN(d) ? "" : d.toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
+  function zeitpunkt(iso) {
+    const d = new Date(iso);
+    return isNaN(d) ? "" : d.toLocaleString(window.Texte.locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
   function groesse(n) {
     if (n >= 1024 * 1024) return T("einheit.mb", { n: (n / 1048576).toLocaleString(window.Texte.locale(), { maximumFractionDigits: 1 }) });
     if (n >= 1024) return T("einheit.kb", { n: Math.ceil(n / 1024) });
@@ -192,49 +214,124 @@
   }
 
   // --- Installierte Apps --------------------------------------------------------------------------------------
-  let meine = [];                   // GET /api/apps: [{name, titel, repo, version, tag, vorher, domains}]
+  let meine = [], meineFehler = "";  // GET /api/apps: [{name, titel, repo, version, tag, vorher, domains}]
   async function meineLaden() {
     try {
       const r = await api("GET", "/api/apps");
       meine = r.apps || [];
-      $("status-meine").textContent = r.fehler ? T("meine.fehler", { text: r.fehler }) : "";
+      meineFehler = r.fehler ? T("meine.fehler", { text: r.fehler }) : "";
     } catch (e) {
-      $("status-meine").textContent = T("meine.fehler", { text: e.message });
+      meineFehler = T("meine.fehler", { text: e.message });
     }
     $("anzahl").textContent = meine.length ? String(meine.length) : "";
+    statusMeine();
     meineZeichnen();
     return meine;
   }
   const meineApp = (repo) => meine.find((a) => a.repo.toLowerCase() === repo.toLowerCase()) || null;
+  function meineKnopf(name, aktion) {               // Knopf einer Zeile („oeffnen“, „aktualisieren“ …)
+    const li = Array.from($("meine").children).find((x) => x.dataset.app === name);
+    return li ? li.querySelector('[data-aktion="' + aktion + '"]') : null;
+  }
 
   function meineZeichnen() {
     const ul = $("meine");
     // Fokus auf einem Knopf der Liste bleibt beim Neuzeichnen (gleiche App, gleicher Knopf)
     const f = document.activeElement, li0 = f && ul.contains(f) ? f.closest("li") : null;
-    const fokus = li0 ? [li0.dataset.app, Array.from(li0.querySelectorAll("button")).indexOf(f)] : null;
+    const fokus = li0 && f.dataset.aktion ? [li0.dataset.app, f.dataset.aktion] : null;
     ul.replaceChildren();
     if (!meine.length) {
       ul.appendChild(el("li", { className: "leer-hinweis" }, [T("meine.leer")]));
       return;
     }
+    const knopf = (aktion, klasse, text, fn) => {
+      const b = el("button", { type: "button", className: klasse, onclick: fn }, [text]);
+      b.dataset.aktion = aktion;
+      return b;
+    };
     meine.forEach((a) => {
       const sym = buchstabe(a.titel, a.repo);
       symbolLaden(sym, a.name, a.version);
-      const knoepfe = [el("button", { type: "button", className: "klein haupt", onclick: () => oeffnen(a.name) }, [T("meine.oeffnen")])];
-      if (a.vorher) knoepfe.push(el("button", { type: "button", className: "klein", onclick: (ev) => zurueckFragen(a, ev.currentTarget) }, [T("meine.zurueck", { v: a.vorher })]));
-      knoepfe.push(el("button", { type: "button", className: "klein gefahr", onclick: (ev) => entfernenFragen(a, ev.currentTarget) }, [T("meine.entfernen")]));
+      const u = updates[a.name], neu = !!(u && u.installierbar);
+      const knoepfe = [];
+      if (neu) knoepfe.push(knopf("aktualisieren", "klein haupt", T("store.aktualisieren", { v: u.manifest.version }), (ev) => updateFragen(u, ev.currentTarget)));
+      knoepfe.push(knopf("oeffnen", neu ? "klein" : "klein haupt", T("meine.oeffnen"), () => oeffnen(a.name)));
+      // „Zurück auf X“ entfällt, wenn X das angebotene Update ist (dasselbe Paket, nur getauscht)
+      if (a.vorher && !(neu && a.vorher === u.manifest.version)) {
+        knoepfe.push(knopf("zurueck", "klein", T("meine.zurueck", { v: a.vorher }), (ev) => zurueckFragen(a, ev.currentTarget)));
+      }
+      knoepfe.push(knopf("entfernen", "klein gefahr", T("meine.entfernen"), (ev) => entfernenFragen(a, ev.currentTarget)));
       const info = [a.repo, T("meine.version", { v: a.version })];
       if (a.vorher) info.push(T("meine.vorher", { v: a.vorher }));
-      const li = el("li", { className: "zeile" }, [sym,
-        el("div", { className: "text" }, [el("div", { className: "name" }, [a.titel]), el("div", { className: "repo" }, [info.join(" · ")])]),
-        el("div", { className: "knoepfe" }, knoepfe)]);
+      const text = [el("div", { className: "name" }, [a.titel]), el("div", { className: "repo" }, [info.join(" · ")])];
+      if (neu) text.push(el("div", { className: "upd-zeile" }, [T("meine.update", { v: u.manifest.version })]));
+      else if (u) text.push(el("div", { className: "upd-zeile nein" }, [T("meine.update_nicht", { tag: u.release.tag, grund: u.grund || "" })]));
+      const li = el("li", { className: "zeile" }, [sym, el("div", { className: "text" }, text), el("div", { className: "knoepfe" }, knoepfe)]);
       li.dataset.app = a.name;
       ul.appendChild(li);
       if (fokus && fokus[0] === a.name) {
-        const b = li.querySelectorAll("button")[fokus[1]];
+        const b = li.querySelector('[data-aktion="' + fokus[1] + '"]') || li.querySelector("button");
         if (b) b.focus();
       }
     });
+  }
+
+  // --- Updates (A6) ---------------------------------------------------------------------------------------------
+  // store.updates: {updates: [{name, repo, titel, installiert, release, manifest, installierbar, grund}], geprueft, nr,
+  // limit_warten?, fehler?} – nur, was neuer ist als die installierte Version.
+  // geprueft: letzte vollständige Prüfung; pruefStatus: {limit_warten} oder {fehler} der letzten Prüfung dieser Seite
+  // (bleibt bis zur nächsten); updatesNr: Nummer der Prüfung, die die Liste zeigt.
+  let updates = {}, geprueft = null, pruefStatus = null, updatesNr = -1, updatesSeq = 0, pruefenLaeuft = 0;
+  async function updatesLaden(pruefen) {
+    // Läuft schon eine Prüfung, prüft auch diese Abfrage: Der Daemon prüft nacheinander (der Zwischenspeicher spart
+    // GitHub), die Antwort kommt also nach der laufenden Prüfung. Eine reine Abfrage käme womöglich davor an und
+    // gälte (als letzte gestellte) statt des Ergebnisses der Prüfung.
+    pruefen = pruefen || pruefenLaeuft > 0;
+    const seq = ++updatesSeq;
+    if (pruefen) { pruefenLaeuft++; statusMeine(); }
+    try {
+      const r = await befehl("store.updates", pruefen ? { pruefen: "ja" } : {});
+      if (seq === updatesSeq) {                       // nur die zuletzt gestellte Abfrage gilt
+        updates = {};
+        (r.updates || []).forEach((u) => { updates[u.name] = u; });
+        updatesNr = r.nr;
+        geprueft = r.geprueft;
+        if (pruefen) pruefStatus = r.limit_warten ? { limit_warten: r.limit_warten } : r.fehler ? { fehler: r.fehler } : null;
+      }
+    } catch (e) {
+      if (seq === updatesSeq) pruefStatus = { fehler: e.message };
+    } finally {
+      if (pruefen) pruefenLaeuft--;
+    }
+    updatesZeigen();
+  }
+  function updatesZeigen() {
+    const neu = Object.values(updates).filter((u) => u.installierbar);
+    $("upd-punkt").hidden = !neu.length;
+    if (neu.length === 1) $("upd-text").textContent = T("upd.hinweis_1", { name: neu[0].titel, v: neu[0].manifest.version });
+    else if (neu.length) $("upd-text").textContent = T("upd.hinweis", { n: neu.length });
+    // Verschwindet der Hinweis mit dem Fokus darauf (Update von außen installiert): Fokus ins Suchfeld
+    if (!neu.length && $("upd-hinweis").contains(document.activeElement)) $("q").focus();
+    $("upd-hinweis").hidden = !neu.length;
+    statusMeine();
+    meineZeichnen();
+  }
+  function statusMeine() {
+    const teile = meineFehler ? [meineFehler] : [];
+    if (pruefenLaeuft > 0) teile.push(T("upd.sucht"));
+    else if (pruefStatus && pruefStatus.fehler) teile.push(T("upd.fehler", { text: pruefStatus.fehler }));
+    else if (pruefStatus && pruefStatus.limit_warten) teile.push(T("upd.limit", { zeit: dauer(pruefStatus.limit_warten) }));
+    else if (geprueft && meine.length) teile.push(T("upd.geprueft", { zeit: zeitpunkt(geprueft) }));
+    $("status-meine").textContent = teile.join(" · ");
+  }
+  $("upd-ansehen").addEventListener("click", () => {
+    reiter("installiert");
+    const b = $("meine").querySelector('[data-aktion="aktualisieren"]');
+    if (b) b.focus();
+  });
+  function updateFragen(u, knopf) {
+    installierenFragen({ repo: u.repo, kennung: u.name, name: u.titel, manifest: u.manifest, release: u.release,
+      installiert: u.installiert, bekannt: null, archiviert: false }, knopf, () => meineKnopf(u.name, "oeffnen"));
   }
 
   async function oeffnen(name) {
@@ -248,7 +345,7 @@
     $("r-installiert").setAttribute("aria-checked", String(!ent));
     $("entdecken").hidden = !ent;
     $("installiert").hidden = ent;
-    if (!ent) meineLaden();
+    if (!ent) { meineLaden(); updatesLaden(true); }
   }
   $("r-entdecken").addEventListener("click", () => { reiter("entdecken"); $("q").focus(); });
   $("r-installiert").addEventListener("click", () => reiter("installiert"));
@@ -297,16 +394,19 @@
     const li = el("li", { className: "karte" }, [sym, inhalt]);
     li.dataset.repo = t.repo;
     // Knöpfe: Installieren nur bei gültigem Release und Manifest; installiert: Öffnen (und ein neueres Release)
+    const knopf = (name, klasse, text, fn) => {
+      const b = aktion.appendChild(el("button", { type: "button", className: klasse, onclick: fn }, [text]));
+      b.dataset.aktion = name;
+    };
     if (t.installiert) {
-      aktion.appendChild(el("button", { type: "button", className: "haupt", onclick: () => oeffnen(t.kennung) }, [T("store.oeffnen")]));
-      if (t.installierbar && t.release && t.release.tag !== t.installiert.tag) {
-        aktion.appendChild(el("button", { type: "button", onclick: (ev) => installierenFragen(t, ev.currentTarget) },
-          [T("store.aktualisieren", { v: t.manifest.version })]));
+      knopf("oeffnen", "haupt", T("store.oeffnen"), () => oeffnen(t.kennung));
+      if (t.update && t.installierbar && t.release) {
+        knopf("aktualisieren", "", T("store.aktualisieren", { v: t.manifest.version }), (ev) => installierenFragen(t, ev.currentTarget));
       }
     } else if (t.installierbar) {
-      aktion.appendChild(el("button", { type: "button", className: "haupt", onclick: (ev) => installierenFragen(t, ev.currentTarget) }, [T("store.installieren")]));
+      knopf("installieren", "haupt", T("store.installieren"), (ev) => installierenFragen(t, ev.currentTarget));
     } else if (t.installierbar === null || t.installierbar === undefined) {
-      aktion.appendChild(el("button", { type: "button", onclick: () => pruefen(t.repo) }, [T("store.pruefen")]));
+      knopf("pruefen", "", T("store.pruefen"), () => pruefen(t.repo));
     }
     if (!aktion.childNodes.length) aktion.remove();
     return li;
@@ -329,10 +429,27 @@
     else treffer.unshift(t);
     const neu = karte(t);
     const alt = Array.from($("treffer").children).find((li) => li.dataset.repo && li.dataset.repo.toLowerCase() === t.repo.toLowerCase());
+    // Fokus auf der alten Karte (z. B. neu gezeichnet nach einer Änderung von außen): derselbe Knopf auf der neuen
+    const f = document.activeElement, fokus = alt && f && alt.contains(f) ? (f.dataset.aktion || "") : null;
     if (alt) alt.replaceWith(neu);
     else $("treffer").prepend(neu);
+    if (fokus !== null) {
+      const b = (fokus && neu.querySelector('[data-aktion="' + fokus + '"]')) || neu.querySelector("button");
+      if (b) b.focus();
+    }
     fussZeigen();
     return neu;
+  }
+  // Karte nach einer Änderung in dieser Kachel (installiert, aktualisiert, zurück, entfernt): Stand aus meine und
+  // updates, ohne GitHub zu fragen. Nicht angezeigt: nichts zu tun.
+  function karteNeu(repo) {
+    const t = treffer.find((x) => x.repo.toLowerCase() === repo.toLowerCase());
+    if (!t) return null;
+    const a = meineApp(repo), u = a ? updates[a.name] : null;
+    return ersetzen(Object.assign({}, t, {
+      installiert: a ? { version: a.version, tag: a.tag } : null,
+      update: !!(u && u.installierbar && t.release && u.release.tag === t.release.tag),
+    }));
   }
   function leer(titel, text) {
     $("treffer").replaceChildren(el("li", { className: "leer-hinweis" }, [el("strong", {}, [titel]), text]));
@@ -483,10 +600,21 @@
   }
   function dialogZu() {
     if (!dialogOffen) return;
-    const zurueck = dialogOffen.zurueck;
+    const zurueck = wiederfinden(dialogOffen.zurueck);
     dialogOffen = null;
     $("schleier").hidden = true;
-    if (zurueck && zurueck.isConnected) zurueck.focus();
+    if (zurueck) zurueck.focus();
+  }
+  // Ein Knopf, der inzwischen neu gezeichnet wurde (Liste nach einer Prüfung, Karte nach einer Änderung): derselbe
+  // Knopf (data-aktion) in derselben Zeile (App) oder Karte (Repo); sonst deren erster Knopf.
+  function wiederfinden(e) {
+    if (!e || e.isConnected) return e || null;
+    const li = e.closest("li"), aktion = e.dataset.aktion;
+    let neu = null;
+    if (li && li.dataset.app) neu = Array.from($("meine").children).find((x) => x.dataset.app === li.dataset.app);
+    else if (li && li.dataset.repo) neu = Array.from($("treffer").children).find((x) => x.dataset.repo === li.dataset.repo);
+    if (!neu) return null;
+    return (aktion && neu.querySelector('[data-aktion="' + aktion + '"]')) || neu.querySelector("button");
   }
   $("d-nein").addEventListener("click", () => { if (dialogOffen && !$("d-nein").disabled) dialogZu(); });
   $("d-ja").addEventListener("click", async () => {
@@ -498,7 +626,7 @@
     try {
       const naechster = await d.aktion();
       if (dialogOffen === d) {
-        if (naechster && naechster.isConnected) d.zurueck = naechster;
+        if (naechster) d.zurueck = naechster;            // inzwischen neu gezeichnet: wiederfinden sucht es
         dialogZu();
       }
     } catch (e) {
@@ -537,7 +665,8 @@
     return el("dd", {}, [ul]);
   }
 
-  function installierenFragen(t, knopf) {
+  // danach (optional): nach dem Installieren, gibt das Element für den Fokus zurück (sonst „Öffnen“ auf der Karte)
+  function installierenFragen(t, knopf, danach) {
     const m = t.manifest, rel = t.release;
     const update = !!t.installiert;
     const vorher = update ? meineApp(t.repo) : null;
@@ -545,7 +674,8 @@
     const geaendert = !!alteDomains && (alteDomains.length !== m.domains.length || m.domains.some((d) => !alteDomains.includes(d)));
     const relText = [rel.tag, rel.titel && rel.titel !== rel.tag ? "„" + rel.titel + "“" : "", rel.veroeffentlicht ? datum(rel.veroeffentlicht) : ""].filter(Boolean).join(" · ");
     const hinweise = [];
-    if (!t.bekannt) hinweise.push(el("p", { className: "hinweis gefahr" }, [T("d.unbekannt")]));
+    // Unbekannte Quelle: beim ersten Installieren (ein Update kommt aus demselben, schon bestätigten Repo)
+    if (!update && !t.bekannt) hinweise.push(el("p", { className: "hinweis gefahr" }, [T("d.unbekannt")]));
     if (geaendert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.domains_geaendert")]));
     if (t.archiviert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.archiviert")]));
     if (m.wasm) hinweise.push(el("p", { className: "hinweis" }, [T("d.wasm")]));
@@ -564,8 +694,9 @@
         const erg = await befehl("app.installieren", { repo: t.repo, release: rel.tag, sha256: rel.paket.sha256 });
         melden(T(update ? "m.aktualisiert" : "m.installiert", { name: erg.titel || m.name, v: erg.version }));
         await meineLaden();
-        const neu = Object.assign({}, t, { installiert: { version: erg.version, tag: rel.tag } });
-        return hauptknopf(ersetzen(neu));       // Fokus danach auf „Öffnen“
+        await updatesLaden(false);
+        const karte = karteNeu(t.repo);
+        return danach ? danach(erg) : hauptknopf(karte);        // Fokus danach auf „Öffnen“
       },
     });
   }
@@ -579,8 +710,8 @@
         await befehl("app.entfernen", { name: a.name });
         melden(T("m.entfernt", { name: a.titel }));
         await meineLaden();
-        const t = treffer.find((x) => x.repo.toLowerCase() === a.repo.toLowerCase());
-        if (t) ersetzen(Object.assign({}, t, { installiert: null }));
+        await updatesLaden(false);
+        karteNeu(a.repo);
         return $("meine").querySelector("button") || $("r-installiert");
       },
     });
@@ -592,31 +723,51 @@
       angaben: [[T("d.quelle"), "github.com/" + a.repo]],
       ja: T("d.ja_zurueck"), laeuft: T("store.laedt"), zurueck: knopf,
       aktion: async () => {
-        const erg = await befehl("app.zuruecksetzen", { name: a.name });
+        // Nur auf die angezeigte Version (sonst 409 stale: inzwischen von außen geändert)
+        const erg = await befehl("app.zuruecksetzen", { name: a.name, version: a.vorher });
         melden(T("m.zurueck", { name: a.titel, v: erg.version }));
         await meineLaden();
-        const t = treffer.find((x) => x.repo.toLowerCase() === a.repo.toLowerCase());
-        const jetzt = meineApp(a.repo);
-        if (t && jetzt) ersetzen(Object.assign({}, t, { installiert: { version: jetzt.version, tag: jetzt.tag } }));
-        const li = $("meine").querySelector('[data-app="' + a.name + '"]');
-        return li ? li.querySelector("button") : null;
+        await updatesLaden(false);
+        karteNeu(a.repo);
+        return meineKnopf(a.name, "oeffnen");
       },
     });
   }
 
-  // --- Anfrage aus store.oeffnen (zentrale Suche „Im App-Store suchen“): Long-Poll ----------------------------------
-  // Antwort {nr, text, repo}; nach 25 s ohne neue Anfrage kommt dieselbe nr zurück – dann nichts tun.
+  // Store nach vorn geholt oder Apps von außen geändert: Liste, Updates und Karten neu (pruefen: auch bei GitHub
+  // nachsehen, zwischengespeichert)
+  async function allesNeu(pruefen) {
+    await meineLaden();
+    await updatesLaden(pruefen);
+    treffer.slice().forEach((t) => karteNeu(t.repo));
+  }
+
+  // --- Long-Poll: Anfrage aus store.oeffnen (zentrale Suche, Leiste), Änderungen an Apps und Updates -----------------
+  // Antwort {nr, text, repo, apps, updates}. Die Seite schickt mit, welchen Stand sie kennt (apps: installierte Apps,
+  // updates: Nummer der letzten Prüfung); der Daemon antwortet, sobald es eine neue Anfrage gibt oder sich etwas
+  // geändert hat, sonst nach 25 s mit demselben Stand – dann nichts tun.
   async function anfrageSchleife() {
-    let seit = -1;
+    let seit = -1, apps = null, upd = null;
     for (;;) {
       let r;
       try {
-        r = await api("GET", "/api/store/anfrage?seit=" + seit);
+        r = await api("GET", "/api/store/anfrage?seit=" + seit + (apps === null ? "" : "&apps=" + apps) +
+          (upd === null ? "" : "&updates=" + upd));
       } catch (e) {
         if (suchNr === 0) suchen("");       // Anfang auch ohne Anfrage (z. B. Daemon gerade neu gestartet)
         await pause(2000);
         continue;
       }
+      const neu = seit >= 0 && r.nr > seit;            // store.oeffnen bei offener Kachel: nach vorn geholt
+      const geaendert = apps !== null && r.apps !== apps;
+      // Ein offener Dialog zeigt dann womöglich Veraltetes (eine laufende Aktion bleibt offen: ihre eigene Änderung)
+      if (geaendert && dialogOffen && !$("d-nein").disabled) { dialogZu(); melden(T("m.geaendert")); }
+      if (neu || geaendert) allesNeu(neu);
+      // Der Daemon hat inzwischen nach Updates gesehen (z. B. die tägliche Prüfung): Liste neu holen (ohne GitHub).
+      // Eine eigene Prüfung, die noch läuft, bringt die Liste ohnehin mit.
+      else if (upd !== null && r.updates !== upd && r.updates !== updatesNr && pruefenLaeuft === 0) updatesLaden(false);
+      apps = typeof r.apps === "number" ? r.apps : null;
+      upd = typeof r.updates === "number" ? r.updates : null;
       if ((seit < 0 || r.nr > seit) && (r.repo || r.text)) {
         if (dialogOffen && !$("d-nein").disabled) dialogZu();   // eine laufende Installation bleibt offen
         reiter("entdecken");
@@ -638,7 +789,7 @@
     }
   }
 
-  meineLaden();
+  meineLaden().then(() => updatesLaden(true));       // beim Öffnen nach Updates sehen
   anfrageSchleife();
-  window.addEventListener("focus", () => { if (!$("installiert").hidden) meineLaden(); });
+  window.addEventListener("focus", () => { if (!$("installiert").hidden) { meineLaden(); updatesLaden(true); } });
 })();

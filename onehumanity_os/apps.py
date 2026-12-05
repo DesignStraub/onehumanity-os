@@ -166,9 +166,10 @@ def entfernen(core, name):
     return erg
 
 
-def zuruecksetzen(core, name):
-    """Vorherige Version wieder aktuell machen; eine offene Kachel startet am selben Platz neu."""
-    erg = _installiert(core).zuruecksetzen(name)
+def zuruecksetzen(core, name, version=None):
+    """Vorherige Version wieder aktuell machen; eine offene Kachel startet am selben Platz neu. version: nur, wenn
+    die vorherige Version diese ist."""
+    erg = _installiert(core).zuruecksetzen(name, version)
     erg["neu_gestartet"] = core.app_neu_starten(name)
     core.notify()
     return erg

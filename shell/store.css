@@ -1,6 +1,9 @@
-/* App-Store (A5): Kopf mit Reitern, darunter Suche und Treffer als Karten bzw. die installierten Apps.
-   Grundlage: basis.css. Breit: Karten in Spalten; schmal (< 560 px): eine Spalte, Dialog ohne Tabelle. */
+/* App-Store (A5, A6): Kopf mit Reitern, darunter Suche und Treffer als Karten bzw. die installierten Apps.
+   Grundlage: basis.css. Breit: Karten in Spalten; schmal (< 560 px): eine Spalte, Dialog ohne Tabelle.
+   Updates (A6) in Blau: Punkt am Reiter „Installiert“, Hinweis über der Suche, Zeile bei der App. */
+:root { --upd: #409cff; }
 body { overflow: hidden; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 #app { display: flex; flex-direction: column; height: 100%; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .leise { color: var(--dim); }
@@ -12,8 +15,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 }
 #kopf h1 { font-size: 22px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 .anzahl:not(:empty) { margin-left: 6px; opacity: .7; font-variant-numeric: tabular-nums; }
+.upd-punkt { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--upd);
+  vertical-align: 1px; }
+.upd-punkt[hidden] { display: none; }
 
 section { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 22px 28px; }
+
+/* --- Hinweis auf Updates (A6) ------------------------------------------------------ */
+.upd-hinweis {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; padding: 9px 10px 9px 14px;
+  border-radius: var(--r); background: rgba(64, 156, 255, .13); color: #d6e9ff;
+}
+.upd-hinweis[hidden] { display: none; }
+.upd-hinweis p { flex: 1 1 220px; overflow-wrap: anywhere; }
+.upd-hinweis button { background: rgba(64, 156, 255, .22); color: #fff; }
+.upd-hinweis button:hover { background: rgba(64, 156, 255, .34); }
 
 /* --- Suche und Repo-Adresse ------------------------------------------------------- */
 .suche { position: relative; display: flex; align-items: center; }
@@ -87,6 +103,8 @@ section { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 22px 28px; }
 .zeile .sym { width: 40px; height: 40px; border-radius: 10px; font-size: 18px; flex: none; }
 .zeile .text { flex: 1; min-width: 0; }
 .zeile .knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.upd-zeile { margin-top: 3px; font-size: 12px; color: var(--upd); overflow-wrap: anywhere; }
+.upd-zeile.nein { color: var(--dim); }
 
 /* --- Dialog ------------------------------------------------------------------- */
 #schleier {

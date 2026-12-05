@@ -158,6 +158,7 @@ class InstallierteApps:
         self._apps = {}              # Kennung -> Eintrag (wie in apps.json)
         self._belegt = set()         # Kennungen, an denen gerade installiert oder entfernt wird
         self.stand = 0               # zählt jede Änderung (Suche und Raster zeichnen dann neu)
+        self._beobachter = []        # nach jeder Änderung gerufen (beobachten)
         for d in (self.wurzel, self.daten_wurzel):
             os.makedirs(d, mode=0o700, exist_ok=True)
             os.chmod(d, 0o700)
@@ -198,6 +199,16 @@ class InstallierteApps:
             os.fsync(f.fileno())
         os.replace(tmp, self.pfad)
         self.stand += 1
+        for fn in self._beobachter:
+            try:
+                fn()
+            except Exception:                    # gespeichert ist schon: ein Beobachter darf das nicht kippen
+                log.exception("Beobachter nach Änderung an %s", DATEI)
+
+    def beobachten(self, fn):
+        """fn() nach jeder Änderung rufen (z. B. weckt der Store seine Seite). fn läuft unter dem Lock dieser Liste:
+        nur kurz, und nichts von hier aufrufen."""
+        self._beobachter.append(fn)
 
     def _aendern(self, kennung, eintrag):
         """Eintrag setzen (None = entfernen) und speichern; schlägt das Speichern fehl, bleibt alles wie vorher."""
@@ -415,14 +426,18 @@ class InstallierteApps:
             erg["fehler"] = fehler
         return erg
 
-    def zuruecksetzen(self, kennung):
-        """Vorherige Version wird wieder aktuell (und die aktuelle zur vorherigen: ein zweites Zurück geht vor)."""
+    def zuruecksetzen(self, kennung, version=None):
+        """Vorherige Version wird wieder aktuell (und die aktuelle zur vorherigen: ein zweites Zurück geht vor).
+        version: nur, wenn die vorherige Version diese ist (so gilt die Bestätigung genau für das Angezeigte)."""
         with self.lock:
             e = self._eintrag(kennung)
             if kennung in self._belegt:
                 raise ApiError(409, "app_busy", "An dieser App wird gerade gearbeitet – bitte gleich noch einmal")
             if e["vorher"] is None:
                 raise ApiError(409, "no_previous", "Keine vorherige Version von %s" % e["aktuell"]["manifest"]["name"])
+            if version is not None and _version(e["vorher"]) != version:
+                raise ApiError(409, "stale", "Inzwischen geändert: Die vorherige Version von %s ist %s, nicht %s" % (
+                    e["aktuell"]["manifest"]["name"], _version(e["vorher"]), version))
             self._aendern(kennung, dict(e, aktuell=e["vorher"], vorher=e["aktuell"]))
         log.info("App %s zurückgesetzt auf %s", kennung, _version(e["vorher"]))
         return {"name": kennung, "version": _version(e["vorher"]), "vorher": _version(e["aktuell"])}
