@@ -1,7 +1,8 @@
 """Letzter Zustand ("Zuletzt") und sicherer Start (E3).
 
 - Der Zustand (Layouts, Kacheln, URLs, Ausgaben) wird als Arbeitsraum `zuletzt.json`
-  gespeichert: atomar, höchstens einmal pro Sekunde, nur wenn er sich geändert hat.
+  gespeichert: atomar, höchstens einmal pro Sekunde, nur wenn er sich geändert hat. Beim sauberen
+  Beenden (SIGTERM) sichert der Daemon ihn sofort noch einmal, bevor er Kacheln und Sway beendet.
 - Beim Start wird er geladen. Fehlt eine Ausgabe, gilt die Stapel-Regel des Kerns.
 - Startzähler `start.json`: zählt Starts, die nicht stabil wurden. Stabil heißt: Die Shell hat
   die API erreicht und der Daemon läuft danach 30 s ohne Absturz. Ein sauberes Beenden
@@ -86,6 +87,10 @@ class Zuletzt:
         self._stop = threading.Event()
         self._last = None
         self._threads = []
+        # Sicherungsschleife und letztes Sichern beim Beenden schreiben nie zugleich; nach dem letzten Sichern
+        # (_zu) schreibt nichts mehr – die Schleife hätte womöglich einen älteren Stand.
+        self._schreib_lock = threading.Lock()
+        self._zu = False
 
     def _p(self, name):
         return os.path.join(self.dir, name)
@@ -155,14 +160,15 @@ class Zuletzt:
 
     def speichern(self):
         """Schreibt den aktuellen Zustand, wenn er sich geändert hat. -> True, wenn geschrieben."""
-        if not self.aktiv() or self.core.shutting_down:
-            return False
-        data = json.dumps(self.ws.export(), indent=2, ensure_ascii=False).encode("utf-8")
-        if data == self._last:
-            return False
-        _atomar(self._p(ZULETZT), data)
-        self._last = data
-        return True
+        with self._schreib_lock:
+            if self._zu or not self.aktiv() or self.core.shutting_down:
+                return False
+            data = json.dumps(self.ws.export(), indent=2, ensure_ascii=False).encode("utf-8")
+            if data == self._last:
+                return False
+            _atomar(self._p(ZULETZT), data)
+            self._last = data
+            return True
 
     def _speichern_loop(self):
         version = None
@@ -201,21 +207,33 @@ class Zuletzt:
         self._stop.set()
 
     def sauber_beenden(self):
-        """Sauberes Ende (kein Absturz): letzter Stand sichern, Zähler zurück. Vor core.shutdown().
-        Updater U3: dem Starter das saubere Ende melden, damit er diesen Start einer neuen Version nicht zählt. Nur
-        wenn die Shell die API erreicht hat – eine Version, deren Shell nie lädt, soll auch nach einem sauberen
-        Neustart als gescheitert zählen – und „stabil“ nicht schon gemeldet ist (dann endet die Probe ohnehin)."""
+        """Sauberes Ende (kein Absturz): letzten Stand sichern, Zähler zurück. Vor core.shutdown(), solange Sway und
+        alle Kacheln laufen (der Daemon beendet sie erst danach selbst; KillMode=mixed in den Units).
+        Updater U3: dann dem Starter das saubere Ende melden, damit er diesen Start einer neuen Version nicht zählt.
+        Nur wenn die Shell die API erreicht hat – eine Version, deren Shell nie lädt, soll auch nach einem sauberen
+        Neustart als gescheitert zählen – und „stabil“ nicht schon gemeldet ist (dann endet die Probe ohnehin).
+        -> True, wenn der Stand jetzt auf der Platte ist (eben geschrieben oder unverändert)."""
         self._stop.set()
+        gesichert = False
         try:
-            self.speichern()
+            if not self.aktiv() or self.core.shutting_down:
+                log.warning("Letzter Stand beim Beenden nicht gesichert: der Compositor läuft nicht mehr")
+            else:
+                geschrieben = self.speichern()
+                gesichert = True
+                log.info("Letzter Stand beim Beenden %s", "gesichert" if geschrieben else "unverändert")
         except (OSError, ApiError) as e:
             log.error("Zuletzt beim Beenden nicht gespeichert: %s", e)
+        finally:
+            with self._schreib_lock:
+                self._zu = True
         self._zaehler_null()
         if self.bei_sauber is not None and self.core.first_shell_request is not None and not self.stabil_gemeldet:
             try:
                 self.bei_sauber()
             except Exception as e:      # die Meldung an den Starter darf das Beenden nie stören
                 log.error("Meldung „sauber beendet“ fehlgeschlagen: %s", e)
+        return gesichert
 
     def state(self):
         """Für die Shell (extra_state["zuletzt"]): Hinweis + Knopf \"Letzten Zustand trotzdem laden\"."""

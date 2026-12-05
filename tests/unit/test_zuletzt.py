@@ -174,7 +174,7 @@ class MitKern(Base):
         z = self.z()
         z.beim_start()
         self.open("https://d.example/")
-        z.sauber_beenden()
+        self.assertTrue(z.sauber_beenden())
         self.assertEqual(self.zaehler(), 0)
         with open(self.datei(Z.ZULETZT)) as f:
             self.assertIn("https://d.example/", f.read())
@@ -199,6 +199,33 @@ class MitKern(Base):
         z.stabil_gemeldet = True
         z.sauber_beenden()
         self.assertEqual(aufrufe, [2])
+
+    def test_nach_dem_letzten_sichern_schreibt_nichts_mehr(self):
+        z = self.z()
+        self.open("https://a.example/")
+        self.assertTrue(z.sauber_beenden())
+        with open(self.datei(Z.ZULETZT)) as f:
+            vorher = f.read()
+        self.open("https://b.example/")
+        self.assertFalse(z.speichern())                     # die Schleife hätte womöglich einen älteren Stand
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertEqual(f.read(), vorher)
+
+    def test_sauber_beenden_ohne_compositor_sichert_nichts(self):
+        laeuft = [True]
+        z = self.z(aktiv=lambda: laeuft[0])
+        self.open("https://a.example/")
+        self.assertTrue(z.speichern())
+        with open(self.datei(Z.ZULETZT)) as f:
+            vorher = f.read()
+        laeuft[0] = False                                   # Sway ist weg, die Kacheln enden gerade
+        self.core.set_layout("OUT-1", "quarters")
+        with self.assertLogs("onehumanity_os.zuletzt", "WARNING") as cm:
+            self.assertFalse(z.sauber_beenden())
+        self.assertIn("Letzter Stand beim Beenden nicht gesichert", cm.output[0])
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertEqual(f.read(), vorher)                # der leere Zwischenstand überschreibt nichts
+        self.assertEqual(self.zaehler(), 0)                   # sauberes Ende: kein Fehlstart
 
 
 if __name__ == "__main__":
