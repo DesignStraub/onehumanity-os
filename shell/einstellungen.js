@@ -53,6 +53,22 @@
     "form.schwebend": "Schwebend", "form.breit": "Volle Breite",
     "sperre.text": "Schützt die offenen Kacheln, wenn du nicht am Gerät bist", "sperre.jetzt": "Jetzt sperren",
     "sperre.sperren": "Sperren",
+    "sperre.auto": "Automatisch sperren", "sperre.auto_text": "nach so vielen Minuten ohne Eingabe",
+    "sperre.nie": "Nie", "sperre.min": "{n} min", "sperre.passwort": "Passwort",
+    "sperre.pw_an": "Passwort ist gesetzt", "sperre.pw_an_text": "Zum Entsperren nötig",
+    "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
+    "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
+    "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
+    "sperre.pw_wirklich": "Wirklich entfernen?",
+    "sperre.pw_hilfe": "4 bis 128 Zeichen. Ein vergessenes Passwort lässt sich nur über die Geräteverwaltung zurücksetzen.",
+    "sperre.pw_kurz": "Das Passwort braucht mindestens 4 Zeichen", "sperre.pw_ungleich": "Die beiden neuen Passwörter sind verschieden",
+    "sperre.pw_alt_fehlt": "Bitte zuerst das bisherige Passwort eingeben", "sperre.pw_gesetzt": "Passwort gesetzt",
+    "sperre.pw_geaendert": "Passwort geändert", "sperre.pw_entfernt": "Passwort entfernt",
+    "sperre.hintergrund": "Hintergrund", "sperre.hg.schwarz": "Schwarz", "sperre.hg.nacht": "Nacht",
+    "sperre.hg.graphit": "Graphit", "sperre.hg.daemmerung": "Dämmerung", "sperre.hg.wald": "Wald", "sperre.hg.meer": "Meer",
+    "sperre.hg.bild": "Eigenes Bild", "sperre.eigenes": "Eigenes Bild aus Dateien",
+    "sperre.eigenes_text": "PNG, JPEG, GIF oder WebP bis 16 MB – wird kopiert", "sperre.keine_bilder": "Keine Bilder in Dateien",
+    "sperre.nehmen": "Übernehmen", "sperre.bild_gesetzt": "Bild übernommen",
     "energie.text": "Offene Kacheln kommen nach dem Start wieder", "energie.akku": "Akku",
     "energie.neustart": "Neu starten", "energie.aus": "Ausschalten", "energie.wirklich_neu": "Wirklich neu starten?",
     "energie.wirklich_aus": "Wirklich ausschalten?", "energie.laedt": "Lädt", "energie.voll": "Voll geladen",
@@ -112,6 +128,22 @@
     "ort.links": "Left", "ort.mitte": "Centre", "ort.rechts": "Right", "ort.aus": "Off",
     "form.schwebend": "Floating", "form.breit": "Full width",
     "sperre.text": "Protects your open tiles while you are away", "sperre.jetzt": "Lock now", "sperre.sperren": "Lock",
+    "sperre.auto": "Lock automatically", "sperre.auto_text": "after this many minutes without input",
+    "sperre.nie": "Never", "sperre.min": "{n} min", "sperre.passwort": "Password",
+    "sperre.pw_an": "Password is set", "sperre.pw_an_text": "Needed to unlock",
+    "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
+    "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
+    "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
+    "sperre.pw_wirklich": "Really remove?",
+    "sperre.pw_hilfe": "4 to 128 characters. A forgotten password can only be reset through device administration.",
+    "sperre.pw_kurz": "The password needs at least 4 characters", "sperre.pw_ungleich": "The two new passwords differ",
+    "sperre.pw_alt_fehlt": "Please enter the current password first", "sperre.pw_gesetzt": "Password set",
+    "sperre.pw_geaendert": "Password changed", "sperre.pw_entfernt": "Password removed",
+    "sperre.hintergrund": "Background", "sperre.hg.schwarz": "Black", "sperre.hg.nacht": "Night",
+    "sperre.hg.graphit": "Graphite", "sperre.hg.daemmerung": "Dusk", "sperre.hg.wald": "Forest", "sperre.hg.meer": "Ocean",
+    "sperre.hg.bild": "Own picture", "sperre.eigenes": "Own picture from Files",
+    "sperre.eigenes_text": "PNG, JPEG, GIF or WebP up to 16 MB – it is copied", "sperre.keine_bilder": "No pictures in Files",
+    "sperre.nehmen": "Use", "sperre.bild_gesetzt": "Picture applied",
     "energie.text": "Open tiles come back after a restart", "energie.akku": "Battery",
     "energie.neustart": "Restart", "energie.aus": "Shut down", "energie.wirklich_neu": "Really restart?",
     "energie.wirklich_aus": "Really shut down?", "energie.laedt": "Charging", "energie.voll": "Fully charged",
@@ -153,7 +185,7 @@
     ton: "ton lautstärke stumm sound volume mute audio",
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit background colour color accent focus gap brightness",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
-    sperre: "sperren sperrbildschirm passwort hintergrundbild bild lock password wallpaper image",
+    sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
     energie: "energie akku batterie neustart ausschalten power battery restart shut down",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region language keyboard timezone time",
     suche: "suche suchmaschine search engine duckduckgo google",
@@ -213,6 +245,7 @@
       else b.removeAttribute("aria-current");
     });
     $("inhalt").scrollTop = 0;
+    if (n === "sperre") bilderLaden(true);
     if (fokus) {
       const h = $("b-" + n).querySelector("h1");
       if (h) { h.tabIndex = -1; h.focus(); }
@@ -635,7 +668,97 @@
   $("leiste-zurueck").addEventListener("click", () => tun(() => befehl("leiste.zuruecksetzen"), T("leiste.zurueckgesetzt")));
 
   // --- Sperrbildschirm --------------------------------------------------------------------
+  let sperreBildNr = -1, sperreBildUrl = null, bilderZeit = 0;
+  function musterknopf(e) {
+    const m = el("span", { className: "muster" + (e.wert === "bild" ? "" : " hg-" + e.wert) });
+    if (e.wert === "bild") {
+      m.id = "sperre-muster-bild";
+      if (sperreBildUrl) m.style.backgroundImage = 'url("' + sperreBildUrl + '")';     // CSSOM (CSP)
+    }
+    const b = el("button", { title: e.titel }, [m, el("span", {}, [e.titel])]);
+    b.setAttribute("aria-label", e.titel);
+    return b;
+  }
+  // Vorschau des eigenen Bildes (blob:, vom eigenen fetch)
+  async function eigenesBildLaden(nr) {
+    sperreBildNr = nr;
+    try {
+      const r = await fetch("/api/sperre/bild", { headers: { "X-OneHumanity-Token": token }, cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const url = URL.createObjectURL(await r.blob());
+      if (sperreBildUrl) URL.revokeObjectURL(sperreBildUrl);
+      sperreBildUrl = url;
+      const m = $("sperre-muster-bild");
+      if (m) m.style.backgroundImage = 'url("' + url + '")';
+    } catch (e) {
+      sperreBildNr = -1;              // beim nächsten Laden noch einmal
+    }
+  }
+  // Bilder in ~/Dateien (nur sichtbar im Bereich; höchstens alle 15 s)
+  async function bilderLaden(sofort) {
+    if (!sofort && (aktiv !== "sperre" || Date.now() - bilderZeit < 15000)) return;
+    bilderZeit = Date.now();
+    try {
+      const r = await api("GET", "/api/einstellungen/bilder");
+      const liste = r.bilder.map((b) => ({ wert: b.ordner + "/" + b.name, titel: b.ordner + " / " + b.name }));
+      const leer = !liste.length;
+      if (leer) liste.push({ wert: "", titel: T("sperre.keine_bilder") });
+      const jetzt = $("sperre-bilder").value;
+      auswahl("sperre-bilder", liste, liste.some((x) => x.wert === jetzt) ? jetzt : liste[0].wert);
+      $("sperre-bilder").disabled = leer;
+      $("sperre-bild-nehmen").disabled = leer;
+    } catch (e) { /* nächster Versuch beim nächsten Laden */ }
+  }
+  function renderSperre(z) {
+    const s = z.sperre;
+    if (!s) return;
+    $("st-sperre").textContent = s.passwort ? T("st.an") : T("st.aus");
+    $("sperre-fehler").hidden = !s.fehler;
+    $("sperre-fehler").textContent = s.fehler || "";
+    knopfgruppe("sperre-auto", s.auto_werte.map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
+      s.auto, textknopf, (e) => tun(() => befehl("sperre.automatisch", { minuten: e.wert }), T("sperre.auto") + ": " + e.titel));
+    $("pw-punkt").classList.toggle("an", s.passwort);
+    $("pw-status").textContent = T(s.passwort ? "sperre.pw_an" : "sperre.pw_aus");
+    $("pw-text").textContent = T(s.passwort ? "sperre.pw_an_text" : "sperre.pw_aus_text");
+    $("pw-alt").hidden = !s.passwort;
+    $("pw-entfernen").hidden = !s.passwort;
+    if (!$("pw-setzen").classList.contains("bestaetigen")) {
+      $("pw-setzen").dataset.t = s.passwort ? "sperre.pw_aendern" : "sperre.pw_setzen";
+      $("pw-setzen").textContent = T($("pw-setzen").dataset.t);
+    }
+    const hg = s.hintergruende.map((n) => ({ wert: n, titel: T("sperre.hg." + n) }));
+    if (s.bild) hg.push({ wert: "bild", titel: T("sperre.hg.bild") });
+    knopfgruppe("sperre-hg", hg, s.hintergrund, musterknopf, (e) => {
+      if (e.wert !== "bild") tun(() => befehl("sperre.hintergrund", { name: e.wert }), T("sperre.hintergrund") + ": " + e.titel);
+    });
+    if (s.bild && s.bild_nr !== sperreBildNr) eigenesBildLaden(s.bild_nr);
+    bilderLaden(false);
+  }
   $("sperre-jetzt").addEventListener("click", () => tun(() => befehl("sperre.sperren")));
+  $("pw-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const s = zustand && zustand.sperre;
+    if (!s) return;
+    const alt = $("pw-alt").value, neu = $("pw-neu").value, wieder = $("pw-wieder").value;
+    if (s.passwort && !alt) { melden(T("sperre.pw_alt_fehlt")); $("pw-alt").focus(); return; }
+    if (Array.from(neu).length < 4) { melden(T("sperre.pw_kurz")); $("pw-neu").focus(); return; }
+    if (neu !== wieder) { melden(T("sperre.pw_ungleich")); $("pw-wieder").focus(); return; }
+    const args = { neu };
+    if (s.passwort) args.alt = alt;
+    const r = await tun(() => befehl("passwort.setzen", args), T(s.passwort ? "sperre.pw_geaendert" : "sperre.pw_gesetzt"));
+    if (r) { $("pw-alt").value = ""; $("pw-neu").value = ""; $("pw-wieder").value = ""; }
+  });
+  zweiSchritte($("pw-entfernen"), "sperre.pw_wirklich", async () => {
+    const alt = $("pw-alt").value;
+    if (!alt) { melden(T("sperre.pw_alt_fehlt")); $("pw-alt").focus(); return; }
+    const r = await tun(() => befehl("passwort.entfernen", { alt }), T("sperre.pw_entfernt"));
+    if (r) $("pw-alt").value = "";
+  });
+  $("sperre-bild-nehmen").addEventListener("click", () => {
+    const v = $("sperre-bilder").value, i = v.indexOf("/");
+    if (i <= 0) return;
+    tun(() => befehl("sperre.bild", { ordner: v.slice(0, i), name: v.slice(i + 1) }), T("sperre.bild_gesetzt"));
+  });
 
   // --- Energie -------------------------------------------------------------------------
   function renderEnergie(z) {
@@ -779,6 +902,7 @@
     renderTon(z);
     renderDarstellung(z);
     renderLeiste(z);
+    renderSperre(z);
     renderEnergie(z);
     renderSprache(z);
     renderSuche(z);

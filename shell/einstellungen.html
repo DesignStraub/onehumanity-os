@@ -117,11 +117,33 @@
       <div class="gruppe"><ul id="leiste-elemente" class="liste elemente" data-t-label="leiste.elemente"></ul></div>
     </section>
 
-    <!-- Sperrbildschirm (Schritt 5) -->
+    <!-- Sperrbildschirm: Passwort des Geräts (kein Konto, keine Nutzernamen), automatisch sperren, Hintergrund -->
     <section class="bereich" id="b-sperre" data-bereich="sperre" hidden>
       <header><h1 data-t="bereich.sperre">Sperrbildschirm</h1><p data-t="sperre.text">Schützt die offenen Kacheln, wenn du nicht am Gerät bist</p></header>
+      <p class="hinweis" id="sperre-fehler" hidden></p>
       <div class="gruppe">
         <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.jetzt">Jetzt sperren</div><div class="d">Super+L</div></div><button id="sperre-jetzt" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.auto">Automatisch sperren</div><div class="d" data-t="sperre.auto_text">nach so vielen Minuten ohne Eingabe</div></div><div class="segmente klein" id="sperre-auto" role="radiogroup" data-t-label="sperre.auto"></div></div>
+      </div>
+      <h2 data-t="sperre.passwort">Passwort</h2>
+      <div class="gruppe">
+        <div class="zeile"><span class="punkt" id="pw-punkt"></span><div class="z-text"><div class="t" id="pw-status"></div><div class="d" id="pw-text"></div></div></div>
+        <form id="pw-form" class="pw-form" autocomplete="off" novalidate>
+          <input id="pw-alt" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_alt" placeholder="Bisheriges Passwort" data-t-label="sperre.pw_alt">
+          <input id="pw-neu" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_neu" placeholder="Neues Passwort" data-t-label="sperre.pw_neu">
+          <input id="pw-wieder" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_wieder" placeholder="Neues Passwort wiederholen" data-t-label="sperre.pw_wieder">
+          <div class="pw-knoepfe">
+            <button id="pw-entfernen" type="button" class="klein gefahr" data-t="sperre.pw_entfernen">Passwort entfernen</button>
+            <button id="pw-setzen" type="submit" class="klein haupt" data-t="sperre.pw_setzen">Passwort setzen</button>
+          </div>
+        </form>
+      </div>
+      <p class="hilfe" data-t="sperre.pw_hilfe">4 bis 128 Zeichen. Ein vergessenes Passwort lässt sich nur über die Geräteverwaltung zurücksetzen.</p>
+      <h2 data-t="sperre.hintergrund">Hintergrund</h2>
+      <div class="gruppe">
+        <div class="zeile"><div class="hintergruende" id="sperre-hg" role="radiogroup" data-t-label="sperre.hintergrund"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.eigenes">Eigenes Bild aus Dateien</div><div class="d" data-t="sperre.eigenes_text">PNG, JPEG, GIF oder WebP bis 16 MB – wird kopiert</div></div>
+          <div class="z-wahl"><span class="sel"><select id="sperre-bilder" data-t-label="sperre.eigenes"></select></span><button id="sperre-bild-nehmen" type="button" class="klein" data-t="sperre.nehmen">Übernehmen</button></div></div>
       </div>
     </section>
 

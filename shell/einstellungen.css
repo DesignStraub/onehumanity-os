@@ -115,6 +115,28 @@ svg .voll { fill: currentColor; stroke: none; }
 .elemente .pfeil { width: 28px; height: 26px; padding: 0; font-size: 16px; line-height: 1; background: transparent; color: var(--dim); }
 .elemente .pfeil:hover:not(:disabled) { background: var(--flaeche-2); color: var(--fg); }
 
+/* Sperrbildschirm: Passwort-Formular und Hintergründe als Vorschau-Kärtchen */
+.gruppe > .zeile + .pw-form { border-top: 1px solid var(--linie); }
+.pw-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 14px; }
+.pw-form input { width: 100%; }
+.pw-knoepfe { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.hintergruende { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 14px 10px; padding: 6px 0 4px; }
+.hintergruende button {
+  width: auto; height: auto; padding: 0; background: transparent; display: flex; flex-direction: column;
+  align-items: stretch; gap: 7px; color: var(--dim); font-size: 12px; font-weight: 500; min-width: 0;
+}
+.hintergruende button:hover { background: transparent; color: var(--fg); }
+.hintergruende button > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.hintergruende .muster {
+  display: block; width: 100%; height: 46px; border-radius: 10px; background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); transition: box-shadow .15s ease;
+}
+.hintergruende button[aria-checked="true"] { color: var(--fg); }
+.hintergruende button[aria-checked="true"] .muster { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 0 0 2px var(--flaeche), 0 0 0 4px var(--wahl); }
+.z-wahl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.z-wahl .sel { width: 220px; max-width: 100%; }
+.z-wahl select { height: 30px; }
+
 /* Akku */
 .akku-zahl { font-size: 26px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .akku-balken { height: 8px; border-radius: 4px; background: var(--flaeche-3); margin: 0 0 14px; overflow: hidden; }
@@ -156,4 +178,6 @@ svg .voll { fill: currentColor; stroke: none; }
   .bereich h1 { font-size: 20px; }
   .sel.breit { width: 100%; max-width: none; }
   .z-wert { align-items: flex-start; }      /* umgebrochen: Farben und Hex-Feld linksbündig unter der Beschriftung */
+  .z-wahl { width: 100%; }
+  .z-wahl .sel { flex: 1; width: auto; }
 }
