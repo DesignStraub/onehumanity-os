@@ -23,6 +23,8 @@ VARIABLEN = (
     ("arbeitsraum", "zuletzt geladener oder gespeicherter Arbeitsraum"),
     ("layout", "Aufteilung des aktiven Bildschirms"),
     ("kacheln_anzahl", "Zahl der offenen Kacheln"),
+    ("stromsparen", "Stromsparen wirkt gerade (an/aus)"),
+    ("netzteil", "Gerät hängt am Netzteil (ja/nein; ohne Akku immer ja)"),
 )
 NAMEN = tuple(n for n, _ in VARIABLEN)
 FEHLT = "–"
@@ -168,6 +170,10 @@ class Vorlage:
             "layout": LAYOUT_TITEL.get(aktiv["layout"], aktiv["layout"]) if aktiv else None,
             "kacheln_anzahl": str(sum(len(o["tiles"]) for o in snap["outputs"])),
         }
+        strom = snap.get("stromsparen")         # einstellungen.stromsparen_zustand (fehlt nur in Tests ohne Daemon)
+        if isinstance(strom, dict):
+            werte["stromsparen"] = "an" if strom.get("wirksam") else "aus"
+            werte["netzteil"] = "ja" if strom.get("netzteil") else "nein"
         with self._lock:
             self._cache, self._cache_t = werte, now
         return werte

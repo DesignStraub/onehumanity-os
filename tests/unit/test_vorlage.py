@@ -30,7 +30,8 @@ class Rein(unittest.TestCase):
         self.assertEqual(V.unbekannte("{token} {zeit} {token} {Zeit}"), ["{Zeit}", "{token}"])
 
     def test_whitelist_ohne_geheimes(self):
-        self.assertEqual(set(V.NAMEN), {"zeit", "datum", "akku", "netz", "arbeitsraum", "layout", "kacheln_anzahl"})
+        self.assertEqual(set(V.NAMEN), {"zeit", "datum", "akku", "netz", "arbeitsraum", "layout", "kacheln_anzahl",
+                                        "stromsparen", "netzteil"})
         for bad in ("token", "url", "pfad", "passwort"):
             self.assertNotIn(bad, V.NAMEN)
 
@@ -94,6 +95,19 @@ class MitKern(Base):
         self.assertEqual(w["layout"], "Hälften")
         self.assertEqual(w["kacheln_anzahl"], "1")
         self.assertEqual(set(w), set(V.NAMEN))
+
+    def test_stromsparen_und_netzteil(self):
+        w = self.v.werte()
+        self.assertEqual([w["stromsparen"], w["netzteil"]], [V.FEHLT, V.FEHLT])     # ohne Einstellungen
+        stand = {"modus": "automatisch", "wirksam": False, "netzteil": True}
+        self.core.extra_state["stromsparen"] = lambda: dict(stand)
+        self.v._cache_t -= 10
+        w = self.v.werte()
+        self.assertEqual([w["stromsparen"], w["netzteil"]], ["aus", "ja"])
+        stand.update(wirksam=True, netzteil=False)
+        self.v._cache_t -= 10
+        w = self.v.werte()
+        self.assertEqual([w["stromsparen"], w["netzteil"]], ["an", "nein"])
 
     def test_langsame_werte_hoechstens_alle_5_s(self):
         self.assertEqual(self.v.werte()["kacheln_anzahl"], "0")

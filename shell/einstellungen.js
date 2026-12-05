@@ -76,6 +76,10 @@
     "energie.bildschirm": "Bildschirm aus", "energie.bildschirm_text": "nach so vielen Minuten ohne Eingabe, vorher wird er dunkler",
     "energie.profil": "Energieprofil", "energie.profil_text": "Sparen schont den Akku, Leistung macht das Gerät schneller",
     "energie.p.sparen": "Sparen", "energie.p.ausgeglichen": "Ausgeglichen", "energie.p.leistung": "Leistung",
+    "energie.stromsparen": "Stromsparen", "energie.sp.aus": "Aus", "energie.sp.an": "An", "energie.sp.automatisch": "Automatisch",
+    "energie.sp.aktiv": "Aktiv", "energie.sp.inaktiv": "Aus", "energie.sp.zeile": "{stand} – {modus}: {grund}",
+    "energie.sp.g.kein_akku": "kein Systemakku", "energie.sp.g.kein_laptop": "das Gehäuse ist kein Laptop",
+    "energie.sp.g.akkubetrieb": "Akkubetrieb", "energie.sp.g.netzteil": "am Netzteil nur leichte Maßnahmen",
     "sprache.text": "Sprache, Tastatur, Zeitzone und Uhrzeit", "sprache.sprache": "Sprache",
     "sprache.tastatur": "Tastatur", "sprache.zeitzone": "Zeitzone", "sprache.uhrzeit": "Uhrzeit aus dem Netz",
     "sprache.abgleichen": "Jetzt abgleichen", "sprache.synchron": "Automatisch – mit dem Netz abgeglichen",
@@ -163,6 +167,10 @@
     "energie.bildschirm": "Screen off", "energie.bildschirm_text": "after this many minutes without input, dims first",
     "energie.profil": "Power mode", "energie.profil_text": "Saver spares the battery, Performance makes the device faster",
     "energie.p.sparen": "Saver", "energie.p.ausgeglichen": "Balanced", "energie.p.leistung": "Performance",
+    "energie.stromsparen": "Power saving", "energie.sp.aus": "Off", "energie.sp.an": "On", "energie.sp.automatisch": "Automatic",
+    "energie.sp.aktiv": "Active", "energie.sp.inaktiv": "Off", "energie.sp.zeile": "{stand} – {modus}: {grund}",
+    "energie.sp.g.kein_akku": "no system battery", "energie.sp.g.kein_laptop": "the case is not a laptop",
+    "energie.sp.g.akkubetrieb": "on battery", "energie.sp.g.netzteil": "plugged in, light measures only",
     "sprache.text": "Language, keyboard, time zone and time", "sprache.sprache": "Language",
     "sprache.tastatur": "Keyboard", "sprache.zeitzone": "Time zone", "sprache.uhrzeit": "Time from the network",
     "sprache.abgleichen": "Sync now", "sprache.synchron": "Automatic – synced with the network",
@@ -210,8 +218,8 @@
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit background colour color accent focus gap brightness",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
     sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
-    energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen leistung " +
-      "power battery restart shut down screen off dim mode saver performance",
+    energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
+      "power battery restart shut down screen off dim mode saver saving performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
     info: "info system gerät speicher kernel version updates about device memory storage",
@@ -787,6 +795,13 @@
 
   // --- Energie -------------------------------------------------------------------------
   function renderEnergie(z) {
+    // Stromsparen (3f): Auswahl und eine Zeile mit Stand und Grund, z. B. „Aus – Automatisch: kein Systemakku“
+    const sp = z.stromsparen || {};
+    knopfgruppe("stromsparen", (z.stromsparen_modi || []).map((m) => ({ wert: m, titel: T("energie.sp." + m) })),
+      sp.modus, textknopf, (e) => tun(() => befehl("stromsparen.setzen", { modus: e.wert }), T("energie.stromsparen") + ": " + e.titel));
+    $("stromsparen-stand").textContent = !sp.modus ? "" : sp.grund === "aus" ? T("energie.sp.inaktiv")
+      : T("energie.sp.zeile", { stand: T(sp.wirksam ? "energie.sp.aktiv" : "energie.sp.inaktiv"),
+        modus: T("energie.sp." + sp.modus), grund: T("energie.sp.g." + sp.grund) });
     knopfgruppe("bildschirm-aus", (z.bildschirm_aus_minuten || []).map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
       z.bildschirm_aus, textknopf, (e) => tun(() => befehl("bildschirm.automatisch", { minuten: e.wert }), T("energie.bildschirm") + ": " + e.titel));
     // Energieprofil nur, wenn das Gerät mindestens zwei anbietet (platform_profile, EPP oder Governor)

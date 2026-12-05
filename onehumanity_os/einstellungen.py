@@ -46,12 +46,15 @@ TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (�
 SPRACHEN = [("de", "Deutsch"), ("en", "English")]
 STANDARD_SPRACHE = "de"
 SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache", "browser_cache",
-              "energie_profil", "bildschirm_aus")
+              "energie_profil", "bildschirm_aus", "stromsparen")
 # Energie (S0 aus Stromsparen): Profil wie im Einstellungs-Dienst; Bildschirm aus nach … Minuten (0 = nie),
 # gedimmt wird nach der halben Zeit.
 ENERGIE_PROFILE = [("sparen", "Sparen"), ("ausgeglichen", "Ausgeglichen"), ("leistung", "Leistung")]
 BILDSCHIRM_AUS_MINUTEN = (0, 1, 2, 5, 10, 15, 30)
 STANDARD_BILDSCHIRM_AUS = 10
+# Stromsparen (3f, S1): wirkt bei "an" immer, bei "automatisch" nur auf einem Laptop (geraete.stromlage)
+STROMSPAREN = ("aus", "an", "automatisch")
+STANDARD_STROMSPAREN = "automatisch"
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
 BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
@@ -83,10 +86,30 @@ def pruefe(obj):
     if "bildschirm_aus" in obj and (isinstance(obj["bildschirm_aus"], bool) or
                                     obj["bildschirm_aus"] not in BILDSCHIRM_AUS_MINUTEN):
         raise ValueError("bildschirm_aus: eine von %s Minuten" % (BILDSCHIRM_AUS_MINUTEN,))
+    if "stromsparen" in obj and obj["stromsparen"] not in STROMSPAREN:
+        raise ValueError("stromsparen: aus, an oder automatisch")
     aus = dict(obj)
     if "leiste" in obj:
         aus["leiste"] = LEISTE.pruefe(obj["leiste"])
     return aus
+
+
+def stromsparen_stand(modus, strom):
+    """Reine Funktion (3f): Einstellung und Stromlage (geraete.stromlage) -> Stand fürs Stromsparen.
+    wirksam: "an", oder "automatisch" auf einem Laptop. stark: wirksam und Akkubetrieb (die stärkeren
+    Maßnahmen). grund: aus | kein_akku | kein_laptop | akkubetrieb | netzteil (für die Zeile in den Einstellungen)."""
+    akkubetrieb = bool(strom.get("akkubetrieb"))
+    if modus == "aus":
+        grund = "aus"
+    elif modus == "automatisch" and not strom.get("systemakku"):
+        grund = "kein_akku"
+    elif modus == "automatisch" and not strom.get("laptop"):
+        grund = "kein_laptop"
+    else:
+        grund = "akkubetrieb" if akkubetrieb else "netzteil"
+    wirksam = grund in ("akkubetrieb", "netzteil")
+    return {"modus": modus, "wirksam": wirksam, "stark": wirksam and akkubetrieb, "grund": grund,
+            "laptop": bool(strom.get("laptop")), "netzteil": not akkubetrieb}
 
 
 def _gespeichert(state_dir):
@@ -349,6 +372,21 @@ class Einstellungen:
         self.core.bildschirm_aus_setzen(60 * minuten)
         return {"bildschirm_aus": minuten}
 
+    @property
+    def stromsparen(self):
+        return self.werte.get("stromsparen", STANDARD_STROMSPAREN)
+
+    def stromsparen_zustand(self):
+        """Teil von GET /api/state (Feld "stromsparen") und Quelle der Variablen stromsparen und netzteil."""
+        return stromsparen_stand(self.stromsparen, self.geraete.wert()["strom"])
+
+    def stromsparen_setzen(self, modus):
+        if not isinstance(modus, str) or modus not in STROMSPAREN:
+            raise ApiError(400, "bad_params", "modus: aus, an oder automatisch")
+        self._setzen({"stromsparen": modus})
+        self.core.notify()
+        return self.stromsparen_zustand()
+
     def suchmaschine_setzen(self, name):
         if name not in suche.SUCHMASCHINEN:
             raise ApiError(400, "bad_params", "unbekannte Suchmaschine")
@@ -517,4 +555,5 @@ class Einstellungen:
                 "cache": self.cache_zustand(),
                 "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),
                 "bildschirm_aus": self.bildschirm_aus, "bildschirm_aus_minuten": list(BILDSCHIRM_AUS_MINUTEN),
+                "stromsparen": self.stromsparen_zustand(), "stromsparen_modi": list(STROMSPAREN),
                 "system": system_info()}

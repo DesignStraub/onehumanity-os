@@ -8,10 +8,10 @@ import tempfile
 import threading
 import unittest
 
-from onehumanity_os import commands
+from onehumanity_os import commands, geraete
 from onehumanity_os import einstellungen_dienst as E
 from onehumanity_os.core import ApiError
-from onehumanity_os.einstellungen import Einstellungen
+from onehumanity_os.einstellungen import Einstellungen, stromsparen_stand
 from tests.unit.test_core import Base
 
 AMIXER_SCONTROLS = "Simple mixer control 'PCM',0\nSimple mixer control 'Master',0\n"
@@ -562,6 +562,90 @@ class MitKern(Base):
         self.assertEqual([x.art for x in t], ["einstellungen"])
         self.assertEqual([p.key for p in self.procs if p.key.startswith("sys-einstellungen-")],
                          ["sys-einstellungen-" + t[0].id])
+
+
+class StromsparenStand(unittest.TestCase):
+    """Stromsparen (3f, S1): Einstellung + Stromlage -> wirksam, stark, Grund. Reine Funktion."""
+    DESKTOP = geraete.stromlage({"verfuegbar": False}, 3)
+    VM = geraete.stromlage({"verfuegbar": False}, None)
+    MINI_PC = geraete.stromlage({"verfuegbar": True, "netzteil": False}, 35)       # Akku = Fehlmeldung
+    LAPTOP_AKKU = geraete.stromlage({"verfuegbar": True, "netzteil": False}, 10)
+    LAPTOP_NETZ = geraete.stromlage({"verfuegbar": True, "netzteil": True}, 10)
+
+    def test_tabelle(self):
+        for modus, lage, wirksam, stark, grund in (
+                ("automatisch", self.VM, False, False, "kein_akku"),
+                ("automatisch", self.DESKTOP, False, False, "kein_akku"),
+                ("automatisch", self.MINI_PC, False, False, "kein_laptop"),
+                ("automatisch", self.LAPTOP_AKKU, True, True, "akkubetrieb"),
+                ("automatisch", self.LAPTOP_NETZ, True, False, "netzteil"),
+                ("an", self.VM, True, False, "netzteil"),
+                ("an", self.MINI_PC, True, False, "netzteil"),                   # Fehlmeldung: kein Akkubetrieb
+                ("an", self.LAPTOP_AKKU, True, True, "akkubetrieb"),
+                ("aus", self.LAPTOP_AKKU, False, False, "aus"),
+                ("aus", self.VM, False, False, "aus")):
+            st = stromsparen_stand(modus, lage)
+            self.assertEqual((st["modus"], st["wirksam"], st["stark"], st["grund"]), (modus, wirksam, stark, grund),
+                             (modus, lage))
+            self.assertEqual(st["netzteil"], not lage["akkubetrieb"])           # Variable netzteil: unabhängig vom Modus
+        self.assertEqual(stromsparen_stand("automatisch", {})["grund"], "kein_akku")
+
+
+class Stromsparen(MitKern):
+    def lage(self, akku_status=None, gehaeuse_typ=None, mains=None):
+        """Test-Backend: Attrappen von power_supply und DMI, Gerätestatus einmal lesen."""
+        strom = os.path.join(self.tmp, "ps")
+        shutil.rmtree(strom, ignore_errors=True)
+        os.makedirs(strom)
+        dmi = os.path.join(self.tmp, "chassis_type")
+        if gehaeuse_typ is not None:
+            with open(dmi, "w") as f:
+                f.write("%d\n" % gehaeuse_typ)
+        for name, werte in (("BAT0", akku_status and {"type": "Battery", "capacity": 50, "status": akku_status}),
+                            ("AC", mains is not None and {"type": "Mains", "online": int(mains)})):
+            if werte:
+                os.makedirs(os.path.join(strom, name))
+                for k, v in werte.items():
+                    with open(os.path.join(strom, name, k), "w") as f:
+                        f.write("%s\n" % v)
+        self.e.geraete = geraete.Status(self.core.notify, strom=strom, netz_wurzel=self.tmp, route="/nonexistent",
+                                        funk="/nonexistent", bt=self.tmp, gehaeuse_pfad=dmi)
+        self.e.geraete.lokal()
+        return self.e.stromsparen_zustand()
+
+    def test_standard_automatisch_ohne_akku_aus(self):
+        st = self.lage()                                                  # wie in der VM
+        self.assertEqual(st, {"modus": "automatisch", "wirksam": False, "stark": False, "grund": "kein_akku",
+                              "laptop": False, "netzteil": True})
+        z = self.e.zustand()
+        self.assertEqual(z["stromsparen"], st)
+        self.assertEqual(z["stromsparen_modi"], ["aus", "an", "automatisch"])
+
+    def test_laptop_wechsel_akku_netzteil(self):
+        st = self.lage("Discharging", 9, mains=False)
+        self.assertEqual((st["wirksam"], st["stark"], st["grund"], st["netzteil"]), (True, True, "akkubetrieb", False))
+        st = self.lage("Charging", 9, mains=True)
+        self.assertEqual((st["wirksam"], st["stark"], st["grund"], st["netzteil"]), (True, False, "netzteil", True))
+        st = self.lage("Discharging", 35)                                   # Mini-PC meldet einen Akku
+        self.assertEqual((st["wirksam"], st["grund"], st["laptop"]), (False, "kein_laptop", False))
+
+    def test_befehl_speichert_und_prueft(self):
+        self.lage()
+        st = self.reg.call("stromsparen.setzen", {"modus": "an"})["ergebnis"]
+        self.assertEqual((st["modus"], st["wirksam"], st["grund"]), ("an", True, "netzteil"))
+        self.assertEqual(Einstellungen(self.core, self.tmp).stromsparen, "an")
+        for bad in ({"modus": "immer"}, {"modus": 1}, {"modus": ["an"]}, {}):
+            with self.assertRaises(ApiError):
+                self.reg.call("stromsparen.setzen", bad)
+        with self.assertRaises(ApiError):
+            self.e.stromsparen_setzen(["an"])
+        self.reg.call("stromsparen.setzen", {"modus": "aus"})
+        self.assertEqual(self.e.stromsparen_zustand()["grund"], "aus")
+        with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
+            f.write('{"stromsparen": "immer"}')
+        e = Einstellungen(self.core, self.tmp)
+        self.assertEqual(e.stromsparen, "automatisch")
+        self.assertIn("stromsparen", e.fehler)
 
 
 class Darstellung(MitKern):

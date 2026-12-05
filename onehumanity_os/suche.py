@@ -45,6 +45,11 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
     ("Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", "seite.zurueck", {}),
     ("Bildschirm sperren", "sperren lock bildschirm weggehen pause", "sperre.sperren", {}),
+    # Stromsparen (3f): Automatisch wirkt nur auf einem Laptop; den Stand zeigen die Einstellungen › Energie
+    ("Stromsparen: Automatisch", "stromsparen energiesparen akku laptop automatisch standard",
+     "stromsparen.setzen", {"modus": "automatisch"}),
+    ("Stromsparen: An", "stromsparen energiesparen akku sparen an einschalten", "stromsparen.setzen", {"modus": "an"}),
+    ("Stromsparen: Aus", "stromsparen energiesparen aus ausschalten", "stromsparen.setzen", {"modus": "aus"}),
     # Allgemein; die einzelnen Bereiche (WLAN, Ton, …) haben unten eigene Einträge mit ihren Stichwörtern
     ("Einstellungen öffnen", "einstellungen settings system optionen konfiguration", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
@@ -62,7 +67,7 @@ EINSTELLUNGS_BEREICHE = [
     ("Darstellung", "darstellung hintergrund farbe fokus rahmen abstand helligkeit", "darstellung"),
     ("Leiste", "leiste dock uhr datum symbole elemente akku prozent", "leiste"),
     ("Sperrbildschirm", "sperrbildschirm sperren passwort hintergrundbild lock", "sperre"),
-    ("Energie und Akku", "energie akku batterie neustart ausschalten", "energie"),
+    ("Energie und Akku", "energie akku batterie neustart ausschalten stromsparen", "energie"),
     ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
     ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),
     ("Über dieses Gerät", "info system version speicher kernel updates gerät", "info"),
@@ -81,7 +86,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "raum.laden", "raum.speichern", "layout.setzen", "aufteilung.anpassen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
                      "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
-                     "store.oeffnen"])
+                     "store.oeffnen", "stromsparen.setzen"])
 
 
 def _norm(s):

@@ -65,6 +65,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Stromsparen S0 (Energieprofil, Bildschirm dimmen und aus): kein neues Paket.** Profile schreibt der Einstellungs-Dienst direkt in sysfs (`platform_profile`, sonst cpufreq) – kein `power-profiles-daemon` (eigener Dienst mit D-Bus), kein `cpupower`. Den Leerlauf meldet Sway über `ext-idle-notify-v1` an die eigene System-Ebene, die auch die dunkle Fläche zeichnet; ausgeschaltet wird über Sway-IPC (`output * power off`) – kein `swayidle`, kein `brightnessctl`.
 
+**Stromsparen S1 (Erkennung, Einstellung, Variablen): kein neues Paket.** Akku, Netzteil und Gehäusetyp liest der Daemon ohne root aus sysfs (`/sys/class/power_supply`, `/sys/class/dmi/id/chassis_type`), mit der Standardbibliothek.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet

@@ -95,6 +95,95 @@ class Akku(Baum):
         self.assertEqual(G.akku(self.strom), {"verfuegbar": False})
 
 
+class Stromlage(Baum):
+    """Stromsparen (3f, S1): Laptop, Netzteil, Akkubetrieb. Test-Backend: Attrappen von power_supply und DMI."""
+
+    def setUp(self):
+        Baum.setUp(self)
+        self.dmi = os.path.join(self.tmp, "chassis_type")
+
+    def lage(self, gehaeuse_typ=None):
+        if gehaeuse_typ is not None:
+            self.schreibe(self.dmi, "%s\n" % gehaeuse_typ)
+        return G.stromlage(G.akku(self.strom), G.gehaeuse(self.dmi))
+
+    def test_gehaeuse(self):
+        self.assertIsNone(G.gehaeuse(self.dmi))                            # Datei fehlt (viele ARM-Geräte)
+        for roh, erwartet in (("9", 9), ("10", 10), ("31", 31), ("3", 3), ("35", 35), ("1", None), ("2", None),
+                              ("", None), ("Laptop", None), ("-9", None)):
+            self.schreibe(self.dmi, roh + "\n")
+            self.assertEqual(G.gehaeuse(self.dmi), erwartet, roh)
+
+    def test_laptop_mit_systemakku(self):
+        self.quelle("BAT0", type="Battery", capacity=70, status="Discharging")
+        self.quelle("AC", type="Mains", online=0)
+        self.assertEqual(self.lage(10), {"systemakku": True, "gehaeuse": 10, "laptop": True, "netzteil": False,
+                                         "akkubetrieb": True})
+
+    def test_wechsel_akku_netzteil(self):
+        self.quelle("BAT0", type="Battery", capacity=70, status="Discharging")
+        self.quelle("AC", type="Mains", online=0)
+        self.assertTrue(self.lage(9)["akkubetrieb"])
+        self.quelle("AC", type="Mains", online=1)
+        self.quelle("BAT0", type="Battery", capacity=70, status="Charging")
+        self.assertEqual([self.lage()[k] for k in ("netzteil", "akkubetrieb")], [True, False])
+        self.quelle("BAT0", type="Battery", capacity=80, status="Not charging")    # Ladegrenze, am Netzteil
+        self.assertFalse(self.lage()["akkubetrieb"])
+        self.quelle("AC", type="Mains", online=0)
+        self.quelle("BAT0", type="Battery", capacity=80, status="Discharging")
+        self.assertTrue(self.lage()["akkubetrieb"])
+
+    def test_nur_peripherie_akku(self):
+        self.quelle("hidpp_battery_0", type="Battery", scope="Device", capacity=40, status="Discharging")
+        self.quelle("ladeschale", type="Mains", scope="Device", online=0)        # Zubehör zählt nie
+        ohne = {"systemakku": False, "laptop": False, "netzteil": True, "akkubetrieb": False}
+        self.assertEqual(self.lage(), dict(ohne, gehaeuse=None))
+        self.assertEqual(self.lage(3), dict(ohne, gehaeuse=3))
+
+    def test_mini_pc_mit_falsch_gemeldetem_akku(self):
+        self.quelle("BAT0", type="Battery", capacity=0, status="Discharging")
+        self.assertEqual(self.lage(35), {"systemakku": True, "gehaeuse": 35, "laptop": False, "netzteil": True,
+                                         "akkubetrieb": False})
+        self.assertFalse(self.lage(3)["laptop"])                           # Desktop
+        self.assertTrue(self.lage(2)["laptop"])                            # Unknown: Akku entscheidet allein
+
+    def test_ohne_gehaeuseangabe_entscheidet_der_akku(self):
+        self.quelle("battery", type="Battery", capacity=50, status="Discharging")
+        self.assertEqual([self.lage()[k] for k in ("gehaeuse", "laptop", "akkubetrieb")], [None, True, True])
+
+    def test_mobil_ohne_akku_ist_kein_laptop(self):
+        self.quelle("AC", type="Mains", online=1)
+        self.assertEqual(self.lage(9), {"systemakku": False, "gehaeuse": 9, "laptop": False, "netzteil": True,
+                                        "akkubetrieb": False})
+
+    def test_usb_c_ladepad_und_alte_usb_typen(self):
+        self.quelle("BAT0", type="Battery", capacity=60, status="Not charging")
+        self.quelle("ucsi-source-psy-USBC000:001", type="USB", scope="System", online=0)
+        self.assertTrue(self.lage(10)["akkubetrieb"])                      # Eintrag da, aber nicht online
+        self.quelle("ucsi-source-psy-USBC000:002", type="USB", online=1)
+        self.assertFalse(self.lage()["akkubetrieb"])
+        shutil.rmtree(os.path.join(self.strom, "ucsi-source-psy-USBC000:002"))
+        self.quelle("ladepad", type="Wireless", online=1)
+        self.assertFalse(self.lage()["akkubetrieb"])
+        self.quelle("ladepad", type="Wireless", online=0)
+        self.quelle("pd", type="USB_PD", online=1)
+        self.assertFalse(self.lage()["akkubetrieb"])
+        self.quelle("pd", type="USB_PD", online=0, scope="Device")        # Zubehör-Netzteil zählt nicht
+        self.assertTrue(self.lage()["akkubetrieb"])
+
+    def test_ohne_netzteil_eintrag_entscheidet_der_status(self):
+        for status, akkubetrieb in (("Discharging", True), ("Charging", False), ("Full", False),
+                                    ("Not charging", False), ("Unknown", False)):
+            self.quelle("BAT0", type="Battery", capacity=55, status=status)
+            self.assertEqual(self.lage(9)["akkubetrieb"], akkubetrieb, status)
+
+    def test_laedt_trotz_netzteil_offline(self):
+        """Widerspruch in der Firmware: Ein Akku, der lädt, bekommt Strom – kein Akkubetrieb."""
+        self.quelle("BAT0", type="Battery", capacity=55, status="Charging")
+        self.quelle("AC", type="Mains", online=0)
+        self.assertFalse(self.lage(9)["akkubetrieb"])
+
+
 class Netz(Baum):
     def n(self):
         return G.netz(self.netz, self.route, self.funk)
@@ -181,6 +270,23 @@ class Status(Baum):
         self.quelle("BAT0", type="Battery", capacity=79, status="Discharging")
         self.s.lokal()
         self.assertEqual(self.meldungen, 2)
+
+    def test_stromlage_im_takt(self):
+        dmi = os.path.join(self.tmp, "chassis_type")
+        self.schreibe(dmi, "10\n")
+        s = G.Status(self.melden, strom=self.strom, netz_wurzel=self.netz, route=self.route, funk=self.funk,
+                     bt=self.bt, gehaeuse_pfad=dmi)
+        self.assertEqual(s.wert()["strom"]["netzteil"], True)              # vor dem ersten Lesen: kein Akku
+        self.quelle("BAT0", type="Battery", capacity=80, status="Discharging")
+        self.quelle("AC", type="Mains", online=0)
+        s.lokal()
+        self.assertEqual(s.wert()["strom"], {"systemakku": True, "gehaeuse": 10, "laptop": True, "netzteil": False,
+                                             "akkubetrieb": True})
+        n = self.meldungen
+        self.quelle("AC", type="Mains", online=1)                         # Netzteil eingesteckt
+        s.lokal()
+        self.assertEqual(self.meldungen, n + 1)
+        self.assertTrue(s.wert()["strom"]["netzteil"])
 
     def test_wert_ist_eine_kopie(self):
         w = self.s.wert()

@@ -1,6 +1,7 @@
 """Gerätestatus für die Leiste: Akku, Netz, Bluetooth, Ton – ohne root.
 
-Akku und Netz liest der Daemon selbst (sysfs und /proc sind für alle lesbar), alle paar Sekunden.
+Akku und Netz liest der Daemon selbst (sysfs und /proc sind für alle lesbar), alle paar Sekunden. Daraus und
+aus dem Gehäusetyp folgt die Stromlage fürs Stromsparen (Feld "strom": Laptop? Netzteil oder Akkubetrieb?).
 Ton und Bluetooth kennt nur der Einstellungs-Dienst (root): Der Daemon fragt ihn selten und nach jeder
 Änderung (Befehle ton.*, bluetooth.*). Ohne Bluetooth-Adapter (sysfs) wird nichts gestartet.
 
@@ -26,7 +27,14 @@ BLUETOOTH = "/sys/class/bluetooth"
 PHY = "/sys/class/ieee80211"
 # systemd-timesyncd legt die Datei bei jedem erfolgreichen Abgleich neu an (für alle lesbar, ohne root)
 ZEIT_SYNCHRON = "/run/systemd/timesync/synchronized"
+GEHAEUSE = "/sys/class/dmi/id/chassis_type"     # für alle lesbar; fehlt bei vielen ARM-Geräten
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
+# Stromsparen (3f): SMBIOS-Gehäusetypen, die als mobil gelten – 8 Portable, 9 Laptop, 10 Notebook, 11 Hand Held,
+# 14 Sub Notebook, 30 Tablet, 31 Convertible, 32 Detachable. 1 Other und 2 Unknown nennen keinen Typ.
+MOBILE_GEHAEUSE = frozenset((8, 9, 10, 11, 14, 30, 31, 32))
+_OHNE_TYP = frozenset((1, 2))
+# Netzteile: Mains, USB (USB-C; ältere Kernel melden USB_PD, USB_DCP …) und Wireless (Ladepad)
+_NETZ_TYPEN = ("Mains", "USB", "Wireless")
 
 
 def _lies(pfad, n=256):
@@ -44,34 +52,64 @@ def _eintraege(wurzel):
         return []
 
 
-def akku(wurzel=STROM):
-    """{"verfuegbar", "prozent", "laedt", "voll", "netzteil"}. Mehrere Akkus: Mittelwert (nach Kapazität,
-    wenn bekannt). Akkus von Zubehör (scope=Device, z. B. Funkmaus) zählen nicht."""
-    werte, gewichte, status, netzteil = [], [], [], False
+def _quellen(wurzel):
+    """Akkus und Netzteile aus /sys/class/power_supply, ohne Zubehör (scope=Device, z. B. Funkmaus):
+    (akkus, netzteile) mit akkus = [(prozent, gewicht, status)] und netzteile = [online?]."""
+    akkus, netzteile = [], []
     for name in _eintraege(wurzel):
         d = os.path.join(wurzel, name)
-        typ = _lies(os.path.join(d, "type"))
-        if typ == "Mains":
-            netzteil = netzteil or _lies(os.path.join(d, "online")) == "1"
+        if _lies(os.path.join(d, "scope")) == "Device":
             continue
-        if typ != "Battery" or _lies(os.path.join(d, "scope")) == "Device":
+        typ = _lies(os.path.join(d, "type")) or ""
+        if typ in _NETZ_TYPEN or typ.startswith("USB_"):
+            netzteile.append(_lies(os.path.join(d, "online")) == "1")
             continue
-        if _lies(os.path.join(d, "present")) == "0":
+        if typ != "Battery" or _lies(os.path.join(d, "present")) == "0":
             continue
         kap = _lies(os.path.join(d, "capacity"))
         if kap is None or not kap.isdigit():
             continue
-        werte.append(min(100, int(kap)))
         voll = _lies(os.path.join(d, "energy_full")) or _lies(os.path.join(d, "charge_full"))
-        gewichte.append(int(voll) if voll and voll.isdigit() and int(voll) > 0 else 1)
-        status.append(_lies(os.path.join(d, "status")) or "Unknown")
-    if not werte:
+        akkus.append((min(100, int(kap)), int(voll) if voll and voll.isdigit() and int(voll) > 0 else 1,
+                      _lies(os.path.join(d, "status")) or "Unknown"))
+    return akkus, netzteile
+
+
+def akku(wurzel=STROM):
+    """{"verfuegbar", "prozent", "laedt", "voll", "netzteil"}. Mehrere Akkus: Mittelwert (nach Kapazität,
+    wenn bekannt). Akkus und Netzteile von Zubehör (scope=Device) zählen nicht.
+    netzteil: Ein Netzteil (Mains, USB, Wireless) meldet online=1, oder ein Akku lädt. Gibt es gar keinen
+    Netzteil-Eintrag, entscheidet der Akku-Status: nur "Discharging" heißt Akkubetrieb."""
+    akkus, netzteile = _quellen(wurzel)
+    if not akkus:
         return {"verfuegbar": False}
+    werte, gewichte, status = zip(*akkus)
     prozent = int(round(sum(w * g for w, g in zip(werte, gewichte)) / float(sum(gewichte))))
     laedt = "Charging" in status
     voll = all(s == "Full" for s in status) or (prozent >= 100 and not laedt and "Discharging" not in status)
-    return {"verfuegbar": True, "prozent": prozent, "laedt": laedt, "voll": voll,
-            "netzteil": netzteil or laedt or voll}
+    am_netz = (any(netzteile) or laedt) if netzteile else "Discharging" not in status
+    return {"verfuegbar": True, "prozent": prozent, "laedt": laedt, "voll": voll, "netzteil": am_netz}
+
+
+def gehaeuse(pfad=GEHAEUSE):
+    """SMBIOS-Gehäusetyp als Zahl, oder None, wenn das Gerät keinen nennt (Datei fehlt, 1 Other, 2 Unknown)."""
+    w = _lies(pfad, 16)
+    if not w or not w.isdigit():
+        return None
+    n = int(w)
+    return None if n in _OHNE_TYP else n
+
+
+def stromlage(akku_wert, gehaeuse_typ):
+    """Für das Stromsparen (3f): {"systemakku", "gehaeuse", "laptop", "netzteil", "akkubetrieb"}. Reine Funktion.
+    Laptop = Systemakku (Regel von akku()) und ein mobiles oder unbestimmtes Gehäuse. Meldet das Gehäuse einen
+    festen Typ (Desktop, Tower, Mini-PC …), gilt ein gemeldeter Akku als Fehlmeldung der Firmware.
+    Ohne geltenden Akku: Netzteil = ja."""
+    systemakku = bool(akku_wert.get("verfuegbar"))
+    laptop = systemakku and (gehaeuse_typ is None or gehaeuse_typ in MOBILE_GEHAEUSE)
+    netzteil = not laptop or bool(akku_wert.get("netzteil"))
+    return {"systemakku": systemakku, "gehaeuse": gehaeuse_typ, "laptop": laptop, "netzteil": netzteil,
+            "akkubetrieb": not netzteil}
 
 
 def _standard_route(route):
@@ -164,13 +202,14 @@ class Status:
     """
 
     def __init__(self, notify, dienst=None, takt=3.0, dienst_takt=30.0, strom=STROM, netz_wurzel=NETZ,
-                 route=ROUTE, funk=FUNK, bt=BLUETOOTH):
+                 route=ROUTE, funk=FUNK, bt=BLUETOOTH, gehaeuse_pfad=GEHAEUSE):
         self.notify, self.dienst = notify, dienst
         self.takt, self.dienst_takt = takt, dienst_takt
         self.pfade = dict(strom=strom, netz_wurzel=netz_wurzel, route=route, funk=funk, bt=bt)
+        self.gehaeuse = gehaeuse(gehaeuse_pfad)         # ändert sich nicht: einmal lesen
         self._lock = threading.Lock()
-        self._wert = {"akku": {"verfuegbar": False}, "netz": {"art": "keins"},
-                      "bluetooth": {"verfuegbar": False}, "ton": {"verfuegbar": False}}
+        self._wert = {"akku": {"verfuegbar": False}, "strom": stromlage({}, self.gehaeuse),
+                      "netz": {"art": "keins"}, "bluetooth": {"verfuegbar": False}, "ton": {"verfuegbar": False}}
         self._dienst_zuletzt = 0.0
         self._wecken = threading.Event()
         self._halt = False
@@ -190,10 +229,12 @@ class Status:
         return geaendert
 
     def lokal(self):
-        """Akku und Netz neu lesen (billig)."""
+        """Akku, Stromlage (Stromsparen) und Netz neu lesen (billig). Ein Wechsel meldet sich über notify."""
         p = self.pfade
         bt_da = bluetooth_adapter(p["bt"])
-        teile = {"akku": akku(p["strom"]), "netz": netz(p["netz_wurzel"], p["route"], p["funk"])}
+        a = akku(p["strom"])
+        teile = {"akku": a, "strom": stromlage(a, self.gehaeuse),
+                 "netz": netz(p["netz_wurzel"], p["route"], p["funk"])}
         if not bt_da:
             teile["bluetooth"] = {"verfuegbar": False}
         self._setze(teile)

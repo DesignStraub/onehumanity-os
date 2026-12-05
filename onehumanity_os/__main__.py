@@ -328,6 +328,7 @@ def main():
     core.extra_state["uhr"] = einstellungen.uhr
     core.extra_state["sprache"] = einstellungen.sprache_zustand
     core.extra_state["geraete"] = einstellungen.geraete.wert      # Akku, Netz, Bluetooth, Ton für die Leiste
+    core.extra_state["stromsparen"] = einstellungen.stromsparen_zustand   # auch Quelle der Variablen (vorlage.py)
     einstellungen.geraete.starten()
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen

@@ -106,7 +106,7 @@ DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.versch
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "energieprofil.setzen",
-                                   "bildschirm.automatisch", "suchmaschine.setzen",
+                                   "bildschirm.automatisch", "stromsparen.setzen", "suchmaschine.setzen",
                                    "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen", "sprache.setzen", "zeit.synchronisieren",
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
                                    "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen",
