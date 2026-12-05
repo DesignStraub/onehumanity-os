@@ -25,7 +25,7 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    | Rolle (Seite) | darf |
    |---|---|
    | `shell` (Leiste) | alles |
-   | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
+   | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `aufteilung.anpassen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
    | `vorlage` | `GET /api/variablen` |
    | `dateien` | `GET /api/dateien`, `GET /api/dateien/inhalt`; Befehle aus `server.DATEIEN_BEFEHLE`: `ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen` |
    | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`, `GET /api/einstellungen/bilder`, `GET /api/sperre/bild`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`, `sperre.sperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen`, `cache.schalten`, `cache.leeren` |
@@ -49,12 +49,12 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 ```
 | Status | Codes |
 |---|---|
-| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params`, `bad_password` |
+| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params`, `bad_password`, `bad_divider` |
 | 401 | `bad_token` |
 | 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer`, `forbidden` (Rolle), `wrong_password` |
 | 404 | `not_found`, `unknown_command`, `unknown_app` |
 | 405 | `method_not_allowed` |
-| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available` |
+| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available`, `nothing_to_adjust`, `not_adjusting` |
 | 413 | `too_large` |
 | 415 | `bad_content_type`, `not_an_image` |
 | 423 | `locked` (Bildschirm gesperrt) |
@@ -73,10 +73,11 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "slot_counts": {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4},
   "focused_tile": "t3",
   "suche_offen": false,
+  "anpassen": null,
   "darstellung": {"bg": "#000000", "akzent": "#ffffff", "abstand": 12},
   "outputs": [{
     "name": "HEADLESS-1", "rect": {"x": 0, "y": 0, "w": 1280, "h": 800},
-    "layout": "halves", "slots": 2,
+    "layout": "halves", "slots": 2, "anpassbar": true,
     "seite": 1,
     "seiten": [{"layout": "halves", "kacheln": ["t1", "t2"]}, {"layout": "full", "kacheln": ["t3"]}],
     "tiles": [{"id": "t3", "art": "web", "url": "https://example.org/", "current_url": "https://example.org/seite2",
@@ -106,6 +107,8 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 `meldung` (G): Hinweis der zuletzt geöffneten App mit Hinweis (`app.oeffnen`, siehe Apps). `nr` zählt ab 0 hoch. Die Leiste zeigt den Text 10 s lang, wenn sie eine neue `nr` sieht; die erste nach ihrem eigenen Start merkt sie sich nur.
 
 `layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
+
+`anpassen` (Schritt 9): `null` oder, solange eine Aufteilung angepasst wird, `{"ausgabe", "vorher", "stand", "vorschlag", "felder": [[x0, y0, x1, y1]…]}` (Felder des Entwurfs als Bruchteile). `outputs[].anpassbar`: Der sichtbare Desktop zeigt das Layout der Ausgabe und es hat mindestens eine Teilung – nur dann zeigt die Leiste den Knopf "Aufteilung anpassen". `layout` und `seiten` nennen auch beim Anpassen das Layout davor. Siehe Aufteilung anpassen.
 
 `eigene_layouts` (E5): `{"fehler": text|null}` – Meldung, wenn `layouts.json` ungültig war (dann beiseitegelegt als `layouts-ungueltig.json`); die Leiste zeigt sie als Hinweis.
 
@@ -146,20 +149,33 @@ Entweder `{"direction": "next" | "prev" | "other-output"}` oder `{"output": "HEA
 ### `POST /api/outputs/{name}/layout`
 Eingabe `{"layout": NAME}` – ein Standard-Layout (`full`, `halves`, `thirds`, `columns`, `quarters`) oder ein eigenes.
 
-### Layouts (E5): ein Format, Raster 12 × 12
-Jedes Layout ist eine Liste von Feldern `[x, y, b, h]` in ganzen Einheiten eines Rasters von 12 × 12 je Bildschirm. Die Standard-Layouts sind im selben Format beschrieben (`thirds` = `[0,0,4,12]` + `[4,0,8,12]`, `columns` = 3 × `[·,0,4,12]`, `quarters` = 4 × 6 × 6). Pixel: Kante = Fläche × Einheit / 12, abgerundet; benachbarte Felder teilen sich die Kante.
+### Layouts (E5): ein Format, Raster 12 × 12 oder fein 48 × 48
+Jedes Layout ist eine Liste von Feldern `[x, y, b, h]` in ganzen Einheiten eines Rasters je Bildschirm: 12 × 12 (Standard) oder fein 48 × 48 (entsteht beim Ziehen der Ränder, Schritt 9). Die Standard-Layouts sind im selben Format beschrieben (`thirds` = `[0,0,4,12]` + `[4,0,8,12]`, `columns` = 3 × `[·,0,4,12]`, `quarters` = 4 × 6 × 6). Pixel: Kante = Fläche × Einheit / Raster, abgerundet; benachbarte Felder teilen sich die Kante.
 
-Regeln (geprüft im Daemon, Editor zeigt sie vorher): im Raster; keine Überlappung (Berühren erlaubt); jedes Feld mindestens 2 × 2; 1–9 Felder; Lücken erlaubt (der Editor nennt die freien Einheiten). Name `[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}`, kein Standard-Name (auch nicht in anderer Schreibweise); höchstens 32 eigene Layouts.
+Regeln (geprüft im Daemon, Editor zeigt sie vorher): im Raster; keine Überlappung (Berühren erlaubt); jedes Feld mindestens 1/6 der Fläche breit und hoch (2 × 2 Einheiten im 12er-, 8 × 8 im 48er-Raster); 1–9 Felder; Lücken erlaubt (der Editor nennt die freien Einheiten). Name `[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}`, kein Standard-Name (auch nicht in anderer Schreibweise); höchstens 32 eigene Layouts.
 
-- `GET /api/layouts` (Shell, Suche) → `{"layouts": [{"name", "felder": [[x,y,b,h]…], "luecken": n, "standard": bool}], "raster": 12, "min_seite": 2, "max_felder": 9, "max_eigene": 32, "fehler": text|null}`
-- Befehl `layout.speichern` `{"name", "felder": "x,y,b,h;x,y,b,h…"}` → legt an oder überschreibt; Bildschirme mit diesem Layout ordnen sich sofort neu an. Fehler: **400 `bad_layout`** mit Grund (z. B. `Feld 2 überlappt Feld 1`).
+- `GET /api/layouts` (Shell, Suche) → `{"layouts": [{"name", "felder": [[x,y,b,h]…], "raster": 12|48, "luecken": n, "standard": bool}], "raster": 12, "raster_erlaubt": [12, 48], "min_seite": 2, "max_felder": 9, "max_eigene": 32, "fehler": text|null}` (`raster`/`min_seite`: Vorgabe für neue Layouts; jedes Layout nennt sein eigenes Raster)
+- Befehl `layout.speichern` `{"name", "felder": "x,y,b,h;x,y,b,h…", "raster"?: "12"|"48"}` → legt an oder überschreibt; Bildschirme mit diesem Layout ordnen sich sofort neu an. Fehler: **400 `bad_layout`** mit Grund (z. B. `Feld 2 überlappt Feld 1`).
 - Befehl `layout.loeschen` `{"name"}` → `{"geloescht", "umgestellt": [Ausgaben]}`; Bildschirme mit diesem Layout wechseln auf `halves`. Standard-Layouts: **409 `standard_layout`**.
 
-Datei `~/.local/state/onehumanity-os/layouts.json` (`0600`, atomar geschrieben): `{"version": 1, "layouts": {"NAME": [[x,y,b,h], …]}}`. Vor dem Laden vollständig geprüft; eine ungültige Datei wird abgelehnt, beiseitegelegt und gemeldet, der Start geht mit den Standard-Layouts weiter.
+Datei `~/.local/state/onehumanity-os/layouts.json` (`0600`, atomar geschrieben): `{"version": 1, "layouts": {"NAME": [[x,y,b,h], …], "FEIN": {"raster": 48, "felder": [[x,y,b,h], …]}}}` – ein Layout im 12er-Raster steht als Liste (wie bisher), eins im feinen Raster als Objekt mit genau den Schlüsseln `raster` und `felder`; gleiches Format im Arbeitsraum. Vor dem Laden vollständig geprüft; eine ungültige Datei wird abgelehnt, beiseitegelegt und gemeldet, der Start geht mit den Standard-Layouts weiter.
 
 **Darstellung:** Kacheln sind schwebende Fenster mit exakter Position, die nur der Daemon setzt. Sways Tiling kann nur Anordnungen abbilden, die durch fortgesetztes Teilen entstehen – ein "Windrad" (vier Rechtecke um ein Mittelfeld) zum Beispiel nicht. Mit exakten Positionen geht jede gültige Rechteck-Anordnung (`test_e5.py` prüft das Windrad). Nutzer ziehen oder vergrößern Fenster nicht frei; sie tauschen Kacheln zwischen Feldern (Alt+Ziehen). **Nachkontrolle:** Nach jedem Umlegen sieht der Daemon etwa 3 s lang alle 0,4 s nach, ob jedes sichtbare Fenster wirklich dort und so groß liegt wie geplant (`Core.nachpruefen`, Compositor `geometrien()`), und legt es sonst neu an – höchstens dreimal je Fenster und Ziel. Anlass (VM-Befund): Eine eben gestartete Kachel legt ihr erstes Bild noch in der alten Größe vor, nachdem der Daemon sie schon umgelegt hat; Sway übernimmt bei schwebenden Fenstern dann die Größe des Clients, die Kachel ragte über ihr Feld hinaus. Im Leerlauf fragt die Nachkontrolle nichts ab.
 
-**Editor:** in der Suche "Neues Layout entwerfen" bzw. "Layout bearbeiten: NAME". Felder im Raster mit der Maus aufziehen, anklicken + Entf löscht (oder ×), Strg+Z nimmt das letzte zurück; Ausgangspunkt per Klick auf ein Standard-Layout. Strg+Enter speichert und wendet an, Escape zurück. Löschen: "löschen NAME" in der Suche.
+**Editor:** in der Suche "Neues Layout entwerfen" bzw. "Layout bearbeiten: NAME". Felder im Raster mit der Maus aufziehen, anklicken + Entf löscht (oder ×), Strg+Z nimmt das letzte zurück; Ausgangspunkt per Klick auf ein Standard-Layout. Strg+Enter speichert und wendet an, Escape zurück. Löschen: "löschen NAME" in der Suche. Der Editor arbeitet im Raster des Layouts (ein gezogenes Layout also in 48 × 48); Vorlagen rechnet er um.
+
+### Aufteilung anpassen (Schritt 9): Ränder ziehen, als eigenes Layout speichern
+Die Ränder zwischen den Feldern lassen sich mit der Maus verschieben. Start: Knopf "Aufteilung anpassen" in der Leiste (neben den Layouts, nur bei `anpassbar`), Super+R bzw. Strg+Alt+R, "Aufteilung anpassen (Ränder ziehen)" in der Suche oder Befehl `aufteilung.anpassen [ausgabe]`.
+
+- **Entwurf:** Der Daemon legt eine Kopie des Layouts im feinen Raster 48 × 48 an (interner Name `~entwurf`: nie in einer Liste, nie in einer Datei, nicht setzbar). Der Bildschirm zeigt den ersten Desktop (Rest-Desktops sind Einzelansichten ohne Teilung). Zustand, Arbeitsraum-Export und `zuletzt.json` nennen weiter das Layout davor.
+- **Teilungen:** Jede innere Linie besteht aus Abschnitten; reicht ein Feld über eine Stelle hinweg, bewegen sich die Abschnitte gemeinsam. Eine Teilung darf auch nur auf einer Seite Felder haben (Rand einer Lücke). Spielraum: der zusammenhängende Bereich, in dem jedes Feld mindestens 1/6 der Fläche behält und nichts überlappt.
+- **Griffe:** Die System-Ebene zeichnet die Felder als Umriss und an jeder Teilung eine Linie mit einem Griff. Nur Streifen von 18 px um die Teilungen fangen die Maus, alles andere bleibt bedienbar; über einem Griff wird der Zeiger zum Doppelpfeil. Beim Ziehen rastet der Griff auf ganzen Einheiten ein (alte Lage blass, neue kräftig); beim Loslassen schiebt der Daemon die Teilung, die Kacheln bekommen sofort die neue Größe.
+- **Leiste:** "Ränder ziehen", Namensfeld (vorbelegt: das angepasste eigene Layout, sonst das erste freie `Eigene-N`), "Speichern", "Abbrechen". Enter im Namensfeld speichert, Escape bricht ab, ein zweiter Klick auf den Knopf ebenfalls.
+- **Speichern** (`aufteilung.speichern [name]`): im gröbsten passenden Raster (12, wenn alle Ränder darauf liegen, sonst 48), mit denselben Prüfungen und Grenzen wie `layout.speichern`; danach gilt das Layout auf dem Bildschirm. Ein eigenes Layout gleichen Namens wird überschrieben.
+- **Ende ohne Speichern:** `aufteilung.abbrechen`, ein anderes Layout setzen, das Layout davor löschen, sperren, einen Arbeitsraum laden, Bildschirm ab. Danach gilt wieder das Layout davor.
+
+Antwort von `aufteilung.anpassen` und `aufteilung.verschieben`: `{"ausgabe", "vorher", "stand", "raster": 48, "felder": [[x,y,b,h]…], "vorschlag", "teilungen": [{"nr", "achse", "lage", "von", "bis"}]}`. `nr` zählt ab 1 (so erwartet sie `aufteilung.verschieben teilung lage`); `achse: "x"` ist eine senkrechte Linie bei x = `lage` von y = `von` bis `bis`. `verschieben` nennt zusätzlich `lage` = die tatsächliche, auf den Spielraum begrenzte Lage. `stand` zählt jede Änderung des Entwurfs; eine Meldung der Ebene mit altem Stand wird nicht ausgeführt (`"veraltet": true`). `aufteilung.abbrechen` → `{"abgebrochen": bool, "ausgabe", "layout"}`.
+Fehler: **409 `nothing_to_adjust`** (Layout ohne Teilung, z. B. `full`), **409 `not_adjusting`** (verschieben oder speichern, ohne dass angepasst wird), **400 `bad_divider`** (unbekannte Teilung).
 
 ### `POST /api/outputs/{name}/shell-focus`
 Tastaturfokus auf die Leiste (Dock) dieser Ausgabe.
@@ -291,7 +307,10 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `seite.zeigen` | `nummer` (ab 1), `ausgabe`? | bestimmter Desktop |
 | `kachel.wechseln` | – | älterer Name für `seite.weiter` (Desktop der aktiven Kachel) |
 | `layout.setzen` | `name`: Layout (Standard oder eigenes), `ausgabe`? | Layout eines Bildschirms |
-| `layout.speichern` | `name`, `felder` (`x,y,b,h;…`) | eigenes Layout im Raster 12 × 12 anlegen oder ändern |
+| `layout.speichern` | `name`, `felder` (`x,y,b,h;…`), `raster`? (`12` \| `48`) | eigenes Layout im Raster 12 × 12 (Standard) oder 48 × 48 anlegen oder ändern |
+| `aufteilung.anpassen` | `ausgabe`? | Ränder der Aufteilung ziehen (siehe Aufteilung anpassen) |
+| `aufteilung.verschieben` | `teilung` (ab 1), `lage` (0–48) | beim Anpassen eine Teilung verschieben |
+| `aufteilung.speichern` / `aufteilung.abbrechen` | `name`? / – | angepasste Aufteilung speichern und setzen / verwerfen |
 | `layout.loeschen` | `name` | eigenes Layout löschen (Bildschirme damit → Hälften) |
 | `suche.oeffnen` / `suche.schliessen` / `suche.umschalten` | – | zentrale Suche |
 | `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste |

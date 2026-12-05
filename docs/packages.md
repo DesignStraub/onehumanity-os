@@ -55,6 +55,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Browser-Cache (Schritt 6): kein neues Paket.** Der Daemon gibt einer Web-Kachel nur ein anderes `XDG_CACHE_HOME` (Ordner je Website auf der Platte); Zählen und Aufräumen mit `os`/`shutil`. `~/.cache` ist dafür statt tmpfs ein Bind-Mount auf der Platte (`noexec,nosuid,nodev`).
 
+**Aufteilung anpassen (Schritt 9): kein neues Paket.** Griffe, Umrisse und den Doppelpfeil-Zeiger zeichnet die eigene System-Ebene (`ebene.py`, Standardbibliothek); den Zeiger setzt sie über `wl_pointer.set_cursor` mit einem eigenen kleinen Bild – kein Cursor-Thema, kein Zusatzprogramm.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet
