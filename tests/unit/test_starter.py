@@ -125,6 +125,21 @@ class Boot(unittest.TestCase):
         self.assertIsNone(ziel)
         self.assertIn("keine benutzbare Version", m[0])
 
+    def test_reparatur_behaelt_probe(self):
+        # Verweis fehlt, die aktive Version ist noch in Probe: sie bleibt in Probe (entkommt ihr nicht)
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
+        neu, ziel, e, m = S.boot_schritt(z, None, {"1.0.0", "1.1.0"}, None, False)
+        self.assertEqual((ziel, neu["vorherige"], neu["probe"]), ("1.1.0", "1.0.0", {"version": "1.1.0", "starts": 1}))
+        neu, ziel, e, m = S.boot_schritt(z, None, {"1.0.0"}, None, False)            # 1.1.0 fehlt: zurück auf 1.0.0
+        self.assertEqual((ziel, neu["aktiv"], neu["vorherige"], neu["probe"]), ("1.0.0", "1.0.0", None, None))
+
+    def test_nachgetragen_waehrend_probe(self):
+        # Strom weg beim Wechsel auf 1.2.0, während 1.1.0 noch in Probe war: vorherige bleibt die bewährte 1.0.0
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
+        neu, ziel, e, _ = S.boot_schritt(z, "1.2.0", {"1.0.0", "1.1.0", "1.2.0"}, "1.2.0", False)
+        self.assertEqual((ziel, neu["aktiv"], neu["vorherige"], neu["probe"]),
+                         (None, "1.2.0", "1.0.0", {"version": "1.2.0", "starts": 0}))
+
     def test_stabil_beim_boot(self):
         z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
         neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, None, False, "1.1.0")
@@ -319,6 +334,17 @@ class Dateien(unittest.TestCase):
         S.setze_aktuell(self.basis, "1.0.0")
         self.version("1.1.0")                       # z. B. Strom weg zwischen Entpacken und 'wartend'
         self.lauf("boot")
+        self.assertEqual(os.listdir(os.path.join(self.basis, "versionen")), ["1.0.0"])
+
+    def test_verweis_ins_leere_repariert(self):
+        # 'aktuell' zeigt auf einen Ordner, den es nicht (mehr) gibt: alle Units scheiterten am Arbeitsordner
+        self.version("1.0.0")
+        self.schreibe("zustand.json", json.dumps(dict(S.leer(), aktiv="1.1.0", vorherige="1.0.0")))
+        os.symlink("versionen/1.1.0", os.path.join(self.basis, "aktuell"))
+        log = self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertTrue(any("den es nicht gibt" in z for z in log) and any("repariert: 1.0.0" in z for z in log), log)
+        self.assertEqual((self.json("zustand.json")["aktiv"], self.json("zustand.json")["vorherige"]), ("1.0.0", None))
         self.assertEqual(os.listdir(os.path.join(self.basis, "versionen")), ["1.0.0"])
 
     def test_unsicher_nichts_loeschen(self):

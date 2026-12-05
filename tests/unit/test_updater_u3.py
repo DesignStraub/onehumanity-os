@@ -76,6 +76,9 @@ class Installation(unittest.TestCase):
         self.assertEqual(m.group(1).replace("(-", "(?:-").replace("(\\.", "(?:\\."), S._VERSION.pattern)
         self.assertIn('NEU=$(mktemp -d "$LIB/versionen/.neu-XXXXXX")', t)
         self.assertIn('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"', t)
+        # Vorgemerktes für den Starter fällt weg, bevor der Verweis umgesetzt wird
+        marken = t.index("rm -f /var/lib/onehumanity-os/update/wartend /var/lib/onehumanity-os/update/zurueck")
+        self.assertLess(marken, t.index('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"'))
         self.assertIn('install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"', t)
         self.assertIn("onehumanity-os-starter.service", re.search(r"systemctl enable seatd[^\n]*", t).group(0))
         self.assertNotIn('cp -r "$SRC/onehumanity_os" "$SRC/shell" "$LIB/"', t)

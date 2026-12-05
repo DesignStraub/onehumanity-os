@@ -12,6 +12,7 @@ Geprüft:
 - Absichtlicher Startfehler: T2 (Kopie von V, __main__ bricht sofort ab) wartet. Die echte Sitzung (Restart=always)
   startet zweimal ohne Erfolg; beim dritten Start springt der Starter auf V zurück und startet den
   Einstellungs-Dienst neu. Verlauf „ruecksprung“, die Sitzung läuft danach wieder, update.verlauf zeigt es.
+- Verweis ins Leere ('aktuell' zeigt auf einen fehlenden Ordner): der nächste Gerätestart repariert ihn.
 Aufräumen (immer): Testversionen weg, 'aktuell' auf V, Dateien des Starters wie vorher, Drop-in weg, Dienste neu.
 """
 import json
@@ -206,6 +207,17 @@ def startfehler_ruecksprung(v):
           os.listdir(LIB + "/versionen"))
 
 
+def verweis_ins_leere(v):
+    tmp = LIB + "/.aktuell-u3leer"
+    if os.path.lexists(tmp):
+        os.unlink(tmp)
+    os.symlink("versionen/9.9.9", tmp)                  # Ordner gibt es nicht: alle Units scheiterten
+    os.replace(tmp, LIB + "/aktuell")
+    rc, log = geraetestart()
+    check("Verweis ins Leere: der Gerätestart repariert ihn (wieder %s)" % v,
+          rc == 0 and aktuell() == "versionen/" + v and "den es nicht gibt" in log, (aktuell(), log[-300:]))
+
+
 def main():
     print("U3 – Updater: OS-Versionen und Starter")
     v = (aktuell() or "/").split("/")[-1]
@@ -216,6 +228,7 @@ def main():
         wechsel_und_stabil(v)
         zurueck_per_befehl(v)
         startfehler_ruecksprung(v)
+        verweis_ins_leere(v)
     finally:
         for t in (T1, T2):
             shutil.rmtree(os.path.join(LIB, "versionen", t), ignore_errors=True)

@@ -36,6 +36,9 @@ if [ -e "$LIB/versionen/$VERSION" ]; then
   mv "$LIB/versionen/$VERSION" "$ALT"
 fi
 mv "$NEU" "$LIB/versionen/$VERSION"
+# Eine Installation von Hand ersetzt, was für den Starter vorgemerkt war (wartende Version, „zurück“); sonst
+# spränge er beim nächsten Gerätestart von der frisch installierten Version weg.
+rm -f /var/lib/onehumanity-os/update/wartend /var/lib/onehumanity-os/update/zurueck
 ln -s "versionen/$VERSION" "$LIB/.aktuell-$$"
 mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"
 [ -z "$ALT" ] || rm -rf "$ALT"

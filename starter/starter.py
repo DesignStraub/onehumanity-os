@@ -105,8 +105,11 @@ def _abgleich(z, ist, vorhanden, wartend):
         return None, meldungen
     if z["aktiv"] != ist:
         if wartend == ist and z["aktiv"]:
-            # Wechsel war schon umgesetzt, aber nicht gespeichert: jetzt nachholen (mit Probe).
-            z["vorherige"], z["aktiv"] = z["aktiv"], ist
+            # Wechsel war schon umgesetzt, aber nicht gespeichert: jetzt nachholen (mit Probe). Wie beim Wechsel
+            # selbst: war die bisherige noch in Probe, bleibt die vorherige die letzte bewährte.
+            if not (z["probe"] and z["vorherige"]):
+                z["vorherige"] = z["aktiv"]
+            z["aktiv"] = ist
             z["probe"] = {"version": ist, "starts": 0}
             meldungen.append("Wechsel auf %s nachgetragen" % ist)
         else:
@@ -122,7 +125,8 @@ def _abgleich(z, ist, vorhanden, wartend):
 def boot_schritt(zustand, ist, vorhanden, wartend, zurueck, stabil=None):
     """Entscheidung beim Gerätestart (rein).
 
-    zustand: geprüft (pruefe_zustand); ist: Version hinter 'aktuell' (None = Verweis fehlt/ungültig);
+    zustand: geprüft (pruefe_zustand); ist: Version hinter 'aktuell' (None = Verweis fehlt/ungültig oder sein Ziel
+    fehlt);
     vorhanden: benutzbare Versionen unter versionen/; wartend: gültige Version aus ZUSTAND/wartend oder None;
     zurueck: ZUSTAND/zurueck existiert; stabil: Version aus ZUSTAND/stabil oder None.
     Ergebnis: (neuer Zustand, Ziel für 'aktuell' oder None, Verlaufseinträge, Meldungen fürs Journal).
@@ -139,7 +143,8 @@ def boot_schritt(zustand, ist, vorhanden, wartend, zurueck, stabil=None):
         z["aktiv"] = reparatur
         if z["vorherige"] == reparatur:
             z["vorherige"] = None
-        z["probe"] = None
+        if z["probe"] and z["probe"]["version"] != reparatur:
+            z["probe"] = None                           # eine Version in Probe bleibt in Probe
         return z, reparatur, eintraege, meldungen
     if ist is None:
         return z, None, eintraege, meldungen
@@ -348,6 +353,11 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
     ist = ist_version(basis)
     vorhanden, namen = versionen_auf_platte(basis, uid)
     if modus == "boot":
+        if ist is not None and not os.path.lexists(os.path.join(basis, "versionen", ist)):
+            # Verweis ins Leere: jede Unit scheitert an ihrem Arbeitsordner, auch der Starter vor der Sitzung. Wie
+            # ein fehlender Verweis behandeln (reparieren). Ein vorhandener, aber unsicherer Ordner bleibt, wie er ist.
+            log.append("Verweis 'aktuell' zeigt auf versionen/%s, den es nicht gibt" % ist)
+            ist = None
         wartend = lies_version(os.path.join(ordner, "wartend"))
         zurueck = os.path.lexists(os.path.join(ordner, "zurueck"))
         stabil = lies_version(os.path.join(ordner, "stabil"))
