@@ -4,11 +4,13 @@ import itertools
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
+import zlib
 
 RT = "/run/onehumanity-os"
 PORT = 7777
@@ -74,11 +76,13 @@ def wait_until(fn, timeout=20.0, step=0.25):
 
 # --- Dienst ----------------------------------------------------------------
 STATE_DIR = "/home/one/.local/state/onehumanity-os"
-ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json", "layouts.json", "layouts-ungueltig.json")
+# Schritt 5: auch Passwort, Automatik und Bild des Sperrbildschirms – sonst startet jeder folgende Test gesperrt.
+ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json", "layouts.json", "layouts-ungueltig.json",
+           "sperre.json", "sperre-bild")
 
 
 def clear_zuletzt():
-    """E3/E5: letzten Zustand, Startzähler und eigene Layouts löschen, damit jeder Test leer beginnt."""
+    """E3/E5/S5: letzten Zustand, Startzähler, eigene Layouts und Sperre löschen, damit jeder Test leer beginnt."""
     for n in ZUSTAND:
         try:
             os.unlink(os.path.join(STATE_DIR, n))
@@ -178,6 +182,13 @@ def suche_pid():
     return pids[0] if pids else None
 
 
+def sperre_pid():
+    """Sperr-Seite (S5): läuft von Anfang an und liegt versteckt im Scratchpad, solange nicht gesperrt ist."""
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/sperre#token="])
+    pids = [int(p) for p in out.split()]
+    return pids[0] if pids else None
+
+
 def suche_token():
     pid = suche_pid()
     if pid is None:
@@ -257,6 +268,24 @@ def http(method, path, headers=None, body=None, host=None):
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers), e.read()
+
+
+def png(w, h, rgb):
+    """Einfarbiges PNG (für Bild-Tests)."""
+    raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
+
+    def ch(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
+            ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
+
+
+def tasten(*args):
+    """wtype mit Vorlauf. Jeder Aufruf legt eine neue virtuelle Tastatur an; deren erste Taste ging in der VM
+    gelegentlich verloren (test_e4: 3 von 13 Läufen; F6 mit Entf am 5.12. bei jedem Lauf). Deshalb vorweg eine
+    harmlose Umschalttaste und 150 ms Pause. Echte Tastaturen betrifft das nicht (eine Tastatur, eine Belegung)."""
+    sh(["wtype", "-P", "Shift_L", "-p", "Shift_L", "-s", "150"] + list(args), user="one",
+       env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
 
 
 # --- Screenshots -----------------------------------------------------------

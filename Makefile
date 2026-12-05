@@ -68,6 +68,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_g1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_g2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_werbeblocker.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_sperre.py
 	./tests/vm/test_m7.sh
 	./vm/ssh.sh "sudo tar -C /var/tmp/onehumanity-os-artifacts -cf - ." | tar -C artifacts -xf -
 

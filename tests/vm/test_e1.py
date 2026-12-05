@@ -9,9 +9,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (PORT, RT, TEST, check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
-                 shell_token, start_probe_server, tiles, unpainted_tiles, wait_painted, wait_until,
-                 wayland_display)
+from lib import (PORT, RT, TEST, check, ctl, finish, http, info, restart_service, screenshot,  # noqa: E402
+                 shell_token, start_probe_server, tasten, tiles, unpainted_tiles, wait_painted, wait_until)
 
 STATE = "/home/one/.local/state/onehumanity-os"
 FAV = os.path.join(STATE, "favoriten.json")
@@ -21,7 +20,7 @@ WANT = ["kachel.oeffnen", "kachel.schliessen", "kachel.verschieben", "layout.set
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def befehl(*args):

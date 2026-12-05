@@ -6,13 +6,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (PORT, TEST, check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, swaymsg, suche_pid, suche_token, suche_window, tiles, wait_tile_rect,
-                 wait_until, wayland_display, window_of_tile)
+from lib import (PORT, TEST, check, ctl, finish, http, info, restart_service, screenshot,  # noqa: E402
+                 start_probe_server, state, suche_pid, suche_token, suche_window, swaymsg, tasten, tiles,
+                 wait_tile_rect, wait_until, window_of_tile)
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def offen():

@@ -12,7 +12,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (TEST, _pixels, check, ctl, finish, reports, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, swaymsg, tiles, wait_painted, wait_until, wayland_display)
+                 start_probe_server, swaymsg, tasten, tiles, wait_painted, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -24,7 +24,7 @@ def klick(x, y):
 
 
 def taste(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def fenster():

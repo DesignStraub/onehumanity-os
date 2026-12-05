@@ -18,7 +18,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (TEST, _pixels, check, ctl, finish, http, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, suche_token, tiles, visible_overlaps, wait_until, wayland_display,
+                 start_probe_server, state, suche_token, tasten, tiles, visible_overlaps, wait_until, wayland_display,
                  window_of_tile, windows)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -37,7 +37,7 @@ def zeiger(art, x, y):
 
 
 def taste(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def desktops():

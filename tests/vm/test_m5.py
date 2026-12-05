@@ -5,11 +5,10 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, TEST, check, ctl, finish, info, restart_service, screenshot, sh, shell_pids,  # noqa: E402
-                 shell_windows, start_probe_server, state, suche_pid, swaymsg, tiles, unpainted_tiles,
-                 visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
+from lib import (TEST, check, ctl, finish, info, restart_service, screenshot, shell_pids,  # noqa: E402
+                 shell_windows, sperre_pid, start_probe_server, state, suche_pid, swaymsg, tasten, tiles,
+                 unpainted_tiles, visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
 
-WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 # Abstand 12 px rundum und zwischen den Kacheln
 L_HALF = (12, 12, 622, 724)
 R_HALF = (646, 12, 622, 724)
@@ -18,7 +17,7 @@ R2_HALF = (1926, 12, 622, 724)
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env=WL, check_rc=True)
+    tasten(*args)
 
 
 def outputs():
@@ -86,7 +85,8 @@ def main():
     vis = [w for w in windows() if not w["scratch"] and w["rect"][3] > 52 and w["pid"] != suche_pid()]
     check("genau zwei Kacheln sichtbar (Hälften)", sorted(w["rect"] for w in vis) == [L_HALF, R_HALF],
           [w["rect"] for w in vis])
-    hidden = [w for w in windows() if w["scratch"] and w["pid"] != suche_pid()]  # Suche liegt dort auch bereit
+    # Suche und Sperr-Seite liegen dort auch bereit
+    hidden = [w for w in windows() if w["scratch"] and w["pid"] not in (suche_pid(), sperre_pid())]
     check("Kacheln des anderen Desktops liegen im Scratchpad", len(hidden) == 2, hidden)
     check("keine sichtbaren Überlappungen nach dem Trennen", not visible_overlaps(), visible_overlaps())
     check("Shell der getrennten Ausgabe beendet",

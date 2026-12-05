@@ -3,31 +3,20 @@
 import json
 import os
 import shutil
-import struct
 import sys
 import time
-import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (_pixels, check, ctl, finish, http, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, tiles, wait_until, wayland_display)
+from lib import (_pixels, check, ctl, finish, http, png, restart_service, screenshot, sh,  # noqa: E402
+                 start_probe_server, state, tasten, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = "/home/one/Dateien"
 KORB = D + "/.papierkorb"
 
 
-def png(w, h, rgb):
-    raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
-
-    def ch(t, d):
-        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-    return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
-            ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
-
-
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def klick(x, y):

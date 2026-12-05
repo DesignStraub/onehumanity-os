@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (STATE_DIR, TEST, _pixels, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, tiles, wait_until, wayland_display)
+                 start_probe_server, state, tasten, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUTS_JSON = os.path.join(STATE_DIR, "layouts.json")
@@ -17,7 +17,7 @@ RASTER_BG = (0xE8, 0xE8, 0xED)
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    tasten(*args)
 
 
 def zeiger(*args):
