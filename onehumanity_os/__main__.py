@@ -370,6 +370,9 @@ def main():
     core.extra_state["geraete"] = einstellungen.geraete.wert      # Akku, Netz, Bluetooth, Ton für die Leiste
     core.extra_state["stromsparen"] = einstellungen.stromsparen_zustand   # auch Quelle der Variablen (vorlage.py)
     einstellungen.geraete.starten()
+    # Stromsparen S3: unsichtbare Web-Kacheln nach 30 s einfrieren, solange Stromsparen wirkt
+    from .einfrieren import Einfrierer
+    Einfrierer(core, lambda: einstellungen.stromsparen_zustand()["wirksam"]).starten()
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien)

@@ -10,6 +10,7 @@
 /popup.html         F3: oberes Drittel window.open, Mitte Knopf (meldet nur), unten Link mit target=_blank
 /datei.html         F3: ganze Seite ist ein Dateiauswahl-Feld
 /download.bin       F6: Anhang (Content-Disposition: attachment)
+/zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -135,6 +136,21 @@ def _png(w, h, rgb):
             + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
 
 
+# S3 (Einfrieren): Zähler, der alle 250 ms weiterzählt, und ein Eingabefeld mit Fokus. Meldet jede Sekunde die
+# Kennung dieses Ladens (bleibt sie gleich, wurde die Seite nicht neu geladen), den Stand und die Eingabe.
+ZAEHLER_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>zaehler</title>'
+                '<script src="/zaehler.js" defer></script></head>'
+                '<body style="margin:0;background:#2a6;color:#fff;font:48px sans-serif">'
+                '<p id="n" style="margin:24px">0</p><input id="e" style="margin:24px;font:32px sans-serif"></body></html>')
+ZAEHLER_JS = """const lade = Math.random().toString(36).slice(2, 10);
+let n = 0;
+const feld = document.getElementById("e");
+feld.focus();
+setInterval(() => { n += 1; document.getElementById("n").textContent = n; }, 250);
+setInterval(() => fetch("/report?" + new URLSearchParams({seite: "zaehler", lade: lade, n: n, eingabe: feld.value,
+                                                         t: Date.now()})), 1000);"""
+
+
 # Browser-Cache (Schritt 6): Seite ohne Cache, Bild einen Tag cachebar. Wird /cache.png beim zweiten
 # Öffnen nicht mehr geholt, kam es aus dem Cache auf der Platte (neuer Prozess = leerer Speicher-Cache).
 CACHE_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:#246;color:#fff;font:40px sans-serif">'
@@ -196,6 +212,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, POPUP_HTML if u.path == "/popup.html" else DATEI_HTML, "text/html")
         elif u.path in ("/popup.js", "/datei.js"):
             self._send(200, POPUP_JS if u.path == "/popup.js" else DATEI_JS, "text/javascript")
+        elif u.path == "/zaehler.html":
+            self._send(200, ZAEHLER_HTML, "text/html")
+        elif u.path == "/zaehler.js":
+            self._send(200, ZAEHLER_JS, "text/javascript")
         elif u.path == "/cache.html":
             self._send(200, CACHE_HTML, "text/html")
         elif u.path == "/cache.png":

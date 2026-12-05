@@ -73,6 +73,7 @@ class KachelGruppe:
         if not _NAME_RE.match(name):
             raise ValueError("ungültiger Name für die cgroup einer Kachel: %r" % name)
         self.pfad = os.path.join(web_dir, name)
+        self.gefroren = False         # zuletzt geschrieben: cgroup.freeze = 1 (Stromsparen S3, einfrieren.py)
 
     def anlegen(self):
         try:
@@ -102,6 +103,28 @@ class KachelGruppe:
             if time.monotonic() >= ende:
                 return False
             time.sleep(takt)
+        return True
+
+    def pids(self):
+        """Prozesse der Kachel (cgroup.procs). Ohne cgroup: []."""
+        try:
+            with open(os.path.join(self.pfad, "cgroup.procs")) as f:
+                return [int(x) for x in f.read().split()]
+        except (OSError, ValueError):
+            return []
+
+    def einfrieren(self, an):
+        """cgroup.freeze = 1 hält alle Prozesse der Kachel an, 0 lässt sie weiterlaufen (Stromsparen S3).
+        Der Kernel friert im Hintergrund ein (cgroup.events: frozen 1, sobald alle stehen); SIGKILL und cgroup.kill
+        wirken auch auf eingefrorene Prozesse. -> True, wenn geschrieben."""
+        try:
+            _schreiben(os.path.join(self.pfad, "cgroup.freeze"), "1" if an else "0")
+        except FileNotFoundError:
+            return False                    # Kachel schon beendet
+        except OSError as e:
+            log.warning("cgroup.freeze für %s: %s", self.pfad, e)
+            return False
+        self.gefroren = bool(an)
         return True
 
     def toeten(self):

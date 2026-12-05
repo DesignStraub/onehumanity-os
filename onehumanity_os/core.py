@@ -11,6 +11,7 @@ import time
 
 from . import layout as L
 from .compositor import EventHandler
+from .einfrieren import auftauen
 from .layout import Rect
 from .urlcheck import UrlError, check_app_url, check_url
 
@@ -71,6 +72,7 @@ class Tile:
         self.app = None             # Kennung der installierten App (art "app"), sonst None
         self.neustart = False       # App-Kachel: nach dem Ende des Prozesses sofort neu starten (andere Version)
         self.nr = 0                 # App-Kachel: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
+        self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
 
 
 class Shell:
@@ -436,6 +438,8 @@ class Core(EventHandler):
         for t in tiles:
             p = place[t.id]
             if t.win is not None and (self._vorhang_zu() or not p.visible) and t.applied != (None, False):
+                if t.applied is not None and t.applied[1]:
+                    t.zuletzt_sichtbar = time.monotonic()   # Stromsparen S3: ab jetzt zählt die Wartezeit
                 self.comp.hide(t.win)
                 t.applied = (None, False)
         if self._vorhang_zu():
@@ -443,6 +447,9 @@ class Core(EventHandler):
         for t in tiles:
             p = place[t.id]
             want = (tuple(p.rect), True)
+            if p.visible and (t.win is None or t.applied != want):
+                # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort des Fensters
+                auftauen(t.proc, "sichtbar")
             if t.win is not None and p.visible and t.applied != want:
                 self.comp.show(t.win, p.rect, frame=self.rahmen)
                 t.applied = want
@@ -948,6 +955,33 @@ class Core(EventHandler):
             return not self._plan(t.output)[0][t.id].visible
         except (ApiError, KeyError):
             return True              # Ausgabe gerade getrennt: kein sichtbarer Platz
+
+    def einfrier_kandidaten(self):
+        """Stromsparen S3 (einfrieren.py): [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar)] der Web- und
+        App-Kacheln mit eigener cgroup. Sichtbar heißt: auf dem sichtbaren Desktop ihrer Ausgabe, kein Vorhang
+        (gesperrt, Einrichtung) und der Bildschirm an. "zuletzt sichtbar" (monotonic oder None) setzt der Kern beim
+        Verstecken und beim Ausschalten des Bildschirms: Auch wer kürzer als ein Takt sichtbar war, wartet danach
+        wieder die ganze Zeit. Der Aufrufer hält das Lock, solange er nach der Liste einfriert."""
+        with self.lock:
+            if self.shutting_down:
+                return []
+            zu = self._vorhang_zu() or self.bildschirm_dunkel
+            plaene = {}
+            out = []
+            for t in self.tiles.values():
+                if getattr(t.proc, "gruppe", None) is None:
+                    continue
+                sichtbar = False
+                if not zu:
+                    if t.output not in plaene:
+                        try:
+                            plaene[t.output] = self._plan(t.output)[0]
+                        except (ApiError, KeyError):
+                            plaene[t.output] = {}
+                    p = plaene[t.output].get(t.id)
+                    sichtbar = p is not None and p.visible
+                out.append((t.id, t.proc, sichtbar, t.zuletzt_sichtbar))
+            return out
 
     def on_window_focus(self, win):
         with self.lock:
@@ -1756,6 +1790,10 @@ class Core(EventHandler):
                 log.warning("Bildschirme nicht ausgeschaltet: %s", e)
                 return
             self.bildschirm_dunkel = True
+            jetzt = time.monotonic()
+            for t in self.tiles.values():
+                if t.applied is not None and t.applied[1]:
+                    t.zuletzt_sichtbar = jetzt          # Stromsparen S3: ab jetzt unsichtbar
             log.info("Bildschirme aus (keine Eingabe seit %d min)", self.bildschirm_aus_s // 60)
 
     def on_wach(self):
@@ -1768,6 +1806,11 @@ class Core(EventHandler):
         """Bildschirme an, Dimmen zurück (Aufrufer hält das Lock)."""
         if self.bildschirm_dunkel:
             self.bildschirm_dunkel = False
+            # Stromsparen S3: Was nur wegen des dunklen Bildschirms eingefroren ist, vor dem Einschalten auftauen
+            if not self._vorhang_zu():
+                for t in self.tiles.values():
+                    if not self._verdeckt(t):
+                        auftauen(t.proc, "Bildschirm an")
             try:
                 self.comp.bildschirme_an(True)
             except Exception as e:

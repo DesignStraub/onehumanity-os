@@ -192,6 +192,11 @@ class WebviewProcess:
             except Exception:  # Aufräumen darf das Beenden nie stören
                 pass
 
+    def _auftauen(self):
+        """Stromsparen S3: Eine eingefrorene Kachel kann weder auf die Schließ-Anfrage noch auf SIGTERM antworten."""
+        if self.gruppe is not None and self.gruppe.gefroren:
+            self.gruppe.einfrieren(False)
+
     def stop(self, polite=0.0, grace=3.0):
         """Beendet den Prozess samt Kindern. Nicht blockierend.
 
@@ -199,6 +204,7 @@ class WebviewProcess:
         Schließ-Anfrage über den Compositor), dann SIGTERM, dann SIGKILL.
         """
         self.stopping = True
+        self._auftauen()
 
         def _kill():
             # start_new_session=True: Prozessgruppe = PID des Webview-Prozesses.
@@ -206,6 +212,7 @@ class WebviewProcess:
             steps = [(None, polite)] if polite else []
             steps += [(signal.SIGTERM, grace), (signal.SIGKILL, 5.0)]
             for sig, wait in steps:
+                self._auftauen()            # falls der Takt gerade noch eingefroren hat
                 if sig is not None:
                     try:
                         os.killpg(pgid, sig)
