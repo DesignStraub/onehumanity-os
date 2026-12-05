@@ -89,3 +89,23 @@ class Thread(Base):
         self.core.shutdown()
         th.join(1.0)
         self.assertFalse(th.is_alive())
+
+    def test_sway_weg_beim_herunterfahren_kein_fehler_im_protokoll(self):
+        # VM-Befund: endet Sway, schlug die laufende Abfrage mit BrokenPipe fehl (Traceback im Journal)
+        from onehumanity_os import core as C
+        self.core.NACHKONTROLLE_S = 5.0
+        fehler = []
+        alt = C.log.exception
+        C.log.exception = lambda *a, **k: fehler.append(a)
+        self.addCleanup(setattr, C.log, "exception", alt)
+
+        def weg():
+            self.core.shutting_down = True              # wie on_shutdown: Sway meldet das Ende
+            raise BrokenPipeError(32, "Broken pipe")
+        self.comp.geometrien = weg
+        th = threading.Thread(target=self.core.nachkontrolle, kwargs={"takt": 0.01}, daemon=True)
+        self.core._umgelegt()                           # Anlass: eben umgelegt (5 s nachprüfen)
+        th.start()
+        th.join(1.0)
+        self.assertFalse(th.is_alive())
+        self.assertEqual(fehler, [])

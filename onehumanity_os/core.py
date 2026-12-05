@@ -625,6 +625,8 @@ class Core(EventHandler):
             try:
                 self.nachpruefen()
             except Exception:                             # der Thread darf nicht sterben
+                if self.shutting_down:                    # Sway ist eben weggegangen: nichts mehr zu prüfen
+                    return
                 log.exception("Nachkontrolle fehlgeschlagen")
 
     def nachpruefen(self):
