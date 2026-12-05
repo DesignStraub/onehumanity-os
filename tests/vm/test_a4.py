@@ -2,8 +2,8 @@
 """A4: Netz des Daemons – außer Loopback nur die GitHub-Hosts des App-Stores, Port 443. Als root in der VM
 (Profil dev). Braucht Internet in der VM (GitHub, example.com).
 
-Rohe Sockets in der cgroup des Dienstes (dort laufen Daemon, Sway, Shell und System-Kacheln) und in der
-Web-cgroup (wie eine Kachel). Dazu: die beiden dnsmasq-Instanzen und ihre Rechte, Sets bleiben beim Neustart
+Rohe Sockets in der cgroup des Dienstes (seit Stromsparen S2 in ihrer Unter-cgroup kern: dort laufen Daemon, Sway,
+Shell und System-Kacheln) und in einer eigenen cgroup unter web (wie eine Kachel). Dazu: die beiden dnsmasq-Instanzen und ihre Rechte, Sets bleiben beim Neustart
 des Dienstes, Weiterleitung nach dem Neuladen der Sperrliste und eine echte Suche des Daemons bei GitHub.
 """
 import json
@@ -61,11 +61,32 @@ def cgroup_dir(sub=""):
     return "/sys/fs/cgroup" + cg + sub
 
 
+# Eintritt wie cgexec.py, aber in eine beliebige cgroup (cgexec.py nimmt seit S2 nur cgroups direkt unter web)
+BETRETEN = ("import os, sys; open(os.path.join(sys.argv[1], 'cgroup.procs'), 'w').write(str(os.getpid())); "
+            "os.execvp(sys.argv[2], sys.argv[2:])")
+
+
 def sonde(cgdir, ziele):
-    """Verbindungsversuche als one in der cgroup cgdir. Ziele: (Name, Host, Port, TLS?)."""
-    p = subprocess.run(["python3", "-E", "-s", "-B", CGEXEC, cgdir, "setpriv", "--reuid", "one", "--regid", "one",
-                        "--clear-groups", "--", "python3", "-I", "-c", SONDE, json.dumps(ziele)],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+    """Verbindungsversuche als one in der cgroup cgdir. Ziele: (Name, Host, Port, TLS?).
+
+    cgdir = web: wie eine Kachel über cgexec.py, in einer eigenen cgroup darunter (S2); sonst direkt in cgdir."""
+    unter = None
+    if os.path.basename(cgdir) == "web":
+        unter = os.path.join(cgdir, "sonde-" + uuid.uuid4().hex[:8])
+        os.mkdir(unter)
+        eintritt = ["python3", "-E", "-s", "-B", CGEXEC, unter]
+    else:
+        eintritt = ["python3", "-I", "-c", BETRETEN, cgdir]
+    try:
+        p = subprocess.run(eintritt + ["setpriv", "--reuid", "one", "--regid", "one", "--clear-groups", "--",
+                                       "python3", "-I", "-c", SONDE, json.dumps(ziele)],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+    finally:
+        if unter:
+            try:
+                os.rmdir(unter)
+            except OSError:
+                pass
     try:
         return json.loads(p.stdout.decode())
     except ValueError:
@@ -170,7 +191,7 @@ def main():
     ziele = [("example", "example.com", 443, False), ("ip", "1.1.1.1", 443, False), ("gateway", gw, 80, False),
              ("github_http", "github.com", 80, False), ("api_daemon", "127.0.0.1", PORT, False),
              ("dns_tcp", "127.0.0.53", 53, False)] + [(n, h, 443, True) for n, h in GITHUB]
-    r = sonde(dienst, ziele)
+    r = sonde(cgroup_dir("/kern"), ziele)
     info("Dienst-cgroup: " + json.dumps(r, ensure_ascii=False))
     check("Dienst-cgroup: example.com gesperrt", gesperrt(r.get("example")), r.get("example"))
     check("Dienst-cgroup: 1.1.1.1 gesperrt (Adresse ohne Namen)", gesperrt(r.get("ip")), r.get("ip"))
@@ -206,7 +227,7 @@ def main():
     g4b = set_elemente("github4")
     check("Nach dem Neustart des Dienstes: Set github4 nicht geleert",
           g4b is not None and set(g4 or []) <= set(g4b), (len(g4 or []), len(g4b or [])))
-    r2 = sonde(cgroup_dir(), [("api", "api.github.com", 443, True), ("example", "example.com", 443, False)])
+    r2 = sonde(cgroup_dir("/kern"), [("api", "api.github.com", 443, True), ("example", "example.com", 443, False)])
     info("Nach dem Neustart: " + json.dumps(r2, ensure_ascii=False))
     check("Nach dem Neustart: api.github.com erreichbar, example.com gesperrt",
           github_ok(r2.get("api")) and gesperrt(r2.get("example")), r2)

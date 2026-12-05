@@ -245,7 +245,7 @@ def main():
               "--dir-handler=oneapp:%s/apps/%s/1.0.0" % (STATE_DIR, A) in args, args)
         check("A: XDG_DATA_HOME = eigener Datenordner auf der Platte",
               env.get("XDG_DATA_HOME") == "%s/app-daten/%s" % (STATE_DIR, A), env.get("XDG_DATA_HOME"))
-        check("A: in der Web-cgroup (Netzsperre wie jede Web-Kachel)", cg.endswith("/web"), cg)
+        check("A: in einer eigenen cgroup unter web (Netzsperre wie jede Web-Kachel)", "/web/tile-" in cg, cg)
         check("A: WebAssembly nicht abgeschaltet (wasm: true)", "JSC_useWasm" not in env, env.get("JSC_useWasm"))
     time.sleep(2.5)                                    # A versucht inzwischen, unter der Kennung von B zu laufen
     screenshot("a2-1-app-a")

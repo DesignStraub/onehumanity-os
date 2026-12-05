@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""E2: Netzsperre für Web-Kacheln, Sicherheits-Basis. Als root in der VM (Profil dev)."""
+"""E2: Netzsperre für Web-Kacheln, Sicherheits-Basis. Als root in der VM (Profil dev).
+
+Seit Stromsparen S2 hat jede Web-Kachel ihre eigene cgroup unter "web"; Daemon, Sway und Shell laufen in "kern".
+"""
+import glob
 import json
 import os
 import pwd
@@ -27,8 +31,12 @@ def web_dir():
 
 
 def web_pids():
-    with open(os.path.join(web_dir(), "cgroup.procs")) as f:
-        return [int(p) for p in f.read().split()]
+    """Prozesse aller Web-Kacheln: jede liegt in ihrer eigenen cgroup unter web (S2), web selbst bleibt leer."""
+    pids = []
+    for d in [web_dir()] + sorted(glob.glob(os.path.join(web_dir(), "*/"))):
+        with open(os.path.join(d, "cgroup.procs")) as f:
+            pids += [int(p) for p in f.read().split()]
+    return pids
 
 
 def comm(pid):
@@ -61,10 +69,18 @@ def hits(base):
 
 
 def as_one_in_web(code):
-    """Python-Code als Benutzer one in der Web-cgroup ausführen (wie eine Kachel)."""
-    p = subprocess.run(["python3", "-E", "-s", "-B", CGEXEC, web_dir(), "setpriv", "--reuid", "one", "--regid", "one",
-                        "--clear-groups", "--", "python3", "-I", "-c", code],
-                       stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    """Python-Code als Benutzer one in einer eigenen cgroup unter web ausführen (wie eine Kachel, über cgexec)."""
+    d = os.path.join(web_dir(), "sonde-e2")
+    os.makedirs(d, exist_ok=True)
+    try:
+        p = subprocess.run(["python3", "-E", "-s", "-B", CGEXEC, d, "setpriv", "--reuid", "one", "--regid", "one",
+                            "--clear-groups", "--", "python3", "-I", "-c", code],
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+    finally:
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass
     return p.returncode, p.stdout.decode(), p.stderr.decode()
 
 
@@ -147,7 +163,7 @@ def main():
 
     # Shell bleibt außerhalb, erreicht den Daemon
     sp = shell_pids()
-    check("Shell läuft nicht in der Web-cgroup", sp and all(not cgroup_of(p).endswith("/web") for p in sp),
+    check("Shell läuft in kern, nicht in der Web-cgroup", sp and all(cgroup_of(p).endswith("/kern") for p in sp),
           [cgroup_of(p) for p in sp])
     rc, out, _ = sh(["journalctl", "-t", "onehumanity-os", "-n", "50", "--no-pager", "-o", "cat"])
     check("Shell erreicht den Daemon (erste Shell-Anfrage im Log)", "Erste Shell-Anfrage an die API" in out)
@@ -223,6 +239,10 @@ print(json.dumps(r))
                        "/tmp/e2-darf-nicht"], user="one")
     check("cgexec ohne Web-cgroup: Programm startet nicht (126)",
           rc == 126 and "Netzsperre nicht aktiv" in err and not os.path.exists("/tmp/e2-darf-nicht"), (rc, err))
+    kern = os.path.join(os.path.dirname(web_dir()), "kern")
+    rc, out, err = sh(["python3", "-E", "-s", "-B", CGEXEC, kern, "touch", "/tmp/e2-darf-nicht"], user="one")
+    check("cgexec mit einer cgroup außerhalb von web (kern): Programm startet nicht (126)",
+          rc == 126 and "nicht direkt in der Web-cgroup" in err and not os.path.exists("/tmp/e2-darf-nicht"), (rc, err))
     unit = "onehumanity-os-e2-failclosed"
     sh(["systemctl", "reset-failed", unit])
     p = subprocess.run(["systemd-run", "--wait", "--quiet", "--unit=" + unit, "-p", "User=one",

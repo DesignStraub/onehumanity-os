@@ -1,0 +1,129 @@
+"""cgroups der Sitzung (Stromsparen S2): Daemon und Oberfläche in "kern", jede Web-Kachel in einer eigenen cgroup.
+
+Aufbau in der delegierten cgroup des Dienstes (Unit mit Delegate=yes, gehört dem Benutzer one):
+  <dienst>/kern          Daemon, Sway, Leiste, Suche, System-Ebene und System-Kacheln: nie eingefroren, nie gedrosselt
+  <dienst>/web           legt netguard als root vor dem Start an; hier greift die Netzsperre (nft prüft Ebene 3)
+  <dienst>/web/<kachel>  eine je Web-Kachel (auch App-Kacheln); cgexec.py tritt ein, bevor cog startet (fail-closed)
+
+Der Daemon zieht beim Start selbst nach "kern". DelegateSubgroup= in der Unit ginge auch, aber die Units gehören zu
+keiner OS-Version: Eine ältere Version nach einem Rücksprung (Updater U3) erwartet den Daemon direkt in der cgroup
+des Dienstes. systemd legt diese cgroup bei jedem Start neu an, auch beim Neustart nach einem Absturz (in der VM
+geprüft). Was der Daemon hier einrichtet, bleibt also nicht für eine ältere Version stehen.
+
+cgroup v2 gibt Regler nur aus cgroups ohne eigene Prozesse an die Kinder weiter. Deshalb erst umziehen, dann den
+cpu-Regler an "kern", "web" und die Kacheln weitergeben (cpu.max je Kachel für das Drosseln). Fehlt der Regler,
+läuft alles weiter, nur ohne Drosseln.
+
+Nur Dateien unter /sys/fs/cgroup lesen und schreiben, keine Befehle.
+"""
+from __future__ import annotations
+
+import itertools
+import logging
+import os
+import re
+import time
+
+log = logging.getLogger("onehumanity_os.cgroups")
+
+KERN = "kern"
+REGLER = "cpu"
+# Name der cgroup einer Kachel: Schlüssel des Prozesses und eine laufende Nummer. Jeder Start bekommt eine neue
+# cgroup; die alte darf noch aufgeräumt werden, während die neue schon läuft.
+_NAME_RE = re.compile(r"^tile-[A-Za-z0-9_-]{1,100}\.[0-9]{1,12}$")
+_nummer = itertools.count(1)
+
+
+def _schreiben(pfad, text):
+    with open(pfad, "w") as f:
+        f.write(text)
+
+
+def einrichten(dienst_dir, web_dir, pid=None):
+    """Zieht den Daemon nach kern und gibt den cpu-Regler weiter. -> {"kern": bool, "regler": bool}
+
+    Die Netzsperre hängt an keinem der beiden Schritte (sie prüft nur "web"). Fehler werden geloggt, und der
+    Start geht weiter: ohne kern und ohne Regler gibt es nur kein Drosseln."""
+    erg = {"kern": False, "regler": False}
+    kern = os.path.join(dienst_dir, KERN)
+    try:
+        try:
+            os.mkdir(kern, 0o755)
+        except FileExistsError:
+            pass
+        _schreiben(os.path.join(kern, "cgroup.procs"), str(pid or os.getpid()))
+        erg["kern"] = True
+    except OSError as e:
+        log.warning("Daemon nicht nach %s umgezogen: %s – ohne Drosseln", kern, e)
+        return erg
+    try:
+        for d in (dienst_dir, web_dir):
+            _schreiben(os.path.join(d, "cgroup.subtree_control"), "+" + REGLER)
+        erg["regler"] = True
+    except OSError as e:
+        log.warning("cpu-Regler nicht an die Kacheln weitergegeben: %s – ohne Drosseln", e)
+    return erg
+
+
+class KachelGruppe:
+    """cgroup einer Web-Kachel: web/<schlüssel>.<nummer>. Anlegen vor dem Start, entfernen nach dem Ende."""
+
+    def __init__(self, web_dir, key):
+        name = "%s.%d" % (key, next(_nummer))
+        if not _NAME_RE.match(name):
+            raise ValueError("ungültiger Name für die cgroup einer Kachel: %r" % name)
+        self.pfad = os.path.join(web_dir, name)
+
+    def anlegen(self):
+        try:
+            os.mkdir(self.pfad, 0o755)
+        except FileExistsError:
+            # Rest eines früheren Laufs (eigentlich räumt systemd beim Neustart alles weg): erst leeren
+            if not self.entfernen(warten=0.0):
+                raise
+            os.mkdir(self.pfad, 0o755)
+
+    def bevoelkert(self):
+        """True, solange ein Prozess der Kachel lebt (cgroup.events: populated 1). Ohne cgroup: False."""
+        try:
+            with open(os.path.join(self.pfad, "cgroup.events")) as f:
+                for zeile in f:
+                    k, _, v = zeile.partition(" ")
+                    if k == "populated":
+                        return v.strip() != "0"
+        except FileNotFoundError:
+            return False
+        return True                         # unbekanntes Format: lieber als bevölkert behandeln
+
+    def leer_warten(self, timeout, takt=0.05):
+        """Wartet höchstens timeout Sekunden, bis kein Prozess der Kachel mehr lebt. -> True, wenn leer."""
+        ende = time.monotonic() + timeout
+        while self.bevoelkert():
+            if time.monotonic() >= ende:
+                return False
+            time.sleep(takt)
+        return True
+
+    def toeten(self):
+        """SIGKILL an jeden Prozess der Kachel (cgroup.kill), auch an die in eigener Sitzung (WebKit über bwrap)."""
+        try:
+            _schreiben(os.path.join(self.pfad, "cgroup.kill"), "1")
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning("cgroup.kill für %s: %s", self.pfad, e)
+
+    def entfernen(self, warten=3.0):
+        """Nach dem Ende des Hauptprozesses: warten, bis kein Prozess der Kachel mehr lebt (sonst cgroup.kill), dann
+        die cgroup löschen. -> True, wenn sie weg ist."""
+        if not self.leer_warten(warten):
+            self.toeten()
+            self.leer_warten(2.0)
+        try:
+            os.rmdir(self.pfad)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log.warning("cgroup %s nicht entfernt: %s", self.pfad, e)
+            return False
+        return True

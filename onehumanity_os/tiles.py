@@ -13,6 +13,7 @@ import subprocess
 import sys
 import threading
 
+from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
 
 log = logging.getLogger("onehumanity_os.tiles")
@@ -64,7 +65,8 @@ class WebviewProcess:
         self.inhaltsfilter = inhaltsfilter
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
-        self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
+        self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
+        self.gruppe = None            # KachelGruppe, nur bei Web-Kacheln
         self.on_url = on_url
         self.url = url
         self.profile = profile_dir
@@ -117,13 +119,16 @@ class WebviewProcess:
         if filter_pfad:
             args.append("--content-filter=" + filter_pfad)
         args.append(self.url)
-        if self.cgroup_dir:
-            args = [sys.executable, "-E", "-s", "-B", CGEXEC, self.cgroup_dir] + args
         # Ausgaben der Webview landen auf tmpfs (Fehlersuche), nie im Profil.
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
         try:
+            if self.cgroup_dir:
+                # Eigene cgroup je Kachel (S2): cgexec.py tritt ein, erst dann startet cog (fail-closed)
+                self.gruppe = KachelGruppe(self.cgroup_dir, self.key)
+                self.gruppe.anlegen()
+                args = [sys.executable, "-E", "-s", "-B", CGEXEC, self.gruppe.pfad] + args
             self.proc = subprocess.Popen(
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
@@ -131,6 +136,8 @@ class WebviewProcess:
         except BaseException:
             log.close()
             self._cache_frei()
+            if self.gruppe is not None:
+                self.gruppe.entfernen(warten=0.0)
             raise
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
@@ -159,6 +166,9 @@ class WebviewProcess:
 
     def _reap(self):
         self.proc.wait()
+        if self.gruppe is not None:
+            # Erst wenn kein Prozess der Kachel mehr lebt (auch WebKit-Kinder in eigener Sitzung), ist das Profil frei
+            self.gruppe.entfernen()
         shutil.rmtree(self.profile, ignore_errors=True)
         self._cache_frei()
         if self.on_exit:
@@ -211,5 +221,7 @@ class WebviewProcess:
                 os.killpg(pgid, signal.SIGKILL)
             except OSError:
                 pass
+            if self.gruppe is not None:
+                self.gruppe.toeten()        # auch, was außerhalb der Prozessgruppe läuft (WebKit über bwrap)
 
         threading.Thread(target=_kill, daemon=True).start()

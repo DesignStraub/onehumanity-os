@@ -5,9 +5,12 @@ Aufbau:
     Benutzer der Oberfläche.
   - Vor dem Start legt dieser Schritt (als root, ExecStartPre=+) die Unter-cgroup
     "web" an, übergibt sie dem Benutzer und lädt die nft-Regeln für genau diesen Pfad.
-  - Web-Kacheln starten über cgexec.py: der Prozess tritt zuerst in "web" ein und
-    startet erst dann cog. Geht das nicht, startet die Kachel nicht (fail-closed).
-  - Shell und Daemon bleiben in der Dienst-cgroup und erreichen den Daemon.
+  - Web-Kacheln starten über cgexec.py: der Prozess tritt zuerst in seine eigene
+    cgroup unter "web" ein (web/<kachel>, Stromsparen S2) und startet erst dann cog.
+    Geht das nicht, startet die Kachel nicht (fail-closed). Die Regel prüft den
+    Vorfahren auf der Ebene von "web" und greift so für jede Kachel darunter.
+  - Daemon, Sway, Shell und System-Kacheln laufen in der Unter-cgroup "kern"
+    (cgroups.py; der Daemon zieht beim Start selbst um) und erreichen den Daemon.
 
 nft löst den cgroup-Pfad beim Laden der Regel in eine Kennung auf. Deshalb wird
 die Tabelle bei jedem Dienststart neu geladen, nachdem "web" angelegt ist.
@@ -44,6 +47,7 @@ RESOLVER = "127.0.0.53"  # dnsmasq mit Werbeblocker (resolved dahinter auf 127.0
 DIENST_TABLE = "onehumanity_os_dienst"
 GITHUB_DNS = "127.0.0.4"  # dnsmasq nur für die Hosts mit Netzsperre, trägt in die Sets ein (für Kacheln gesperrt)
 NFT = "/usr/sbin/nft"
+KERN = "kern"  # Daemon und Oberfläche (cgroups.py, S2)
 DEBIAN_HOSTS = ("deb.debian.org",)  # einziger Spiegel in /etc/apt/mirrors/*.list (U2)
 # Nur diese cgroups bekommen eine apt-Kette (Name der Kette je Dienst); sonst startet der Lauf nicht.
 APT_DIENSTE = {"system.slice/apt-daily.service": "apt_daily",
@@ -56,15 +60,18 @@ _PATH_RE = re.compile(r"^[A-Za-z0-9@_.\-\\]+(/[A-Za-z0-9@_.\-\\]+)*$")
 
 
 def own_cgroup(proc_self_cgroup="/proc/self/cgroup"):
-    """cgroup-v2-Pfad des eigenen Prozesses, ohne führenden Schrägstrich."""
+    """cgroup-v2-Pfad der eigenen Unit, ohne führenden Schrägstrich (ohne ".control" und "kern")."""
     with open(proc_self_cgroup) as f:
         for line in f:
             if line.startswith("0::"):
                 path = line.strip()[3:].lstrip("/")
                 # Mit Delegate=yes laufen ExecStartPre & Co. in "<unit>/.control";
                 # die Web-cgroup gehört aber unter die cgroup der Unit selbst.
-                if path.endswith("/.control"):
-                    path = path[: -len("/.control")]
+                # Der Daemon selbst zieht in "<unit>/kern" um (S2); auch dann zählt die Unit.
+                for unter in ("/.control", "/" + KERN):
+                    if path.endswith(unter):
+                        path = path[: -len(unter)]
+                        break
                 return path
     raise RuntimeError("kein cgroup v2")
 

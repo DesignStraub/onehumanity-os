@@ -172,8 +172,8 @@ def fail_closed():
 
 def daemon_netz():
     restart_service()
-    r = sonde(cgroup_dir(), [("debian", "deb.debian.org", 443, True), ("debian_http", "deb.debian.org", 80, False)])
-    check("Daemon (cgroup des Dienstes): deb.debian.org:443 erreichbar (TLS)", tls_ok(r.get("debian")),
+    r = sonde(cgroup_dir("/kern"), [("debian", "deb.debian.org", 443, True), ("debian_http", "deb.debian.org", 80, False)])
+    check("Daemon (kern in der cgroup des Dienstes): deb.debian.org:443 erreichbar (TLS)", tls_ok(r.get("debian")),
           r.get("debian"))
     check("Daemon: deb.debian.org auf Port 80 gesperrt", gesperrt(r.get("debian_http")), r.get("debian_http"))
 

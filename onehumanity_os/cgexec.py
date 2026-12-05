@@ -1,21 +1,26 @@
-"""Trampolin für Web-Kacheln: erst in die Web-cgroup, dann das Programm starten.
+"""Trampolin für Web-Kacheln: erst in die cgroup der Kachel, dann das Programm starten.
 
-Aufruf: python3 -E -s -B cgexec.py <web-cgroup-verzeichnis> <programm> [argumente ...]
+Aufruf: python3 -E -s -B cgexec.py <cgroup-verzeichnis der kachel> <programm> [argumente ...]
 
-Schlägt der Eintritt fehl oder steht der Prozess danach nicht in der Ziel-cgroup,
-endet das Trampolin mit Code 126, ohne das Programm zu starten (fail-closed:
-nie eine Web-Kachel ohne Netzsperre).
+Die cgroup der Kachel liegt direkt unter der Web-cgroup "web" (Stromsparen S2: eine je Kachel); dort greift die
+Netzsperre. Liegt das Ziel woanders, schlägt der Eintritt fehl oder steht der Prozess danach nicht in der
+Ziel-cgroup, endet das Trampolin mit Code 126, ohne das Programm zu starten (fail-closed: nie eine Web-Kachel ohne
+Netzsperre).
 """
 import os
 import sys
+
+WEB = "web"
 
 
 def main(argv):
     if len(argv) < 2:
         sys.stderr.write("cgexec: Aufruf: cgexec.py CGROUP-DIR PROGRAMM [ARG ...]\n")
         return 126
-    cgdir, prog = argv[0], argv[1:]
+    cgdir, prog = os.path.normpath(argv[0]), argv[1:]
     try:
+        if os.path.basename(os.path.dirname(cgdir)) != WEB:
+            raise OSError("%r liegt nicht direkt in der Web-cgroup %r" % (cgdir, WEB))
         with open(os.path.join(cgdir, "cgroup.procs"), "w") as f:
             f.write(str(os.getpid()))
         with open("/proc/self/cgroup") as f:

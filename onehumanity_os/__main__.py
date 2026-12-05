@@ -170,16 +170,21 @@ def main():
     profiles = os.path.join(rt, "profiles")
     os.makedirs(profiles, mode=0o700, exist_ok=True)
 
-    # Netzsperre (E2): Web-Kacheln laufen in <eigene cgroup>/web, die nft-Regeln
-    # hat ExecStartPre (root) geladen. Gefordert, aber nicht vorhanden -> nicht starten.
+    # Netzsperre (E2): Web-Kacheln laufen in <eigene cgroup>/web, jede in ihrer eigenen cgroup darunter (S2); die
+    # nft-Regeln hat ExecStartPre (root) geladen. Gefordert, aber nicht vorhanden -> nicht starten.
     web_cgroup = None
     if os.environ.get("ONEHUMANITY_NETSPERRE") == "1":
+        from .cgroups import einrichten
         from .netguard import CGROOT, WEB, own_cgroup
-        web_cgroup = os.path.join(CGROOT, own_cgroup(), WEB)
-        if not os.access(os.path.join(web_cgroup, "cgroup.procs"), os.W_OK):
+        dienst_cgroup = os.path.join(CGROOT, own_cgroup())
+        web_cgroup = os.path.join(dienst_cgroup, WEB)
+        if not (os.access(web_cgroup, os.W_OK) and os.access(os.path.join(web_cgroup, "cgroup.procs"), os.W_OK)):
             log.error("Netzsperre gefordert, aber %s fehlt oder ist nicht beschreibbar – Abbruch", web_cgroup)
             return 3
-        log.info("Netzsperre: Web-Kacheln in %s", web_cgroup)
+        # Vor jedem Kindprozess: Daemon nach kern, dann der cpu-Regler für die Kacheln (cgroups.py)
+        aufbau = einrichten(dienst_cgroup, web_cgroup)
+        log.info("Netzsperre: Web-Kacheln je in einer eigenen cgroup unter %s; Daemon in kern: %s, cpu-Regler: %s",
+                 web_cgroup, "ja" if aufbau["kern"] else "nein", "ja" if aufbau["regler"] else "nein")
 
     # Token je Sitzung: 256 Bit aus dem Betriebssystem-Zufall.
     token = secrets.token_urlsafe(32)
