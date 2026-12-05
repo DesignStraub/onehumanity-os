@@ -25,6 +25,12 @@ def super_tippen():
     key("-P", "Super_L", "-p", "Super_L")
 
 
+def suche_bereit(timeout=5):
+    """Offen und mit dem Tastaturfokus von Sway: erst dann tippen. Sonst landen die ersten Zeichen in der Kachel
+    darunter, und aus einer Adresse wird z. B. „8099/D.html“ (dann steht „Im App-Store suchen“ vorne)."""
+    return wait_until(lambda: offen() and (suche_window() or {}).get("focused"), timeout)
+
+
 def tippen(text):
     key(text)
     time.sleep(0.8)  # Vorschläge laden
@@ -64,7 +70,7 @@ def main():
     n = len(tiles())
     feld_b = (window_of_tile(b["id"]) or {}).get("rect")       # B ist aktiv: [A B] in Hälften
     key("-M", "logo", "-k", "space", "-m", "logo")
-    check("Super+Leertaste öffnet die Suche", wait_until(offen, 5))
+    check("Super+Leertaste öffnet die Suche mit Tastaturfokus", suche_bereit())
     time.sleep(0.5)
     tippen(TEST + "/D.html")
     key("-k", "Return")
@@ -88,7 +94,7 @@ def main():
     ctl("close", a["id"])
     wait_until(lambda: a["id"] not in tiles(), 5)
     super_tippen()
-    wait_until(offen, 5)
+    suche_bereit()
     time.sleep(0.5)
     tippen("A.html")
     key("-k", "Return")
@@ -100,7 +106,7 @@ def main():
 
     # --- Befehl über die Suche -----------------------------------------------
     super_tippen()
-    wait_until(offen, 5)
+    suche_bereit()
     time.sleep(0.5)
     tippen("viertel")
     key("-k", "Return")
