@@ -121,6 +121,7 @@ class Core(EventHandler):
         # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
         self.extra_state = {}
+        self.webcache = None             # webcache.WebCache (setzt __main__), sonst Cache nur im Profil
         self.suche_url = suche_url
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
         self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne

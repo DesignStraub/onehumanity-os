@@ -89,7 +89,7 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
                                    "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen",
                                    "sperre.sperren", "sperre.automatisch", "sperre.hintergrund", "sperre.bild",
-                                   "passwort.setzen", "passwort.entfernen"])
+                                   "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren"])
 
 
 class Roh:

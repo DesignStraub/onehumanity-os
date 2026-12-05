@@ -14,7 +14,7 @@
     "einst.bereiche": "Bereiche", "einst.suchen": "Suchen", "einst.kein_treffer": "Nichts gefunden",
     "bereich.netz": "Netzwerk", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Ton",
     "bereich.darstellung": "Darstellung", "bereich.leiste": "Leiste", "bereich.sperre": "Sperrbildschirm",
-    "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Suche",
+    "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Browser & Suche",
     "bereich.info": "Über dieses Gerät",
     "netz.text": "Verbindung über Kabel (LAN) oder WLAN", "netz.verbindung": "Verbindung", "netz.wlan": "WLAN",
     "netz.trennen": "Trennen", "netz.suchen": "Netze suchen", "netz.passwort": "WLAN-Passwort",
@@ -79,6 +79,13 @@
     "sprache.nicht_synchron": "Automatisch – noch nicht abgeglichen", "sprache.unbekannt": "Unbekannt",
     "sprache.gleicht_ab": "Uhrzeit wird abgeglichen …", "sprache.standard_tastatur": "Standard (Englisch, USA)",
     "suche.text": "Für „Im Web suchen“ in der Suche (Super antippen)", "suche.maschine": "Suchmaschine",
+    "cache.titel": "Zwischenspeicher", "cache.behalten": "Webseiten zwischenspeichern",
+    "cache.info": "{a} für {n} Websites", "cache.info_eins": "{a} für 1 Website", "cache.info_leer": "Noch nichts gespeichert", "cache.info_aus": "Aus – nichts bleibt auf der Platte",
+    "cache.info_fehlt": "Auf diesem Gerät nicht eingerichtet", "cache.leeren": "Zwischenspeicher leeren",
+    "cache.leeren_text": "Für alle Websites; offene Kacheln beim Schließen", "cache.leeren_knopf": "Leeren",
+    "cache.geleert": "Zwischenspeicher geleert", "cache.geleert_spaeter": "Geleert – {n} offene Kachel(n) beim Schließen",
+    "cache.ist_an": "Zwischenspeicher an", "cache.ist_aus": "Zwischenspeicher aus und gelöscht",
+    "cache.hilfe": "Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Cookies und Anmeldungen löscht das System beim Schließen einer Kachel weiterhin.",
     "info.system": "System", "info.geraet": "Gerät", "info.prozessor": "Prozessor", "info.kerne": "{n} Kerne",
     "info.speicher": "Arbeitsspeicher", "info.platte": "Speicherplatz", "info.frei": "{a} frei von {b}",
     "info.kernel": "Kernel", "info.laufzeit": "Läuft seit", "info.updates": "Updates",
@@ -90,7 +97,7 @@
     "einst.bereiche": "Sections", "einst.suchen": "Search", "einst.kein_treffer": "Nothing found",
     "bereich.netz": "Network", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Sound",
     "bereich.darstellung": "Appearance", "bereich.leiste": "Bar", "bereich.sperre": "Lock screen",
-    "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Search",
+    "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Browser & Search",
     "bereich.info": "About this device",
     "netz.text": "Connection via cable (Ethernet) or Wi-Fi", "netz.verbindung": "Connection", "netz.wlan": "Wi-Fi",
     "netz.trennen": "Disconnect", "netz.suchen": "Find networks", "netz.passwort": "Wi-Fi password",
@@ -154,6 +161,13 @@
     "sprache.nicht_synchron": "Automatic – not synced yet", "sprache.unbekannt": "Unknown",
     "sprache.gleicht_ab": "Syncing the time …", "sprache.standard_tastatur": "Default (English, US)",
     "suche.text": "For “Search the web” in search (tap Super)", "suche.maschine": "Search engine",
+    "cache.titel": "Cache", "cache.behalten": "Keep a cache of websites",
+    "cache.info": "{a} for {n} websites", "cache.info_eins": "{a} for 1 website", "cache.info_leer": "Nothing stored yet", "cache.info_aus": "Off – nothing stays on disk",
+    "cache.info_fehlt": "Not set up on this device", "cache.leeren": "Clear cache",
+    "cache.leeren_text": "For all websites; open tiles when they close", "cache.leeren_knopf": "Clear",
+    "cache.geleert": "Cache cleared", "cache.geleert_spaeter": "Cleared – {n} open tile(s) when they close",
+    "cache.ist_an": "Cache on", "cache.ist_aus": "Cache off and cleared",
+    "cache.hilfe": "Images, scripts and fonts stay on disk so pages load faster (512 MB at most in total). Cookies and sign-ins are still deleted when a tile closes.",
     "info.system": "System", "info.geraet": "Device", "info.prozessor": "Processor", "info.kerne": "{n} cores",
     "info.speicher": "Memory", "info.platte": "Storage", "info.frei": "{a} free of {b}",
     "info.kernel": "Kernel", "info.laufzeit": "Running for", "info.updates": "Updates",
@@ -188,7 +202,7 @@
     sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
     energie: "energie akku batterie neustart ausschalten power battery restart shut down",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region language keyboard timezone time",
-    suche: "suche suchmaschine search engine duckduckgo google",
+    suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
     info: "info system gerät speicher kernel version updates about device memory storage",
   };
   const BEREICHE = Object.keys(STICHWORTE);
@@ -853,6 +867,27 @@
     });
   }
 
+  function renderCache(z) {
+    const c = z.cache || {};
+    schalter("cache-schalter", c.an, !!c.verfuegbar);
+    $("cache-leeren").disabled = !c.verfuegbar;
+    let info;
+    if (!c.verfuegbar) info = T("cache.info_fehlt");
+    else if (!c.an) info = T("cache.info_aus");
+    else if (c.bytes == null) info = "…";
+    else if (!c.websites) info = T("cache.info_leer");
+    else info = T(c.websites === 1 ? "cache.info_eins" : "cache.info", { a: groesse(c.bytes), n: c.websites });
+    $("cache-info").textContent = info;
+  }
+  $("cache-schalter").addEventListener("click", () => {
+    const an = $("cache-schalter").getAttribute("aria-checked") !== "true";
+    tun(() => befehl("cache.schalten", { an: an ? "an" : "aus" }), T(an ? "cache.ist_an" : "cache.ist_aus"));
+  });
+  $("cache-leeren").addEventListener("click", () => {
+    tun(() => befehl("cache.leeren"),
+        (r) => (r && r.beim_schliessen ? T("cache.geleert_spaeter", { n: r.beim_schliessen }) : T("cache.geleert")));
+  });
+
   // --- Über dieses Gerät ---------------------------------------------------------------------
   function groesse(b) {
     if (b == null) return "–";
@@ -906,6 +941,7 @@
     renderEnergie(z);
     renderSprache(z);
     renderSuche(z);
+    renderCache(z);
     renderInfo(z);
   }
 

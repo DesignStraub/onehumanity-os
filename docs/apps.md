@@ -32,7 +32,7 @@ Auswahl: quelloffen oder datensparsam, ohne Konto nutzbar, läuft in cog 0.18.5.
 
 ## Wo die Daten liegen (wichtig)
 
-- **Profil im RAM:** Jede Web-Kachel hat ein eigenes Profil auf tmpfs. Es wird gelöscht, wenn die Kachel endet (`tiles.py`, `_reap`). Was eine Web-App im Browser speichert (localStorage, IndexedDB), ist danach weg. Das ist gewollt: Sicherheitsregel „eigenes Profil auf tmpfs“.
+- **Profil im RAM:** Jede Web-Kachel hat ein eigenes Profil auf tmpfs. Es wird gelöscht, wenn die Kachel endet (`tiles.py`, `_reap`). Was eine Web-App im Browser speichert (localStorage, IndexedDB), ist danach weg. Das ist gewollt: Sicherheitsregel „eigenes Profil auf tmpfs“. Nur der Browser-Cache (Bilder, Skripte, Schriften) bleibt seit Schritt 6 auf der Platte, je Website ein Ordner.
 - **Keine Downloads, keine Uploads:** cog kann beides nicht (`docs/webview.md`, F3). „Speichern auf dem Gerät“ und „Datei öffnen“ in Web-Apps gehen deshalb nicht.
 - **Favoriten helfen bei diesen Apps nicht:** Favoriten merken die zuletzt *geladene* Adresse. CryptPad und Excalidraw ändern nach dem Laden nur noch den `#`-Teil der Adresse. Diese Änderung meldet cog nicht (`docs/api.md`, „Aktuelle URL“). Geprüft am 5.12. in der VM: Nach dem Anlegen eines CryptPad-Dokuments kennt der Daemon weiter nur `https://cryptpad.fr/doc/`. Ein Favorit würde ein neues, leeres Dokument öffnen.
 - **Was dauerhaft geht:** Mit einem CryptPad-Konto liegen die Dokumente verschlüsselt im CryptDrive beim Dienst und sind nach dem Anmelden wieder da (in jeder neuen Kachel neu anmelden, da das Profil im RAM liegt). Ohne Konto: Das Dokument liegt zwar bei cryptpad.fr, ist aber nur über seinen Link erreichbar – und den kennt nach dem Schließen niemand mehr.

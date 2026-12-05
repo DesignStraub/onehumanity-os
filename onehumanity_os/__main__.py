@@ -166,11 +166,22 @@ def main():
     comp.start()
     log.info("Sway läuft (Wayland: %s)", comp.wayland_display)
 
+    # Browser-Cache der Web-Kacheln auf der Platte (ein Ordner je Website, Größe begrenzt). Ohne Ordner
+    # (Entwicklung auf dem Host) bleibt der Cache wie alles andere im Profil auf tmpfs.
+    webcache = None
+    cache_root = os.environ.get("ONEHUMANITY_CACHE_DIR")
+    if cache_root:
+        from .einstellungen import browser_cache_an
+        from .webcache import WebCache
+        webcache = WebCache(os.path.join(cache_root, "web"), an=browser_cache_an(state_dir))
+        webcache.aufraeumen_spaeter()
+
     def make_process(key, url, bg, on_exit, on_url=None):
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
         web = key.startswith("tile-")
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
-                              on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None)
+                              on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None,
+                              cache=webcache if web else None)
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
@@ -212,6 +223,7 @@ def main():
                     "notizen": lambda: seite("/notizen", notizen_token),
                     "rechner": lambda: seite("/rechner", rechner_token),
                 })
+    core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
 
     # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
     from .sperre import Sperre

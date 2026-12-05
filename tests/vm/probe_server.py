@@ -124,6 +124,25 @@ KLICK_HTML = open(__file__.replace("probe_server.py", "klick.html")).read() if _
     and __import__("os").path.exists(__file__.replace("probe_server.py", "klick.html")) else ""
 
 
+def _png(w, h, rgb):
+    import struct
+    import zlib
+    raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+# Browser-Cache (Schritt 6): Seite ohne Cache, Bild einen Tag cachebar. Wird /cache.png beim zweiten
+# Öffnen nicht mehr geholt, kam es aus dem Cache auf der Platte (neuer Prozess = leerer Speicher-Cache).
+CACHE_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:#246;color:#fff;font:40px sans-serif">'
+              '<img src="/cache.png" width="128" height="128" style="margin:24px"><p style="margin:24px">'
+              'Cache</p></body></html>')
+CACHE_PNG = _png(64, 64, (240, 180, 40))
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -177,6 +196,15 @@ class H(BaseHTTPRequestHandler):
             self._send(200, POPUP_HTML if u.path == "/popup.html" else DATEI_HTML, "text/html")
         elif u.path in ("/popup.js", "/datei.js"):
             self._send(200, POPUP_JS if u.path == "/popup.js" else DATEI_JS, "text/javascript")
+        elif u.path == "/cache.html":
+            self._send(200, CACHE_HTML, "text/html")
+        elif u.path == "/cache.png":
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(CACHE_PNG)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.end_headers()
+            self.wfile.write(CACHE_PNG)
         elif u.path == "/hits":
             self._send(200, json.dumps(HITS), "application/json")
         elif u.path == "/reports":

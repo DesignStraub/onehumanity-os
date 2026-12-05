@@ -47,6 +47,8 @@ RuntimeDirectoryMode=0700
 Environment=ONEHUMANITY_RUNTIME_DIR=/run/onehumanity-os
 Environment=ONEHUMANITY_NETSPERRE=1
 Environment=ONEHUMANITY_STATE_DIR=/home/one/.local/state/onehumanity-os
+# Browser-Cache der Web-Kacheln (je Website ein Ordner, höchstens 512 MiB zusammen)
+Environment=ONEHUMANITY_CACHE_DIR=/home/one/.cache/onehumanity-os
 # Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
 Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
 Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/shell

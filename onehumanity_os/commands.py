@@ -378,6 +378,12 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("tastatur.setzen", "Wählt die Tastaturbelegung.",
                  [Param("layout", "wahl", "Belegung (xkb-Name)", werte=[n for n, _t in TASTATUREN])],
                  lambda layout: ein().tastatur_setzen(layout))
+    reg.register("cache.schalten", "Browser-Cache auf der Platte an oder aus (aus: er wird gelöscht). Cookies und "
+                 "Anmeldungen bleiben in jedem Fall nur bis zum Schließen der Kachel.",
+                 [Param("an", "wahl", "an oder aus", werte=["an", "aus"])],
+                 lambda an: ein().cache_schalten(an == "an"))
+    reg.register("cache.leeren", "Löscht den Browser-Cache aller Websites (offene Kacheln: beim Schließen).", [],
+                 lambda: ein().cache_leeren())
     reg.register("zeit.synchronisieren", "Holt die Uhrzeit sofort aus dem Netz (NTP über systemd-timesyncd).", [],
                  lambda: ein().dienst("zeit.synchronisieren"))
     reg.register("zeitzone.setzen", "Setzt die Zeitzone des Systems (z. B. Europe/Berlin).",

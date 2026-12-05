@@ -60,13 +60,23 @@ if ! grep -qF "$FSTAB_MARK" /etc/fstab; then
 $FSTAB_MARK
 $H/Dateien $H/Dateien none bind,noexec,nosuid,nodev 0 0
 $H/.local/state/onehumanity-os $H/.local/state/onehumanity-os none bind,noexec,nosuid,nodev 0 0
-tmpfs $H/.cache tmpfs noexec,nosuid,nodev,uid=one,gid=one,mode=0700,size=256m 0 0
+$H/.cache $H/.cache none bind,noexec,nosuid,nodev 0 0
 EOF
+fi
+# ~/.cache lag bis Schritt 6 auf tmpfs (256 MiB); jetzt auf der Platte: Browser-Cache je Website,
+# die Größe begrenzt der Daemon (webcache.py). Alte Zeile ersetzen, tmpfs aushängen.
+if grep -q "^tmpfs $H/.cache tmpfs " /etc/fstab; then
+  sed -i "s|^tmpfs $H/.cache tmpfs .*\$|$H/.cache $H/.cache none bind,noexec,nosuid,nodev 0 0|" /etc/fstab
+  if [ "$(findmnt -n -o FSTYPE "$H/.cache" || true)" = tmpfs ]; then
+    umount "$H/.cache" || umount -l "$H/.cache"
+  fi
 fi
 systemctl daemon-reload
 for m in "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache"; do
   mountpoint -q "$m" || mount "$m"
 done
+chown one:one "$H/.cache"
+chmod 0700 "$H/.cache"
 
 # --- Profil user: kein SSH, keine Konsolen-Logins --------------------------
 if [ "$PROFIL" = user ]; then

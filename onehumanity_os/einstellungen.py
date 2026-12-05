@@ -42,7 +42,7 @@ TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (�
 # Sprache der Oberfläche (Leiste, Seiten des Daemons; shell/texte.js). Standard: Deutsch.
 SPRACHEN = [("de", "Deutsch"), ("en", "English")]
 STANDARD_SPRACHE = "de"
-SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache")
+SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache", "browser_cache")
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
 BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
@@ -67,24 +67,35 @@ def pruefe(obj):
         raise ValueError("unbekannte Sprache")
     if "abstand" in obj and isinstance(obj["abstand"], bool):
         raise ValueError("abstand: Zahl erwartet")
+    if "browser_cache" in obj and not isinstance(obj["browser_cache"], bool):
+        raise ValueError("browser_cache: true oder false erwartet")
     aus = dict(obj)
     if "leiste" in obj:
         aus["leiste"] = LEISTE.pruefe(obj["leiste"])
     return aus
 
 
-def gespeicherte_farben(state_dir, bg="#000000", akzent="#ffffff"):
-    """(Hintergrund, Akzent) aus einstellungen.json – schon vor dem Start von Sway (erste Konfiguration).
-    Fehlt die Datei oder ist sie ungültig: die übergebenen Standardfarben (die Prüfung mit Meldung macht
-    später Einstellungen._laden)."""
+def _gespeichert(state_dir):
+    """Werte aus einstellungen.json schon vor dem Core (Sway-Konfiguration, erste Kacheln). Fehlt die Datei
+    oder ist sie ungültig: {} – die Prüfung mit Meldung macht später Einstellungen._laden."""
     try:
         fd = os.open(os.path.join(state_dir, "einstellungen.json"), os.O_RDONLY | os.O_NOFOLLOW)
         with os.fdopen(fd, "rb") as f:
             raw = f.read(MAX_DATEI + 1)
-        werte = pruefe(json.loads(raw.decode("utf-8"))) if len(raw) <= MAX_DATEI else {}
+        return pruefe(json.loads(raw.decode("utf-8"))) if len(raw) <= MAX_DATEI else {}
     except (OSError, ValueError, UnicodeDecodeError):
-        werte = {}
+        return {}
+
+
+def gespeicherte_farben(state_dir, bg="#000000", akzent="#ffffff"):
+    """(Hintergrund, Akzent) – schon vor dem Start von Sway (erste Konfiguration)."""
+    werte = _gespeichert(state_dir)
     return werte.get("hintergrund", bg), werte.get("akzent", akzent)
+
+
+def browser_cache_an(state_dir):
+    """Browser-Cache auf der Platte erlaubt? (Standard: ja) – vor dem Wiederherstellen der ersten Kacheln."""
+    return _gespeichert(state_dir).get("browser_cache", True)
 
 
 def zeitzone_lokal(pfad="/etc/localtime"):
@@ -304,6 +315,25 @@ class Einstellungen:
         self.core.notify()
         return self.leiste()
 
+    # --- Browser-Cache (webcache.WebCache am Core; ohne ONEHUMANITY_CACHE_DIR gibt es keinen) -----
+    def _webcache(self):
+        wc = getattr(self.core, "webcache", None)
+        if wc is None:
+            raise ApiError(409, "not_available", "Kein Ordner für den Browser-Cache eingerichtet")
+        return wc
+
+    def cache_schalten(self, an):
+        wc = self._webcache()
+        self._setzen({"browser_cache": bool(an)})
+        return dict(wc.schalten(an), an=bool(an))
+
+    def cache_leeren(self):
+        return self._webcache().leeren()
+
+    def cache_zustand(self):
+        wc = getattr(self.core, "webcache", None)
+        return wc.zustand() if wc is not None else {"verfuegbar": False, "an": False}
+
     def tastatur_setzen(self, layout):
         self._setzen({"tastatur": layout})
         self.core.comp.set_keyboard(layout)
@@ -388,4 +418,5 @@ class Einstellungen:
                 "sprache": self.sprache, "sprachen": liste(SPRACHEN),
                 "leiste": dict(self.leiste(), **LEISTE.katalog()),
                 "geraete_status": self.geraete.wert(),
+                "cache": self.cache_zustand(),
                 "system": system_info()}

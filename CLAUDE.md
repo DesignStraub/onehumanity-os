@@ -35,7 +35,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Shell mit strenger CSP: kein Inline-Script, keine fremden Quellen.
 - Kacheln nur `http:`/`https:`. Alle anderen Schemas lehnt der Daemon ab (dafür gibt es einen Test).
 - Kein `shell=True`. Prozess-Argumente immer als Liste. Eingaben nie in Shell-Befehle einsetzen.
-- Jede Kachel ist ein eigener Prozess mit eigenem Profil auf tmpfs. Browser-Sandbox bleibt an (nie `--no-sandbox`).
+- Jede Kachel ist ein eigener Prozess mit eigenem Profil auf tmpfs (einzige Ausnahme: der Browser-Cache einer Web-Kachel, je Website ein Ordner auf der Platte, siehe `docs/security.md`). Browser-Sandbox bleibt an (nie `--no-sandbox`).
 - Arbeitsraum-JSON vor dem Laden gegen das Schema prüfen; ungültige Dateien mit klarer Meldung ablehnen.
 - Nur Debian-Pakete, keine `curl | bash`-Installationen. Images nur von cloud.debian.org mit SHA512-Prüfung.
 

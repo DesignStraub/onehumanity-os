@@ -1,5 +1,6 @@
 """Webview-Prozesse (Kacheln und Shell): je ein eigener Prozess mit eigenem
-Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste."""
+Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste.
+Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordner je Website)."""
 from __future__ import annotations
 
 import os
@@ -38,8 +39,11 @@ def parse_load_line(line):
 
 
 class WebviewProcess:
-    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None):
+    def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
+                 cache=None):
         self.key = key
+        self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
+        self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
         self.on_url = on_url
         self.url = url
@@ -60,12 +64,14 @@ class WebviewProcess:
         os.makedirs(self.profile, mode=0o700)
         for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
+        self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
         env = {
             "PATH": "/usr/bin:/bin",
             "LANG": os.environ.get("LANG", "C.UTF-8"),
             "HOME": self.profile,
             "XDG_DATA_HOME": os.path.join(self.profile, "data"),
-            "XDG_CACHE_HOME": os.path.join(self.profile, "cache"),
+            # HTTP-Cache, HSTS, CacheStorage und Shader: auf der Platte, wenn der Ordner der Website frei ist
+            "XDG_CACHE_HOME": self.cache_dir or os.path.join(self.profile, "cache"),
             "XDG_CONFIG_HOME": os.path.join(self.profile, "config"),
             # Eigenes Laufzeitverzeichnis: kein Zugriff auf die Sockets von Sway und Daemon nötig.
             "XDG_RUNTIME_DIR": os.path.join(self.profile, "run"),
@@ -83,10 +89,15 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
-        self.proc = subprocess.Popen(
-            args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
-            stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
-        )
+        try:
+            self.proc = subprocess.Popen(
+                args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
+                stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
+            )
+        except BaseException:
+            log.close()
+            self._cache_frei()
+            raise
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
@@ -111,8 +122,17 @@ class WebviewProcess:
     def _reap(self):
         self.proc.wait()
         shutil.rmtree(self.profile, ignore_errors=True)
+        self._cache_frei()
         if self.on_exit:
             self.on_exit(self)
+
+    def _cache_frei(self):
+        if self.cache is not None and self.cache_dir:
+            self.cache_dir = None
+            try:
+                self.cache.freigeben(self)
+            except Exception:  # Aufräumen darf das Beenden nie stören
+                pass
 
     def stop(self, polite=0.0, grace=3.0):
         """Beendet den Prozess samt Kindern. Nicht blockierend.

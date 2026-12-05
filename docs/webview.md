@@ -8,7 +8,7 @@
 - Fenster reagiert auf `resize set` + `move absolute position` (Reihenfolge wichtig: erst Größe, dann Position, sonst skaliert Sway um den Mittelpunkt).
 - Sway meldet die PID des cog-UI-Prozesses am Fenster. Darüber ordnet der Daemon Fenster ↔ Kachel zu.
 - **Sandbox:** Der WebProcess läuft ohne weitere Optionen in `bwrap` (Paket `bubblewrap`, kommt als Abhängigkeit mit). Ein Abschalten ist nicht vorgesehen.
-- **Profil:** cog/WebKit schreibt nach `$HOME/.local/share/wpe`, `$HOME/.cache/wpe`, `$HOME/.local/share/pki`. Der Daemon setzt daher pro Kachel `HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` auf ein eigenes Verzeichnis unter `$XDG_RUNTIME_DIR` (tmpfs).
+- **Profil:** cog/WebKit schreibt nach `$HOME/.local/share/wpe`, `$HOME/.cache/wpe`, `$HOME/.local/share/pki`. Der Daemon setzt daher pro Kachel `HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` auf ein eigenes Verzeichnis unter `$XDG_RUNTIME_DIR` (tmpfs). Ausnahme seit Schritt 6: `XDG_CACHE_HOME` einer Web-Kachel zeigt auf den Ordner ihrer Website unter `~/.cache/onehumanity-os/web` (Platte, siehe `webcache.py`). WebKit legt dort `wpe/WebKitCache`, `wpe/HSTS` und `wpe/CacheStorage` an, Mesa `mesa_shader_cache_db` (in der VM nachgesehen).
 - **Auffällig:** cog stürzt beim Beenden per SIGTERM mit Segfault ab (reproduzierbar, 4 von 4). Für den Betrieb unkritisch – der Prozess ist danach weg –, aber unschön; offen in `docs/security.md`.
 
 ## Messung: RAM je Kachel (PSS inkl. aller Kindprozesse)

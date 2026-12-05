@@ -23,7 +23,7 @@
       <li><button type="button" data-bereich="sperre"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg></span><span class="n" data-t="bereich.sperre">Sperrbildschirm</span><span class="st" id="st-sperre"></span></button></li>
       <li><button type="button" data-bereich="energie"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></span><span class="n" data-t="bereich.energie">Energie</span><span class="st" id="st-energie"></span></button></li>
       <li><button type="button" data-bereich="sprache"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5s1.2-6.1 3.7-8.5z"/></svg></span><span class="n" data-t="bereich.sprache">Sprache &amp; Region</span><span class="st" id="st-sprache"></span></button></li>
-      <li><button type="button" data-bereich="suche"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg></span><span class="n" data-t="bereich.suche">Suche</span><span class="st"></span></button></li>
+      <li><button type="button" data-bereich="suche"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg></span><span class="n" data-t="bereich.suche">Browser &amp; Suche</span><span class="st"></span></button></li>
       <li><button type="button" data-bereich="info"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg></span><span class="n" data-t="bereich.info">Über dieses Gerät</span><span class="st"></span></button></li>
     </ul>
     <p id="kein-treffer" class="leer-hinweis" data-t="einst.kein_treffer" hidden>Nichts gefunden</p>
@@ -174,10 +174,19 @@
       </div>
     </section>
 
-    <!-- Suche -->
+    <!-- Browser & Suche: Suchmaschine und Zwischenspeicher der Webseiten -->
     <section class="bereich" id="b-suche" data-bereich="suche" hidden>
-      <header><h1 data-t="bereich.suche">Suche</h1><p data-t="suche.text">Für „Im Web suchen“ in der Suche (Super antippen)</p></header>
+      <header><h1 data-t="bereich.suche">Browser &amp; Suche</h1><p data-t="suche.text">Für „Im Web suchen“ in der Suche (Super antippen)</p></header>
+      <h2 data-t="suche.maschine">Suchmaschine</h2>
       <div class="gruppe"><ul id="suchmaschinen" class="liste wahl-liste" role="radiogroup" data-t-label="suche.maschine"></ul></div>
+      <h2 data-t="cache.titel">Zwischenspeicher</h2>
+      <div class="gruppe" id="g-cache">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.behalten">Webseiten zwischenspeichern</div><div class="d" id="cache-info"></div></div>
+          <button id="cache-schalter" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="cache.behalten"><span></span></button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.leeren">Zwischenspeicher leeren</div><div class="d" data-t="cache.leeren_text">Für alle Websites; offene Kacheln beim Schließen</div></div>
+          <button id="cache-leeren" type="button" class="klein" data-t="cache.leeren_knopf">Leeren</button></div>
+      </div>
+      <p class="hilfe" data-t="cache.hilfe">Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Cookies und Anmeldungen löscht das System beim Schließen einer Kachel weiterhin.</p>
     </section>
 
     <!-- Über dieses Gerät -->

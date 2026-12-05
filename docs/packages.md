@@ -53,6 +53,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Sperrbildschirm (S5): kein neues Paket.** Die Sperr-Seite ist eine Webview wie die Leiste, das Passwort prüft `hashlib` aus der Standardbibliothek, und den Leerlauf für das automatische Sperren meldet Sway über `ext-idle-notify-v1` an die eigene System-Ebene (`ebene.py`) – kein `swayidle`, kein `swaylock`.
 
+**Browser-Cache (Schritt 6): kein neues Paket.** Der Daemon gibt einer Web-Kachel nur ein anderes `XDG_CACHE_HOME` (Ordner je Website auf der Platte); Zählen und Aufräumen mit `os`/`shutil`. `~/.cache` ist dafür statt tmpfs ein Bind-Mount auf der Platte (`noexec,nosuid,nodev`).
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet
