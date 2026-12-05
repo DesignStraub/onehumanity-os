@@ -4,7 +4,7 @@ Regel: Im Akkubetrieb unter 30 % nicht – Exit 1, systemd überspringt den Lauf
 (6 h) fragt wieder. Sonst Exit 0. Akkubetrieb wie beim Stromsparen (geraete.stromlage): ein Laptop ohne
 Netzteil. Ohne Systemakku (Desktop, Mini-PC, VM) also immer.
 Im Zweifel laden: Ein unerwarteter Fehler hier darf Sicherheitsupdates nicht still abstellen.
-Läuft als root aus den apt-Diensten (systemd/apt/apt-akku.conf); liest nur sysfs, schreibt nichts, kein Netz.
+Läuft als root aus den apt-Diensten (systemd/apt/apt-dienst.conf); liest nur sysfs, schreibt nichts, kein Netz.
 """
 from __future__ import annotations
 

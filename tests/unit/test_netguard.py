@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -57,16 +58,23 @@ class RulesTest(unittest.TestCase):
         self.assertEqual(netguard.own_cgroup(f.name), "system.slice/x.service")
 
 
-class DienstTest(unittest.TestCase):
-    """A4: Daemon, Sway, Shell und System-Kacheln erreichen außer Loopback nur die GitHub-Hosts."""
+def kette(text, name):
+    """Regeln einer Kette (ohne Kommentare) aus dem letzten Block "chain <name> {"."""
+    teil = text.split("chain %s {" % name)[-1].split("}")[0]
+    return [l.strip() for l in teil.splitlines() if l.strip() and not l.strip().startswith("#")]
 
-    def test_nur_loopback_und_github(self):
+
+class DienstTest(unittest.TestCase):
+    """A4: Daemon, Sway, Shell und System-Kacheln erreichen außer Loopback nur die GitHub-Hosts (U2: und
+    deb.debian.org für die Release-Datei)."""
+
+    def test_nur_loopback_github_und_debian(self):
         r = netguard.dienst_ruleset(DIENST)
-        kette = r.split("chain dienst {")[-1].split("}")[0]
-        regeln = [l.strip() for l in kette.splitlines() if l.strip() and not l.strip().startswith("#")]
-        self.assertEqual(regeln, ["ip daddr 127.0.0.0/8 accept", "ip6 daddr ::1 accept",
-                                  "ip daddr @github4 tcp dport 443 accept", "ip6 daddr @github6 tcp dport 443 accept",
-                                  "counter reject with icmpx admin-prohibited"])
+        self.assertEqual(kette(r, "dienst"), [
+            "ip daddr 127.0.0.0/8 accept", "ip6 daddr ::1 accept",
+            "ip daddr @github4 tcp dport 443 accept", "ip6 daddr @github6 tcp dport 443 accept",
+            "ip daddr @debian4 tcp dport 443 accept", "ip6 daddr @debian6 tcp dport 443 accept",
+            "counter reject with icmpx admin-prohibited"])
 
     def test_web_cgroup_ausgenommen(self):
         r = netguard.dienst_ruleset(DIENST)
@@ -84,8 +92,8 @@ class DienstTest(unittest.TestCase):
             self.assertNotIn(verboten, r)
         self.assertIn("flush chain inet onehumanity_os_dienst output", r)
         self.assertIn("flush chain inet onehumanity_os_dienst dienst", r)
-        self.assertIn("set github4 { type ipv4_addr; }", netguard.sets_text())
-        self.assertIn("set github6 { type ipv6_addr; }", netguard.sets_text())
+        for name, typ in (("github4", "ipv4"), ("github6", "ipv6"), ("debian4", "ipv4"), ("debian6", "ipv6")):
+            self.assertIn("set %s { type %s_addr; }" % (name, typ), netguard.sets_text())
 
     def test_pfad_geprueft(self):
         for bad in ('a"b', "a b", "a;b", "", "/a", "a//b", "a\nb"):
@@ -124,27 +132,30 @@ def domains(arg):
 
 
 class DnsUnitsTest(unittest.TestCase):
-    """Die Hosts in den beiden dnsmasq-Units sind genau die, die der Daemon anfragt (github.HOSTS)."""
+    """Die Hosts in den beiden dnsmasq-Units sind genau die, die der Daemon anfragt (github.HOSTS), und der
+    Debian-Spiegel (netguard.DEBIAN_HOSTS, U2)."""
 
     def test_github_dns(self):
         args = exec_start("onehumanity-os-dns-github.service")
         server = [a for a in args if a.startswith("--server=")]
         nftset = [a for a in args if a.startswith("--nftset=")]
         self.assertEqual(len(server), 1)
-        self.assertEqual(len(nftset), 1)
-        self.assertEqual(domains(server[0]), (sorted(github.HOSTS), "127.0.0.3"))
+        self.assertEqual(len(nftset), 2)
+        self.assertEqual(domains(server[0]), (sorted(set(github.HOSTS) | set(netguard.DEBIAN_HOSTS)), "127.0.0.3"))
         t = netguard.DIENST_TABLE
         self.assertEqual(domains(nftset[0]), (sorted(github.HOSTS), "4#inet#%s#github4,6#inet#%s#github6" % (t, t)))
+        self.assertEqual(domains(nftset[1]), (sorted(netguard.DEBIAN_HOSTS),
+                                              "4#inet#%s#debian4,6#inet#%s#debian6" % (t, t)))
         self.assertIn("--listen-address=" + netguard.GITHUB_DNS, args)
         self.assertIn("--address=/#/", args)      # alles andere: NXDOMAIN
         self.assertIn("--cache-size=0", args)     # jede Antwort trägt ein
         self.assertIn("ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard sets",
                       unit_text("onehumanity-os-dns-github.service"))
 
-    def test_haupt_dns_reicht_nur_github_weiter(self):
+    def test_haupt_dns_reicht_nur_github_und_debian_weiter(self):
         weiter = [a for a in exec_start("onehumanity-os-dns.service") if a.startswith("--server=/")]
         self.assertEqual(weiter, [weiter[0]])
-        self.assertEqual(domains(weiter[0]), (sorted(github.HOSTS), netguard.GITHUB_DNS))
+        self.assertEqual(domains(weiter[0]), (sorted(set(github.HOSTS) | set(netguard.DEBIAN_HOSTS)), netguard.GITHUB_DNS))
 
     def test_nur_github_dns_darf_an_die_firewall(self):
         def caps(name):
@@ -152,6 +163,50 @@ class DnsUnitsTest(unittest.TestCase):
                     if l.startswith(("AmbientCapabilities=", "CapabilityBoundingSet="))]
         self.assertEqual(caps("onehumanity-os-dns-github.service"), [["CAP_NET_BIND_SERVICE", "CAP_NET_ADMIN"]] * 2)
         self.assertEqual(caps("onehumanity-os-dns.service"), [["CAP_NET_BIND_SERVICE"]] * 2)
+
+
+class AptTest(unittest.TestCase):
+    """U2: apt-daily und apt-daily-upgrade erreichen außer dem DNS-Resolver nur deb.debian.org (Port 443)."""
+    DIENSTE = (("system.slice/apt-daily.service", "apt_daily"),
+               ("system.slice/apt-daily-upgrade.service", "apt_daily_upgrade"))
+
+    def test_nur_dns_und_debian(self):
+        for pfad, _name in self.DIENSTE:
+            self.assertEqual(kette(netguard.apt_ruleset(pfad), "apt"), [
+                "ip daddr 127.0.0.53 udp dport 53 accept", "ip daddr 127.0.0.53 tcp dport 53 accept",
+                "ip daddr @debian4 tcp dport 443 accept", "ip6 daddr @debian6 tcp dport 443 accept",
+                "counter reject with icmpx admin-prohibited"])
+
+    def test_eigene_kette_je_dienst(self):
+        for pfad, name in self.DIENSTE:
+            r = netguard.apt_ruleset(pfad)
+            self.assertIn("chain %s { type filter hook output priority filter; policy accept; }" % name, r)
+            self.assertEqual(kette(r, name), ['socket cgroupv2 level 2 "%s" jump apt' % pfad])
+            self.assertIn("flush chain inet onehumanity_os_dienst %s" % name, r)
+            self.assertIn("flush chain inet onehumanity_os_dienst apt", r)
+            andere = [n for _p, n in self.DIENSTE if n != name][0]
+            self.assertIsNone(re.search(r"\b%s\b" % andere, r))      # die Kette des anderen Dienstes bleibt
+
+    def test_sets_bleiben(self):
+        r = netguard.apt_ruleset("system.slice/apt-daily.service")
+        self.assertTrue(r.startswith(netguard.sets_text()))
+        for verboten in ("delete", "flush set", "flush table", "flush ruleset"):
+            self.assertNotIn(verboten, r)
+
+    def test_nur_die_apt_dienste(self):
+        # fail-closed: in jeder anderen cgroup lädt nichts, der Aufruf scheitert und apt startet nicht
+        for bad in ("system.slice/apt-daily.service/x", "system.slice/ssh.service", DIENST, "",
+                    "system.slice/apt-daily.service\n", "user.slice/apt-daily.service", "apt-daily.service"):
+            with self.assertRaises(ValueError):
+                netguard.apt_ruleset(bad)
+
+    def test_aufruf_ausserhalb_scheitert(self):
+        # Prozess dieses Tests: keine cgroup eines apt-Dienstes -> Exit 1, kein nft
+        p = subprocess.run([sys.executable, "-c", "import sys; from onehumanity_os import netguard as n; "
+                            "n.NFT = '/nicht/da'; n.own_cgroup = lambda *a: 'user.slice/test'; "
+                            "sys.exit(n.main(['apt']))"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        self.assertIn(b"nicht geladen", p.stderr)
 
 
 class CgexecTest(unittest.TestCase):

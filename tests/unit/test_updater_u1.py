@@ -117,6 +117,11 @@ class AptDatei(unittest.TestCase):
         self.assertIn('APT::Periodic::Update-Package-Lists "always";', zeilen)
         self.assertIn('APT::Periodic::Unattended-Upgrade "always";', zeilen)
 
+    def test_keine_srv_umleitung(self):
+        # U2: Die Netzsperre erlaubt apt nur deb.debian.org; dessen SRV-Eintrag zeigt auf einen anderen Namen.
+        zeilen = [z.strip() for z in lies("52onehumanity-os").splitlines() if not z.strip().startswith("//")]
+        self.assertIn('Acquire::EnableSrvRecords "false";', zeilen)
+
     def test_timer(self):
         for name, start in (("apt-daily.timer.conf", "5min"), ("apt-daily-upgrade.timer.conf", "10min")):
             zeilen = [z for z in lies(name).splitlines() if z and not z.startswith("#")]
@@ -124,10 +129,12 @@ class AptDatei(unittest.TestCase):
                                       "OnBootSec=" + start, "OnUnitActiveSec=6h"], name)
 
     def test_akku_bedingung_ersetzt_acpower(self):
-        zeilen = [z for z in lies("apt-akku.conf").splitlines() if z and not z.startswith("#")]
+        zeilen = [z for z in lies("apt-dienst.conf").splitlines() if z and not z.startswith("#")]
         self.assertEqual(zeilen, ["[Unit]", "ConditionACPower=", "[Service]",
                                   "WorkingDirectory=/usr/local/lib/onehumanity-os",
-                                  "ExecCondition=/usr/bin/python3 -E -s -B -m onehumanity_os.apt_bedingung"])
+                                  "ExecCondition=/usr/bin/python3 -E -s -B -m onehumanity_os.apt_bedingung",
+                                  # U2: Netzsperre je Lauf; ohne Präfix "-", also fail-closed
+                                  "ExecStartPre=/usr/bin/python3 -E -s -B -m onehumanity_os.netguard apt"])
 
 
 if __name__ == "__main__":

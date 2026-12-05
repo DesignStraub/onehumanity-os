@@ -1,10 +1,11 @@
 [Unit]
-Description=One Humanity OS DNS nur für die GitHub-Hosts des App-Stores (Netz des Daemons, A4)
+Description=One Humanity OS DNS nur für die Hosts mit Netzsperre (GitHub für den App-Store, deb.debian.org; A4, U2)
 Documentation=file:/usr/local/lib/onehumanity-os/onehumanity_os/netguard.py
-# dnsmasq auf 127.0.0.53 (onehumanity-os-dns.service) reicht nur Anfragen für die vier GitHub-Hosts
-# (und ihre Unter-Domains) hierher weiter. Diese Instanz trägt deren Adressen in die nft-Sets github4/github6
-# der Tabelle onehumanity_os_dienst ein (nftset); nur zu diesen Adressen, Port 443, darf der Dienst des Daemons
-# außer Loopback (onehumanity_os/netguard.py). Eigener Dienst, damit nur diese Instanz CAP_NET_ADMIN hat
+# dnsmasq auf 127.0.0.53 (onehumanity-os-dns.service) reicht nur Anfragen für die vier GitHub-Hosts und
+# deb.debian.org (und ihre Unter-Domains) hierher weiter. Diese Instanz trägt deren Adressen in die nft-Sets
+# github4/github6 bzw. debian4/debian6 der Tabelle onehumanity_os_dienst ein (nftset). Nur zu diesen Adressen,
+# Port 443, darf der Dienst des Daemons außer Loopback; apt (apt-daily*) nur zu deb.debian.org
+# (onehumanity_os/netguard.py). Eigener Dienst, damit nur diese Instanz CAP_NET_ADMIN hat
 # (ohne startet dnsmasq mit nftset nicht) und nicht der Resolver, den alle Programme und Web-Kacheln fragen.
 # Web-Kacheln erreichen 127.0.0.4 nicht (Netzsperre: nur 127.0.0.53).
 Wants=systemd-resolved.service
@@ -20,13 +21,14 @@ WorkingDirectory=/usr/local/lib/onehumanity-os
 ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard sets
 AmbientCapabilities=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN
-# Nur die GitHub-Hosts gehen an resolved (127.0.0.3), alles andere bekommt NXDOMAIN (--address=/#/).
+# Nur diese Hosts gehen an resolved (127.0.0.3), alles andere bekommt NXDOMAIN (--address=/#/).
 # Kein Cache: dnsmasq trägt Adressen nur bei Antworten von außen ein, nicht bei Antworten aus dem Cache.
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --pid-file= \
   --listen-address=127.0.0.4 --bind-interfaces --port=53 \
   --no-resolv --no-hosts --cache-size=0 --address=/#/ \
-  --server=/api.github.com/github.com/raw.githubusercontent.com/release-assets.githubusercontent.com/127.0.0.3 \
-  --nftset=/api.github.com/github.com/raw.githubusercontent.com/release-assets.githubusercontent.com/4#inet#onehumanity_os_dienst#github4,6#inet#onehumanity_os_dienst#github6
+  --server=/api.github.com/github.com/raw.githubusercontent.com/release-assets.githubusercontent.com/deb.debian.org/127.0.0.3 \
+  --nftset=/api.github.com/github.com/raw.githubusercontent.com/release-assets.githubusercontent.com/4#inet#onehumanity_os_dienst#github4,6#inet#onehumanity_os_dienst#github6 \
+  --nftset=/deb.debian.org/4#inet#onehumanity_os_dienst#debian4,6#inet#onehumanity_os_dienst#debian6
 Restart=always
 RestartSec=1
 NoNewPrivileges=yes

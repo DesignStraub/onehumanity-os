@@ -69,6 +69,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Updater U1 (Debian-Updates, Timer, Sitzung schützen): kein neues Paket.** `unattended-upgrades` kommt schon mit dem Debian-Cloud-Image; dazu nur eine apt-Datei, systemd-Drop-ins, ein kleines `policy-rc.d` (sh) und `onehumanity_os/apt_bedingung.py` (Standardbibliothek).
 
+**Updater U2 (Netz von apt und Daemon): kein neues Paket.** nftables und dnsmasq (mit `nftset`) sind seit A4 da; dazu nur eine weitere Kette je apt-Dienst und zwei Sets.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet

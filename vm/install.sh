@@ -164,7 +164,7 @@ install -o root -g root -m 0644 "$SRC/systemd/apt/52onehumanity-os" /etc/apt/apt
 for t in apt-daily apt-daily-upgrade; do
   install -d -m 0755 "/etc/systemd/system/$t.timer.d" "/etc/systemd/system/$t.service.d"
   install -o root -g root -m 0644 "$SRC/systemd/apt/$t.timer.conf" "/etc/systemd/system/$t.timer.d/10-onehumanity-os.conf"
-  install -o root -g root -m 0644 "$SRC/systemd/apt/apt-akku.conf" "/etc/systemd/system/$t.service.d/10-onehumanity-os.conf"
+  install -o root -g root -m 0644 "$SRC/systemd/apt/apt-dienst.conf" "/etc/systemd/system/$t.service.d/10-onehumanity-os.conf"
 done
 install -o root -g root -m 0755 "$SRC/systemd/apt/policy-rc.d" /usr/sbin/policy-rc.d
 

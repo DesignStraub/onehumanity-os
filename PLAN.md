@@ -426,6 +426,18 @@ Stand 5.12.: **Freigegeben am 5.12. („ja freigeben“), mit meinen Vorschläge
 
 **Grenzen:** Ein echtes seatd-Update mit neuer Version gab es nicht; die Neuinstallation läuft durch dieselben Paket-Skripte. Akku unter 30 % ist nur mit dem Test-Backend geprüft, auf echter Hardware ungetestet. Weiter mit U2.
 
+**Stand 5.12. abends: U2 fertig.** `apt-daily.service` und `apt-daily-upgrade.service` erreichen außer dem DNS-Resolver (`127.0.0.53`, Port 53) nur `deb.debian.org` auf Port 443. Ihre cgroup gibt es nur, solange sie laufen. Deshalb lädt jeder Lauf seine eigene Kette (`ExecStartPre`: `netguard apt`, nur für genau diese zwei cgroups); scheitert das, läuft apt nicht. Die Adressen trägt die nftset-Instanz von dnsmasq ein (Sets `debian4`/`debian6`), auch über den CNAME zu Fastly. **Gefunden und behoben:** apt folgt sonst dem SRV-Eintrag `_https._tcp.deb.debian.org` zu `debian.map.fastly.net` und verbindet sich teils mit diesem Namen. In der VM scheiterten so 5 von 7 Quellen mit „Unable to connect“. Deshalb `Acquire::EnableSrvRecords "false"`. Der Daemon darf `deb.debian.org` ebenfalls (Port 443, Release-Datei für U7). Geprüft: `make test` 879 grün (Python 3.9 und 3.12). VM `test_u2.py` 23/23, im echten `apt-daily.service`:
+- `apt-get update` holt alle 7 Quellen.
+- `apt-helper` lädt die InRelease-Datei, von example.com nichts („No route to host“).
+- Rohe Sockets: Port 80, example.com, GitHub, 1.1.1.1 und die Daemon-API sind gesperrt, DNS ist offen; der Zähler steht auf 18 Pakete.
+- Ein unveränderter Lauf gelingt.
+- „netguard apt“ scheitert in einer fremden cgroup.
+- Der Daemon erreicht `deb.debian.org:443`, Port 80 nicht.
+
+`test_a4.py` (28/28) und `test_u1.py` (27/27) bleiben grün.
+
+**Grenzen:** `deb.debian.org` liegt bei Fastly; die Adressen teilen sich viele Websites. Die Sperre gilt nur für die zwei apt-Dienste, nicht für ein `apt-get` von Hand. Lässt sich die Kette nicht laden, kommen keine Updates; das steht bis U5 nur im Journal. Weiter mit U3.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).

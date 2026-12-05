@@ -17,10 +17,16 @@ Netz des Dienstes (A4, App-Store): Alles in der cgroup des Dienstes außer "web"
 Port 443. Deren Adressen trägt dnsmasq beim Auflösen in die Sets github4/github6 der
 Tabelle onehumanity_os_dienst ein (nftset, onehumanity-os-dns-github.service). Die Sets
 bleiben beim Neuladen der Regeln stehen: dnsmasq trägt nur bei Antworten von außen ein,
-nicht bei Antworten aus dem Cache.
+nicht bei Antworten aus dem Cache. Seit U2 (Updater) darf der Dienst außerdem deb.debian.org,
+Port 443 (Release-Datei für den großen Sprung; Sets debian4/debian6, ebenso von dnsmasq gefüllt).
+
+Netz von apt (U2): apt-daily.service und apt-daily-upgrade.service erreichen außer dem DNS-Resolver
+nur deb.debian.org, Port 443. Ihre cgroup gibt es nur, solange sie laufen; deshalb lädt jeder Lauf
+seine Kette selbst (ExecStartPre, Aufruf "apt"). Geht das nicht, läuft apt nicht (fail-closed).
 
 Aufruf (root): python3 -m onehumanity_os.netguard setup --user one [--erlaube-loopback-port 8099]
                python3 -m onehumanity_os.netguard sets   (nur Tabelle und Sets, vor dnsmasq)
+               python3 -m onehumanity_os.netguard apt    (ExecStartPre der apt-Dienste)
 """
 from __future__ import annotations
 
@@ -36,8 +42,12 @@ WEB = "web"
 CGROOT = "/sys/fs/cgroup"
 RESOLVER = "127.0.0.53"  # dnsmasq mit Werbeblocker (resolved dahinter auf 127.0.0.3, für Kacheln gesperrt)
 DIENST_TABLE = "onehumanity_os_dienst"
-GITHUB_DNS = "127.0.0.4"  # dnsmasq nur für die GitHub-Hosts, trägt in die Sets ein (für Kacheln gesperrt)
+GITHUB_DNS = "127.0.0.4"  # dnsmasq nur für die Hosts mit Netzsperre, trägt in die Sets ein (für Kacheln gesperrt)
 NFT = "/usr/sbin/nft"
+DEBIAN_HOSTS = ("deb.debian.org",)  # einziger Spiegel in /etc/apt/mirrors/*.list (U2)
+# Nur diese cgroups bekommen eine apt-Kette (Name der Kette je Dienst); sonst startet der Lauf nicht.
+APT_DIENSTE = {"system.slice/apt-daily.service": "apt_daily",
+               "system.slice/apt-daily-upgrade.service": "apt_daily_upgrade"}
 
 BLOCK4 = ("0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 BLOCK6 = ("::/128", "::1/128", "fe80::/10", "fc00::/7")
@@ -92,11 +102,13 @@ def ruleset(web_path, allow_loopback_ports=()):
 
 
 def sets_text():
-    """Tabelle des Dienstes mit den Sets für die Adressen der GitHub-Hosts. Laden legt an, was fehlt;
-    vorhandene Einträge bleiben."""
+    """Tabelle des Dienstes mit den Sets für die Adressen der GitHub-Hosts und von deb.debian.org. Laden legt
+    an, was fehlt; vorhandene Einträge bleiben."""
     return ("table inet %s {\n"
             "  set github4 { type ipv4_addr; }\n"
             "  set github6 { type ipv6_addr; }\n"
+            "  set debian4 { type ipv4_addr; }\n"
+            "  set debian6 { type ipv6_addr; }\n"
             "}\n" % DIENST_TABLE)
 
 
@@ -129,6 +141,44 @@ def dienst_ruleset(dienst_path):
         "    # App-Store: Adressen der GitHub-Hosts, von dnsmasq beim Auflösen eingetragen (nftset)",
         "    ip daddr @github4 tcp dport 443 accept",
         "    ip6 daddr @github6 tcp dport 443 accept",
+        "    # Updater: Release-Datei von deb.debian.org (U2, nftset wie oben)",
+        "    ip daddr @debian4 tcp dport 443 accept",
+        "    ip6 daddr @debian6 tcp dport 443 accept",
+        "    counter reject with icmpx admin-prohibited",
+        "  }",
+        "}",
+    ]
+    return sets_text() + "\n".join(lines) + "\n"
+
+
+def apt_ruleset(apt_path):
+    """nft-Regeln für einen Lauf von apt-daily oder apt-daily-upgrade (U2). Reine Funktion, unit-getestet.
+
+    Außer dem DNS-Resolver nur deb.debian.org auf Port 443. Jeder der beiden Dienste hat eine eigene Kette,
+    die nur seine cgroup prüft; beide springen in die gemeinsame Kette "apt". Lädt beide neu, nie die Sets.
+    Andere cgroups: ValueError (der Lauf startet dann nicht)."""
+    kette = APT_DIENSTE.get(apt_path)
+    if kette is None:
+        raise ValueError("keine cgroup eines apt-Dienstes: %r" % apt_path)
+    t = DIENST_TABLE
+    lines = [
+        "table inet %s {" % t,
+        "  chain %s { type filter hook output priority filter; policy accept; }" % kette,
+        "  chain apt { }",
+        "}",
+        "flush chain inet %s %s" % (t, kette),
+        "flush chain inet %s apt" % t,
+        "table inet %s {" % t,
+        "  chain %s {" % kette,
+        '    socket cgroupv2 level %d "%s" jump apt' % (apt_path.count("/") + 1, apt_path),
+        "  }",
+        "  chain apt {",
+        "    # Loopback nur zum DNS-Resolver",
+        "    ip daddr %s udp dport 53 accept" % RESOLVER,
+        "    ip daddr %s tcp dport 53 accept" % RESOLVER,
+        "    # Debian-Spiegel: Adressen von deb.debian.org, von dnsmasq beim Auflösen eingetragen (nftset)",
+        "    ip daddr @debian4 tcp dport 443 accept",
+        "    ip6 daddr @debian6 tcp dport 443 accept",
         "    counter reject with icmpx admin-prohibited",
         "  }",
         "}",
@@ -161,7 +211,7 @@ def setup(user, allow_loopback_ports=(), cgroot=CGROOT, nft=NFT):
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="onehumanity_os.netguard")
-    ap.add_argument("aktion", choices=["setup", "regeln", "sets"])
+    ap.add_argument("aktion", choices=["setup", "regeln", "sets", "apt"])
     ap.add_argument("--user", default="one")
     ap.add_argument("--erlaube-loopback-port", type=int, action="append", default=[])
     a = ap.parse_args(argv)
@@ -170,7 +220,17 @@ def main(argv):
         return 0
     if a.aktion == "sets":
         subprocess.run([NFT, "-f", "-"], input=sets_text().encode(), check=True)
-        print("Sets für die GitHub-Hosts bereit (Tabelle %s)" % DIENST_TABLE)
+        print("Sets für die GitHub-Hosts und deb.debian.org bereit (Tabelle %s)" % DIENST_TABLE)
+        return 0
+    if a.aktion == "apt":
+        pfad = own_cgroup()
+        try:
+            text = apt_ruleset(pfad)
+        except ValueError as e:
+            print("Netzsperre für apt nicht geladen: %s" % e, file=sys.stderr)
+            return 1
+        subprocess.run([NFT, "-f", "-"], input=text.encode(), check=True)
+        print("Netzsperre für %s: nur DNS und deb.debian.org (Port 443)" % pfad)
         return 0
     path = setup(a.user, a.erlaube_loopback_port)
     print("Netzsperre aktiv für cgroup %s, Dienst nur Loopback und GitHub" % path)

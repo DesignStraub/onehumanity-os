@@ -14,6 +14,10 @@ Unattended-Upgrade::Automatic-Reboot "false";
 // (onehumanity_os/apt_bedingung.py). unattended-upgrades bräche sonst im Akkubetrieb immer ab, sobald
 // powermgmt-base installiert ist (Standard "true"; ohne das Paket überspringt es die Prüfung).
 Unattended-Upgrade::OnlyOnACPower "false";
+// U2: apt verbindet sich nur mit dem Namen aus /etc/apt/mirrors/*.list (deb.debian.org), dem einzigen Host, den
+// die Netzsperre der apt-Dienste erlaubt. Sonst folgt apt dem SRV-Eintrag _https._tcp.deb.debian.org zu
+// debian.map.fastly.net, und das wäre gesperrt (in der VM gesehen).
+Acquire::EnableSrvRecords "false";
 // Bei jedem Lauf der Timer (5 min nach dem Start, dann alle 6 h), nicht nur einmal am Tag.
 APT::Periodic::Update-Package-Lists "always";
 APT::Periodic::Unattended-Upgrade "always";
