@@ -90,8 +90,7 @@ SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
 # Einrichtung (erster Start): nur diese Befehle darf ihre Seite ausführen. Solange sie läuft, nimmt der Daemon von
 # allen anderen (Rollen, Socket, Tastenkürzel) nur GET und diese Befehle an; alles andere: 423 setup_running.
 EINRICHTUNG_BEFEHLE = frozenset(["sprache.setzen", "tastatur.setzen", "wlan.verbinden", "zeit.synchronisieren",
-                                 "zeitzone.setzen", "passwort.setzen", "einrichtung.darstellung",
-                                 "einrichtung.abschliessen"])
+                                 "zeitzone.setzen", "passwort.setzen", "einrichtung.abschliessen"])
 OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "sperre.entsperren", "einrichtung.abschliessen",
                               "einrichtung.starten"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).

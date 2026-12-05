@@ -476,20 +476,14 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda alt=None: spr().passwort_entfernen(alt))
 
     # Einrichtung beim ersten Start (Schritt 10): Seite mit eigener Rolle; erneut starten aus den Einstellungen.
-    from . import einrichtung as EIN
-
     def einr():
         if einrichtung is None:
             raise ApiError(501, "not_available", "Einrichtung nicht verfügbar")
         return einrichtung
     reg.register("einrichtung.abschliessen", "Beendet die Einrichtung (erster Start) und zeigt den Desktop.", [],
                  lambda: einr().abschliessen())
-    reg.register("einrichtung.starten", "Startet die Einrichtung erneut (Sprache, Netz, Zeit, Passwort, "
-                 "Darstellung).", [], lambda: einr().starten())
-    reg.register("einrichtung.darstellung", "Wählt die Darstellung: dunkel oder hell (Hintergrund, Akzent und "
-                 "Leiste in einem Schritt).",
-                 [Param("stil", "wahl", "Darstellung", werte=sorted(EIN.DARSTELLUNGEN))],
-                 lambda stil: einr().darstellung_setzen(stil))
+    reg.register("einrichtung.starten", "Startet die Einrichtung erneut (Sprache, Tastatur, Zeitzone, Netz, "
+                 "Passwort).", [], lambda: einr().starten())
 
     # Apps (G): fester Katalog, eigene Apps als System-Kachel, Web-Apps als normale Kachel
     from . import apps

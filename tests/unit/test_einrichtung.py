@@ -29,10 +29,14 @@ KEINS = {"art": "keins", "geraet": None, "verbunden": False}
 
 class ReineFunktionen(unittest.TestCase):
     def test_schritte(self):
-        rest = ["zeit", "passwort", "darstellung", "fertig"]
-        self.assertEqual(EIN.schritte(True, True), ["sprache"] + rest)        # Kabel: kein WLAN-Schritt
-        self.assertEqual(EIN.schritte(False, True), ["sprache", "wlan"] + rest)
-        self.assertEqual(EIN.schritte(False, False), ["sprache"] + rest)      # ohne WLAN-Gerät nutzlos
+        # So wenig wie möglich: Tastatur und Zeitzone stehen auf der Seite der Sprache, die Uhrzeit hat keinen Schritt
+        self.assertEqual(EIN.schritte(True, True), ["sprache", "passwort", "fertig"])     # Kabel: kein WLAN-Schritt
+        self.assertEqual(EIN.schritte(False, True), ["sprache", "wlan", "passwort", "fertig"])
+        self.assertEqual(EIN.schritte(False, False), ["sprache", "passwort", "fertig"])   # ohne WLAN-Gerät nutzlos
+        # Passwort schon gesetzt (erneut gestartet oder eben gesetzt): kein Passwort-Schritt
+        self.assertEqual(EIN.schritte(True, False, True), ["sprache", "fertig"])
+        self.assertEqual(EIN.schritte(False, True, True), ["sprache", "wlan", "fertig"])
+        self.assertEqual(EIN.SCHRITTE, ("sprache", "wlan", "passwort", "fertig"))
 
     def test_tastatur_zur_sprache(self):
         self.assertEqual([EIN.tastatur_fuer(s) for s in ("de", "en", "xx")], ["de", "us", "us"])
@@ -164,10 +168,11 @@ class Merker(unittest.TestCase):
     # --- Zustand für die Seite --------------------------------------------------------------------------
     def test_zustand_mit_kabel(self):
         z = self.neu(abgleich=lambda: 1764930000).zustand()
-        self.assertEqual(z["schritte"], ["sprache", "zeit", "passwort", "darstellung", "fertig"])
+        self.assertEqual(z["schritte"], ["sprache", "passwort", "fertig"])
         self.assertEqual(z["netz"], dict(KABEL, lan=True, wlan_moeglich=False))
         self.assertEqual((z["aktiv"], z["fertig"], z["sprache"], z["tastatur"]), (True, False, "de", None))
-        self.assertEqual((z["passwort"], z["darstellung"]), (False, None))
+        self.assertFalse(z["passwort"])
+        self.assertNotIn("darstellung", z)                                     # bleibt schwarz/weiß
         self.assertEqual(z["passwort_laenge"], [SP.MIN_LAENGE, SP.MAX_LAENGE])
         self.assertEqual(z["tastatur_zur_sprache"], {"de": "de", "en": "us"})
         self.assertEqual([s["name"] for s in z["sprachen"]], ["de", "en"])
@@ -175,8 +180,13 @@ class Merker(unittest.TestCase):
         self.assertEqual((z["zeit"]["zone"], z["zeit"]["vorschlag"], z["zeit"]["abgleich"]),
                          (None, "Europe/Berlin", 1764930000))
         self.assertIsInstance(z["zeit"]["jetzt"], int)
-        self.assertEqual(sorted(z["darstellungen"]), ["dunkel", "hell"])
         json.dumps(z)                                                          # geht so über die API
+
+    def test_mit_passwort_kein_passwort_schritt(self):
+        class MitPasswort:
+            hat_passwort = True
+        z = self.neu(sperre=MitPasswort()).zustand()
+        self.assertEqual((z["schritte"], z["passwort"]), (["sprache", "fertig"], True))
 
     def test_wlan_schritt_nur_ohne_kabel_und_mit_wlan_geraet(self):
         z = self.neu(lan=lambda: False, funk=lambda: True, netz=lambda: dict(KEINS)).zustand()
@@ -191,13 +201,6 @@ class Merker(unittest.TestCase):
         self.assertEqual(z["schritte"][:2], ["sprache", "wlan"])
         self.assertEqual(z["netz"], dict(KEINS, lan=False, wlan_moeglich=True))
 
-    def test_darstellung_ohne_einstellungen(self):
-        with self.assertRaises(ApiError) as cm:
-            self.neu().darstellung_setzen("dunkel")
-        self.assertEqual(cm.exception.status, 501)
-        with self.assertRaises(ApiError) as cm:
-            self.neu().darstellung_setzen("lila")
-        self.assertEqual((cm.exception.status, cm.exception.code), (400, "bad_params"))
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -511,7 +514,6 @@ class Rolle(EinrichtungApi):
         self.assertEqual(st, 200)
         self.assertEqual((z["aktiv"], z["fertig"], z["schritte"][0], z["zeit"]["vorschlag"]),
                          (True, False, "sprache", "Europe/Berlin"))
-        self.assertEqual(z["darstellung"], "dunkel")                       # Standard: schwarz und weiß
         self.assertEqual(aufrufe, [1])                                      # erste Anfrage der Seite
         self.assertEqual(self.req("GET", "/api/einstellungen/zeitzonen", EINR),
                          (200, {"zonen": ["America/New_York", "Europe/Berlin", "Europe/Zurich", "UTC"]}))
@@ -538,14 +540,16 @@ class Rolle(EinrichtungApi):
         self.assertEqual(self.comp.keyboard, "ch")
         st, z = self.req("GET", "/api/einrichtung", EINR)
         self.assertEqual((z["sprache"], z["tastatur"], z["zeit"]["vorschlag"]), ("en", "ch", "Europe/Zurich"))
-        st, out = self.befehl("einrichtung.darstellung", stil="hell")
-        self.assertEqual((st, out["ergebnis"]), (200, {"darstellung": "hell"}))
-        self.assertEqual((self.core.bg, self.core.akzent, self.ein.leiste()["farbe"]), ("#ffffff", "#000000", "#ffffff"))
-        self.assertEqual(self.req("GET", "/api/einrichtung", EINR)[1]["darstellung"], "hell")
-        self.assertEqual(self.befehl("einrichtung.darstellung", stil="lila")[0], 400)
+        # Die Darstellung gehört nicht zur Einrichtung (Standard schwarz/weiß, ändern in den Einstellungen)
+        self.assertEqual(self.befehl("einrichtung.darstellung", stil="hell")[0], 403)
+        namen = {b["name"] for b in self.req("GET", "/api/befehle", SHELL)[1]["befehle"]}
+        self.assertNotIn("einrichtung.darstellung", namen)
+        self.assertEqual(self.req("GET", "/api/einrichtung", EINR)[1]["schritte"], ["sprache", "passwort", "fertig"])
         st, out = self.befehl("passwort.setzen", neu="geheim1")
         self.assertEqual(st, 200)
-        self.assertTrue(self.req("GET", "/api/einrichtung", EINR)[1]["passwort"])
+        st, z = self.req("GET", "/api/einrichtung", EINR)
+        self.assertTrue(z["passwort"])
+        self.assertEqual(z["schritte"], ["sprache", "fertig"])                 # gesetzt: der Schritt fällt weg
         # Ohne root-Dienst (Unit-Test): Zeit und Zone melden das sauber
         self.assertEqual(self.befehl("zeit.synchronisieren")[0], 503)
         self.assertEqual(self.befehl("zeitzone.setzen", zone="Mars/Olympus")[0], 400)

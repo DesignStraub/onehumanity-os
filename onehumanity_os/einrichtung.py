@@ -1,9 +1,13 @@
-"""Einrichtung beim ersten Start (Schritt 10): Sprache, Tastatur, WLAN, Zeit, Passwort, Darstellung.
+"""Einrichtung beim ersten Start (Schritt 10): so wenig fragen wie möglich.
+
+Schritte: sprache (dazu Tastatur und Zeitzone auf derselben Seite, beide passend vorgeschlagen), wlan (nur ohne
+Kabel und mit WLAN-Gerät), passwort (nur, solange keins gesetzt ist), fertig. Die Uhrzeit hat keinen eigenen Schritt:
+Die Seite holt sie beim ersten Start und nach jeder WLAN-Verbindung einmal aus dem Netz. Die Darstellung bleibt
+schwarz/weiß (Standard); ändern lässt sie sich in den Einstellungen.
 
 Die Einrichtungs-Seite (/einrichtung, eigenes Token, Rolle "einrichtung") verdeckt beim ersten Start alles wie die
 Sperr-Seite ("Vorhang" im Kern). Sie nutzt die Befehle der Einstellungen (sprache.setzen, tastatur.setzen,
-wlan.verbinden, zeit.synchronisieren, zeitzone.setzen, passwort.setzen) und zwei eigene:
-einrichtung.darstellung (Dunkel/Hell) und einrichtung.abschliessen.
+wlan.verbinden, zeit.synchronisieren, zeitzone.setzen, passwort.setzen) und einen eigenen: einrichtung.abschliessen.
 
 Merker: ~/.local/state/onehumanity-os/einrichtung.json = {"version": 1, "fertig": true} (0600, atomar, kein
 Symlink). Fehlt er oder ist er ungültig, beginnt die Sitzung mit der Einrichtung. Erneut starten lässt sie sich aus
@@ -26,7 +30,7 @@ log = logging.getLogger("onehumanity_os.einrichtung")
 
 DATEI = "einrichtung.json"
 MAX_DATEI = 4096
-SCHRITTE = ("sprache", "wlan", "zeit", "passwort", "darstellung", "fertig")
+SCHRITTE = ("sprache", "wlan", "passwort", "fertig")
 # Tastatur, die zur Sprache passt; eine abweichende Belegung wählt man im selben Schritt.
 TASTATUR_ZUR_SPRACHE = {"de": "de", "en": "us"}
 # Vorschlag für die Zeitzone aus der Tastatur – nur ein Vorschlag, der Nutzer bestätigt oder wählt selbst.
@@ -35,17 +39,17 @@ ZONE_ZUR_TASTATUR = {"de": "Europe/Berlin", "ch": "Europe/Zurich", "at": "Europe
                      "nl": "Europe/Amsterdam", "pl": "Europe/Warsaw", "tr": "Europe/Istanbul"}
 STANDARD_ZONE = "Europe/Berlin"
 UTC_NAMEN = ("UTC", "Etc/UTC", "Etc/UCT", "UCT", "Etc/Universal", "Universal", "Etc/Zulu", "Zulu", "GMT", "Etc/GMT")
-# Zwei Vorschläge für die Darstellung (Feinheiten in den Einstellungen): Hintergrund, Akzent, Farbe der Leiste.
-DARSTELLUNGEN = {"dunkel": {"hintergrund": "#000000", "akzent": "#ffffff", "leiste": "#000000"},
-                 "hell": {"hintergrund": "#ffffff", "akzent": "#000000", "leiste": "#ffffff"}}
 
 
-def schritte(lan_verbunden, wlan_moeglich):
-    """Reihenfolge der Schritte. WLAN nur, wenn kein Kabel verbunden ist und es WLAN-Hardware gibt."""
+def schritte(lan_verbunden, wlan_moeglich, passwort_gesetzt=False):
+    """Reihenfolge der Schritte. WLAN nur, wenn kein Kabel verbunden ist und es WLAN-Hardware gibt; das Passwort nur,
+    solange keins gesetzt ist (ist es in der Einrichtung gesetzt, fällt der Schritt weg und die Seite geht weiter)."""
     out = ["sprache"]
     if not lan_verbunden and wlan_moeglich:
         out.append("wlan")
-    return out + ["zeit", "passwort", "darstellung", "fertig"]
+    if not passwort_gesetzt:
+        out.append("passwort")
+    return out + ["fertig"]
 
 
 def tastatur_fuer(sprache):
@@ -123,17 +127,6 @@ class Einrichtung:
     def lan_verbunden(self):
         return False if self.ohne_lan else bool(self._lan())
 
-    def _darstellung_jetzt(self):
-        """"dunkel" oder "hell", wenn die Farben genau einem Vorschlag entsprechen, sonst None (eigene Farben)."""
-        ein = self.einstellungen
-        if ein is None:
-            return None
-        d, leiste = ein.darstellung(), ein.leiste()
-        for name, w in DARSTELLUNGEN.items():
-            if (d["hintergrund"], d["akzent"], leiste.get("farbe")) == (w["hintergrund"], w["akzent"], w["leiste"]):
-                return name
-        return None
-
     def zustand(self):
         """Für GET /api/einrichtung (Rolle einrichtung). Nichts davon verlässt das Gerät."""
         from .einstellungen import SPRACHEN, TASTATUREN, zeitzonen
@@ -148,10 +141,11 @@ class Einrichtung:
         if self.ohne_lan and netz.get("art") == "lan":
             netz = {"art": "keins", "geraet": None, "verbunden": False}
         netz.update(lan=lan, wlan_moeglich=funk)
+        passwort = bool(self.sperre is not None and self.sperre.hat_passwort)
         return {
             "aktiv": bool(self.core.einrichtung),
             "fertig": self.fertig,
-            "schritte": schritte(lan, funk),
+            "schritte": schritte(lan, funk, passwort),
             "sprache": sprache,
             "sprachen": [{"name": n, "titel": t} for n, t in SPRACHEN],
             "tastatur": tastatur,
@@ -160,24 +154,11 @@ class Einrichtung:
             "netz": netz,
             "zeit": {"zone": zone, "vorschlag": zone_vorschlag(tastatur or tastatur_fuer(sprache), zone, zonen),
                      "abgleich": self._abgleich(), "jetzt": int(time.time())},
-            "passwort": bool(self.sperre is not None and self.sperre.hat_passwort),
+            "passwort": passwort,
             "passwort_laenge": [SP.MIN_LAENGE, SP.MAX_LAENGE],
-            "darstellung": self._darstellung_jetzt(),
-            "darstellungen": {n: dict(w) for n, w in DARSTELLUNGEN.items()},
         }
 
     # --- Befehle ---------------------------------------------------------------------------------------
-    def darstellung_setzen(self, stil):
-        """Dunkel oder Hell: Hintergrund zwischen den Kacheln, Akzent und Farbe der Leiste in einem Schritt."""
-        w = DARSTELLUNGEN.get(stil)
-        if w is None:
-            raise ApiError(400, "bad_params", "Darstellung: dunkel oder hell")
-        if self.einstellungen is None:
-            raise ApiError(501, "not_available", "Einstellungen nicht verfügbar")
-        self.einstellungen.darstellung_setzen(w["hintergrund"], w["akzent"])
-        self.einstellungen.leiste_setzen(farbe=w["leiste"])
-        return {"darstellung": stil}
-
     def abschliessen(self):
         """Merker schreiben, dann den Desktop zeigen (die Seite beendet der Kern)."""
         try:

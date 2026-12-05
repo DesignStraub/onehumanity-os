@@ -1,10 +1,14 @@
 "use strict";
 // Einrichtung beim ersten Start (eigene Seite des Daemons, eigenes Token, Rolle "einrichtung").
-// Welche Schritte es gibt, sagt GET /api/einrichtung: sprache, [wlan], zeit, passwort, darstellung, fertig.
+// Welche Schritte es gibt, sagt GET /api/einrichtung: sprache, [wlan], [passwort], fertig. So wenig fragen wie
+// möglich: Tastatur und Zeitzone stehen passend vorgeschlagen auf der ersten Seite und lassen sich dort ändern;
+// WLAN nur ohne Kabel; Passwort nur, solange keins gesetzt ist. Die Uhrzeit holt die Seite ohne eigenen Schritt und
+// ohne Meldung aus dem Netz: beim ersten Start und nach jeder WLAN-Verbindung.
 // Die Seite spricht nur mit GET /api/einrichtung, GET /api/einstellungen/wlan, GET /api/einstellungen/zeitzonen und
 // POST /api/befehle/<name> (nur die Befehle der Einrichtung). Nach einrichtung.abschliessen nimmt der Daemon den
 // Vorhang weg und beendet die Seite. Kein innerHTML, keine fremden Quellen, keine Nutzernamen.
-// Tastatur: Enter = Weiter (außer in Feldern und Listen), Pfeiltasten wählen in einer Gruppe, Tab wie üblich.
+// Tastatur: Enter = Weiter (außer in Feldern und Listen), Pfeiltasten wählen in einer Gruppe, Escape klappt zu,
+// Tab wie üblich.
 (function () {
   const frag = new URLSearchParams(location.hash.slice(1));
   const TOKEN = frag.get("token") || "";
@@ -13,63 +17,41 @@
   const T = (k, w) => Texte.t(k, w);
 
   Texte.dazu({
-    "e.willkommen": "Willkommen", "e.sprache_text": "Wähle die Sprache für dein Gerät.", "e.sprache": "Sprache",
-    "e.tastatur": "Tastatur", "e.tastatur_andere": "Andere Tastatur",
-    "e.tastatur_passt": "Tastatur: {name} – passt zur Sprache", "e.tastatur_eigen": "Tastatur: {name}",
-    "e.wlan": "Mit dem Internet verbinden", "e.wlan_text": "Wähle ein WLAN. Das geht auch später in den Einstellungen.",
+    "e.willkommen": "Willkommen", "e.sprache": "Sprache",
+    "e.tastatur": "Tastatur", "e.tastatur_aendern": "Tastatur ändern",
+    "e.zeitzone": "Zeitzone", "e.zone_aendern": "Zeitzone ändern", "e.aendern": "Ändern",
+    "e.zone_suchen": "Stadt oder Region suchen", "e.zone_keine": "Keine Zeitzone gefunden",
+    "e.wlan": "Mit dem Internet verbinden",
     "e.wlan_passwort": "WLAN-Passwort", "e.verbinden": "Verbinden", "e.neu_suchen": "Neu suchen",
     "e.wlan_sucht": "Suche Netze …", "e.wlan_keine": "Keine Netze gefunden.",
     "e.wlan_kein_geraet": "Kein WLAN-Gerät gefunden. Du kannst diesen Schritt überspringen.",
     "e.offen": "offen", "e.geschuetzt": "geschützt", "e.wlan_verbindet": "Verbinde mit {ssid} …",
     "e.wlan_verbunden": "Verbunden mit {ssid}", "e.wlan_ist_an": "Mit einem WLAN verbunden",
     "e.wlan_pw_laenge": "Ein WLAN-Passwort hat 8 bis 63 Zeichen.",
-    "e.zeit": "Datum und Uhrzeit", "e.zeitzone": "Zeitzone", "e.aendern": "Ändern",
-    "e.zone_suchen": "Stadt oder Region suchen", "e.zone_keine": "Keine Zeitzone gefunden",
-    "e.zeit_holt": "Uhrzeit wird aus dem Netz geholt …", "e.zeit_ok": "Uhrzeit aus dem Netz übernommen",
-    "e.zeit_nein": "Kein Zeitserver erreichbar – die Uhr läuft mit der Zeit des Geräts.",
     "e.passwort": "Gerät schützen",
     "e.passwort_text": "Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.",
     "e.pw1": "Passwort", "e.pw2": "Passwort wiederholen",
-    "e.pw_gesetzt": "Ein Passwort ist schon gesetzt. Ändern kannst du es in den Einstellungen.",
     "e.pw_kurz": "Mindestens {n} Zeichen", "e.pw_ungleich": "Die beiden Passwörter sind verschieden",
-    "e.pw_ok": "Passwort gesetzt",
-    "e.darstellung": "Darstellung",
-    "e.darstellung_text": "Hintergrund und Leiste. Farben und Abstände findest du später in den Einstellungen.",
-    "e.dunkel": "Dunkel", "e.hell": "Hell",
-    "e.fertig": "Alles bereit", "e.fertig_text": "Ein paar Tasten für den Anfang:", "e.leertaste": "Leertaste",
-    "e.k_suche": "Suchen und öffnen", "e.k_desktops": "Nächster Desktop", "e.k_raender": "Ränder der Aufteilung ziehen",
-    "e.k_sperren": "Bildschirm sperren",
-    "e.fertig_hinweis": "Ohne Super-Taste (z. B. in einem VM-Fenster): Strg+Alt statt Super.",
+    "e.fertig": "Alles bereit", "e.leertaste": "Leertaste", "e.k_suche": "Suchen und öffnen",
     "e.zurueck": "Zurück", "e.weiter": "Weiter", "e.ueberspringen": "Überspringen", "e.los": "Los geht’s",
     "e.verbindung": "Keine Verbindung zum System – gleich noch einmal",
   }, {
-    "e.willkommen": "Welcome", "e.sprache_text": "Choose the language for your device.", "e.sprache": "Language",
-    "e.tastatur": "Keyboard", "e.tastatur_andere": "Other keyboard",
-    "e.tastatur_passt": "Keyboard: {name} – matches the language", "e.tastatur_eigen": "Keyboard: {name}",
-    "e.wlan": "Connect to the internet", "e.wlan_text": "Choose a Wi-Fi network. You can also do this later in Settings.",
+    "e.willkommen": "Welcome", "e.sprache": "Language",
+    "e.tastatur": "Keyboard", "e.tastatur_aendern": "Change keyboard",
+    "e.zeitzone": "Time zone", "e.zone_aendern": "Change time zone", "e.aendern": "Change",
+    "e.zone_suchen": "Search for a city or region", "e.zone_keine": "No time zone found",
+    "e.wlan": "Connect to the internet",
     "e.wlan_passwort": "Wi-Fi password", "e.verbinden": "Connect", "e.neu_suchen": "Search again",
     "e.wlan_sucht": "Searching for networks …", "e.wlan_keine": "No networks found.",
     "e.wlan_kein_geraet": "No Wi-Fi device found. You can skip this step.",
     "e.offen": "open", "e.geschuetzt": "secured", "e.wlan_verbindet": "Connecting to {ssid} …",
     "e.wlan_verbunden": "Connected to {ssid}", "e.wlan_ist_an": "Connected to a Wi-Fi network",
     "e.wlan_pw_laenge": "A Wi-Fi password has 8 to 63 characters.",
-    "e.zeit": "Date and time", "e.zeitzone": "Time zone", "e.aendern": "Change",
-    "e.zone_suchen": "Search for a city or region", "e.zone_keine": "No time zone found",
-    "e.zeit_holt": "Getting the time from the network …", "e.zeit_ok": "Time set from the network",
-    "e.zeit_nein": "No time server reachable – the clock uses the device time.",
     "e.passwort": "Protect your device",
     "e.passwort_text": "A password for the lock screen. Without one, a click unlocks.",
     "e.pw1": "Password", "e.pw2": "Repeat password",
-    "e.pw_gesetzt": "A password is already set. You can change it in Settings.",
     "e.pw_kurz": "At least {n} characters", "e.pw_ungleich": "The two passwords are different",
-    "e.pw_ok": "Password set",
-    "e.darstellung": "Appearance",
-    "e.darstellung_text": "Background and bar. You will find colours and spacing later in Settings.",
-    "e.dunkel": "Dark", "e.hell": "Light",
-    "e.fertig": "All set", "e.fertig_text": "A few keys to get started:", "e.leertaste": "Space",
-    "e.k_suche": "Search and open", "e.k_desktops": "Next desktop", "e.k_raender": "Drag the edges of the layout",
-    "e.k_sperren": "Lock the screen",
-    "e.fertig_hinweis": "No Super key (e.g. in a VM window)? Use Ctrl+Alt instead of Super.",
+    "e.fertig": "All set", "e.leertaste": "Space", "e.k_suche": "Search and open",
     "e.zurueck": "Back", "e.weiter": "Next", "e.ueberspringen": "Skip", "e.los": "Get started",
     "e.verbindung": "No connection to the system – try again in a moment",
     // Tastaturen kommen auf Deutsch vom Daemon
@@ -84,9 +66,9 @@
   let nr = 0;                    // aktueller Schritt (Index in schritte)
   let beschaeftigt = false;      // Weiter läuft
   let erledigt = false;          // abgeschlossen: der Daemon beendet die Seite gleich
-  let tastaturOffen = false;     // Liste der Tastaturen sichtbar
-  let zoneWahl = null, zonen = null;
-  let zeitGestartet = false, uhrTimer = 0;
+  let offen = null;              // erste Seite aufgeklappt: null, "tastatur" oder "zone"
+  let zoneEigen = null;          // selbst gewählte Zone; ohne sie gilt der Vorschlag des Daemons
+  let zonen = null, uhrTimer = 0;
   let wlanGesucht = false, wlanWahl = null, wlanVerbunden = null;
 
   // --- Verbindung zum Daemon ------------------------------------------------------------------------------
@@ -144,7 +126,8 @@
       Texte.anwenden(document);
     }
     if (schritte.join() !== z.schritte.join()) {
-      // Schritte ändern sich, wenn ein Kabel ein- oder ausgesteckt wird: beim selben Schritt bleiben
+      // Schritte ändern sich, wenn ein Kabel ein- oder ausgesteckt oder das Passwort gesetzt wird: beim selben
+      // Schritt bleiben; gibt es ihn nicht mehr, gilt der nächste
       const vorher = schritte[nr];
       schritte = z.schritte.slice();
       const i = schritte.indexOf(vorher);
@@ -172,28 +155,19 @@
 
   function rendern() {
     if (!z) return;
-    const name = schritte[nr];
-    if (name === "sprache") renderSprache();
-    else if (name === "zeit") renderZeit();
-    else if (name === "passwort") renderPasswort();
-    else if (name === "darstellung") waehlen($("stile"), z.darstellung || "");
+    if (schritte[nr] === "sprache") renderSprache();
     punkte();
     fuss();
   }
 
   function fokus(name) {
     if (name === "sprache") fokusGruppe($("sprachen"));
-    else if (name === "passwort" && !z.passwort) $("pw1").focus();
-    else if (name === "darstellung") fokusGruppe($("stile"));
+    else if (name === "passwort") $("pw1").focus();
     else $("weiter").focus();
   }
   function betreten(name) {
     fokus(name);
     if (name === "wlan" && !wlanGesucht) wlanSuchen();
-    if (name === "zeit") {
-      zonenLaden();
-      if (!zeitGestartet) zeitAbgleichen();
-    }
   }
   // Nach dem Entsperren gibt Sway dem Fenster den Fokus zurück: liegt er in der Seite nirgends, den Schritt fokussieren
   window.addEventListener("focus", () => {
@@ -215,7 +189,7 @@
     let k = "e.weiter";
     if (name === "fertig") k = "e.los";
     else if (name === "wlan" && !wlanOk()) k = "e.ueberspringen";
-    else if (name === "passwort" && z && !z.passwort && !$("pw1").value && !$("pw2").value) k = "e.ueberspringen";
+    else if (name === "passwort" && !$("pw1").value && !$("pw2").value) k = "e.ueberspringen";
     $("weiter").dataset.t = k;
     $("weiter").textContent = T(k);
   }
@@ -224,26 +198,29 @@
   // Einstellungen (Tastatur, Zone) halten bei einem Fehler nicht auf: Sie lassen sich später ändern.
   const VERLASSEN = {
     sprache: async () => {
-      // Sway hat ohne gesetzte Belegung "us": die gewählte (oder zur Sprache passende) jetzt wirklich setzen
+      // Tastatur und Zone (Vorschlag oder eigene Wahl) jetzt wirklich setzen, falls noch nicht geschehen
+      aufklappen(null);
       const eff = z.tastatur || tastaturZurSprache();
+      const zone = zoneJetzt();
+      let neu = false;
       if (z.tastatur !== eff) {
         try {
           await befehl("tastatur.setzen", { layout: eff });
-          await laden();
+          neu = true;
         } catch (f) {
           melden(f.message);
         }
       }
-      return true;
-    },
-    zeit: async () => {
-      if (zoneWahl && (!z.zeit || z.zeit.zone !== zoneWahl)) {
+      if (!z.zeit || z.zeit.zone !== zone) {
         try {
-          await befehl("zeitzone.setzen", { zone: zoneWahl });
-          await laden();
+          await befehl("zeitzone.setzen", { zone: zone });
+          neu = true;
         } catch (f) {
           melden(f.message);
         }
+      }
+      if (neu) {
+        try { await laden(); } catch (f) { /* Anzeige bleibt */ }
       }
       return true;
     },
@@ -272,8 +249,8 @@
       $("pw1").value = "";
       $("pw2").value = "";
       status("pw-status", "");
-      melden(T("e.pw_ok"));
-      try { await laden(); } catch (f) { /* Hinweis erscheint beim nächsten Laden */ }
+      // Gesetzt: Der Daemon nimmt den Schritt aus der Liste, laden() zeigt den nächsten
+      try { await laden(); } catch (f) { /* dann geht weiter() einen Schritt vor */ }
       return true;
     },
     fertig: async () => {
@@ -292,9 +269,10 @@
     beschaeftigt = true;
     $("weiter").disabled = true;
     $("zurueck").disabled = true;
+    const vorher = schritte[nr];
     let ok = false;
     try {
-      const f = VERLASSEN[schritte[nr]];
+      const f = VERLASSEN[vorher];
       ok = f ? await f() : true;
     } catch (f) {
       melden(f.message);
@@ -303,7 +281,8 @@
     if (erledigt) return;
     $("weiter").disabled = false;
     $("zurueck").disabled = false;
-    if (ok && nr < schritte.length - 1) zeigen(nr + 1, false);
+    // Hat laden() den Schritt schon gewechselt (z. B. Passwort gesetzt), nicht noch einen weiter
+    if (ok && schritte[nr] === vorher && nr < schritte.length - 1) zeigen(nr + 1, false);
   }
   function zurueck() {
     if (!beschaeftigt && !erledigt && nr > 0) zeigen(nr - 1, true);
@@ -311,13 +290,13 @@
   $("weiter").addEventListener("click", weiter);
   $("zurueck").addEventListener("click", zurueck);
 
-  // --- Gruppen (Sprache, Tastatur, Darstellung): Pfeiltasten wählen, nur das Gewählte liegt in der Tab-Folge ----
+  // --- Gruppen (Sprache, Tastatur): Pfeiltasten wählen, nur das Gewählte liegt in der Tab-Folge -----------------
   function radio(wert, f) {
     const b = el("button", { type: "button" });
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", "false");
     b.dataset.wert = wert;
-    b.addEventListener("click", () => f(wert));
+    b.addEventListener("click", (e) => f(wert, e));
     return b;
   }
   function waehlen(box, wert) {
@@ -346,7 +325,14 @@
     });
   }
 
-  // --- Sprache und Tastatur -------------------------------------------------------------------------------
+  // --- Erste Seite: Sprache, darunter Tastatur und Zeitzone (zugeklappt: Name und „Ändern“) ---------------
+  function aufklappen(was) {
+    offen = was;
+    $("tastaturen").hidden = was !== "tastatur";
+    $("tastatur-aendern").classList.toggle("weg", was === "tastatur");   // behält seinen Platz: nichts springt
+    $("zone-wahl").hidden = was !== "zone";
+    $("zone-aendern").classList.toggle("weg", was === "zone");
+  }
   function tastaturZurSprache(s) {
     return (z.tastatur_zur_sprache || {})[s || z.sprache] || "us";
   }
@@ -367,21 +353,19 @@
       });
     }
     waehlen(box, z.sprache);
-    const passend = tastaturZurSprache();
-    const eff = z.tastatur || passend;
-    if (eff !== passend) tastaturOffen = true;     // abweichende Belegung: Liste zeigen
-    $("tastatur-text").textContent = T(eff === passend ? "e.tastatur_passt" : "e.tastatur_eigen",
-      { name: tastaturName(eff) });
-    $("tastatur-andere").hidden = tastaturOffen;
+    const eff = z.tastatur || tastaturZurSprache();
+    $("tastatur-name").textContent = tastaturName(eff);
     const tb = $("tastaturen");
-    tb.hidden = !tastaturOffen;
     if (!tb.childElementCount) (z.tastaturen || []).forEach((k) => tb.appendChild(radio(k.name, tastaturWaehlen)));
     tb.querySelectorAll("button").forEach((b) => { b.textContent = tastaturName(b.dataset.wert); });
     waehlen(tb, eff);
+    $("zone-name").textContent = zoneTeile(zoneJetzt()).stadt;
+    uhr();
+    aufklappen(offen);
   }
   async function spracheWaehlen(s) {
     if (!z || s === z.sprache) return;
-    // Folgt die Tastatur der Sprache (nicht eigens gewählt), wechselt sie mit
+    // Folgt die Tastatur der Sprache (nicht eigens gewählt), wechselt sie mit; die Zone folgt dem Vorschlag
     const folgt = !z.tastatur || z.tastatur === tastaturZurSprache();
     waehlen($("sprachen"), s);
     try {
@@ -392,9 +376,14 @@
     }
     try { await laden(); } catch (f) { melden(f.message); }
   }
-  async function tastaturWaehlen(k) {
+  async function tastaturWaehlen(k, e) {
     if (!z) return;
     waehlen($("tastaturen"), k);
+    $("tastatur-name").textContent = tastaturName(k);
+    if (e && e.detail > 0) {                      // mit der Maus gewählt: zuklappen (Pfeiltasten lassen sie offen)
+      aufklappen(null);
+      $("weiter").focus();
+    }
     try {
       await befehl("tastatur.setzen", { layout: k });
     } catch (f) {
@@ -402,13 +391,139 @@
     }
     try { await laden(); } catch (f) { melden(f.message); }
   }
-  $("tastatur-andere").addEventListener("click", () => {
-    tastaturOffen = true;
-    renderSprache();
+  $("tastatur-aendern").addEventListener("click", () => {
+    aufklappen("tastatur");
     fokusGruppe($("tastaturen"));
+  });
+  $("tastaturen").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    aufklappen(null);
+    $("tastatur-aendern").focus();
   });
   pfeile($("sprachen"));
   pfeile($("tastaturen"));
+
+  // --- Zeitzone (Vorschlag aus der Tastatur; die Uhr daneben zeigt, ob sie stimmt) ----------------------------
+  // Die Webview kennt nur die Zone ihres Starts: Die Uhrzeit formatiert die Seite selbst mit der gewählten Zone.
+  const formate = {};
+  function format(d, opt, zone) {
+    const loc = Texte.locale();
+    const k = JSON.stringify([loc, opt, zone || ""]);
+    let f = formate[k];
+    if (!f) {
+      try {
+        f = new Intl.DateTimeFormat(loc, Object.assign({}, opt, zone ? { timeZone: zone } : {}));
+      } catch (e) {
+        f = new Intl.DateTimeFormat(loc, opt);
+      }
+      formate[k] = f;
+    }
+    return f.format(d);
+  }
+  function zoneJetzt() {
+    return zoneEigen || (z && z.zeit && (z.zeit.vorschlag || z.zeit.zone)) || "UTC";
+  }
+  function uhr() {
+    clearTimeout(uhrTimer);
+    if (!z) return;
+    const jetzt = new Date();
+    $("zone-uhr").textContent = format(jetzt, { hour: "2-digit", minute: "2-digit" }, zoneJetzt());
+    uhrTimer = setTimeout(uhr, 60000 - (jetzt.getTime() % 60000) + 25);
+  }
+  // "America/Argentina/Buenos_Aires" -> Stadt "Buenos Aires", Region "America / Argentina"
+  function zoneTeile(n) {
+    const teile = String(n).split("/");
+    return { stadt: teile[teile.length - 1].replace(/_/g, " "),
+      region: teile.slice(0, -1).join(" / ").replace(/_/g, " ") };
+  }
+  async function zonenLaden() {
+    if (zonen) return zonen;
+    try {
+      zonen = (await api("GET", "/api/einstellungen/zeitzonen")).zonen || [];
+    } catch (f) {
+      zonen = null;
+    }
+    return zonen;
+  }
+  function zonenFiltern() {
+    const ul = $("zonen");
+    ul.replaceChildren();
+    if (!zonen) {
+      ul.appendChild(el("li", { className: "leer" }, [T("e.verbindung")]));
+      return;
+    }
+    const jetzt = zoneJetzt();
+    const woerter = $("zone-suche").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let liste;
+    if (woerter.length) {
+      liste = zonen.filter((n) => {
+        const t = n.toLowerCase().replace(/_/g, " ");
+        return woerter.every((w) => t.indexOf(w) >= 0);
+      });
+    } else {
+      // Ohne Suchtext: die Region der gewählten Zone (z. B. alle in Europe)
+      const region = String(jetzt).split("/")[0] + "/";
+      liste = zonen.filter((n) => n.indexOf(region) === 0);
+      if (!liste.length) liste = zonen;
+    }
+    liste.slice(0, 80).forEach((n) => {
+      const t = zoneTeile(n);
+      const li = el("li", { tabIndex: -1 }, [el("span", { className: "stadt" }, [t.stadt]),
+        el("span", { className: "region" }, [t.region])]);
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(n === jetzt));
+      li.dataset.zone = n;
+      li.addEventListener("click", () => zoneSetzen(n));
+      ul.appendChild(li);
+    });
+    if (!liste.length) ul.appendChild(el("li", { className: "leer" }, [T("e.zone_keine")]));
+  }
+  function zoneSchliessen() {
+    aufklappen(null);
+    $("zone-aendern").focus();
+  }
+  async function zoneSetzen(n) {
+    zoneEigen = n;
+    aufklappen(null);
+    $("weiter").focus();                     // gewählt: Enter geht weiter
+    renderSprache();
+    try {
+      await befehl("zeitzone.setzen", { zone: n });
+      await laden();
+    } catch (f) {
+      melden(f.message);
+    }
+  }
+  $("zone-aendern").addEventListener("click", async () => {
+    aufklappen("zone");
+    $("zone-suche").value = "";
+    $("zone-suche").focus();
+    await zonenLaden();
+    zonenFiltern();
+  });
+  $("zone-suche").addEventListener("input", zonenFiltern);
+  $("zone-suche").addEventListener("keydown", (e) => {
+    const erstes = $("zonen").querySelector('li[role="option"]');
+    if (e.key === "ArrowDown" && erstes) {
+      e.preventDefault();
+      erstes.tabIndex = 0;
+      erstes.focus();
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      if (erstes) zoneSetzen(erstes.dataset.zone);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      zoneSchliessen();
+    }
+  });
+
+  // --- Uhrzeit aus dem Netz: kein eigener Schritt, keine Meldung ------------------------------------------
+  // Beim ersten Start gleich am Anfang (mit Kabel ist das Netz meist schon da) und nach jeder WLAN-Verbindung einmal.
+  // Ohne Netz läuft die Uhr mit der Zeit des Geräts weiter; timesyncd versucht es von selbst wieder.
+  function zeitHolen() {
+    befehl("zeit.synchronisieren").then(() => setTimeout(uhr, 3000), () => {});
+  }
 
   // --- WLAN (auf echter Hardware ungetestet; in der VM gibt es kein WLAN-Gerät) ------------------------------
   function wlanOk() {
@@ -486,6 +601,7 @@
       wlanVerbunden = ssid;
       $("wlan-form").hidden = true;
       status("wlan-status", T("e.wlan_verbunden", { ssid: ssid }), "ok");
+      zeitHolen();                                    // jetzt gibt es Netz: Uhrzeit holen
       try { await laden(); } catch (f) { /* Anzeige bleibt */ }
       fuss();
       $("weiter").focus();
@@ -523,162 +639,9 @@
     });
   }
   listenTasten($("netze"), null, null);
-
-  // --- Zeit und Zeitzone ----------------------------------------------------------------------------------
-  // Die Webview kennt nur die Zone ihres Starts: Uhr und Datum formatiert die Seite selbst mit der gewählten Zone.
-  const formate = {};
-  function format(d, opt, zone) {
-    const loc = Texte.locale();
-    const k = JSON.stringify([loc, opt, zone || ""]);
-    let f = formate[k];
-    if (!f) {
-      try {
-        f = new Intl.DateTimeFormat(loc, Object.assign({}, opt, zone ? { timeZone: zone } : {}));
-      } catch (e) {
-        f = new Intl.DateTimeFormat(loc, opt);
-      }
-      formate[k] = f;
-    }
-    return f.format(d);
-  }
-  function uhr() {
-    clearTimeout(uhrTimer);
-    const jetzt = new Date();
-    const zone = zoneWahl || (z && z.zeit && z.zeit.zone) || null;
-    $("uhr").textContent = format(jetzt, { hour: "2-digit", minute: "2-digit" }, zone);
-    $("datum").textContent = format(jetzt, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, zone);
-    uhrTimer = setTimeout(uhr, 60000 - (jetzt.getTime() % 60000) + 25);
-  }
-  // "America/Argentina/Buenos_Aires" -> Stadt "Buenos Aires", Region "America / Argentina"
-  function zoneTeile(n) {
-    const teile = String(n).split("/");
-    return { stadt: teile[teile.length - 1].replace(/_/g, " "),
-      region: teile.slice(0, -1).join(" / ").replace(/_/g, " ") };
-  }
-  function renderZeit() {
-    if (!zoneWahl) zoneWahl = (z.zeit && (z.zeit.vorschlag || z.zeit.zone)) || "UTC";
-    const t = zoneTeile(zoneWahl);
-    $("zone-name").textContent = t.region ? t.stadt + " · " + t.region : t.stadt;
-    uhr();
-  }
-  // Einmal beim ersten Betreten: Uhrzeit aus dem Netz (NTP). Fertig, sobald sich der Zeitpunkt des letzten
-  // Abgleichs ändert; nach etwa 20 s ohne Abgleich ein ruhiger Hinweis – die Einrichtung geht trotzdem weiter.
-  async function zeitAbgleichen() {
-    zeitGestartet = true;
-    const vorher = z.zeit ? z.zeit.abgleich : null;
-    status("zeit-status", T("e.zeit_holt"));
-    try {
-      await befehl("zeit.synchronisieren");
-    } catch (f) {
-      status("zeit-status", T("e.zeit_nein"));
-      return;
-    }
-    let runden = 0;
-    const runde = async () => {
-      try { await laden(); } catch (e) { /* nächste Runde */ }
-      const a = z && z.zeit ? z.zeit.abgleich : null;
-      if (a && a !== vorher) {
-        status("zeit-status", T("e.zeit_ok"), "ok");
-        uhr();
-        return;
-      }
-      if (++runden >= 10) {
-        status("zeit-status", T("e.zeit_nein"));
-        return;
-      }
-      setTimeout(runde, 2000);
-    };
-    setTimeout(runde, 1500);
-  }
-  async function zonenLaden() {
-    if (zonen) return zonen;
-    try {
-      zonen = (await api("GET", "/api/einstellungen/zeitzonen")).zonen || [];
-    } catch (f) {
-      zonen = null;
-    }
-    return zonen;
-  }
-  function zonenFiltern() {
-    const ul = $("zonen");
-    ul.replaceChildren();
-    if (!zonen) {
-      ul.appendChild(el("li", { className: "leer" }, [T("e.verbindung")]));
-      return;
-    }
-    const woerter = $("zone-suche").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    let liste;
-    if (woerter.length) {
-      liste = zonen.filter((n) => {
-        const t = n.toLowerCase().replace(/_/g, " ");
-        return woerter.every((w) => t.indexOf(w) >= 0);
-      });
-    } else {
-      // Ohne Suchtext: die Region der gewählten Zone (z. B. alle in Europe)
-      const region = String(zoneWahl || "").split("/")[0] + "/";
-      liste = zonen.filter((n) => n.indexOf(region) === 0);
-      if (!liste.length) liste = zonen;
-    }
-    liste.slice(0, 80).forEach((n) => {
-      const t = zoneTeile(n);
-      const li = el("li", { tabIndex: -1 }, [el("span", { className: "stadt" }, [t.stadt]),
-        el("span", { className: "region" }, [t.region])]);
-      li.setAttribute("role", "option");
-      li.setAttribute("aria-selected", String(n === zoneWahl));
-      li.dataset.zone = n;
-      li.addEventListener("click", () => zoneSetzen(n));
-      ul.appendChild(li);
-    });
-    if (!liste.length) ul.appendChild(el("li", { className: "leer" }, [T("e.zone_keine")]));
-  }
-  function zoneSchliessen() {
-    $("zone-wahl").hidden = true;
-    $("zone-aendern").hidden = false;
-    $("zone-aendern").focus();
-  }
-  async function zoneSetzen(n) {
-    zoneWahl = n;
-    $("zone-wahl").hidden = true;
-    $("zone-aendern").hidden = false;
-    $("weiter").focus();                     // gewählt: Enter geht weiter
-    renderZeit();
-    try {
-      await befehl("zeitzone.setzen", { zone: n });
-      await laden();
-    } catch (f) {
-      melden(f.message);
-    }
-  }
-  $("zone-aendern").addEventListener("click", async () => {
-    $("zone-aendern").hidden = true;
-    $("zone-wahl").hidden = false;
-    $("zone-suche").value = "";
-    $("zone-suche").focus();
-    await zonenLaden();
-    zonenFiltern();
-  });
-  $("zone-suche").addEventListener("input", zonenFiltern);
-  $("zone-suche").addEventListener("keydown", (e) => {
-    const erstes = $("zonen").querySelector('li[role="option"]');
-    if (e.key === "ArrowDown" && erstes) {
-      e.preventDefault();
-      erstes.tabIndex = 0;
-      erstes.focus();
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (erstes) zoneSetzen(erstes.dataset.zone);
-    } else if (e.key === "Escape") {
-      e.preventDefault();
-      zoneSchliessen();
-    }
-  });
   listenTasten($("zonen"), () => $("zone-suche").focus(), zoneSchliessen);
 
   // --- Passwort -------------------------------------------------------------------------------------------
-  function renderPasswort() {
-    $("pw-gesetzt").hidden = !z.passwort;
-    $("pw-felder").hidden = !!z.passwort;
-  }
   ["pw1", "pw2"].forEach((id) => $(id).addEventListener("input", () => {
     status("pw-status", "");
     fuss();
@@ -694,18 +657,6 @@
     e.preventDefault();
     weiter();
   });
-
-  // --- Darstellung ----------------------------------------------------------------------------------------
-  $("stile").querySelectorAll(".stil").forEach((b) => b.addEventListener("click", async () => {
-    waehlen($("stile"), b.dataset.wert);
-    try {
-      await befehl("einrichtung.darstellung", { stil: b.dataset.wert });
-      await laden();
-    } catch (f) {
-      melden(f.message);
-    }
-  }));
-  pfeile($("stile"));
 
   // --- Tastatur: Enter = Weiter (Felder, Listen und Knöpfe außer den Gruppen machen ihr Eigenes) --------------
   document.addEventListener("keydown", (e) => {
@@ -728,6 +679,15 @@
         await new Promise((ok) => setTimeout(ok, 1500));
       }
     }
+    // Sway hat ohne gesetzte Belegung "us": gleich die zur Sprache passende setzen, damit schon die Suche nach der
+    // Zeitzone so tippt, wie es dasteht
+    if (!z.tastatur) {
+      try {
+        await befehl("tastatur.setzen", { layout: tastaturZurSprache() });
+        await laden();
+      } catch (f) { /* beim Weiter noch einmal */ }
+    }
+    if (!z.fertig) zeitHolen();
     $("karte").classList.remove("laedt");
     zeigen(nr, false);
   }
