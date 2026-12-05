@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Einrichtung</title>
+  <link rel="stylesheet" href="/basis.css">
+  <link rel="stylesheet" href="/einrichtung.css">
+  <script src="/texte.js" defer></script>
+  <script src="/einrichtung.js" defer></script>
+</head>
+<!-- Einrichtung beim ersten Start: ein Schritt nach dem anderen. Keine Nutzernamen; nichts verlässt das Gerät
+     außer der WLAN-Verbindung und dem Zeitabgleich (NTP). Welche Schritte es gibt, sagt der Daemon. -->
+<body>
+  <main id="karte" class="laedt">
+    <ol id="punkte" aria-hidden="true"></ol>
+
+    <!-- Sprache; Tastatur nur, wenn sie von der Sprache abweicht -->
+    <section class="schritt" data-schritt="sprache" hidden>
+      <div class="herz" aria-hidden="true"></div>
+      <h1 data-t="e.willkommen">Willkommen</h1>
+      <p class="unter" data-t="e.sprache_text">Wähle die Sprache für dein Gerät.</p>
+      <div id="sprachen" class="optionen zwei" role="radiogroup" data-t-label="e.sprache"></div>
+      <div class="tastatur-zeile">
+        <span id="tastatur-text" class="leise"></span>
+        <button id="tastatur-andere" type="button" class="leer klein" data-t="e.tastatur_andere">Andere Tastatur</button>
+      </div>
+      <div id="tastaturen" class="optionen klein-optionen" role="radiogroup" data-t-label="e.tastatur" hidden></div>
+    </section>
+
+    <!-- WLAN: nur ohne Kabelverbindung (und mit WLAN-Hardware) -->
+    <section class="schritt" data-schritt="wlan" hidden>
+      <h1 data-t="e.wlan">Mit dem Internet verbinden</h1>
+      <p class="unter" data-t="e.wlan_text">Wähle ein WLAN. Das geht auch später in den Einstellungen.</p>
+      <ul id="netze" class="netze" data-t-label="e.wlan"></ul>
+      <form id="wlan-form" class="wlan-form" autocomplete="off" novalidate hidden>
+        <div id="wlan-name" class="wlan-name"></div>
+        <div class="zeile-feld">
+          <input id="wlan-passwort" type="password" maxlength="63" autocomplete="off" spellcheck="false"
+                 data-t-placeholder="e.wlan_passwort" placeholder="WLAN-Passwort" data-t-label="e.wlan_passwort">
+          <button id="wlan-verbinden" type="submit" class="haupt" data-t="e.verbinden">Verbinden</button>
+        </div>
+      </form>
+      <div class="zeile-knoepfe"><button id="wlan-suchen" type="button" class="leer klein" data-t="e.neu_suchen">Neu suchen</button></div>
+      <p id="wlan-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Datum, Uhrzeit (einmal aus dem Netz) und Zeitzone -->
+    <section class="schritt" data-schritt="zeit" hidden>
+      <h1 data-t="e.zeit">Datum und Uhrzeit</h1>
+      <div id="uhr" class="uhr">&nbsp;</div>
+      <div id="datum" class="datum">&nbsp;</div>
+      <p id="zeit-status" class="status" role="status" aria-live="polite"></p>
+      <div class="zone-zeile">
+        <span class="leise" data-t="e.zeitzone">Zeitzone</span>
+        <span id="zone-name" class="zone-name"></span>
+        <button id="zone-aendern" type="button" class="leer klein" data-t="e.aendern">Ändern</button>
+      </div>
+      <div id="zone-wahl" class="zone-wahl" hidden>
+        <input id="zone-suche" type="search" maxlength="64" spellcheck="false" autocomplete="off"
+               data-t-placeholder="e.zone_suchen" placeholder="Stadt oder Region suchen" data-t-label="e.zone_suchen">
+        <ul id="zonen" class="zonen" role="listbox" data-t-label="e.zeitzone"></ul>
+      </div>
+    </section>
+
+    <!-- Passwort für den Sperrbildschirm (freiwillig) -->
+    <section class="schritt" data-schritt="passwort" hidden>
+      <h1 data-t="e.passwort">Gerät schützen</h1>
+      <p class="unter" data-t="e.passwort_text">Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.</p>
+      <div id="pw-felder" class="pw-felder">
+        <input id="pw1" type="password" maxlength="128" autocomplete="off" spellcheck="false"
+               data-t-placeholder="e.pw1" placeholder="Passwort" data-t-label="e.pw1">
+        <input id="pw2" type="password" maxlength="128" autocomplete="off" spellcheck="false"
+               data-t-placeholder="e.pw2" placeholder="Passwort wiederholen" data-t-label="e.pw2">
+      </div>
+      <p id="pw-gesetzt" class="status" data-t="e.pw_gesetzt" hidden>Ein Passwort ist schon gesetzt. Ändern kannst du es in den Einstellungen.</p>
+      <p id="pw-status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <!-- Darstellung: zwei Vorschläge, Feinheiten in den Einstellungen -->
+    <section class="schritt" data-schritt="darstellung" hidden>
+      <h1 data-t="e.darstellung">Darstellung</h1>
+      <p class="unter" data-t="e.darstellung_text">Hintergrund und Leiste. Farben und Abstände findest du später in den Einstellungen.</p>
+      <div id="stile" class="stile" role="radiogroup" data-t-label="e.darstellung">
+        <button type="button" role="radio" class="stil" data-wert="dunkel" aria-checked="false">
+          <span class="bild dunkel" aria-hidden="true"><span class="k1"></span><span class="k2"></span><span class="l"></span></span>
+          <span class="name" data-t="e.dunkel">Dunkel</span>
+        </button>
+        <button type="button" role="radio" class="stil" data-wert="hell" aria-checked="false">
+          <span class="bild hell" aria-hidden="true"><span class="k1"></span><span class="k2"></span><span class="l"></span></span>
+          <span class="name" data-t="e.hell">Hell</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Fertig: die wichtigsten Tasten -->
+    <section class="schritt" data-schritt="fertig" hidden>
+      <h1 data-t="e.fertig">Alles bereit</h1>
+      <p class="unter" data-t="e.fertig_text">Ein paar Tasten für den Anfang:</p>
+      <dl class="kuerzel">
+        <div><dt><kbd>Super</kbd><kbd data-t="e.leertaste">Leertaste</kbd></dt><dd data-t="e.k_suche">Suchen und öffnen</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>Tab</kbd></dt><dd data-t="e.k_desktops">Nächster Desktop</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>R</kbd></dt><dd data-t="e.k_raender">Ränder der Aufteilung ziehen</dd></div>
+        <div><dt><kbd>Super</kbd><kbd>L</kbd></dt><dd data-t="e.k_sperren">Bildschirm sperren</dd></div>
+      </dl>
+      <p class="leise klein-text" data-t="e.fertig_hinweis">Ohne Super-Taste (z. B. in einem VM-Fenster): Strg+Alt statt Super.</p>
+    </section>
+
+    <footer class="fuss">
+      <button id="zurueck" type="button" class="leer" data-t="e.zurueck">Zurück</button>
+      <button id="weiter" type="button" class="haupt" data-t="e.weiter">Weiter</button>
+    </footer>
+  </main>
+  <div id="meldung" role="status" aria-live="polite"></div>
+</body>
+</html>

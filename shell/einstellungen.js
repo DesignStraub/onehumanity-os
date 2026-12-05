@@ -78,6 +78,8 @@
     "sprache.abgleichen": "Jetzt abgleichen", "sprache.synchron": "Automatisch – mit dem Netz abgeglichen",
     "sprache.nicht_synchron": "Automatisch – noch nicht abgeglichen", "sprache.unbekannt": "Unbekannt",
     "sprache.gleicht_ab": "Uhrzeit wird abgeglichen …", "sprache.standard_tastatur": "Standard (Englisch, USA)",
+    "sprache.einrichtung": "Einrichtung", "sprache.einrichtung_text": "Die Schritte vom ersten Start noch einmal durchgehen",
+    "sprache.einrichtung_starten": "Erneut starten",
     "suche.text": "Für „Im Web suchen“ in der Suche (Super antippen)", "suche.maschine": "Suchmaschine",
     "cache.titel": "Zwischenspeicher", "cache.behalten": "Webseiten zwischenspeichern",
     "cache.info": "{a} für {n} Websites", "cache.info_eins": "{a} für 1 Website", "cache.info_leer": "Noch nichts gespeichert", "cache.info_aus": "Aus – nichts bleibt auf der Platte",
@@ -160,6 +162,8 @@
     "sprache.abgleichen": "Sync now", "sprache.synchron": "Automatic – synced with the network",
     "sprache.nicht_synchron": "Automatic – not synced yet", "sprache.unbekannt": "Unknown",
     "sprache.gleicht_ab": "Syncing the time …", "sprache.standard_tastatur": "Default (English, US)",
+    "sprache.einrichtung": "Setup", "sprache.einrichtung_text": "Go through the first-start steps again",
+    "sprache.einrichtung_starten": "Start again",
     "suche.text": "For “Search the web” in search (tap Super)", "suche.maschine": "Search engine",
     "cache.titel": "Cache", "cache.behalten": "Keep a cache of websites",
     "cache.info": "{a} for {n} websites", "cache.info_eins": "{a} for 1 website", "cache.info_leer": "Nothing stored yet", "cache.info_aus": "Off – nothing stays on disk",
@@ -201,7 +205,7 @@
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
     sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
     energie: "energie akku batterie neustart ausschalten power battery restart shut down",
-    sprache: "sprache tastatur zeitzone uhrzeit zeit region language keyboard timezone time",
+    sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
     info: "info system gerät speicher kernel version updates about device memory storage",
   };
@@ -842,6 +846,8 @@
     tun(() => befehl("zeit.synchronisieren"));
     setTimeout(laden, 4000);                     // timesyncd braucht einen Moment
   });
+  // Einrichtung erneut: der Daemon legt sie wie beim ersten Start über alles (der Merker bleibt)
+  $("einrichtung-starten").addEventListener("click", () => tun(() => befehl("einrichtung.starten")));
 
   // --- Suche ------------------------------------------------------------------------------
   function renderSuche(z) {

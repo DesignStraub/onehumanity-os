@@ -1,0 +1,157 @@
+/* Einrichtung beim ersten Start: schwarzer Grund, eine runde Karte in der Mitte, ein Schritt nach dem anderen.
+   Gleiche Grundlage wie Sperre und Einstellungen (basis.css). Nur eigene Dateien (CSP), keine Nutzernamen. */
+html, body { overflow: hidden; }
+body {
+  display: flex; align-items: center; justify-content: center; background: #000;
+  -webkit-user-select: none; user-select: none; cursor: default;
+}
+input { -webkit-user-select: text; user-select: text; }
+
+#karte {
+  position: relative; display: flex; flex-direction: column;
+  width: min(560px, calc(100vw - 40px)); min-height: min(520px, calc(100vh - 40px)); max-height: calc(100vh - 40px);
+  padding: 30px 40px 26px; border-radius: 24px; background: var(--flaeche);
+  box-shadow: 0 0 0 1px var(--linie), 0 24px 80px rgba(0, 0, 0, .6);
+  transition: opacity .3s ease;
+}
+#karte.laedt { opacity: 0; }
+@media (max-height: 560px) { #karte { padding-top: 22px; padding-bottom: 18px; } }
+
+/* Fortschritt: Punkte, der aktuelle als Pille */
+#punkte { display: flex; justify-content: center; gap: 7px; margin: 0 0 26px; padding: 0; list-style: none; }
+#punkte li {
+  width: 6px; height: 6px; border-radius: 3px; background: var(--flaeche-3);
+  transition: width .25s cubic-bezier(.2, .8, .2, 1), background-color .25s ease;
+}
+#punkte li.erledigt { background: var(--dim); }
+#punkte li.jetzt { width: 20px; background: var(--fg); }
+
+.schritt {
+  flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+  animation: auf .3s cubic-bezier(.2, .8, .2, 1);
+}
+.schritt.zurueck { animation-name: auf-zurueck; }
+@keyframes auf { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+@keyframes auf-zurueck { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.schritt h1 { font-size: 26px; font-weight: 650; letter-spacing: -.02em; line-height: 1.2; }
+.unter { margin-top: 8px; color: var(--dim); font-size: 14px; line-height: 1.45; }
+.leise { color: var(--dim); }
+.klein-text { font-size: 12px; }
+
+.herz {
+  width: 54px; height: 54px; margin: 6px 0 20px; background: var(--fg);
+  -webkit-mask: url("/herz.svg") center / contain no-repeat; mask: url("/herz.svg") center / contain no-repeat;
+}
+
+/* Auswahl: große Knöpfe (Sprache), kleine (Tastatur); gewählt = weiß */
+.optionen { display: grid; gap: 10px; margin-top: 24px; }
+.optionen.zwei { grid-template-columns: 1fr 1fr; }
+.optionen button {
+  height: 56px; border-radius: 14px; font-size: 16px; font-weight: 550; background: var(--flaeche-2);
+  box-shadow: inset 0 0 0 1px var(--linie);
+}
+.optionen button[aria-checked="true"] { background: var(--wahl); color: var(--auf-wahl); box-shadow: none; font-weight: 650; }
+.optionen.klein-optionen { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 12px; }
+.optionen.klein-optionen button { height: 34px; border-radius: 9px; font-size: 13px; font-weight: 500; }
+.tastatur-zeile {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; min-height: 28px;
+}
+#tastatur-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* WLAN */
+.netze { list-style: none; margin: 20px 0 0; padding: 0; max-height: 228px; overflow-y: auto; }
+.netze:empty { display: none; }
+.netze li {
+  display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border-radius: 10px; cursor: pointer;
+}
+.netze li:hover { background: var(--flaeche-2); }
+.netze li[aria-selected="true"] { background: var(--flaeche-3); }
+.netze .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.netze .s { color: var(--dim); font-size: 12px; }
+.balken { display: inline-flex; gap: 2px; align-items: flex-end; height: 12px; }
+.balken i { width: 3px; border-radius: 1px; background: var(--leise); }
+.balken i:nth-child(1) { height: 4px; } .balken i:nth-child(2) { height: 7px; }
+.balken i:nth-child(3) { height: 10px; } .balken i:nth-child(4) { height: 12px; }
+.balken i.an { background: var(--fg); }
+.wlan-form { margin-top: 14px; }
+.wlan-name { font-weight: 600; margin-bottom: 8px; }
+.zeile-feld { display: flex; gap: 8px; }
+.zeile-feld input { flex: 1; }
+.zeile-feld button { height: 34px; }
+.zeile-knoepfe { margin-top: 12px; }
+
+/* Zeit */
+.uhr {
+  margin-top: 26px; font-size: 64px; font-weight: 300; line-height: 1; letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums;
+}
+.datum { margin-top: 10px; font-size: 16px; font-weight: 500; color: var(--dim); }
+.zone-zeile {
+  display: flex; align-items: center; gap: 12px; margin-top: 26px; padding: 12px 14px; border-radius: 12px;
+  background: var(--flaeche-2);
+}
+.zone-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.zone-zeile button.leer:hover { background: var(--flaeche-3); }
+.zone-wahl { margin-top: 10px; display: flex; flex-direction: column; min-height: 0; }
+.zone-wahl input { width: 100%; }
+.zonen { list-style: none; margin: 6px 0 0; padding: 0; max-height: 168px; overflow-y: auto; }
+.zonen:empty { display: none; }
+.zonen li {
+  display: flex; align-items: baseline; gap: 8px; height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+  line-height: 34px; white-space: nowrap;
+}
+.zonen li:hover, .zonen li:focus { background: var(--flaeche-2); outline: none; }
+.zonen li[aria-selected="true"] { background: var(--flaeche-3); }
+.zonen li.leer, .netze li.leer { cursor: default; color: var(--dim); }
+.zonen li.leer:hover { background: none; }
+.zonen .stadt { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.zonen .region { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+
+/* Passwort */
+.pw-felder { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+.pw-felder input { width: 100%; height: 42px; font-size: 15px; border-radius: 12px; padding: 0 14px; }
+
+/* Darstellung: zwei Vorschaubilder (Hintergrund, zwei Kacheln, Leiste) */
+.stile { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 24px; }
+.stil {
+  height: auto; padding: 10px 10px 12px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
+  background: var(--flaeche-2); box-shadow: inset 0 0 0 1px var(--linie);
+}
+.stil:hover { background: var(--flaeche-3); }
+.stil[aria-checked="true"] { box-shadow: inset 0 0 0 2px var(--wahl); }
+.stil .name { font-size: 14px; font-weight: 600; }
+/* Seitenverhältnis über Prozent-Polsterung: WebKit (WPE 2.48) rechnet aspect-ratio bei gestreckten Flex-Elementen
+   nicht in eine Höhe um (in der VM gemessen: Höhe 0) */
+.bild { position: relative; display: block; width: 100%; height: 0; padding-top: 60%; border-radius: 9px;
+  overflow: hidden; }
+.bild span { position: absolute; border-radius: 4px; }
+.bild .k1 { left: 6%; top: 8%; width: 42%; height: 66%; }
+.bild .k2 { left: 52%; top: 8%; width: 42%; height: 66%; }
+.bild .l { left: 0; right: 0; bottom: 0; height: 14%; border-radius: 0; }
+.bild.dunkel { background: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.bild.dunkel .k1, .bild.dunkel .k2 { background: #3a3a3c; }
+.bild.dunkel .l { background: #000; border-top: 1px solid rgba(255, 255, 255, .2); }
+.bild.hell { background: #fff; }
+.bild.hell .k1, .bild.hell .k2 { background: #d1d1d6; }
+.bild.hell .l { background: #fff; border-top: 1px solid rgba(0, 0, 0, .14); }
+
+/* Fertig: Tasten */
+.kuerzel { margin: 22px 0 0; display: flex; flex-direction: column; gap: 10px; }
+.kuerzel div { display: flex; align-items: center; gap: 14px; }
+.kuerzel dt { flex: none; width: 170px; display: flex; gap: 5px; }
+.kuerzel dd { margin: 0; color: var(--fg); }
+kbd {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 26px; padding: 0 9px;
+  border-radius: 7px; background: var(--flaeche-2); box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .1), 0 0 0 1px var(--linie);
+  font-family: inherit; font-size: 12px; font-weight: 500; line-height: 1; color: var(--fg);
+}
+.kuerzel + .leise { margin-top: 18px; }
+
+.status { margin-top: 14px; min-height: 19px; color: var(--dim); }
+.status.fehler { color: #ffbdb7; }
+.status.ok { color: var(--fg); }
+
+/* Fuß: Zurück links, Weiter rechts */
+.fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
+.fuss button { height: 40px; min-width: 116px; border-radius: 12px; font-size: 14px; }
+.fuss .unsichtbar { visibility: hidden; }
