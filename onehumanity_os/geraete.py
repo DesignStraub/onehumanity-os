@@ -23,6 +23,9 @@ NETZ = "/sys/class/net"
 ROUTE = "/proc/net/route"
 FUNK = "/proc/net/wireless"
 BLUETOOTH = "/sys/class/bluetooth"
+PHY = "/sys/class/ieee80211"
+# systemd-timesyncd legt die Datei bei jedem erfolgreichen Abgleich neu an (für alle lesbar, ohne root)
+ZEIT_SYNCHRON = "/run/systemd/timesync/synchronized"
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 
 
@@ -126,6 +129,21 @@ def netz(netz_wurzel=NETZ, route=ROUTE, funk=FUNK):
             return {"art": "lan", "geraet": name, "verbunden": False}
     funk_da = any(os.path.isdir(os.path.join(netz_wurzel, n, "wireless")) for n in _eintraege(netz_wurzel))
     return {"art": "keins", "geraet": None, "verbunden": False, "wlan_moeglich": funk_da}
+
+
+def wlan_hardware(netz_wurzel=NETZ, phy=PHY):
+    """Für die Einrichtung: Gibt es WLAN-Hardware (Funk-Schnittstelle oder Gerät in /sys/class/ieee80211)?"""
+    if any(os.path.isdir(os.path.join(netz_wurzel, n, "wireless")) for n in _eintraege(netz_wurzel)):
+        return True
+    return bool(_eintraege(phy))
+
+
+def zeit_abgleich(pfad=ZEIT_SYNCHRON):
+    """Für die Einrichtung: Zeitpunkt (Unix-Sekunden) des letzten Abgleichs mit dem Netz (NTP), sonst None."""
+    try:
+        return int(os.stat(pfad).st_mtime)
+    except OSError:
+        return None
 
 
 def lan_verbunden(netz_wurzel=NETZ, route=ROUTE):

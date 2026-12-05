@@ -91,10 +91,12 @@ class SystemView:
 
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
-                 vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None, sperre_url=None):
+                 vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None, sperre_url=None,
+                 einrichtung_url=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
         suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche.
-        sperre_url: ebenso für die Sperr-Seite; None = ohne Sperrbildschirm."""
+        sperre_url: ebenso für die Sperr-Seite; None = ohne Sperrbildschirm.
+        einrichtung_url: ebenso für die Einrichtung beim ersten Start; None = ohne Einrichtung."""
         self.comp = comp
         self.make_process = make_process
         self.api_port = api_port
@@ -152,6 +154,12 @@ class Core(EventHandler):
         self.gesperrt = False
         self.sperre_seq = 0          # zählt Sperren und Entsperren (die Sperr-Seite wartet darauf)
         self.auto_sperre_s = 0       # automatisch sperren nach so vielen Sekunden ohne Eingabe (0 = nie; Ebene meldet)
+        # Einrichtung beim ersten Start (Schritt 10): Solange sie läuft, verdeckt ihre Seite alles wie die
+        # Sperr-Seite ("Vorhang", siehe _vorhang). Sperren geht vor; nach dem Entsperren geht sie weiter.
+        self.einrichtung_url = einrichtung_url
+        self.einrichtung_view = None     # SystemView("einrichtung"), solange sie gebraucht wird
+        self.einrichtung = False         # läuft gerade: der Desktop ist verdeckt
+        self._einrichtung_bald = False   # erneut gestartet: verdecken, sobald das Fenster der Seite da ist
         # Aufteilung anpassen (Schritt 9): {"ausgabe", "vorher" (Layout davor), "stand" (zählt jede Änderung)}
         # oder None. Solange gilt auf dieser Ausgabe der Entwurf L.ENTWURF (feines Raster); Zustand und
         # zuletzt.json nennen weiter "vorher" – ein Neustart mitten im Anpassen verliert nur den Entwurf.
@@ -189,7 +197,7 @@ class Core(EventHandler):
             a = self.anpassen
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
-            if self.gesperrt:
+            if self._vorhang_zu():
                 ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": []}
         return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben,
                 "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0}
@@ -378,13 +386,13 @@ class Core(EventHandler):
         self.seite[name] = seite
         tiles = self._reihe(name)
         # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
-        # Gesperrt: alle verstecken (entsperren() legt sie wieder an).
+        # Vorhang (gesperrt, Einrichtung): alle verstecken (danach legt _apply sie wieder an).
         for t in tiles:
             p = place[t.id]
-            if t.win is not None and (self.gesperrt or not p.visible) and t.applied != (None, False):
+            if t.win is not None and (self._vorhang_zu() or not p.visible) and t.applied != (None, False):
                 self.comp.hide(t.win)
                 t.applied = (None, False)
-        if self.gesperrt:
+        if self._vorhang_zu():
             return
         for t in tiles:
             p = place[t.id]
@@ -399,7 +407,7 @@ class Core(EventHandler):
             self._apply(name)
 
     def _place_shell(self, s):
-        if self.gesperrt:
+        if self._vorhang_zu():
             if s.win is not None and s.applied != VERSTECKT:
                 self.comp.hide(s.win)
                 s.applied = VERSTECKT
@@ -419,9 +427,9 @@ class Core(EventHandler):
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
-        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Gesperrt: immer die Sperr-Seite."""
-        if self.gesperrt:
-            v = self.sperre_view
+        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Vorhang: immer seine Seite."""
+        if self._vorhang_zu():
+            v = self._vorhang()
             if v is not None and v.win is not None:
                 self.comp.focus(v.win)
             return
@@ -531,10 +539,34 @@ class Core(EventHandler):
             if not self.shutting_down:
                 self._start_sperre()
 
-    def _sperre_zeigen(self):
-        """Gesperrt: Sperr-Seite über die ganze aktive Ausgabe (auch über die Leiste), Tastaturfokus darauf."""
-        v = self.sperre_view
-        if not self.gesperrt or v is None or v.win is None:
+    def _start_einrichtung(self):
+        v = self.einrichtung_view or SystemView("einrichtung")
+        self.einrichtung_view = v
+        v.win = None
+        v.applied = None
+        # Schlüssel ohne "tile-": nicht in der Web-cgroup (die Seite spricht mit dem Daemon)
+        v.proc = self.make_process("einrichtung", self.einrichtung_url(), "#000000", self._on_process_exit)
+        v.proc.start()
+        log.info("Einrichtungs-Seite gestartet (PID %s)", v.proc.pid)
+
+    def _vorhang(self):
+        """Die Seite, die gerade alles verdeckt: gesperrt die Sperr-Seite, sonst während der Einrichtung
+        deren Seite, sonst None."""
+        if self.gesperrt:
+            return self.sperre_view
+        if self.einrichtung:
+            return self.einrichtung_view
+        return None
+
+    def _vorhang_zu(self):
+        """Ist der Desktop verdeckt (gesperrt oder Einrichtung)? Dann liegen Kacheln, Leisten und Suche im
+        Scratchpad."""
+        return self.gesperrt or self.einrichtung
+
+    def _vorhang_zeigen(self):
+        """Vorhang: seine Seite über die ganze aktive Ausgabe (auch über die Leiste), Tastaturfokus darauf."""
+        v = self._vorhang()
+        if v is None or v.win is None:
             return
         name = self._focused_output_name()
         if name is None:
@@ -550,8 +582,7 @@ class Core(EventHandler):
             self._umgelegt()
         self.comp.focus(v.win)
 
-    def _sperre_verstecken(self):
-        v = self.sperre_view
+    def _view_verstecken(self, v):
         if v is not None and v.win is not None:
             self.comp.hide(v.win)
         if v is not None:
@@ -603,6 +634,23 @@ class Core(EventHandler):
                     return
                 log.warning("Sperr-Seite beendet (Code %s) – Neustart", proc.proc.returncode)
                 self._start_sperre()
+                return
+            v = self.einrichtung_view
+            if v is not None and v.proc is proc and not proc.stopping:
+                if not self.einrichtung and not self._einrichtung_bald:
+                    self.einrichtung_view = None
+                    return
+                now = time.monotonic()
+                v.restarts = [r for r in v.restarts if now - r < 60] + [now]
+                if len(v.restarts) > 3:
+                    # Anders als die Sperre schützt die Einrichtung nichts: lieber den Desktop zeigen als einen
+                    # schwarzen Bildschirm. Der Merker bleibt ungesetzt – beim nächsten Start kommt sie wieder.
+                    log.error("Einrichtungs-Seite stürzt wiederholt ab – Desktop ohne Einrichtung")
+                    self._einrichtung_bald = False
+                    self._einrichtung_beenden()
+                    return
+                log.warning("Einrichtungs-Seite beendet (Code %s) – Neustart", proc.proc.returncode)
+                self._start_einrichtung()
                 return
             for name, s in list(self.shells.items()):
                 if s.proc is proc and not proc.stopping and name in self._output_names():
@@ -673,8 +721,8 @@ class Core(EventHandler):
                     if t.win is not None and t.applied is not None and t.applied[1]]
             soll += [(s.win, s) for s in self.shells.values()
                      if s.win is not None and s.applied not in (None, VERSTECKT)]
-            v = self.sperre_view
-            if self.gesperrt and v is not None and v.win is not None and v.applied is not None:
+            v = self._vorhang()
+            if v is not None and v.win is not None and v.applied is not None:
                 soll.append((v.win, v))
             for win, obj in soll:
                 ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
@@ -691,7 +739,7 @@ class Core(EventHandler):
                 if isinstance(obj, Tile):
                     self._apply(obj.output)
                 elif isinstance(obj, SystemView):
-                    self._sperre_zeigen()
+                    self._vorhang_zeigen()
                 else:
                     self._place_shell(obj)
                 n += 1
@@ -754,11 +802,25 @@ class Core(EventHandler):
                 v.win = win
                 v.applied = None
                 if self.gesperrt:
-                    self._sperre_zeigen()
+                    self._vorhang_zeigen()
                 else:
                     self.comp.hide(win)  # liegt versteckt bereit
-                    if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+                    if self.einrichtung:
+                        self._vorhang_zeigen()           # Fokus zurück auf die Einrichtung
+                    elif self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
                         self._fenster_fokus(self.tiles[self.focused_tile].win)
+                return
+            v = self.einrichtung_view
+            if v is not None and v.proc and v.proc.pid == pid:
+                v.win = win
+                v.applied = None
+                if self._einrichtung_bald and not self.einrichtung:
+                    self._einrichtung_bald = False
+                    self._einrichtung_aktivieren()       # erst jetzt verdecken: vorher kein schwarzes Bild
+                elif self._vorhang() is v:
+                    self._vorhang_zeigen()
+                else:
+                    self.comp.hide(win)
                 return
         log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
         self.comp.close(win)
@@ -781,6 +843,9 @@ class Core(EventHandler):
             if self.sperre_view is not None and self.sperre_view.win == win:
                 self.sperre_view.win = None
                 self.sperre_view.applied = None
+            if self.einrichtung_view is not None and self.einrichtung_view.win == win:
+                self.einrichtung_view.win = None
+                self.einrichtung_view.applied = None
 
     def _verdeckt(self, t):
         """Liegt die Kachel auf einem nicht sichtbaren Desktop (ihr Fenster ist dann im Scratchpad)?"""
@@ -791,9 +856,10 @@ class Core(EventHandler):
 
     def on_window_focus(self, win):
         with self.lock:
-            # Gesperrt: der Fokus gehört der Sperr-Seite (Sway fokussiert z. B. ein eben erschienenes Fenster selbst)
-            if self.gesperrt:
-                v = self.sperre_view
+            # Vorhang (gesperrt, Einrichtung): der Fokus gehört seiner Seite (Sway fokussiert z. B. ein eben
+            # erschienenes Fenster selbst)
+            if self._vorhang_zu():
+                v = self._vorhang()
                 if v is not None and v.win is not None and win != v.win:
                     self.comp.focus(v.win)
                 return
@@ -868,6 +934,9 @@ class Core(EventHandler):
                 self._start_suche()
             if self.sperre_view is None and self.sperre_url is not None and new_names:
                 self._start_sperre()
+            if (self.einrichtung or self._einrichtung_bald) and self.einrichtung_view is None and \
+                    self.einrichtung_url is not None and new_names:
+                self._start_einrichtung()
             for name in added:
                 self._start_shell(name)
                 for t in sorted(self.tiles.values(), key=lambda x: x.slot):
@@ -882,9 +951,10 @@ class Core(EventHandler):
                 s.applied = None
                 self._place_shell(s)
             self._apply_all()
-            if self.gesperrt and self.sperre_view is not None:
-                self.sperre_view.applied = None
-                self._sperre_zeigen()            # Sperr-Seite auf die (neue) aktive Ausgabe
+            v = self._vorhang()
+            if v is not None:
+                v.applied = None
+                self._vorhang_zeigen()           # Sperr-Seite bzw. Einrichtung auf die (neue) aktive Ausgabe
             if self.ebene is not None and (added or removed):
                 self.ebene.ausgaben_geaendert()
             self._bump()
@@ -946,6 +1016,7 @@ class Core(EventHandler):
                 "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
                 "gesperrt": self.gesperrt,
+                "einrichtung": self.einrichtung,
                 "darstellung": {"bg": self.bg, "akzent": self.akzent, "abstand": self.gap},
                 "anpassen": self._anpassen_zustand(),
                 "outputs": outs,
@@ -982,6 +1053,8 @@ class Core(EventHandler):
             return
         if self.gesperrt and von != "sperre" and self.sperre_url is not None:
             return
+        if not self.gesperrt and self.einrichtung and von != "einrichtung":
+            return                       # beim ersten Start ist die Einrichtung das Erste, was man sieht
         try:
             with open("/proc/uptime") as f:
                 up = f.read().split()[0]
@@ -1402,13 +1475,15 @@ class Core(EventHandler):
             if self.shutting_down:
                 return {"gesperrt": self.gesperrt}
             if self.gesperrt:
-                self._sperre_zeigen()        # z. B. Super+L, während gesperrt: Fokus zurück auf die Sperr-Seite
+                self._vorhang_zeigen()       # z. B. Super+L, während gesperrt: Fokus zurück auf die Sperr-Seite
                 return {"gesperrt": True}
             self.gesperrt = True
             self.sperre_seq += 1
             log.info("Gesperrt (%s)", grund)
             self._anpassen_ende(anwenden=False)          # Anpassen endet ohne Speichern (alles wird versteckt)
-            self._sperre_zeigen()
+            self._vorhang_zeigen()
+            if self.einrichtung:
+                self._view_verstecken(self.einrichtung_view)   # nach dem Entsperren geht sie weiter
             self._close_suche(refocus=False)
             self._apply_all()
             for s in self.shells.values():
@@ -1424,19 +1499,31 @@ class Core(EventHandler):
             self.gesperrt = False
             self.sperre_seq += 1
             log.info("Entsperrt")
+            if self.einrichtung:
+                v = self.einrichtung_view
+                if v is not None:
+                    v.applied = None
+                self._vorhang_zeigen()                   # die Einrichtung geht weiter (erst zeigen, dann weg)
+                self._view_verstecken(self.sperre_view)
+                self._bump()
+                return {"gesperrt": False}
             self._apply_all()
             for s in self.shells.values():
                 self._place_shell(s)
-            self._sperre_verstecken()
-            ft = self.tiles.get(self.focused_tile)
-            if ft is not None and ft.win is not None:
-                self._fenster_fokus(ft.win)
-            else:
-                s = self.shells.get(self._focused_output_name())
-                if s is not None and s.win is not None:
-                    self.comp.focus(s.win)
+            self._view_verstecken(self.sperre_view)
+            self._fokus_nach_vorhang()
             self._bump()
             return {"gesperrt": False}
+
+    def _fokus_nach_vorhang(self):
+        """Nach Entsperren oder Einrichtung: Fokus auf die zuletzt gewählte Kachel, sonst auf die Leiste."""
+        ft = self.tiles.get(self.focused_tile)
+        if ft is not None and ft.win is not None:
+            self._fenster_fokus(ft.win)
+        else:
+            s = self.shells.get(self._focused_output_name())
+            if s is not None and s.win is not None:
+                self.comp.focus(s.win)
 
     def sperre_warten(self, seit, timeout=25.0):
         """Long-Poll für die Sperr-Seite: zurück, sobald gesperrt oder entsperrt wurde (seit < 0: sofort)."""
@@ -1458,9 +1545,78 @@ class Core(EventHandler):
     def on_leerlauf(self):
         """Die Ebene meldet: so lange keine Eingabe wie eingestellt."""
         with self.lock:
-            if not self.auto_sperre_s or self.gesperrt or self.sperre_url is None or self.shutting_down:
+            if not self.auto_sperre_s or self.gesperrt or self.einrichtung or self.sperre_url is None or \
+                    self.shutting_down:
                 return
             self.sperren("keine Eingabe seit %d min" % (self.auto_sperre_s // 60))
+
+    # --- Einrichtung (erster Start, Schritt 10) ----------------------------------------------------------
+    def einrichtung_beginnen(self):
+        """Vor dem ersten sync_outputs: Die Sitzung beginnt mit der Einrichtung (Merker fehlt)."""
+        with self.lock:
+            if self.einrichtung_url is not None:
+                self.einrichtung = True
+
+    def einrichtung_zeigen(self):
+        """Einrichtung erneut (aus den Einstellungen). Die Seite startet; verdeckt wird erst, wenn ihr Fenster
+        da ist – bis dahin bleibt der Desktop, wie er ist (kein schwarzer Bildschirm)."""
+        with self.lock:
+            if self.einrichtung_url is None:
+                raise ApiError(501, "not_available", "Einrichtung nicht verfügbar")
+            self._nicht_gesperrt()
+            if self.einrichtung:
+                self._vorhang_zeigen()
+                return {"einrichtung": True}
+            v = self.einrichtung_view
+            if v is not None and v.win is not None:
+                self._einrichtung_aktivieren()
+            else:
+                self._einrichtung_bald = True
+                if (v is None or v.proc is None) and self.outputs:
+                    self._start_einrichtung()
+            log.info("Einrichtung erneut gestartet")
+            return {"einrichtung": True}
+
+    def _einrichtung_aktivieren(self):
+        """Die Einrichtung wird zum Vorhang: erst ihre Seite zeigen, dann den Rest verstecken (wie sperren)."""
+        self.einrichtung = True
+        self._anpassen_ende(anwenden=False)
+        if self.gesperrt:
+            self._view_verstecken(self.einrichtung_view)    # kommt nach dem Entsperren
+        else:
+            self._vorhang_zeigen()
+        self._close_suche(refocus=False)
+        self._apply_all()
+        for s in self.shells.values():
+            self._place_shell(s)
+        self._bump()
+
+    def einrichtung_ende(self):
+        """Einrichtung abgeschlossen: Desktop wieder anlegen, dann die Seite verstecken und beenden."""
+        with self.lock:
+            war = self.einrichtung
+            self._einrichtung_bald = False
+            self._einrichtung_beenden()
+            if war:
+                log.info("Einrichtung abgeschlossen")
+            return {"einrichtung": False}
+
+    def _einrichtung_beenden(self):
+        war = self.einrichtung
+        self.einrichtung = False
+        v, self.einrichtung_view = self.einrichtung_view, None
+        if war and not self.gesperrt:
+            self._apply_all()
+            for s in self.shells.values():
+                self._place_shell(s)
+        if v is not None:
+            if v.win is not None:
+                self.comp.hide(v.win)
+            if v.proc is not None:
+                v.proc.stop()
+        if war and not self.gesperrt:
+            self._fokus_nach_vorhang()
+        self._bump()
 
     def tile_list(self):
         with self.lock:
@@ -1533,4 +1689,6 @@ class Core(EventHandler):
                 self.suche.proc.stop()
             if self.sperre_view is not None and self.sperre_view.proc:
                 self.sperre_view.proc.stop()
+            if self.einrichtung_view is not None and self.einrichtung_view.proc:
+                self.einrichtung_view.proc.stop()
             self._bump()

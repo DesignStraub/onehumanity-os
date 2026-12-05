@@ -69,14 +69,24 @@ STATIC = {
     "/sperre": ("sperre.html", "text/html; charset=utf-8"),
     "/sperre.js": ("sperre.js", "text/javascript; charset=utf-8"),
     "/sperre.css": ("sperre.css", "text/css; charset=utf-8"),
+    "/einrichtung": ("einrichtung.html", "text/html; charset=utf-8"),
+    "/einrichtung.js": ("einrichtung.js", "text/javascript; charset=utf-8"),
+    "/einrichtung.css": ("einrichtung.css", "text/css; charset=utf-8"),
 }
 # Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
 CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB}
-ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre")
+ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
+# Einrichtung (erster Start): nur diese Befehle darf ihre Seite ausführen. Solange sie läuft, nimmt der Daemon von
+# allen anderen (Rollen, Socket, Tastenkürzel) nur GET und diese Befehle an; alles andere: 423 setup_running.
+EINRICHTUNG_BEFEHLE = frozenset(["sprache.setzen", "tastatur.setzen", "wlan.verbinden", "zeit.synchronisieren",
+                                 "zeitzone.setzen", "passwort.setzen", "einrichtung.darstellung",
+                                 "einrichtung.abschliessen"])
+OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "sperre.entsperren", "einrichtung.abschliessen",
+                              "einrichtung.starten"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
@@ -89,7 +99,8 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
                                    "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen",
                                    "sperre.sperren", "sperre.automatisch", "sperre.hintergrund", "sperre.bild",
-                                   "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren"])
+                                   "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren",
+                                   "einrichtung.starten"])
 
 
 class Roh:
@@ -106,9 +117,10 @@ class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
     def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None,
-                 einstellungen=None, notizen=None, sperre=None):
+                 einstellungen=None, notizen=None, sperre=None, einrichtung=None):
         self.core = core
         self.sperre = sperre
+        self.einrichtung = einrichtung
         self.notizen = notizen
         self.einstellungen = einstellungen
         self.dateien = dateien
@@ -149,6 +161,7 @@ class Api:
             ("GET", r(r"^/api/sperre$"), self.get_sperre),
             ("GET", r(r"^/api/sperre/bild$"), self.get_sperre_bild),
             ("GET", r(r"^/api/einstellungen/bilder$"), self.get_einstellungen_bilder),
+            ("GET", r(r"^/api/einrichtung$"), self.get_einrichtung),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
@@ -162,10 +175,11 @@ class Api:
             "notizen": (self.get_notizen, self.get_notiz, self.run_command),
             "rechner": (),
             "sperre": (self.get_sperre, self.get_sperre_bild, self.run_command),
+            "einrichtung": (self.get_einrichtung, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
-                             "sperre": SPERRE_BEFEHLE}
+                             "sperre": SPERRE_BEFEHLE, "einrichtung": EINRICHTUNG_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -183,6 +197,11 @@ class Api:
                     if method != "GET" and getattr(self.core, "gesperrt", False) and not (
                             fn == self.run_command and mt.group("cmd") in OHNE_ENTSPERREN):
                         return 423, {"error": {"code": "locked", "message": "Das Gerät ist gesperrt"}}
+                    # Einrichtung läuft (erster Start): nur ihre Seite ändert etwas – Tastenkürzel, Leiste und
+                    # Socket bekommen 423, außer Sperren/Entsperren und Abschließen/erneut Starten.
+                    if method != "GET" and getattr(self.core, "einrichtung", False) and role != "einrichtung" \
+                            and not (fn == self.run_command and mt.group("cmd") in OHNE_EINRICHTUNG):
+                        return 423, {"error": {"code": "setup_running", "message": "Die Einrichtung läuft"}}
                     try:
                         return fn(mt.groupdict(), query, body)
                     except ApiError as e:
@@ -304,6 +323,11 @@ class Api:
             w["sprache"] = self.einstellungen.sprache
             w["uhr"] = self.einstellungen.uhr()
         return 200, w
+
+    def get_einrichtung(self, _p, _q, _b):
+        if self.einrichtung is None:
+            raise ApiError(501, "not_available", "Einrichtung nicht verfügbar")
+        return 200, self.einrichtung.zustand()
 
     def get_sperre_bild(self, _p, _q, _b):
         b = self._need_sperre().bild()
@@ -575,6 +599,8 @@ class TcpHandler(_Handler):
             srv.api.core.note_shell_request()
         elif self.role == "sperre" and path.startswith("/api/sperre"):
             srv.api.core.note_shell_request("sperre")
+        elif self.role == "einrichtung" and path.startswith("/api/einrichtung"):
+            srv.api.core.note_shell_request("einrichtung")
         return None
 
     def client_tag(self):

@@ -164,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None, sperre=None):
+          einstellungen=None, notizen=None, sperre=None, einrichtung=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -458,6 +458,22 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda neu, alt=None: spr().passwort_setzen(neu, alt))
     reg.register("passwort.entfernen", "Entfernt das Passwort: Entsperren geht dann ohne.", [alt],
                  lambda alt=None: spr().passwort_entfernen(alt))
+
+    # Einrichtung beim ersten Start (Schritt 10): Seite mit eigener Rolle; erneut starten aus den Einstellungen.
+    from . import einrichtung as EIN
+
+    def einr():
+        if einrichtung is None:
+            raise ApiError(501, "not_available", "Einrichtung nicht verfügbar")
+        return einrichtung
+    reg.register("einrichtung.abschliessen", "Beendet die Einrichtung (erster Start) und zeigt den Desktop.", [],
+                 lambda: einr().abschliessen())
+    reg.register("einrichtung.starten", "Startet die Einrichtung erneut (Sprache, Netz, Zeit, Passwort, "
+                 "Darstellung).", [], lambda: einr().starten())
+    reg.register("einrichtung.darstellung", "Wählt die Darstellung: dunkel oder hell (Hintergrund, Akzent und "
+                 "Leiste in einem Schritt).",
+                 [Param("stil", "wahl", "Darstellung", werte=sorted(EIN.DARSTELLUNGEN))],
+                 lambda stil: einr().darstellung_setzen(stil))
 
     # Apps (G): fester Katalog, eigene Apps als System-Kachel, Web-Apps als normale Kachel
     from . import apps

@@ -14,6 +14,10 @@ Umgebung:
   ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL
                             nur Tests (Profil dev, Drop-in des headless-Dienstes): der Daemon beendet sich
                             hart, wenn er beim Wiederherstellen eine Kachel mit dieser URL öffnet
+  ONEHUMANITY_TESTSCHALTER_OHNE_LAN
+                            nur Tests (Profil dev, Drop-in): 1 = die Einrichtung tut so, als hinge kein
+                            Kabel und gäbe es WLAN (der WLAN-Schritt erscheint auch in der VM; die
+                            Netzsuche meldet dort „kein WLAN-Gerät“)
 """
 from __future__ import annotations
 
@@ -158,6 +162,8 @@ def main():
     rechner_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Sperr-Seite: nur ihr Zustand, ihr Bild und sperre.entsperren.
     sperre_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Einrichtung (erster Start): ihr Zustand, WLAN-Liste, Zeitzonen, server.EINRICHTUNG_BEFEHLE.
+    einrichtung_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -217,8 +223,12 @@ def main():
     def sperre_url():
         return seite("/sperre", sperre_token)
 
+    def einrichtung_url():
+        return seite("/einrichtung", einrichtung_token)
+
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
                 dateien_url=dateien_url, einstellungen_url=einstellungen_url, sperre_url=sperre_url,
+                einrichtung_url=einrichtung_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"),
                 system_urls={
                     "notizen": lambda: seite("/notizen", notizen_token),
@@ -299,12 +309,26 @@ def main():
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien)
+    # Einrichtung beim ersten Start: ohne Merker beginnt die Sitzung mit ihr (vor dem ersten Fenster).
+    from .einrichtung import Einrichtung
+    ohne_lan = os.environ.get("ONEHUMANITY_TESTSCHALTER_OHNE_LAN") == "1"
+    if ohne_lan and os.environ.get("ONEHUMANITY_PROFIL") != "dev":
+        log.warning("Testschalter ignoriert (nur Profil dev)")
+        ohne_lan = False
+    einrichtung = Einrichtung(core, state_dir, einstellungen, sperre, ohne_lan=ohne_lan)
+    if einrichtung.fehler:
+        log.error("%s", einrichtung.fehler)
+    if not einrichtung.fertig:
+        core.einrichtung_beginnen()
+        log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen, sperre)
-    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre)
+                              notizen, sperre, einrichtung)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
+              einrichtung)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
-                           "rechner": rechner_token, "sperre": sperre_token}, api, shell_dir)
+                           "rechner": rechner_token, "sperre": sperre_token,
+                           "einrichtung": einrichtung_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
