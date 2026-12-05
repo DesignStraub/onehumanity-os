@@ -39,6 +39,7 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
     ("Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", "seite.zurueck", {}),
+    ("Bildschirm sperren", "sperren lock bildschirm weggehen pause", "sperre.sperren", {}),
     # Allgemein; die einzelnen Bereiche (WLAN, Ton, …) haben unten eigene Einträge mit ihren Stichwörtern
     ("Einstellungen öffnen", "einstellungen settings system optionen konfiguration", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
@@ -74,7 +75,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
-                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen"])
+                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren"])
 
 
 def _norm(s):

@@ -28,17 +28,20 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
    | `vorlage` | `GET /api/variablen` |
    | `dateien` | `GET /api/dateien`, `GET /api/dateien/inhalt`; Befehle aus `server.DATEIEN_BEFEHLE`: `ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen` |
-   | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen` |
+   | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`, `GET /api/einstellungen/bereich`, `GET /api/einstellungen/bilder`, `GET /api/sperre/bild`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `sprache.setzen`, `zeit.synchronisieren`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `bluetooth.schalten`, `bluetooth.suchen`, `bluetooth.verbinden`, `bluetooth.trennen`, `bluetooth.entfernen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`, `sperre.sperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen` |
    | `notizen` | `GET /api/notizen`, `GET /api/notizen/inhalt`; Befehle aus `server.NOTIZEN_BEFEHLE`: `notiz.speichern`, `notiz.umbenennen`, `notiz.loeschen` |
    | `rechner` | nichts – der Rechner rechnet nur in der Seite |
+   | `sperre` | `GET /api/sperre`, `GET /api/sperre/bild`; Befehl aus `server.SPERRE_BEFEHLE`: `sperre.entsperren` |
 
    Den Zustand (`GET /api/state`) liest nur die Leiste.
+
+   **Gesperrt (S5):** Solange der Bildschirm gesperrt ist, bekommt jede Rolle und auch der Unix-Socket (also auch Tastenkürzel) für alles außer `GET` **423 `locked`** – ausgenommen `sperre.entsperren` und `sperre.sperren`. Siehe Sperrbildschirm.
 4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`. Sie enthalten keine Geheimnisse. Die Dateien-Seite hat als einzige `img-src 'self' blob:` (Bildvorschau aus dem eigenen `fetch`).
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`, `GET /sperre(.js|.css)`. Sie enthalten keine Geheimnisse. Nur die Seiten Dateien, Einstellungen und Sperre haben `img-src 'self' blob:` (Bildvorschau bzw. Hintergrundbild aus dem eigenen `fetch`).
 
 ## Fehlerformat
 ```json
@@ -46,14 +49,16 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 ```
 | Status | Codes |
 |---|---|
-| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params` |
+| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params`, `bad_password` |
 | 401 | `bad_token` |
-| 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer`, `forbidden` (Rolle) |
+| 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer`, `forbidden` (Rolle), `wrong_password` |
 | 404 | `not_found`, `unknown_command`, `unknown_app` |
 | 405 | `method_not_allowed` |
 | 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available` |
 | 413 | `too_large` |
-| 415 | `bad_content_type` |
+| 415 | `bad_content_type`, `not_an_image` |
+| 423 | `locked` (Bildschirm gesperrt) |
+| 429 | `too_many_attempts` (Wartezeit nach falschen Passwörtern) |
 
 ## Endpunkte
 
@@ -208,6 +213,20 @@ Text mit Platzhaltern, den das System ersetzt, z. B. `Es ist {zeit}. Akku: {akku
 - `GET /api/einstellungen` enthält außerdem `darstellung` (aktuelle Werte und Auswahl), `tastatur`/`tastaturen`, `system` (nur lesend: Debian-Version, Kernel, Gerät, Speicher, freier Platz, Laufzeit, Updates) und `leiste` (Einstellung plus Katalog: Elemente, Orte, Formen, Farben).
 - Die Seite (`/einstellungen`, dunkel, gemeinsame Grundlage `/basis.css`): Seitenleiste mit Filter und den Bereichen Netzwerk, Bluetooth, Ton, Darstellung, Leiste, Sperrbildschirm, Energie, Sprache & Region, Suche, Über dieses Gerät; rechts genau ein Bereich. Breite Kachel: Namen und Kurzstatus; ab 760 px nur Symbole; ab 520 px Bereiche oben als Reihe, Bedienelemente rutschen unter ihre Beschriftung. Deutsch/Englisch live (`shell/texte.js`). Die Suche bietet jeden Bereich direkt an („Einstellungen: Ton“ …).
 
+### Sperrbildschirm (S5)
+Eine eigene System-Webview (`/sperre`, eigenes Token, Rolle `sperre`). Sie läuft ab dem Start versteckt (Scratchpad) und liegt beim Sperren über der ganzen Ausgabe mit dem Fokus. Es gibt keine Nutzernamen: Das Passwort gehört zum Gerät.
+- **Sperren:** `sperre.sperren` – Super+L / Strg+Alt+L, „Sperren“ im Ein/Aus-Menü der Leiste, Suche („sperren“), Einstellungen („Jetzt sperren“). Außerdem automatisch nach `auto` Minuten ohne Eingabe und beim Start, wenn ein Passwort gesetzt ist.
+- **Gesperrt:** Kacheln, Leisten und Suche liegen im Scratchpad, sichtbar ist nur die Sperr-Seite. Will Sway den Fokus woanders hin geben, holt der Daemon ihn zurück; später erscheinende Fenster bleiben versteckt; Alt+Ziehen ist aus. Alles außer `GET` bekommt **423 `locked`** (siehe Regeln oben). `GET /api/state` meldet `gesperrt`.
+- **Entsperren:** `sperre.entsperren [passwort]` – ohne gesetztes Passwort ohne. Falsch: **403 `wrong_password`**. Nach 5 Fehlversuchen wartet jeder weitere Versuch 30 s, dann jeweils doppelt so lange, höchstens 300 s (**429 `too_many_attempts`**). Falsche alte Passwörter in den Einstellungen zählen mit. Nicht gesperrt prüft der Befehl nichts (`{"gesperrt": false}`): so kann niemand nebenbei Passwörter durchprobieren.
+- **Passwort:** `passwort.setzen neu [alt]`, `passwort.entfernen [alt]`; ist ein Passwort gesetzt, muss `alt` stimmen. 4–128 Zeichen (Unicode, NFC), sonst **400 `bad_password`**. Gespeichert wird nur PBKDF2-SHA256 (200 000 Runden, 16 Byte Salz) in `~/.local/state/onehumanity-os/sperre.json` (`0600`, atomar). Passwort vergessen: `admin` löscht `sperre.json` und startet die Sitzung neu.
+- **Automatisch:** `sperre.automatisch minuten` (0 = nie, 1, 5, 10, 15, 30). Die System-Ebene meldet den Leerlauf über das Sway-Protokoll `ext-idle-notify-v1` (kein Zusatzpaket). Bietet Sway es nicht an, steht eine Warnung im Journal.
+- **Hintergrund:** `sperre.hintergrund name` (`schwarz` = Standard, `nacht`, `graphit`, `daemmerung`, `wald`, `meer`; CSS-Verläufe aus `basis.css`) oder `sperre.bild ordner name`: ein Bild aus Dateien. Erkannt wird es an der Signatur (PNG, JPEG, GIF, WebP; nie SVG), höchstens 16 MB, sonst **415 `not_an_image`** bzw. **413 `too_large`**. Der Daemon kopiert es nach `~/.local/state/onehumanity-os/sperre-bild` (`0600`); ein mitgelieferter Hintergrund löscht die Kopie wieder.
+- `GET /api/sperre[?seit=N]` (Rolle `sperre`) → `{"seq", "gesperrt", "passwort", "warten", "hintergrund", "bild_nr", "sprache", "uhr"}`. Mit `seit`: Long-Poll (25 s) bis zum nächsten Sperren oder Entsperren; `seit=-1`: sofort. `bild_nr` ändert sich mit jedem neuen Hintergrund.
+- `GET /api/sperre/bild` (Rollen `sperre`, `einstellungen`) → das eigene Bild mit festem Typ, ohne eigenes Bild **404**. Die Seiten zeigen es über eine `blob:`-Adresse.
+- `GET /api/einstellungen/bilder` (Rolle `einstellungen`) → `{"bilder": [{"ordner", "name", "groesse"}]}`: Bilder aus Dateien für die Auswahl (nach Endung; die Signatur prüft erst `sperre.bild`). `GET /api/einstellungen` enthält `sperre`: `{"passwort", "auto", "auto_werte", "hintergrund", "hintergruende", "bild", "bild_nr", "warten", "fehler"}`.
+- Die Seite: Uhr und Datum (Sprache und Zeitzone wie die Leiste) und ein rundes Passwortfeld. Ohne Passwort steht dort ein Knopf „Entsperren“, und jede Taste entsperrt (erst 0,8 s nach dem Sperren, damit Super+L selbst nicht zählt). Falsches Passwort: Das Feld wackelt, darunter ein Hinweis; eine Wartezeit läuft als Countdown. Escape leert das Feld. Deutsch/Englisch.
+- Stürzt die Sperr-Seite ab, startet der Daemon sie neu; gesperrt bleibt gesperrt (nach mehr als 3 Abstürzen in 60 s alle 10 s ein neuer Versuch).
+
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
 
@@ -288,12 +307,13 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `vorlage.oeffnen` / `vorlage.setzen` | siehe Vorlagen-Kachel | |
 | `dateien.oeffnen`, `ordner.anlegen`, `datei.*` | siehe Dateien-Kachel | |
 | `einstellungen.oeffnen`, `darstellung.setzen`, `tastatur.setzen`, `zeitzone.setzen`, `ton.*`, `helligkeit.setzen`, `wlan.*`, `energie.*`, `suchmaschine.setzen` | siehe Einstellungen | |
+| `sperre.sperren`, `sperre.entsperren`, `sperre.automatisch`, `sperre.hintergrund`, `sperre.bild`, `passwort.setzen`, `passwort.entfernen` | siehe Sperrbildschirm | |
 
 Die vollständige, aktuelle Liste mit allen Parametern liefert `GET /api/befehle` (bzw. `onectl befehle`).
 
 Die Namen sind kurz und sprechbar (Bereich.Tätigkeit), damit eine spätere Sprachsteuerung sie direkt nutzen kann.
 
-Die Leiste nutzt die Befehle für alle Aktionen (Suche, Desktops, Layouts, Favoriten, Einstellungen, Ein/Aus). Aktionen an einer bestimmten Kachel laufen über `/api/tiles/{id}/…`, weil die Befehle immer die aktive Kachel meinen.
+Die Leiste nutzt die Befehle für alle Aktionen (Suche, Desktops, Layouts, Favoriten, Einstellungen, Ein/Aus mit Sperren). Aktionen an einer bestimmten Kachel laufen über `/api/tiles/{id}/…`, weil die Befehle immer die aktive Kachel meinen.
 
 ### Favoriten
 Datei `~/.local/state/onehumanity-os/favoriten.json` (Rechte `0600`). Ein Favorit ist eine Kachel (URL, optional Feld 0–3 und Titel) oder ein gespeicherter Arbeitsraum:

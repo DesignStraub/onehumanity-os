@@ -164,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None):
+          einstellungen=None, notizen=None, sperre=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -383,6 +383,57 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("zeitzone.setzen", "Setzt die Zeitzone des Systems (z. B. Europe/Berlin).",
                  [Param("zone", "text", "Name der Zeitzone aus tzdata", max_len=64)],
                  lambda zone: ein().zeitzone_setzen(zone))
+
+    # Sperrbildschirm: Passwort des Geräts (kein Konto, keine Nutzernamen), Hintergrund, automatisch sperren.
+    # Gesperrt nimmt der Daemon nur sperre.entsperren und sperre.sperren an (server.OHNE_ENTSPERREN).
+    from . import sperre as SP
+
+    def spr():
+        if sperre is None:
+            raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
+        return sperre
+
+    def entsperren(passwort=None):
+        sp = spr()
+        if not core.gesperrt:
+            return {"gesperrt": False}       # entsperrt prüft niemand Passwörter (kein Rate-Orakel)
+        if not sp.pruefen(passwort or ""):
+            raise ApiError(403, "wrong_password", "Passwort stimmt nicht")
+        return core.entsperren()
+
+    def automatisch(minuten):
+        z = spr().auto_setzen(minuten)
+        core.auto_sperre_setzen(minuten * 60)
+        return z
+
+    def sperrbild(ordner, name):
+        data, _typ, _mime, zu_gross = dat().inhalt(ordner, name, limit=SP.MAX_BILD)
+        if zu_gross:
+            raise ApiError(413, "too_large", "Bild größer als %d MB" % (SP.MAX_BILD // (1024 * 1024)))
+        return spr().bild_setzen(data)
+
+    pw = "Passwort (%d–%d Zeichen)" % (SP.MIN_LAENGE, SP.MAX_LAENGE)
+    alt = Param("alt", "text", "Bisheriges Passwort (nötig, wenn eines gesetzt ist)", pflicht=False,
+                max_len=SP.MAX_LAENGE)
+    reg.register("sperre.sperren", "Sperrt den Bildschirm (Super+L). Entsperren mit dem Passwort des Geräts, "
+                 "ohne Passwort mit einem Klick.", [], lambda: core.sperren())
+    reg.register("sperre.entsperren", "Entsperrt mit dem Passwort des Geräts (ohne gesetztes Passwort: ohne). "
+                 "Nach %d Fehlversuchen wächst die Wartezeit." % SP.FREI_VERSUCHE,
+                 [Param("passwort", "text", "Passwort", pflicht=False, max_len=SP.MAX_LAENGE)], entsperren)
+    reg.register("sperre.automatisch", "Sperrt automatisch nach so vielen Minuten ohne Eingabe (0 = nie).",
+                 [Param("minuten", "zahl", "Minuten: %s" % ", ".join(map(str, SP.AUTO_MINUTEN)), min=0,
+                        max=max(SP.AUTO_MINUTEN))], automatisch)
+    reg.register("sperre.hintergrund", "Wählt einen mitgelieferten Hintergrund für den Sperrbildschirm "
+                 "(ein eigenes Bild wird dabei entfernt).",
+                 [Param("name", "wahl", "Hintergrund", werte=list(SP.HINTERGRUENDE))],
+                 lambda name: spr().hintergrund_setzen(name))
+    reg.register("sperre.bild", "Nimmt ein Bild aus Dateien (PNG, JPEG, GIF oder WebP, bis 16 MB) als Hintergrund "
+                 "des Sperrbildschirms; es wird kopiert.", [ordner, dname], sperrbild)
+    reg.register("passwort.setzen", "Setzt oder ändert das Passwort des Geräts (für den Sperrbildschirm).",
+                 [Param("neu", "text", pw, max_len=SP.MAX_LAENGE), alt],
+                 lambda neu, alt=None: spr().passwort_setzen(neu, alt))
+    reg.register("passwort.entfernen", "Entfernt das Passwort: Entsperren geht dann ohne.", [alt],
+                 lambda alt=None: spr().passwort_entfernen(alt))
 
     # Apps (G): fester Katalog, eigene Apps als System-Kachel, Web-Apps als normale Kachel
     from . import apps

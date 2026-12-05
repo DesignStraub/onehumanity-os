@@ -35,6 +35,7 @@ DIRECTIONS = ("next", "prev", "other-output")
 SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
 ANS_ENDE = 10 ** 6              # Position "hinten anhängen" (wird von _ordnen auf n-1 gezogen)
 FOKUS_WARTET_S = 10.0           # so lange wartet der Fokus auf das Fenster einer eben gewählten Kachel
+VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste versteckt; die Nachkontrolle lässt sie)
 
 
 class ApiError(Exception):
@@ -77,21 +78,23 @@ class Shell:
 
 
 class SystemView:
-    """System-Webview ohne festen Platz (die Suche): liegt versteckt bereit, erscheint auf Befehl."""
+    """System-Webview ohne festen Platz (Suche, Sperr-Seite): liegt versteckt bereit, erscheint auf Befehl."""
 
     def __init__(self, key):
         self.key = key
         self.proc = None
         self.win = None
         self.offen = False
+        self.applied = None          # Sperr-Seite: (x, y, w, h), solange sie gezeigt wird
         self.restarts = []
 
 
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
-                 vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None):
+                 vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None, sperre_url=None):
         """make_process(key, url, bg, on_exit) -> Prozessobjekt mit start(), stop(), pid.
-        suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche."""
+        suche_url: Funktion -> URL der Such-Seite (mit eigenem Token); None = ohne Suche.
+        sperre_url: ebenso für die Sperr-Seite; None = ohne Sperrbildschirm."""
         self.comp = comp
         self.make_process = make_process
         self.api_port = api_port
@@ -141,6 +144,13 @@ class Core(EventHandler):
         self._pruefen = threading.Event()
         self._umlege_nr = 0
         self._nachgelegt = {}
+        # Sperrbildschirm: gesperrt = alle Kacheln, Leisten und die Suche versteckt, nur die Sperr-Seite sichtbar.
+        # Die Passwortprüfung macht sperre.py (Befehl sperre.entsperren); der Kern kennt nur gesperrt/entsperrt.
+        self.sperre_url = sperre_url
+        self.sperre_view = None      # SystemView("sperre"), sobald gestartet
+        self.gesperrt = False
+        self.sperre_seq = 0          # zählt Sperren und Entsperren (die Sperr-Seite wartet darauf)
+        self.auto_sperre_s = 0       # automatisch sperren nach so vielen Sekunden ohne Eingabe (0 = nie; Ebene meldet)
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -151,7 +161,8 @@ class Core(EventHandler):
         self._ebene_senden()
 
     def _ebene_bild(self):
-        """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung)."""
+        """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung). Dazu die Zeit bis
+        zum automatischen Sperren (Ebene meldet Leerlauf, ext-idle-notify-v1). Gesperrt: keine Ecken, kein Rahmen."""
         sichtbar = [t for t in self.tiles.values() if t.win is not None and t.applied and t.applied[1]]
         ausgaben = {}
         for o in self.outputs:
@@ -169,7 +180,10 @@ class Core(EventHandler):
                 "fokus": fokus,
                 "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
             }
-        return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben}
+            if self.gesperrt:
+                ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": []}
+        return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben,
+                "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0}
 
     def _ebene_senden(self):
         if self.ebene is None or self.shutting_down:
@@ -339,11 +353,14 @@ class Core(EventHandler):
         self.seite[name] = seite
         tiles = self._reihe(name)
         # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
+        # Gesperrt: alle verstecken (entsperren() legt sie wieder an).
         for t in tiles:
             p = place[t.id]
-            if t.win is not None and not p.visible and t.applied != (None, False):
+            if t.win is not None and (self.gesperrt or not p.visible) and t.applied != (None, False):
                 self.comp.hide(t.win)
                 t.applied = (None, False)
+        if self.gesperrt:
+            return
         for t in tiles:
             p = place[t.id]
             want = (tuple(p.rect), True)
@@ -357,6 +374,11 @@ class Core(EventHandler):
             self._apply(name)
 
     def _place_shell(self, s):
+        if self.gesperrt:
+            if s.win is not None and s.applied != VERSTECKT:
+                self.comp.hide(s.win)
+                s.applied = VERSTECKT
+            return
         try:
             o = self._get_output(s.output)
         except ApiError:
@@ -372,7 +394,12 @@ class Core(EventHandler):
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
-        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile)."""
+        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Gesperrt: immer die Sperr-Seite."""
+        if self.gesperrt:
+            v = self.sperre_view
+            if v is not None and v.win is not None:
+                self.comp.focus(v.win)
+            return
         self.comp.focus(self.suche.win if self._suche_offen() else win)
 
     def _focus(self, t):
@@ -459,9 +486,51 @@ class Core(EventHandler):
         if v.win is not None:
             self.comp.hide(v.win)
         if refocus and self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
-            self.comp.focus(self.tiles[self.focused_tile].win)
+            self._fenster_fokus(self.tiles[self.focused_tile].win)
         self._bump()
         return True
+
+    # --- Sperrbildschirm (Aufrufer hält das Lock) ------------------------------
+    def _start_sperre(self):
+        v = self.sperre_view or SystemView("sperre")
+        self.sperre_view = v
+        v.win = None
+        v.applied = None
+        # Schwarzer Hintergrund schon vor dem ersten Bild der Seite; Schlüssel ohne "tile-": nicht in der Web-cgroup
+        v.proc = self.make_process("sperre", self.sperre_url(), "#000000", self._on_process_exit)
+        v.proc.start()
+        log.info("Sperr-Seite gestartet (PID %s)", v.proc.pid)
+
+    def _sperre_neu(self):
+        with self.lock:
+            if not self.shutting_down:
+                self._start_sperre()
+
+    def _sperre_zeigen(self):
+        """Gesperrt: Sperr-Seite über die ganze aktive Ausgabe (auch über die Leiste), Tastaturfokus darauf."""
+        v = self.sperre_view
+        if not self.gesperrt or v is None or v.win is None:
+            return
+        name = self._focused_output_name()
+        if name is None:
+            return
+        try:
+            o = self._get_output(name)
+        except ApiError:
+            return
+        want = (o.x, o.y, o.w, o.h)
+        if v.applied != want:
+            self.comp.show(v.win, Rect(*want))
+            v.applied = want
+            self._umgelegt()
+        self.comp.focus(v.win)
+
+    def _sperre_verstecken(self):
+        v = self.sperre_view
+        if v is not None and v.win is not None:
+            self.comp.hide(v.win)
+        if v is not None:
+            v.applied = None
 
     def _on_url(self, proc, url):
         """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen."""
@@ -495,6 +564,20 @@ class Core(EventHandler):
                     return
                 log.warning("Suche beendet (Code %s) – Neustart", proc.proc.returncode)
                 self._start_suche()
+                return
+            v = self.sperre_view
+            if v is not None and v.proc is proc and not proc.stopping:
+                # Nie entsperren, weil die Seite endet: immer neu starten, bei Absturz-Serien langsamer
+                now = time.monotonic()
+                v.restarts = [r for r in v.restarts if now - r < 60] + [now]
+                if len(v.restarts) > 3:
+                    log.error("Sperr-Seite stürzt wiederholt ab – Neustart in 10 s (Sperre bleibt)")
+                    t = threading.Timer(10.0, self._sperre_neu)
+                    t.daemon = True
+                    t.start()
+                    return
+                log.warning("Sperr-Seite beendet (Code %s) – Neustart", proc.proc.returncode)
+                self._start_sperre()
                 return
             for name, s in list(self.shells.items()):
                 if s.proc is proc and not proc.stopping and name in self._output_names():
@@ -561,7 +644,11 @@ class Core(EventHandler):
                 return 0                    # inzwischen umgelegt: die nächste Runde sieht den neuen Stand
             soll = [(t.win, t) for t in self.tiles.values()
                     if t.win is not None and t.applied is not None and t.applied[1]]
-            soll += [(s.win, s) for s in self.shells.values() if s.win is not None and s.applied is not None]
+            soll += [(s.win, s) for s in self.shells.values()
+                     if s.win is not None and s.applied not in (None, VERSTECKT)]
+            v = self.sperre_view
+            if self.gesperrt and v is not None and v.win is not None and v.applied is not None:
+                soll.append((v.win, v))
             for win, obj in soll:
                 ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
                 if win not in geo or geo[win] == ziel:
@@ -576,6 +663,8 @@ class Core(EventHandler):
                 obj.applied = None
                 if isinstance(obj, Tile):
                     self._apply(obj.output)
+                elif isinstance(obj, SystemView):
+                    self._sperre_zeigen()
                 else:
                     self._place_shell(obj)
                 n += 1
@@ -631,7 +720,18 @@ class Core(EventHandler):
                 self.comp.hide(win)  # liegt versteckt bereit
                 v.offen = False
                 if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
-                    self.comp.focus(self.tiles[self.focused_tile].win)
+                    self._fenster_fokus(self.tiles[self.focused_tile].win)
+                return
+            v = self.sperre_view
+            if v is not None and v.proc and v.proc.pid == pid:
+                v.win = win
+                v.applied = None
+                if self.gesperrt:
+                    self._sperre_zeigen()
+                else:
+                    self.comp.hide(win)  # liegt versteckt bereit
+                    if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
+                        self._fenster_fokus(self.tiles[self.focused_tile].win)
                 return
         log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
         self.comp.close(win)
@@ -651,6 +751,9 @@ class Core(EventHandler):
             if self.suche is not None and self.suche.win == win:
                 self.suche.win = None
                 self.suche.offen = False
+            if self.sperre_view is not None and self.sperre_view.win == win:
+                self.sperre_view.win = None
+                self.sperre_view.applied = None
 
     def _verdeckt(self, t):
         """Liegt die Kachel auf einem nicht sichtbaren Desktop (ihr Fenster ist dann im Scratchpad)?"""
@@ -661,6 +764,12 @@ class Core(EventHandler):
 
     def on_window_focus(self, win):
         with self.lock:
+            # Gesperrt: der Fokus gehört der Sperr-Seite (Sway fokussiert z. B. ein eben erschienenes Fenster selbst)
+            if self.gesperrt:
+                v = self.sperre_view
+                if v is not None and v.win is not None and win != v.win:
+                    self.comp.focus(v.win)
+                return
             # Fokus auf einer verdeckten Kachel kommt nie vom Nutzer (er kann sie nicht anklicken): Sway fokussiert
             # selbst, z. B. nach dem Trennen einer Ausgabe oder wenn ein fokussiertes Fenster in den Scratchpad
             # geht. Die Wahl bleibt, der Tastaturfokus geht zurück an die gewählte Kachel (VM-Befund M5).
@@ -728,6 +837,8 @@ class Core(EventHandler):
             # Neue Ausgaben: Shell starten, heimatliche Kacheln zurückholen.
             if self.suche is None and self.suche_url is not None and new_names:
                 self._start_suche()
+            if self.sperre_view is None and self.sperre_url is not None and new_names:
+                self._start_sperre()
             for name in added:
                 self._start_shell(name)
                 for t in sorted(self.tiles.values(), key=lambda x: x.slot):
@@ -742,6 +853,9 @@ class Core(EventHandler):
                 s.applied = None
                 self._place_shell(s)
             self._apply_all()
+            if self.gesperrt and self.sperre_view is not None:
+                self.sperre_view.applied = None
+                self._sperre_zeigen()            # Sperr-Seite auf die (neue) aktive Ausgabe
             if self.ebene is not None and (added or removed):
                 self.ebene.ausgaben_geaendert()
             self._bump()
@@ -799,6 +913,7 @@ class Core(EventHandler):
                 "focused_tile": self.focused_tile,
                 "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
+                "gesperrt": self.gesperrt,
                 "darstellung": {"bg": self.bg, "akzent": self.akzent, "abstand": self.gap},
                 "outputs": outs,
             }
@@ -813,10 +928,13 @@ class Core(EventHandler):
                 self.cond.wait(left)
         return self.snapshot()
 
-    def note_shell_request(self):
+    def note_shell_request(self, von="shell"):
         """Misst die Startzeit: wann die erste Shell die API erreicht. Danach laufen die Funktionen aus
-        bei_erster_shell (z. B. Startbild beenden – Sway zeichnet dann sicher)."""
+        bei_erster_shell (z. B. Startbild beenden – Sway zeichnet dann sicher). Gesperrt gestartet: erst die
+        Anfrage der Sperr-Seite zählt (die Leiste bleibt ja versteckt; sonst zeigte sich kurz nur Schwarz)."""
         if self.first_shell_request is not None:
+            return
+        if self.gesperrt and von != "sperre" and self.sperre_url is not None:
             return
         try:
             with open("/proc/uptime") as f:
@@ -1001,7 +1119,7 @@ class Core(EventHandler):
     def on_drag_start(self):
         """Alt + linke Taste über einer Kachel: die Ebene fängt den Zeiger bis zum Loslassen."""
         with self.lock:
-            if self.ebene is not None and not self.shutting_down:
+            if self.ebene is not None and not self.shutting_down and not self.gesperrt:
                 self.ebene.fangen()
 
     def _seiten_layout(self, name):
@@ -1024,6 +1142,8 @@ class Core(EventHandler):
         """Ablegen nach Alt+Ziehen (Ausgabe-Koordinaten). Die Kachel unter dem Startpunkt kommt ins
         Feld unter dem Zielpunkt; die dort sichtbare Kachel tauscht den Platz mit ihr."""
         with self.lock:
+            if self.gesperrt:
+                return {"moved": False, "grund": "gesperrt"}
             src_o = self._get_output(von_output)
             dst_o = self._get_output(nach_output)
             gx, gy = vx + src_o.x, vy + src_o.y
@@ -1053,6 +1173,7 @@ class Core(EventHandler):
 
     def focus_shell(self, output):
         with self.lock:
+            self._nicht_gesperrt()
             name = self._resolve_output(output)
             s = self.shells.get(name)
             if not s or s.win is None:
@@ -1063,6 +1184,7 @@ class Core(EventHandler):
     # --- Suche ------------------------------------------------------------
     def open_search(self):
         with self.lock:
+            self._nicht_gesperrt()
             v = self.suche
             if v is None or v.win is None:
                 raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")
@@ -1096,6 +1218,86 @@ class Core(EventHandler):
                     break
                 self.cond.wait(left)
             return {"seq": self.suche_seq, "offen": bool(self.suche and self.suche.offen)}
+
+    # --- Sperrbildschirm ------------------------------------------------------
+    def _nicht_gesperrt(self):
+        if self.gesperrt:
+            raise ApiError(423, "locked", "Das Gerät ist gesperrt")
+
+    def start_gesperrt(self):
+        """Vor dem ersten sync_outputs: Sitzung beginnt gesperrt (ein Passwort ist gesetzt)."""
+        with self.lock:
+            if self.sperre_url is not None:
+                self.gesperrt = True
+                self.sperre_seq += 1
+
+    def sperren(self, grund="befehl"):
+        """Alles verstecken, nur die Sperr-Seite zeigen. Erst die Seite zeigen, dann den Rest verstecken: so
+        blitzt kein leerer Desktop auf. Ist die Seite noch nicht bereit, bleibt bis dahin nur der Hintergrund."""
+        with self.lock:
+            if self.sperre_url is None:
+                raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
+            if self.shutting_down:
+                return {"gesperrt": self.gesperrt}
+            if self.gesperrt:
+                self._sperre_zeigen()        # z. B. Super+L, während gesperrt: Fokus zurück auf die Sperr-Seite
+                return {"gesperrt": True}
+            self.gesperrt = True
+            self.sperre_seq += 1
+            log.info("Gesperrt (%s)", grund)
+            self._sperre_zeigen()
+            self._close_suche(refocus=False)
+            self._apply_all()
+            for s in self.shells.values():
+                self._place_shell(s)
+            self._bump()
+            return {"gesperrt": True}
+
+    def entsperren(self):
+        """Nach geprüftem Passwort (sperre.py): Kacheln und Leisten wieder anlegen, dann die Sperr-Seite weg."""
+        with self.lock:
+            if not self.gesperrt:
+                return {"gesperrt": False}
+            self.gesperrt = False
+            self.sperre_seq += 1
+            log.info("Entsperrt")
+            self._apply_all()
+            for s in self.shells.values():
+                self._place_shell(s)
+            self._sperre_verstecken()
+            ft = self.tiles.get(self.focused_tile)
+            if ft is not None and ft.win is not None:
+                self._fenster_fokus(ft.win)
+            else:
+                s = self.shells.get(self._focused_output_name())
+                if s is not None and s.win is not None:
+                    self.comp.focus(s.win)
+            self._bump()
+            return {"gesperrt": False}
+
+    def sperre_warten(self, seit, timeout=25.0):
+        """Long-Poll für die Sperr-Seite: zurück, sobald gesperrt oder entsperrt wurde (seit < 0: sofort)."""
+        deadline = time.monotonic() + timeout
+        with self.cond:
+            while self.sperre_seq <= seit:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    break
+                self.cond.wait(left)
+            return {"seq": self.sperre_seq, "gesperrt": self.gesperrt}
+
+    def auto_sperre_setzen(self, sekunden):
+        """Automatisch sperren nach `sekunden` ohne Eingabe (0 = nie). Die System-Ebene misst den Leerlauf."""
+        with self.lock:
+            self.auto_sperre_s = int(sekunden)
+            self._ebene_senden()
+
+    def on_leerlauf(self):
+        """Die Ebene meldet: so lange keine Eingabe wie eingestellt."""
+        with self.lock:
+            if not self.auto_sperre_s or self.gesperrt or self.sperre_url is None or self.shutting_down:
+                return
+            self.sperren("keine Eingabe seit %d min" % (self.auto_sperre_s // 60))
 
     def tile_list(self):
         with self.lock:
@@ -1165,4 +1367,6 @@ class Core(EventHandler):
                     s.proc.stop()
             if self.suche is not None and self.suche.proc:
                 self.suche.proc.stop()
+            if self.sperre_view is not None and self.sperre_view.proc:
+                self.sperre_view.proc.stop()
             self._bump()

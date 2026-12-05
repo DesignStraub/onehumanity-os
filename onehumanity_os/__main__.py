@@ -72,6 +72,7 @@ def bindings():
         b("%s+Shift+Tab" % mod, "seite.zurueck")
         b("%s+q" % mod, "kachel.schliessen")
         b("%s+Return" % mod, "leiste.fokus")
+        b("%s+l" % mod, "sperre.sperren")
     return out
 
 
@@ -154,6 +155,8 @@ def main():
     # Mitgelieferte Apps (G): Notizen (nur notiz.* und Lesen in ~/Dateien/Notizen), Rechner (gar keine API).
     notizen_token = secrets.token_urlsafe(32)
     rechner_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Sperr-Seite: nur ihr Zustand, ihr Bild und sperre.entsperren.
+    sperre_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -199,13 +202,25 @@ def main():
     def einstellungen_url():
         return seite("/einstellungen", einstellungen_token)
 
+    def sperre_url():
+        return seite("/sperre", sperre_token)
+
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
-                dateien_url=dateien_url, einstellungen_url=einstellungen_url,
+                dateien_url=dateien_url, einstellungen_url=einstellungen_url, sperre_url=sperre_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"),
                 system_urls={
                     "notizen": lambda: seite("/notizen", notizen_token),
                     "rechner": lambda: seite("/rechner", rechner_token),
                 })
+
+    # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
+    from .sperre import Sperre
+    sperre = Sperre(state_dir)
+    if sperre.fehler:
+        log.error("%s", sperre.fehler)
+    if sperre.hat_passwort:
+        core.start_gesperrt()
+    core.auto_sperre_setzen(sperre.auto * 60)
 
     from . import commands
     from .favorites import Favorites
@@ -272,11 +287,11 @@ def main():
     from .notizen import Notizen
     notizen = Notizen(dateien)
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen)
-    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen)
+                              notizen, sperre)
+    api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
-                           "rechner": rechner_token}, api, shell_dir)
+                           "rechner": rechner_token, "sperre": sperre_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -17,6 +17,8 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste) |
+| Super+L | Strg+Alt+L | `sperre.sperren` (Bildschirm sperren) |
+| Sperrbildschirm | – | Passwort tippen (der Fokus liegt immer im Feld), **Enter** entsperrt, **Escape** leert das Feld. Ohne Passwort entsperrt jede Taste außer Umschalt-/Steuertasten (erst 0,8 s nach dem Sperren). Gesperrt wirken nur Super+L und das Entsperren – alle anderen Kürzel bekommen 423. |
 | Layout-Editor (in der Suche) | – | Raster aufziehen; Entf/× löscht ein Feld, Strg+Z das letzte, **Strg+Enter** speichert und wendet an, Escape zurück. Eigene Layouts haben keine Zifferntaste; sie liegen im Dock und in der Suche. |
 | Dateien-Kachel | – | ↑/↓ Datei wählen (Vorschau), **Entf** in den Papierkorb (im Papierkorb: wiederherstellen), **F2** umbenennen, **/** suchen, **Escape** Vorschau schließen |
 | Einstellungs-Kachel | – | Tab/Pfeiltasten wie in jeder Webseite; Neu starten und Ausschalten brauchen einen zweiten Klick innerhalb von 4 s |
@@ -30,6 +32,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 - **Super+1 … 9 ist für Arbeitsräume reserviert** und deshalb nicht belegt. Bis zum MVP lagen dort die Layouts (Super+1 … 5). Die Layouts liegen jetzt auf **Super+Strg+1 … 5**. Wie Super+Zahl einen Arbeitsraum wählt (nummerierte Arbeitsräume), ist noch nicht festgelegt.
 - **Super+Shift+1 … 9** (Favoriten): vorher frei. Sway wertet `Shift+1` als Taste `1` mit Shift aus (wie in der Sway-Standardkonfiguration). Das ist in der VM mit `wtype` geprüft.
 - **Super+M** für "Aktive Kachel merken": vorher frei, gut zu merken ("merken"). Super+D/S/F wären ebenfalls frei. M ist gewählt, weil es nichts mit Fenstersteuerung in anderen Systemen kollidiert, die Nutzer gewohnt sind (Super+D = Desktop zeigen, Super+L = Sperren).
+- **Super+L** sperrt (S5), wie in Windows und GNOME. Ersatz Strg+Alt+L (in GNOME früher ebenfalls Sperren). Beide waren frei.
 - **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
 - **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
 - Kein Kürzel startet ein Terminal oder ein beliebiges Programm.

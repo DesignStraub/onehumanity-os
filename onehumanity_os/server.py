@@ -5,7 +5,9 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               Token im Header X-OneHumanity-Token (Vergleich mit secrets.compare_digest).
               Jedes Token gehört zu einer Rolle: "shell" (alles), "suche" (nur
               Vorschläge und die Befehle aus suche.BEFEHLE), "vorlage" (nur Variablen lesen),
-              "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE).
+              "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE), "sperre" (nur ihr Zustand,
+              ihr Bild und sperre.entsperren).
+Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren – alles andere 423, auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
 Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
@@ -64,10 +66,17 @@ STATIC = {
     "/rechner": ("rechner.html", "text/html; charset=utf-8"),
     "/rechner.js": ("rechner.js", "text/javascript; charset=utf-8"),
     "/rechner.css": ("rechner.css", "text/css; charset=utf-8"),
+    "/sperre": ("sperre.html", "text/html; charset=utf-8"),
+    "/sperre.js": ("sperre.js", "text/javascript; charset=utf-8"),
+    "/sperre.css": ("sperre.css", "text/css; charset=utf-8"),
 }
-# Die Dateien-Seite zeigt Bildvorschauen als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
-CSP_SEITE = {"/dateien": CSP.replace("img-src 'self'", "img-src 'self' blob:")}
-ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner")
+# Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
+_CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
+CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB}
+ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre")
+# Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
+OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
+SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
@@ -78,7 +87,9 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "energie.neustart", "energie.ausschalten", "suchmaschine.setzen",
                                    "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen", "sprache.setzen", "zeit.synchronisieren",
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
-                                   "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen"])
+                                   "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen",
+                                   "sperre.sperren", "sperre.automatisch", "sperre.hintergrund", "sperre.bild",
+                                   "passwort.setzen", "passwort.entfernen"])
 
 
 class Roh:
@@ -95,8 +106,9 @@ class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
     def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None,
-                 einstellungen=None, notizen=None):
+                 einstellungen=None, notizen=None, sperre=None):
         self.core = core
+        self.sperre = sperre
         self.notizen = notizen
         self.einstellungen = einstellungen
         self.dateien = dateien
@@ -134,6 +146,9 @@ class Api:
             ("GET", r(r"^/api/einstellungen/bereich$"), self.get_einstellungen_bereich),
             ("GET", r(r"^/api/notizen$"), self.get_notizen),
             ("GET", r(r"^/api/notizen/inhalt$"), self.get_notiz),
+            ("GET", r(r"^/api/sperre$"), self.get_sperre),
+            ("GET", r(r"^/api/sperre/bild$"), self.get_sperre_bild),
+            ("GET", r(r"^/api/einstellungen/bilder$"), self.get_einstellungen_bilder),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
@@ -142,12 +157,15 @@ class Api:
             "vorlage": (self.get_variablen,),
             "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
             "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen,
-                              self.get_einstellungen_bereich, self.run_command),
+                              self.get_einstellungen_bereich, self.get_einstellungen_bilder, self.get_sperre_bild,
+                              self.run_command),
             "notizen": (self.get_notizen, self.get_notiz, self.run_command),
             "rechner": (),
+            "sperre": (self.get_sperre, self.get_sperre_bild, self.run_command),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
-                             "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE}
+                             "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
+                             "sperre": SPERRE_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -160,6 +178,11 @@ class Api:
                     if erlaubt is not None and (fn not in erlaubt or (fn == self.run_command and mt.group("cmd")
                                                                       not in self.role_befehle.get(role, ()))):
                         return 403, {"error": {"code": "forbidden", "message": "für diese Seite nicht erlaubt"}}
+                    # Gesperrt: nichts ändern außer Entsperren/Sperren – gilt für jede Rolle und den Socket
+                    # (Tastenkürzel laufen über onectl und damit hier durch).
+                    if method != "GET" and getattr(self.core, "gesperrt", False) and not (
+                            fn == self.run_command and mt.group("cmd") in OHNE_ENTSPERREN):
+                        return 423, {"error": {"code": "locked", "message": "Das Gerät ist gesperrt"}}
                     try:
                         return fn(mt.groupdict(), query, body)
                     except ApiError as e:
@@ -241,7 +264,52 @@ class Api:
         return 200, {"zonen": zeitzonen(self._need_einstellungen().zone_tab)}
 
     def get_einstellungen(self, _p, _q, _b):
-        return 200, self._need_einstellungen().zustand()
+        z = self._need_einstellungen().zustand()
+        if self.sperre is not None:
+            z["sperre"] = self.sperre.zustand()
+        return 200, z
+
+    def get_einstellungen_bilder(self, _p, _q, _b):
+        """Bilder in ~/Dateien, die als Hintergrund des Sperrbildschirms taugen (Typ nach Endung; beim Übernehmen
+        prüft sperre.py die Signatur)."""
+        if self.dateien is None:
+            return 200, {"bilder": []}
+        from .sperre import MAX_BILD
+        endungen = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+        return 200, {"bilder": [{"ordner": d["ordner"], "name": d["name"], "groesse": d["groesse"]}
+                                for d in self.dateien.liste()["dateien"]
+                                if d["name"].lower().endswith(endungen) and d["groesse"] <= MAX_BILD]}
+
+    # --- Sperrbildschirm --------------------------------------------------
+    def _need_sperre(self):
+        if self.sperre is None:
+            raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
+        return self.sperre
+
+    def get_sperre(self, _p, query, _b):
+        """Zustand für die Sperr-Seite. Mit seit=N: Long-Poll, zurück sobald gesperrt oder entsperrt wurde."""
+        sp = self._need_sperre()
+        seit = query.get("seit")
+        if seit is not None:
+            try:
+                seit = int(seit)
+            except ValueError:
+                raise bad_request("bad_since", "seit muss eine Zahl sein")
+            w = self.core.sperre_warten(seit, timeout=0 if seit < 0 else 25.0)
+        else:
+            w = {"seq": self.core.sperre_seq, "gesperrt": self.core.gesperrt}
+        z = sp.zustand()
+        w.update(passwort=z["passwort"], warten=z["warten"], hintergrund=z["hintergrund"], bild_nr=z["bild_nr"])
+        if self.einstellungen is not None:
+            w["sprache"] = self.einstellungen.sprache
+            w["uhr"] = self.einstellungen.uhr()
+        return 200, w
+
+    def get_sperre_bild(self, _p, _q, _b):
+        b = self._need_sperre().bild()
+        if b is None:
+            raise ApiError(404, "not_found", "Kein eigenes Bild")
+        return 200, Roh(b[0], b[1])
 
     def get_einstellungen_bereich(self, _p, query, _b):
         """Long-Poll: zurück, sobald die Leiste einen Bereich der Einstellungen zeigen will (seit=-1: sofort)."""
@@ -505,6 +573,8 @@ class TcpHandler(_Handler):
             return 401, "bad_token", "Token fehlt oder ist falsch"
         if self.role == "shell" and path.startswith("/api/state"):
             srv.api.core.note_shell_request()
+        elif self.role == "sperre" and path.startswith("/api/sperre"):
+            srv.api.core.note_shell_request("sperre")
         return None
 
     def client_tag(self):

@@ -8,16 +8,22 @@ Abstand. Die Eingabe-Region ist leer: alle Klicks gehen durch die Ebene hindurch
 Nur beim Ziehen (Alt + linke Taste, Sway meldet die Belegung an den Daemon) fängt die
 Ebene den Zeiger, zeigt das Zielfeld an und meldet beim Loslassen Start- und Zielpunkt.
 
+Außerdem misst sie den Leerlauf für das automatische Sperren (ext-idle-notify-v1): "leerlauf" im Bild ist die
+Zeit in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}.
+
 Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
   Daemon -> Ebene (stdin):
     {"bild": {"bg": "#rrggbb", "akzent": "#rrggbb", "radius": r,
               "ausgaben": {NAME: {"kacheln": [[x,y,w,h],...], "fokus": [x,y,w,h]|null,
-                                  "felder": [[x,y,w,h],...]}}}}       (Koordinaten je Ausgabe)
+                                  "felder": [[x,y,w,h],...]}},
+              "leerlauf": SEKUNDEN}}                                    (Koordinaten je Ausgabe)
     {"fangen": true}
   Ebene -> Daemon (stdout):
     {"bereit": true}
     {"abgelegt": {"von": [AUSGABE, x, y], "nach": [AUSGABE, x, y]}}
     {"abbruch": GRUND}
+    {"leerlauf": true}            so lange keine Eingabe wie eingestellt
+    {"leerlauf_fehlt": true}      der Compositor bietet ext-idle-notify-v1 nicht an
 Liest nur Zahlen und Farben aus festem Format, führt nichts aus.
 """
 from __future__ import annotations
@@ -45,6 +51,11 @@ POINTER_RELEASE = 1
 EV_SEAT_CAPABILITIES = 0
 CAP_POINTER = 1
 EV_PTR_ENTER, EV_PTR_LEAVE, EV_PTR_MOTION, EV_PTR_BUTTON = 0, 1, 2, 3
+# ext_idle_notifier_v1 / ext_idle_notification_v1 (Leerlauf fürs automatische Sperren)
+IDLE_GET_NOTIFICATION = 1
+IDLE_NOTIFICATION_DESTROY = 0
+EV_IDLE_IDLED, EV_IDLE_RESUMED = 0, 1
+MAX_LEERLAUF = 24 * 3600
 
 
 # ----------------------------------------------------------------------------
@@ -355,6 +366,12 @@ class Ebene:
         self.fang_bis = 0.0
         self.von = None
         self.zeiger = None   # (flaeche, x, y)
+        try:
+            self.idle = self.c.bind("ext_idle_notifier_v1", 1)
+        except W.WaylandError:
+            self.idle = None
+        self.leerlauf_s = 0
+        self.leerlauf_obj = None
         self._sync_outputs()
 
     def melde(self, obj):
@@ -381,6 +398,28 @@ class Ebene:
                 self.c.handlers.pop(self.pointer, None)
                 self.pointer = None
                 self.zeiger = None
+
+    def _leerlauf(self, sekunden):
+        """Leerlauf-Meldung neu anlegen (alte Zeit verwerfen); 0 = keine."""
+        if sekunden == self.leerlauf_s:
+            return
+        self.leerlauf_s = sekunden
+        if self.leerlauf_obj is not None:
+            self.c.send(self.leerlauf_obj, IDLE_NOTIFICATION_DESTROY)
+            self.c.handlers.pop(self.leerlauf_obj, None)
+            self.leerlauf_obj = None
+        if sekunden <= 0:
+            return
+        if self.idle is None:
+            self.melde({"leerlauf_fehlt": True})
+            return
+        self.leerlauf_obj = self.c.new_id(self._on_leerlauf)
+        self.c.send(self.idle, IDLE_GET_NOTIFICATION,
+                    W.enc_uint(self.leerlauf_obj) + W.enc_uint(sekunden * 1000) + W.enc_uint(self.seat))
+
+    def _on_leerlauf(self, op, _r):
+        if op == EV_IDLE_IDLED:
+            self.melde({"leerlauf": True})
 
     def _flaeche_von_surface(self, sid):
         for f in self.flaechen.values():
@@ -473,6 +512,9 @@ class Ebene:
             for f in self.flaechen.values():
                 f.dirty = True
             self.pending = True
+            sek = self.bild.get("leerlauf", 0)
+            if isinstance(sek, int) and not isinstance(sek, bool) and 0 <= sek <= MAX_LEERLAUF:
+                self._leerlauf(sek)
         if msg.get("fangen") is True and not self.fangen:
             self._beginne()
 

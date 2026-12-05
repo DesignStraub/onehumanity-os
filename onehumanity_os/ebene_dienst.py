@@ -3,7 +3,7 @@
 Die Ebene ist ein eigener Prozess (Wayland-Client), außerhalb der Web-cgroup, ohne Netz-
 oder API-Zugang: sie spricht nur über ihre Standard-Ein- und -Ausgabe mit dem Daemon.
 Fällt sie aus, zeichnet Sway wieder den eckigen Rahmen (core.set_ebene(None)); höchstens
-3 Neustarts in 60 s.
+3 Neustarts in 60 s. Sie meldet auch den Leerlauf fürs automatische Sperren (core.on_leerlauf).
 """
 from __future__ import annotations
 
@@ -97,6 +97,10 @@ class EbeneDienst:
                 self._ablegen(msg["abgelegt"])
             elif "abbruch" in msg:
                 log.info("Ziehen abgebrochen: %s", str(msg["abbruch"])[:80])
+            elif msg.get("leerlauf") is True:
+                self.core.on_leerlauf()
+            elif msg.get("leerlauf_fehlt"):
+                log.warning("Automatisch sperren geht nicht: Sway bietet ext-idle-notify-v1 nicht an")
         code = p.wait()
         # Sway beendet (Sitzungsende): die Ebene endet mit, kein Rückfall, kein Neustart
         if self._stopping or self.core.shutting_down or not self.comp.running():
