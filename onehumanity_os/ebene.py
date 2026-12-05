@@ -17,8 +17,10 @@ Freie Felder ("plus" im Bild, auch der ganze leere Bildschirm): feiner Rand und 
 Felder fangen die Maus; darüber hebt sich das Feld wie eine Kachel (eigener Hand-Zeiger, kein Cursor-Thema
 nötig), ein Klick (Drücken und Loslassen im selben Feld) wird gemeldet – der Daemon öffnet dort die Suche.
 
-Außerdem misst sie den Leerlauf für das automatische Sperren (ext-idle-notify-v1): "leerlauf" im Bild ist die
-Zeit in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}.
+Außerdem misst sie den Leerlauf (ext-idle-notify-v1): "leerlauf" im Bild ist die Zeit bis zum automatischen
+Sperren in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}. Ebenso
+"dimmen" und "aus" (Bildschirm dimmen und ausschalten, S0): {"dimmen": true}, {"aus": true}, und die erste Eingabe
+danach meldet einmal {"wach": true}. Mit "gedimmt": true im Bild legt sie Schwarz (60 %) über ihr ganzes Bild.
 
 Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
   Daemon -> Ebene (stdin):
@@ -28,7 +30,8 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
-              "leerlauf": SEKUNDEN}}                                    (Koordinaten je Ausgabe)
+              "leerlauf": SEKUNDEN, "dimmen": SEKUNDEN, "aus": SEKUNDEN, "gedimmt": bool}}
+                                                                        (Koordinaten je Ausgabe)
     {"fangen": true}
   Ebene -> Daemon (stdout):
     {"bereit": true}
@@ -36,7 +39,8 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
     {"teilung": {"ausgabe": AUSGABE, "nr": i, "pos": EINHEIT, "stand": N}}   Griff losgelassen
     {"plus": {"ausgabe": AUSGABE, "x": x, "y": y}}                            Klick auf ein Plus
     {"abbruch": GRUND}
-    {"leerlauf": true}            so lange keine Eingabe wie eingestellt
+    {"leerlauf": true}            so lange keine Eingabe wie eingestellt (ebenso "dimmen", "aus")
+    {"wach": true}                erste Eingabe nach "dimmen" oder "aus"
     {"leerlauf_fehlt": true}      der Compositor bietet ext-idle-notify-v1 nicht an
 Liest nur Zahlen und Farben aus festem Format, führt nichts aus.
 """
@@ -113,6 +117,7 @@ IDLE_GET_NOTIFICATION = 1
 IDLE_NOTIFICATION_DESTROY = 0
 EV_IDLE_IDLED, EV_IDLE_RESUMED = 0, 1
 MAX_LEERLAUF = 24 * 3600
+DIMM_ALPHA = 0.6                # Deckkraft der dunklen Fläche beim Dimmen ohne Hintergrundbeleuchtung
 
 
 # ----------------------------------------------------------------------------
@@ -176,6 +181,16 @@ class Leinwand:
     def leeren(self):
         n = self.w * self.h * 4
         self.buf[self.off:self.off + n] = bytes(n)
+
+    def abdunkeln(self, alpha):
+        """Schwarz mit Deckkraft alpha über alles Vorhandene legen (vormultipliziertes "over"): Farbe × (1 − alpha),
+        Deckkraft alpha + Deckkraft × (1 − alpha). Je Kanal über eine Tabelle – schnell genug für den ganzen Schirm."""
+        k = 1.0 - max(0.0, min(1.0, alpha))
+        farbe = bytes(int(v * k + 0.5) for v in range(256))
+        deck = bytes(min(255, int(255 * (1.0 - k) + v * k + 0.5)) for v in range(256))
+        a, e = self.off, self.off + self.w * self.h * 4
+        for kanal, tabelle in ((0, farbe), (1, farbe), (2, farbe), (3, deck)):
+            self.buf[a + kanal:e:4] = bytes(self.buf[a + kanal:e:4]).translate(tabelle)
 
     def ecken(self, rect, radius, rgb):
         """Deckt die vier Ecken außerhalb des Radius in Hintergrundfarbe ab (innerhalb des Rechtecks)."""
@@ -371,6 +386,15 @@ def _plus(lw, f, radius, hell_bg, zustand=None):
 
 
 def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
+    """Malt den Zustand einer Ausgabe (_zeichne). Gedimmt (Leerlauf, S0, ohne Hintergrundbeleuchtung): dasselbe Bild
+    und Schwarz mit DIMM_ALPHA darüber – runde Ecken, Rahmen und Plus bleiben, nur dunkler. Die Eingabe-Region bleibt,
+    wie sie ist; die erste Eingabe hellt wieder auf."""
+    _zeichne(lw, bild, ausgabe, ziel, quelle, zug, hover, plus, ohne_plus)
+    if bild.get("gedimmt") is True:
+        lw.abdunkeln(DIMM_ALPHA)
+
+
+def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
     """Malt den Zustand einer Ausgabe. Beim Ziehen: ziel = Feld unter dem Zeiger,
     quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst).
     Aufteilung anpassen: zug = (nr, pixel) – Griff nr wird gerade dorthin gezogen; hover = nr unter dem Zeiger.
@@ -674,8 +698,12 @@ class Ebene:
             self.idle = self.c.bind("ext_idle_notifier_v1", 1)
         except W.WaylandError:
             self.idle = None
-        self.leerlauf_s = 0
-        self.leerlauf_obj = None
+        # Leerlauf-Meldungen (ext-idle-notify-v1): Name -> [Sekunden, Objekt]. "leerlauf" = automatisch sperren,
+        # "dimmen"/"aus" = Bildschirm dimmen und ausschalten (S0). Nach dimmen oder aus meldet die erste Eingabe
+        # einmal {"wach": true}.
+        self.meldungen = {}
+        self.schlaf = False
+        self._fehlt_gemeldet = False
         self._sync_outputs()
 
     def melde(self, obj):
@@ -703,27 +731,35 @@ class Ebene:
                 self.pointer = None
                 self.zeiger = None
 
-    def _leerlauf(self, sekunden):
-        """Leerlauf-Meldung neu anlegen (alte Zeit verwerfen); 0 = keine."""
-        if sekunden == self.leerlauf_s:
+    def _leerlauf(self, sekunden, name="leerlauf"):
+        """Leerlauf-Meldung `name` neu anlegen (alte Zeit verwerfen); 0 = keine."""
+        alt = self.meldungen.get(name, [0, None])
+        if sekunden == alt[0]:
             return
-        self.leerlauf_s = sekunden
-        if self.leerlauf_obj is not None:
-            self.c.send(self.leerlauf_obj, IDLE_NOTIFICATION_DESTROY)
-            self.c.handlers.pop(self.leerlauf_obj, None)
-            self.leerlauf_obj = None
+        if alt[1] is not None:
+            self.c.send(alt[1], IDLE_NOTIFICATION_DESTROY)
+            self.c.handlers.pop(alt[1], None)
+        self.meldungen[name] = [sekunden, None]
         if sekunden <= 0:
             return
         if self.idle is None:
-            self.melde({"leerlauf_fehlt": True})
+            if not self._fehlt_gemeldet:
+                self._fehlt_gemeldet = True
+                self.melde({"leerlauf_fehlt": True})
             return
-        self.leerlauf_obj = self.c.new_id(self._on_leerlauf)
+        obj = self.c.new_id(lambda op, _r: self._on_leerlauf(name, op))
+        self.meldungen[name][1] = obj
         self.c.send(self.idle, IDLE_GET_NOTIFICATION,
-                    W.enc_uint(self.leerlauf_obj) + W.enc_uint(sekunden * 1000) + W.enc_uint(self.seat))
+                    W.enc_uint(obj) + W.enc_uint(sekunden * 1000) + W.enc_uint(self.seat))
 
-    def _on_leerlauf(self, op, _r):
+    def _on_leerlauf(self, name, op):
         if op == EV_IDLE_IDLED:
-            self.melde({"leerlauf": True})
+            self.melde({name: True})
+            if name in ("dimmen", "aus"):
+                self.schlaf = True
+        elif op == EV_IDLE_RESUMED and name in ("dimmen", "aus") and self.schlaf:
+            self.schlaf = False
+            self.melde({"wach": True})
 
     def _flaeche_von_surface(self, sid):
         for f in self.flaechen.values():
@@ -992,9 +1028,10 @@ class Ebene:
                 f.dirty = True
             self._neues_bild()
             self.pending = True
-            sek = self.bild.get("leerlauf", 0)
-            if isinstance(sek, int) and not isinstance(sek, bool) and 0 <= sek <= MAX_LEERLAUF:
-                self._leerlauf(sek)
+            for name in ("leerlauf", "dimmen", "aus"):
+                sek = self.bild.get(name, 0)
+                if isinstance(sek, int) and not isinstance(sek, bool) and 0 <= sek <= MAX_LEERLAUF:
+                    self._leerlauf(sek, name)
         if msg.get("fangen") is True and not self.fangen:
             self._beginne()
 

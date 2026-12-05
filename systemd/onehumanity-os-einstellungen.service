@@ -28,8 +28,8 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
-# Schreiben nur: Helligkeit (sysfs) und die Netz-Dateien von iwd
-ReadWritePaths=-/sys/class/backlight -/sys/devices -/var/lib/iwd
+# Schreiben nur: Helligkeit und Energieprofil (sysfs: platform_profile, cpufreq) und die Netz-Dateien von iwd
+ReadWritePaths=-/sys/class/backlight -/sys/devices -/sys/firmware/acpi -/var/lib/iwd
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
 # CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.

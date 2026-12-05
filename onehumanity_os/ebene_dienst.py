@@ -106,6 +106,12 @@ class EbeneDienst:
                 log.info("Ziehen abgebrochen: %s", str(msg["abbruch"])[:80])
             elif msg.get("leerlauf") is True:
                 self.core.on_leerlauf()
+            elif msg.get("dimmen") is True:
+                self.core.on_dimmen()
+            elif msg.get("aus") is True:
+                self.core.on_aus()
+            elif msg.get("wach") is True:
+                self.core.on_wach()
             elif msg.get("leerlauf_fehlt"):
                 log.warning("Automatisch sperren geht nicht: Sway bietet ext-idle-notify-v1 nicht an")
         code = p.wait()

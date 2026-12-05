@@ -70,6 +70,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_g2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_werbeblocker.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_sperre.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s0.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_cache.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_aufteilung.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_einrichtung.py

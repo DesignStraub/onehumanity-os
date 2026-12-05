@@ -347,6 +347,15 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("wlan.trennen", "Trennt die WLAN-Verbindung.", [], lambda: ein().geraet("wlan.trennen"))
     reg.register("energie.neustart", "Startet das Gerät neu.", [], lambda: ein().dienst("energie.neustart"))
     reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
+    from .einstellungen import ENERGIE_PROFILE, BILDSCHIRM_AUS_MINUTEN
+    reg.register("energieprofil.setzen", "Wählt das Energieprofil (nur wenn das Gerät eines anbietet).",
+                 [Param("profil", "wahl", "Energieprofil", werte=[p for p, _ in ENERGIE_PROFILE])],
+                 lambda profil: ein().energieprofil_setzen(profil))
+    reg.register("bildschirm.automatisch", "Schaltet den Bildschirm nach so vielen Minuten ohne Eingabe aus "
+                 "(0 = nie); nach der Hälfte der Zeit wird er dunkler.",
+                 [Param("minuten", "zahl", "Minuten: %s" % ", ".join(map(str, BILDSCHIRM_AUS_MINUTEN)), min=0,
+                        max=max(BILDSCHIRM_AUS_MINUTEN))],
+                 lambda minuten: ein().bildschirm_aus_setzen(minuten))
     reg.register("suchmaschine.setzen", "Wählt die Suchmaschine für „Im Web suchen“.",
                  [Param("name", "wahl", "Suchmaschine", werte=list(suche.SUCHMASCHINEN))],
                  lambda name: ein().suchmaschine_setzen(name))

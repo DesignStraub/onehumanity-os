@@ -75,6 +75,99 @@ class Helligkeit(unittest.TestCase):
             E.Helligkeit(os.path.join(tmp, "fehlt")).status()
 
 
+class Profil(unittest.TestCase):
+    """Energie-Profil (S0) mit nachgebauten sysfs-Bäumen."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.acpi = os.path.join(self.tmp, "acpi")
+        self.cpufreq = os.path.join(self.tmp, "cpufreq")
+        os.makedirs(self.acpi)
+        os.makedirs(self.cpufreq)
+        self.p = E.Profil(self.acpi, self.cpufreq)
+
+    def schreibe(self, pfad, text):
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        with open(pfad, "w") as f:
+            f.write(text + "\n")
+
+    def lies(self, pfad):
+        with open(pfad) as f:
+            return f.read().strip()
+
+    def policies(self, datei, angebot_datei, wert, angebot, n=2):
+        for i in range(n):
+            o = os.path.join(self.cpufreq, "policy%d" % i)
+            self.schreibe(os.path.join(o, datei), wert)
+            self.schreibe(os.path.join(o, angebot_datei), angebot)
+
+    def test_ohne_quelle_nicht_verfuegbar(self):
+        with self.assertRaises(E.Fehler) as cm:
+            self.p.status()
+        self.assertEqual(cm.exception.code, "not_available")
+        with self.assertRaises(E.Fehler):
+            self.p.setzen("sparen")
+
+    def test_platform_profile(self):
+        self.schreibe(os.path.join(self.acpi, "platform_profile"), "balanced")
+        self.schreibe(os.path.join(self.acpi, "platform_profile_choices"), "low-power balanced performance")
+        self.assertEqual(self.p.status(), {"profil": "ausgeglichen", "quelle": "platform_profile", "wert": "balanced",
+                                           "profile": ["sparen", "ausgeglichen", "leistung"]})
+        self.assertEqual(self.p.setzen("sparen")["profil"], "sparen")
+        self.assertEqual(self.lies(os.path.join(self.acpi, "platform_profile")), "low-power")
+
+    def test_platform_profile_vor_cpu(self):
+        self.schreibe(os.path.join(self.acpi, "platform_profile"), "quiet")
+        self.schreibe(os.path.join(self.acpi, "platform_profile_choices"), "quiet balanced performance")
+        self.policies("scaling_governor", "scaling_available_governors", "schedutil", "powersave schedutil")
+        st = self.p.status()
+        self.assertEqual((st["quelle"], st["profil"]), ("platform_profile", "sparen"))   # quiet zählt als Sparen
+        self.p.setzen("leistung")
+        self.assertEqual(self.lies(os.path.join(self.cpufreq, "policy0", "scaling_governor")), "schedutil")  # unberührt
+
+    def test_epp_alle_policies(self):
+        self.policies("energy_performance_preference", "energy_performance_available_preferences",
+                      "balance_performance", "default performance balance_performance balance_power power")
+        self.assertEqual(self.p.status()["quelle"], "cpu_epp")
+        self.p.setzen("leistung")
+        for i in range(2):
+            self.assertEqual(self.lies(os.path.join(self.cpufreq, "policy%d" % i,
+                                                    "energy_performance_preference")), "performance")
+
+    def test_governor_nur_angebotene_werte(self):
+        self.policies("scaling_governor", "scaling_available_governors", "ondemand", "ondemand performance")
+        st = self.p.status()
+        self.assertEqual((st["quelle"], st["profil"], st["profile"]), ("cpu_governor", "ausgeglichen",
+                                                                       ["ausgeglichen", "leistung"]))
+        with self.assertRaises(E.Fehler) as cm:
+            self.p.setzen("sparen")                         # powersave bietet das Gerät nicht an
+        self.assertEqual(cm.exception.code, "not_available")
+        self.assertEqual(self.lies(os.path.join(self.cpufreq, "policy0", "scaling_governor")), "ondemand")
+
+    def test_angebot_muss_bei_allen_policies_stehen(self):
+        self.policies("scaling_governor", "scaling_available_governors", "schedutil", "powersave schedutil", n=1)
+        o = os.path.join(self.cpufreq, "policy4")
+        self.schreibe(os.path.join(o, "scaling_governor"), "schedutil")
+        self.schreibe(os.path.join(o, "scaling_available_governors"), "schedutil performance")
+        self.assertEqual(self.p.status()["profile"], ["ausgeglichen"])
+
+    def test_falsche_werte(self):
+        self.schreibe(os.path.join(self.acpi, "platform_profile"), "balanced")
+        self.schreibe(os.path.join(self.acpi, "platform_profile_choices"), "balanced ; rm -rf / PERFORMANCE")
+        self.assertEqual(self.p.status()["profile"], ["ausgeglichen"])  # nur saubere Wörter zählen
+        for falsch in ("turbo", "", None, 1, ["sparen"]):
+            with self.assertRaises(E.Fehler) as cm:
+                self.p.setzen(falsch)
+            self.assertEqual(cm.exception.code, "bad_params")
+
+    def test_fremde_ordner_zaehlen_nicht(self):
+        self.policies("scaling_governor", "scaling_available_governors", "powersave", "powersave performance", n=1)
+        self.schreibe(os.path.join(self.cpufreq, "boost"), "1")
+        self.schreibe(os.path.join(self.cpufreq, "policy0x", "scaling_governor"), "x")
+        self.assertEqual(self.p.status()["profil"], "sparen")
+
+
 class Wlan(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -126,7 +219,14 @@ class Dienst(unittest.TestCase):
         self.energie = Aufrufe({})
         self.d = E.Dienst(ton=E.Ton(run=Aufrufe({}), asound="/gibt/es/nicht"), helligkeit=E.Helligkeit("/gibt/es/nicht"),
                           wlan=E.Wlan(iwctl="/gibt/es/nicht"), energie=E.Energie(run=self.energie),
-                          bluetooth=E.Bluetooth(run=Aufrufe({}), sysfs="/gibt/es/nicht"))
+                          bluetooth=E.Bluetooth(run=Aufrufe({}), sysfs="/gibt/es/nicht"),
+                          profil=E.Profil("/gibt/es/nicht", "/gibt/es/nicht"))
+
+    def test_energie_profil_befehl(self):
+        out = self.d.ausfuehren({"befehl": "energie.profil", "args": {"profil": "sparen"}})
+        self.assertEqual((out["ok"], out["code"]), (False, "not_available"))
+        out = self.d.ausfuehren({"befehl": "energie.profil", "args": {"profil": "sparen", "wert": "performance"}})
+        self.assertEqual((out["ok"], out["code"]), (False, "bad_params"))   # keine freien sysfs-Werte
 
     def test_nur_feste_befehle(self):
         for anfrage in (None, [], {"befehl": "rm -rf /"}, {"befehl": "status", "x": 1},
@@ -139,7 +239,8 @@ class Dienst(unittest.TestCase):
         out = self.d.ausfuehren({"befehl": "status"})
         self.assertTrue(out["ok"])
         self.assertEqual({k: v["verfuegbar"] for k, v in out["ergebnis"].items()},
-                         {"ton": False, "helligkeit": False, "wlan": False, "zeit": True, "bluetooth": False})
+                         {"ton": False, "helligkeit": False, "wlan": False, "zeit": True, "bluetooth": False,
+                          "profil": False})
 
     def test_energie_ruft_systemctl(self):
         self.assertTrue(self.d.ausfuehren({"befehl": "energie.neustart"})["ok"])

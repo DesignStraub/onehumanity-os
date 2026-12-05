@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import socket
@@ -20,6 +21,8 @@ from . import leiste as LEISTE
 from . import suche
 from .core import ApiError
 from .einstellungen_dienst import UTC_NAMEN
+
+log = logging.getLogger("onehumanity_os.einstellungen")
 
 DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 _CODES = {"not_available": 409, "bad_params": 400, "unknown_command": 400, "bad_request": 400,
@@ -42,7 +45,13 @@ TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (�
 # Sprache der Oberfläche (Leiste, Seiten des Daemons; shell/texte.js). Standard: Deutsch.
 SPRACHEN = [("de", "Deutsch"), ("en", "English")]
 STANDARD_SPRACHE = "de"
-SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache", "browser_cache")
+SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache", "browser_cache",
+              "energie_profil", "bildschirm_aus")
+# Energie (S0 aus Stromsparen): Profil wie im Einstellungs-Dienst; Bildschirm aus nach … Minuten (0 = nie),
+# gedimmt wird nach der halben Zeit.
+ENERGIE_PROFILE = [("sparen", "Sparen"), ("ausgeglichen", "Ausgeglichen"), ("leistung", "Leistung")]
+BILDSCHIRM_AUS_MINUTEN = (0, 1, 2, 5, 10, 15, 30)
+STANDARD_BILDSCHIRM_AUS = 10
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
 BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
@@ -69,6 +78,11 @@ def pruefe(obj):
         raise ValueError("abstand: Zahl erwartet")
     if "browser_cache" in obj and not isinstance(obj["browser_cache"], bool):
         raise ValueError("browser_cache: true oder false erwartet")
+    if "energie_profil" in obj and obj["energie_profil"] not in dict(ENERGIE_PROFILE):
+        raise ValueError("energie_profil: sparen, ausgeglichen oder leistung")
+    if "bildschirm_aus" in obj and (isinstance(obj["bildschirm_aus"], bool) or
+                                    obj["bildschirm_aus"] not in BILDSCHIRM_AUS_MINUTEN):
+        raise ValueError("bildschirm_aus: eine von %s Minuten" % (BILDSCHIRM_AUS_MINUTEN,))
     aus = dict(obj)
     if "leiste" in obj:
         aus["leiste"] = LEISTE.pruefe(obj["leiste"])
@@ -188,6 +202,11 @@ class Einstellungen:
         # Sprung in einen Bereich der Kachel (Klick auf ein Symbol der Leiste): Nummer + Name, Long-Poll der Seite
         self._bereich = (0, None)
         self._bereich_cond = threading.Condition()
+        # Dimmen (S0): Hintergrundbeleuchtung da? (erst nach der ersten Antwort des Dienstes bekannt)
+        self._hellig_da = False
+        self._dimm_soll = False      # gewünscht: gedimmt? Der Thread setzt immer den neuesten Wunsch um.
+        self._vor_dimmen = None      # Helligkeit vor dem Dimmen (None = nicht gedimmt)
+        self._dimm_lock = threading.Lock()
 
     @property
     def suchmaschine(self):
@@ -252,6 +271,83 @@ class Einstellungen:
             self.core.set_darstellung(w.get("hintergrund"), w.get("akzent"), w.get("abstand"))
         if "tastatur" in w:
             self.core.comp.set_keyboard(w["tastatur"])
+        self.core.bildschirm_aus_setzen(60 * self.bildschirm_aus)
+        self.core.helligkeit_dimmen = self.helligkeit_dimmen
+        threading.Thread(target=self._start_energie, name="energie", daemon=True).start()
+
+    def _start_energie(self):
+        self._dimmen_vorbereiten()
+        if "energie_profil" in self.werte:
+            self._profil_anwenden()
+
+    # --- Dimmen über die Hintergrundbeleuchtung (S0); ohne sie dimmt die Ebene mit einer Fläche ----------
+    def _dimmen_vorbereiten(self, versuche=6, pause=5.0):
+        for i in range(versuche):
+            try:
+                st = self.dienst("status").get("helligkeit") or {}
+                self._hellig_da = bool(st.get("verfuegbar"))
+                return
+            except ApiError:
+                time.sleep(pause)
+
+    def helligkeit_dimmen(self, an):
+        """Haken für den Kern (on_dimmen, wach): True, wenn die Hintergrundbeleuchtung das Dimmen übernimmt.
+        Kehrt sofort zurück (der Kern hält dabei sein Lock); den Dienst fragt ein eigener Thread. Der setzt den
+        zuletzt gewünschten Zustand um: Kommen Dimmen und Wecken fast gleichzeitig, bleibt es nicht dunkel, egal
+        welcher Thread zuerst läuft."""
+        if not self._hellig_da:
+            return False
+        self._dimm_soll = bool(an)
+        threading.Thread(target=self._dimmen, name="dimmen", daemon=True).start()
+        return True
+
+    def _dimmen(self, an=None):
+        with self._dimm_lock:
+            if an is not None:
+                self._dimm_soll = bool(an)
+            try:
+                if self._dimm_soll and self._vor_dimmen is None:
+                    jetzt = int(self.dienst("status")["helligkeit"]["prozent"])
+                    self.dienst("helligkeit.setzen", {"prozent": max(5, jetzt * 3 // 10)})
+                    self._vor_dimmen = jetzt
+                elif not self._dimm_soll and self._vor_dimmen is not None:
+                    self.dienst("helligkeit.setzen", {"prozent": self._vor_dimmen})
+                    self._vor_dimmen = None
+            except (ApiError, KeyError, TypeError, ValueError) as e:
+                log.warning("Dimmen über die Hintergrundbeleuchtung: %s", e)
+
+    def _profil_anwenden(self, versuche=6, pause=5.0):
+        """Gespeichertes Energie-Profil nach dem Start setzen (sysfs vergisst es beim Neustart). Der Einstellungs-
+        Dienst startet unabhängig vom Daemon: bis zu versuche-mal warten. Ohne Profil auf dem Gerät: nichts."""
+        for i in range(versuche):
+            try:
+                self.dienst("energie.profil", {"profil": self.werte["energie_profil"]})
+                return
+            except ApiError as e:
+                if e.code != "service_unavailable":
+                    if e.code != "not_available":
+                        log.warning("Energie-Profil nicht gesetzt: %s", e.message)
+                    return
+            time.sleep(pause)
+        log.warning("Energie-Profil nicht gesetzt: Einstellungs-Dienst nicht erreichbar")
+
+    @property
+    def bildschirm_aus(self):
+        return self.werte.get("bildschirm_aus", STANDARD_BILDSCHIRM_AUS)
+
+    def energieprofil_setzen(self, profil):
+        if profil not in dict(ENERGIE_PROFILE):
+            raise ApiError(400, "bad_params", "profil: sparen, ausgeglichen oder leistung")
+        erg = self.dienst("energie.profil", {"profil": profil})
+        self._setzen({"energie_profil": profil})
+        return erg
+
+    def bildschirm_aus_setzen(self, minuten):
+        if isinstance(minuten, bool) or minuten not in BILDSCHIRM_AUS_MINUTEN:
+            raise ApiError(400, "bad_params", "minuten: eine von %s" % (BILDSCHIRM_AUS_MINUTEN,))
+        self._setzen({"bildschirm_aus": minuten})
+        self.core.bildschirm_aus_setzen(60 * minuten)
+        return {"bildschirm_aus": minuten}
 
     def suchmaschine_setzen(self, name):
         if name not in suche.SUCHMASCHINEN:
@@ -419,4 +515,6 @@ class Einstellungen:
                 "leiste": dict(self.leiste(), **LEISTE.katalog()),
                 "geraete_status": self.geraete.wert(),
                 "cache": self.cache_zustand(),
+                "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),
+                "bildschirm_aus": self.bildschirm_aus, "bildschirm_aus_minuten": list(BILDSCHIRM_AUS_MINUTEN),
                 "system": system_info()}

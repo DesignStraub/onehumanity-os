@@ -63,6 +63,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **App-Store (A1–A7): kein neues Paket.** Laden von GitHub mit `http.client` und `ssl` aus der Standardbibliothek (`github.py`), Prüfen und Entpacken mit `zipfile`, `zlib`, `hashlib` und `xml.parsers.expat` (`apppaket.py`). Installierte Apps laufen in `cog` über dessen eigenes URL-Schema (`--dir-handler`) – kein App-Server; den Inhaltsfilter (`--content-filter`) übersetzt WPE WebKit selbst. Die Netzsperre des Daemons (A4) nutzt ein zweites Mal `dnsmasq-base` (siehe oben). In der VM geprüft: `cog` 0.18.5-1+b1, `libwpewebkit-2.0-1` 2.48.3-1.
 
+**Stromsparen S0 (Energieprofil, Bildschirm dimmen und aus): kein neues Paket.** Profile schreibt der Einstellungs-Dienst direkt in sysfs (`platform_profile`, sonst cpufreq) – kein `power-profiles-daemon` (eigener Dienst mit D-Bus), kein `cpupower`. Den Leerlauf meldet Sway über `ext-idle-notify-v1` an die eigene System-Ebene, die auch die dunkle Fläche zeichnet; ausgeschaltet wird über Sway-IPC (`output * power off`) – kein `swayidle`, kein `brightnessctl`.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet

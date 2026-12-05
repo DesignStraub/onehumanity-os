@@ -62,6 +62,10 @@ class Compositor:
         """Tastaturbelegung (xkb-Name aus einer festen Liste, geprüft)."""
         pass
 
+    def bildschirme_an(self, an):
+        """Alle Ausgaben ein- oder ausschalten (Leerlauf, S0); die Anordnung bleibt."""
+        pass
+
     def running(self):
         """Läuft der Compositor noch?"""
         return True

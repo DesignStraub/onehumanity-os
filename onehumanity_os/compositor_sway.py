@@ -146,6 +146,9 @@ class SwayCompositor(Compositor):
             raise ValueError("ungültige Tastaturbelegung")
         self.ipc.command("input type:keyboard xkb_layout %s" % layout)
 
+    def bildschirme_an(self, an):
+        self.ipc.command("output * power %s" % ("on" if an else "off"))
+
     def running(self):
         return self.proc is not None and self.proc.poll() is None
 

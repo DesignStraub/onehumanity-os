@@ -30,12 +30,16 @@ class FakeComp(Compositor):
         self.closed = []
         self.appearance = None
         self.keyboard = None
+        self.power = []      # bildschirme_an(True/False), in Reihenfolge
 
     def set_appearance(self, bg, akzent):
         self.appearance = (bg, akzent)
 
     def set_keyboard(self, layout):
         self.keyboard = layout
+
+    def bildschirme_an(self, an):
+        self.power.append(an)
 
     def outputs(self):
         return sorted(self._outputs, key=lambda o: (o.x, o.y))

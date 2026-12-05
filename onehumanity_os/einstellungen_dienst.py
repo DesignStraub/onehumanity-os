@@ -11,7 +11,8 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
   Ton         ALSA über amixer (alsa-utils). In der VM mit QEMU-HDA-Karte geprüft.
   Helligkeit  /sys/class/backlight. In der VM gibt es keine – auf echter Hardware UNGETESTET.
   WLAN        iwd (iwctl, Netz-Dateien in /var/lib/iwd). In der VM kein WLAN – UNGETESTET.
-  Energie     systemctl reboot / poweroff.
+  Energie     systemctl reboot / poweroff. Profil (Sparen/Ausgeglichen/Leistung) über sysfs: ACPI platform_profile,
+              sonst energy_performance_preference, sonst scaling_governor. In der VM nichts davon – UNGETESTET.
   Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
 """
@@ -150,6 +151,89 @@ class Helligkeit:
         wert = max(1, round(mx * max(5, _prozent(prozent)) / 100))
         with open(os.path.join(g, "brightness"), "w") as f:
             f.write(str(wert))
+        return self.status()
+
+
+# --- Energie-Profil (sysfs, ohne power-profiles-daemon) -----------------------------
+PROFILE = ("sparen", "ausgeglichen", "leistung")
+_SYSFS_WORT = re.compile(r"^[a-z_-]{1,32}$")
+_POLICY = re.compile(r"^policy\d{1,4}$")
+
+
+class Profil:
+    """Energie-Profil über feste sysfs-Dateien. Erste passende Quelle gewinnt:
+    1. ACPI platform_profile (Laptops; Werte aus platform_profile_choices),
+    2. energy_performance_preference aller CPU-Policies (intel_pstate/amd-pstate im aktiven Modus),
+    3. scaling_governor aller CPU-Policies (z. B. Raspberry Pi).
+    Je Profil eine Liste möglicher Werte; genommen wird der erste, den das Gerät anbietet. Auf echter Hardware
+    UNGETESTET (die VM hat keine dieser Dateien)."""
+    # (Quelle, Datei, Datei mit den angebotenen Werten, Werte je Profil)
+    QUELLEN = (
+        ("platform_profile", "platform_profile", "platform_profile_choices",
+         (("low-power", "quiet", "cool"), ("balanced",), ("performance", "balanced-performance"))),
+        ("cpu_epp", "energy_performance_preference", "energy_performance_available_preferences",
+         (("power", "balance_power"), ("balance_performance", "default"), ("performance",))),
+        ("cpu_governor", "scaling_governor", "scaling_available_governors",
+         (("powersave",), ("schedutil", "ondemand"), ("performance",))),
+    )
+
+    def __init__(self, acpi="/sys/firmware/acpi", cpufreq="/sys/devices/system/cpu/cpufreq"):
+        self.acpi = acpi
+        self.cpufreq = cpufreq
+
+    @staticmethod
+    def _woerter(pfad):
+        with open(pfad) as f:
+            return [w for w in f.read(1024).split() if _SYSFS_WORT.match(w)]
+
+    def _ordner(self, quelle):
+        if quelle == "platform_profile":
+            return [self.acpi]
+        try:
+            namen = sorted(n for n in os.listdir(self.cpufreq) if _POLICY.match(n))
+        except OSError:
+            namen = []
+        return [os.path.join(self.cpufreq, n) for n in namen]
+
+    def _quelle(self):
+        """(Quelle, Dateien, angebotene Werte, Werte je Profil) der ersten vorhandenen Quelle."""
+        for quelle, datei, angebot, werte in self.QUELLEN:
+            ordner = self._ordner(quelle)
+            if not ordner or not all(os.path.isfile(os.path.join(o, datei)) and
+                                     os.path.isfile(os.path.join(o, angebot)) for o in ordner):
+                continue
+            # Nur Werte, die alle Policies anbieten
+            gemeinsam = None
+            for o in ordner:
+                w = set(self._woerter(os.path.join(o, angebot)))
+                gemeinsam = w if gemeinsam is None else gemeinsam & w
+            return quelle, [os.path.join(o, datei) for o in ordner], gemeinsam or set(), werte
+        raise nicht_verfuegbar("Energie-Profil")
+
+    @staticmethod
+    def _wert(werte, profil, angebot):
+        for w in werte[PROFILE.index(profil)]:
+            if w in angebot:
+                return w
+        return None
+
+    def status(self):
+        quelle, dateien, angebot, werte = self._quelle()
+        aktuell = (self._woerter(dateien[0]) or [""])[0]
+        profil = next((p for i, p in enumerate(PROFILE) if aktuell in werte[i]), None)
+        return {"profil": profil, "quelle": quelle, "wert": aktuell,
+                "profile": [p for p in PROFILE if self._wert(werte, p, angebot)]}
+
+    def setzen(self, profil):
+        if profil not in PROFILE:
+            raise Fehler("bad_params", "profil: sparen, ausgeglichen oder leistung")
+        quelle, dateien, angebot, werte = self._quelle()
+        wert = self._wert(werte, profil, angebot)
+        if wert is None:
+            raise Fehler("not_available", "Profil %s bietet dieses Gerät nicht an" % profil)
+        for d in dateien:
+            with open(d, "w") as f:
+                f.write(wert)
         return self.status()
 
 
@@ -476,12 +560,13 @@ class Zeit:
 # --- Befehle ----------------------------------------------------------------------
 class Dienst:
     def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None,
-                 bluetooth=None):
+                 bluetooth=None, profil=None):
         self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
         self.wlan = wlan or Wlan()
         self.energie = energie or Energie()
+        self.profil = profil or Profil()
         self.startbild = startbild or Startbild()
         self.bluetooth = bluetooth or Bluetooth()
         self._lock = threading.Lock()
@@ -497,6 +582,7 @@ class Dienst:
             "wlan.trennen": ((), lambda d: self.wlan.trennen()),
             "energie.neustart": ((), lambda d: self.energie.neustart()),
             "energie.ausschalten": ((), lambda d: self.energie.ausschalten()),
+            "energie.profil": (("profil",), lambda d: self.profil.setzen(d.get("profil"))),
             "zeit.zone": (("zone",), lambda d: self.zeit.zone(d.get("zone"))),
             "zeit.synchronisieren": ((), lambda d: self.zeit.synchronisieren()),
             "startbild.ende": ((), lambda d: self.startbild.ende()),
@@ -511,7 +597,7 @@ class Dienst:
     def status(self):
         out = {}
         for name, teil in (("ton", self.ton), ("helligkeit", self.helligkeit), ("wlan", self.wlan),
-                           ("zeit", self.zeit), ("bluetooth", self.bluetooth)):
+                           ("zeit", self.zeit), ("bluetooth", self.bluetooth), ("profil", self.profil)):
             try:
                 out[name] = dict(teil.status(), verfuegbar=True)
             except Fehler as e:

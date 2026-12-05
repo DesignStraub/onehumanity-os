@@ -73,6 +73,9 @@
     "energie.neustart": "Neu starten", "energie.aus": "Ausschalten", "energie.wirklich_neu": "Wirklich neu starten?",
     "energie.wirklich_aus": "Wirklich ausschalten?", "energie.laedt": "Lädt", "energie.voll": "Voll geladen",
     "energie.netzteil": "Am Netzteil", "energie.entlaedt": "Läuft mit Akku", "energie.niedrig": "Bald aufladen",
+    "energie.bildschirm": "Bildschirm aus", "energie.bildschirm_text": "nach so vielen Minuten ohne Eingabe, vorher wird er dunkler",
+    "energie.profil": "Energieprofil", "energie.profil_text": "Sparen schont den Akku, Leistung macht das Gerät schneller",
+    "energie.p.sparen": "Sparen", "energie.p.ausgeglichen": "Ausgeglichen", "energie.p.leistung": "Leistung",
     "sprache.text": "Sprache, Tastatur, Zeitzone und Uhrzeit", "sprache.sprache": "Sprache",
     "sprache.tastatur": "Tastatur", "sprache.zeitzone": "Zeitzone", "sprache.uhrzeit": "Uhrzeit aus dem Netz",
     "sprache.abgleichen": "Jetzt abgleichen", "sprache.synchron": "Automatisch – mit dem Netz abgeglichen",
@@ -157,6 +160,9 @@
     "energie.neustart": "Restart", "energie.aus": "Shut down", "energie.wirklich_neu": "Really restart?",
     "energie.wirklich_aus": "Really shut down?", "energie.laedt": "Charging", "energie.voll": "Fully charged",
     "energie.netzteil": "Plugged in", "energie.entlaedt": "On battery", "energie.niedrig": "Charge soon",
+    "energie.bildschirm": "Screen off", "energie.bildschirm_text": "after this many minutes without input, dims first",
+    "energie.profil": "Power mode", "energie.profil_text": "Saver spares the battery, Performance makes the device faster",
+    "energie.p.sparen": "Saver", "energie.p.ausgeglichen": "Balanced", "energie.p.leistung": "Performance",
     "sprache.text": "Language, keyboard, time zone and time", "sprache.sprache": "Language",
     "sprache.tastatur": "Keyboard", "sprache.zeitzone": "Time zone", "sprache.uhrzeit": "Time from the network",
     "sprache.abgleichen": "Sync now", "sprache.synchron": "Automatic – synced with the network",
@@ -204,7 +210,8 @@
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit background colour color accent focus gap brightness",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
     sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
-    energie: "energie akku batterie neustart ausschalten power battery restart shut down",
+    energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen leistung " +
+      "power battery restart shut down screen off dim mode saver performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
     info: "info system gerät speicher kernel version updates about device memory storage",
@@ -780,6 +787,16 @@
 
   // --- Energie -------------------------------------------------------------------------
   function renderEnergie(z) {
+    knopfgruppe("bildschirm-aus", (z.bildschirm_aus_minuten || []).map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
+      z.bildschirm_aus, textknopf, (e) => tun(() => befehl("bildschirm.automatisch", { minuten: e.wert }), T("energie.bildschirm") + ": " + e.titel));
+    // Energieprofil nur, wenn das Gerät mindestens zwei anbietet (platform_profile, EPP oder Governor)
+    const p = (z.geraete || {}).profil || {};
+    const angebot = p.verfuegbar ? (p.profile || []) : [];
+    $("z-profil").hidden = angebot.length < 2;
+    if (angebot.length >= 2) {
+      knopfgruppe("energie-profil", angebot.map((n) => ({ wert: n, titel: T("energie.p." + n) })),
+        p.profil, textknopf, (e) => tun(() => befehl("energieprofil.setzen", { profil: e.wert }), T("energie.profil") + ": " + e.titel));
+    }
     const a = (z.geraete_status || {}).akku || {};
     $("g-akku").hidden = !a.verfuegbar;
     $("st-energie").textContent = a.verfuegbar ? a.prozent + " %" : "";

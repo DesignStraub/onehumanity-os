@@ -162,6 +162,15 @@ class Core(EventHandler):
         self.gesperrt = False
         self.sperre_seq = 0          # zählt Sperren und Entsperren (die Sperr-Seite wartet darauf)
         self.auto_sperre_s = 0       # automatisch sperren nach so vielen Sekunden ohne Eingabe (0 = nie; Ebene meldet)
+        # Bildschirm aus nach so vielen Sekunden ohne Eingabe (0 = nie), gedimmt nach der Hälfte (S0, Stromsparen).
+        # Die Ebene misst den Leerlauf und meldet dimmen, aus und wach. Gedimmt wird über die Hintergrund-
+        # beleuchtung (Haken helligkeit_dimmen, gesetzt von den Einstellungen) oder, ohne sie, als dunkle Fläche
+        # der Ebene, durch die Eingaben gehen.
+        self.bildschirm_aus_s = 0
+        self.gedimmt = False             # Leerlauf: gedimmt
+        self.dimm_flaeche = False        # ... und zwar mit der Fläche der Ebene (sonst Hintergrundbeleuchtung)
+        self.bildschirm_dunkel = False   # Leerlauf: Ausgaben aus
+        self.helligkeit_dimmen = None    # callable(an) -> True, wenn die Hintergrundbeleuchtung gedimmt hat
         # Einrichtung beim ersten Start (Schritt 10): Solange sie läuft, verdeckt ihre Seite alles wie die
         # Sperr-Seite ("Vorhang", siehe _vorhang). Sperren geht vor; nach dem Entsperren geht sie weiter.
         self.einrichtung_url = einrichtung_url
@@ -208,8 +217,10 @@ class Core(EventHandler):
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
             if self._vorhang_zu():
                 ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": [], "plus": []}
+        aus = self.bildschirm_aus_s
         return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben,
-                "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0}
+                "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0,
+                "dimmen": aus // 2 if aus else 0, "aus": aus, "gedimmt": self.gedimmt and self.dimm_flaeche}
 
     def _griffe(self, o):
         """Griffe des Entwurfs in Ausgabe-Koordinaten (gemerkt, bis sich Entwurf, Fläche oder Abstand ändern)."""
@@ -235,6 +246,8 @@ class Core(EventHandler):
                 return
             self.ebene = ebene
             self._ebene_last = None
+            # Eine neue Ebene kennt den alten Leerlauf nicht und meldete "wach" nie: lieber gleich aufwachen
+            self._wach()
             rahmen = ebene is None
             if rahmen != self.rahmen:
                 self.rahmen = rahmen
@@ -1707,6 +1720,67 @@ class Core(EventHandler):
         with self.lock:
             self.auto_sperre_s = int(sekunden)
             self._ebene_senden()
+
+    # --- Bildschirm dimmen und ausschalten (S0) ------------------------------------------------------------
+    def bildschirm_aus_setzen(self, sekunden):
+        """Bildschirm aus nach `sekunden` ohne Eingabe (0 = nie), gedimmt nach der halben Zeit."""
+        with self.lock:
+            self.bildschirm_aus_s = max(0, int(sekunden))
+            self._wach()
+            self._ebene_senden()
+
+    def on_dimmen(self):
+        """Die Ebene meldet: die halbe Zeit ohne Eingabe ist um."""
+        with self.lock:
+            if not self.bildschirm_aus_s or self.gedimmt or self.shutting_down:
+                return
+            self.gedimmt = True
+            hw = False
+            if self.helligkeit_dimmen is not None:
+                try:
+                    hw = bool(self.helligkeit_dimmen(True))
+                except Exception as e:     # Dienst weg o. Ä.: dann eben die Fläche
+                    log.warning("Hintergrundbeleuchtung nicht gedimmt: %s", e)
+            self.dimm_flaeche = not hw
+            log.info("Bildschirm gedimmt (%s)", "Hintergrundbeleuchtung" if hw else "Fläche der Ebene")
+            self._ebene_senden()
+
+    def on_aus(self):
+        """Die Ebene meldet: die ganze Zeit ohne Eingabe ist um."""
+        with self.lock:
+            if not self.bildschirm_aus_s or self.bildschirm_dunkel or self.shutting_down:
+                return
+            try:
+                self.comp.bildschirme_an(False)
+            except Exception as e:
+                log.warning("Bildschirme nicht ausgeschaltet: %s", e)
+                return
+            self.bildschirm_dunkel = True
+            log.info("Bildschirme aus (keine Eingabe seit %d min)", self.bildschirm_aus_s // 60)
+
+    def on_wach(self):
+        """Die Ebene meldet die erste Eingabe nach dem Dimmen oder Ausschalten."""
+        with self.lock:
+            self._wach()
+            self._ebene_senden()
+
+    def _wach(self):
+        """Bildschirme an, Dimmen zurück (Aufrufer hält das Lock)."""
+        if self.bildschirm_dunkel:
+            self.bildschirm_dunkel = False
+            try:
+                self.comp.bildschirme_an(True)
+            except Exception as e:
+                log.warning("Bildschirme nicht eingeschaltet: %s", e)
+            log.info("Bildschirme an")
+        if self.gedimmt:
+            self.gedimmt = False
+            if not self.dimm_flaeche and self.helligkeit_dimmen is not None:
+                try:
+                    self.helligkeit_dimmen(False)
+                except Exception as e:
+                    log.warning("Hintergrundbeleuchtung nicht zurückgesetzt: %s", e)
+            self.dimm_flaeche = False
 
     def on_leerlauf(self):
         """Die Ebene meldet: so lange keine Eingabe wie eingestellt."""
