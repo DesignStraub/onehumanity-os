@@ -4,8 +4,8 @@ One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilde
 Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
 Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
 
-Stand: Schritt A1 (Paket prüfen und entpacken). Wie eine installierte App läuft (eigener Origin, App-Daten), steht hier
-nach Schritt A2.
+Stand: Schritt A2 (Paket prüfen und entpacken, installierte Apps als Kacheln). Das Installieren aus GitHub und die
+Store-Kachel kommen mit A3 und A5.
 
 ## So veröffentlichst du eine App
 
@@ -73,12 +73,16 @@ Was das für die App heißt:
 - CSS aus dem Paket, Inline-Stile sind erlaubt.
 - Netz (fetch, WebSocket), Bilder, Ton/Video und Schriften von außen nur von den Domains im Manifest, nur über `https:` und
   `wss:`.
-- WebAssembly nur mit `"wasm": true` (dann `'wasm-unsafe-eval'`). Liegen `.wasm`-Dateien im Paket ohne diese Freigabe,
-  wird es abgelehnt.
+- WebAssembly nur mit `"wasm": true` (dann `'wasm-unsafe-eval'`). Ohne diese Freigabe gibt es in der App kein
+  `WebAssembly`-Objekt, und ein Paket mit `.wasm`-Dateien wird abgelehnt.
 - Keine Frames, keine Plugins.
 
-Ob WebKit in cog jede dieser Regeln für Apps unter `oneapp://` genau so umsetzt (z. B. `'self'`, `'wasm-unsafe-eval'`),
-prüft Schritt A2 in der VM. **Bis dahin ungetestet.**
+In der VM geprüft (WPE WebKit 2.48.3, cog 0.18.5; `tests/vm/test_a2.py`): `'self'` passt zu `oneapp://<app-id>`,
+Scripte aus dem Paket laufen, und `fetch()` auf eigene Dateien geht. Inline-Script, `eval`, `new Function`, fremde
+Domains und die Daemon-API blockiert die CSP. Das BOM erzwingt UTF-8 auch gegen ein `<meta charset>`. Ein Kommentar vor
+dem Doctype bringt kein Script an der CSP vorbei. **Nicht** durchgesetzt hat WebKit 2.48 das Fehlen von
+`'wasm-unsafe-eval'`: WebAssembly lief trotzdem. Deshalb schaltet das System WebAssembly im Prozess einer App ohne
+`"wasm": true` ganz ab (Option `JSC_useWasm=false` von JavaScriptCore, ebenfalls in der VM geprüft).
 
 ## Erlaubte Dateien
 
@@ -131,8 +135,8 @@ Die Grenzen werden beim Entpacken mitgezählt; die Größenangaben im ZIP allein
 
 ## Was das System beim Installieren tut
 
-Die Schritte 1–5 setzt `entpacken()` um (A1). Laden von GitHub, Ablage und die Liste der installierten Apps kommen
-mit A2 und A3.
+Die Schritte 1–5 setzen `apppaket.entpacken()` (A1) und `meine_apps.InstallierteApps.installieren()` (A2) um; das
+Laden von GitHub kommt mit A3.
 
 1. SHA-256 der geladenen Datei mit GitHubs `digest` vergleichen, vorher wird nichts geöffnet.
 2. Inhaltsverzeichnis prüfen: Namen, Arten, Typen, Größen, überlappende Einträge (Zip-Bomben). Erst danach wird geschrieben.
@@ -140,9 +144,23 @@ mit A2 und A3.
 4. In einen frischen Zwischenordner entpacken, dabei HTML mit CSP versehen und SVG prüfen. Dateien sind danach nur lesbar
    (0400), Ordner 0700; Rechte aus dem ZIP gelten nie.
 5. Erst wenn alles stimmt: auf die Platte schreiben lassen und den Zwischenordner atomar in
-   `~/.local/state/onehumanity-os/apps/<app-id>/<version>/` umbenennen (Ablage laut Plan). Bei jedem Fehler bleibt nichts
-   zurück.
+   `~/.local/state/onehumanity-os/apps/<app-id>/<version>/` umbenennen. Bei jedem Fehler bleibt nichts zurück. Die
+   vorherige Version bleibt für „Zurücksetzen“ liegen, ältere werden gelöscht.
 
 Die App-Kennung ist `<besitzer>-<repo>` in Kleinbuchstaben (nur `a-z 0-9 -`, höchstens 63 Zeichen; längere Namen werden
 gekürzt und bekommen 8 Zeichen einer Prüfsumme). Ergeben zwei Repos dieselbe Kennung (`foo-bar/baz` und `foo/bar-baz`),
-soll die Liste der installierten Apps das zweite ablehnen (kommt mit A2).
+lehnt das System das zweite ab, solange das erste installiert ist.
+
+## So läuft eine installierte App
+
+In der VM geprüft mit zwei Test-Apps (`tests/vm/test_a2.py`):
+
+- Adresse `oneapp://<app-id>/<start>`: ein eigener Origin je App, sicherer Kontext wie bei `https:`. Die Dateien liefert
+  WebKit direkt aus dem Ordner der Version, es läuft kein Server.
+- Jede App hat eine eigene Kachel und einen eigenen Prozess mit derselben Sandbox und Netzsperre wie eine Web-Kachel:
+  keine Verbindungen ins lokale Netz und zum Gerät selbst, die Daemon-API ist nicht erreichbar. Eine App ist höchstens
+  einmal offen; „Öffnen“ holt die offene Kachel nach vorn.
+- Daten der App (localStorage, IndexedDB …) bleiben auf dem Gerät, je App in einem eigenen Ordner
+  (`~/.local/state/onehumanity-os/app-daten/<app-id>/`). Andere Apps sehen sie nicht. Der Ordner gehört zur App, nicht
+  zur Version: Nach dem Schließen und beim Zurücksetzen sind die Daten noch da. „Entfernen“ löscht Dateien und Daten.
+- „Zurücksetzen“ wechselt zur vorherigen Version und startet eine offene Kachel der App am selben Platz neu.

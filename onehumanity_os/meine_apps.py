@@ -255,7 +255,8 @@ class InstallierteApps:
         return sorted(out, key=lambda a: (a["titel"].casefold(), a["name"]))
 
     def start(self, kennung):
-        """Was eine Kachel zum Starten braucht: Adresse, Ordner der aktuellen Version, Datenordner, Titel."""
+        """Was eine Kachel zum Starten braucht: Adresse, Ordner der aktuellen Version, Datenordner, Titel und ob
+        die App WebAssembly nutzen darf ("wasm" im Manifest)."""
         with self.lock:
             e = self._eintrag(kennung)
             if kennung in self._belegt:
@@ -265,7 +266,7 @@ class InstallierteApps:
         if os.path.islink(ordner) or not os.path.isdir(ordner):
             raise ApiError(409, "app_missing", "Die Dateien der App %s fehlen – bitte neu installieren" % m["name"])
         return {"url": app_url(kennung, m["start"]), "ordner": ordner,
-                "daten": os.path.join(self.daten_wurzel, kennung), "titel": m["name"]}
+                "daten": os.path.join(self.daten_wurzel, kennung), "titel": m["name"], "wasm": m["wasm"]}
 
     def symbol(self, kennung):
         """Symbol der aktuellen Version: (Bytes, Inhaltstyp). Beim Installieren geprüft (SVG ohne aktive Teile)."""

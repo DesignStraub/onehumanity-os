@@ -158,7 +158,7 @@ class TestInstallieren(Mit):
         self.assertEqual(b.liste()[0]["tag"], "v1.0.0")
         s = b.start("max-rechner")
         self.assertEqual(s, {"url": "oneapp://max-rechner/index.html", "ordner": ordner, "titel": "Test-App",
-                             "daten": os.path.join(self.state, "app-daten", "max-rechner")})
+                             "daten": os.path.join(self.state, "app-daten", "max-rechner"), "wasm": False})
         self.assertEqual(b.symbol("max-rechner"), (SYMBOL, "image/svg+xml"))
 
     def test_versionen_wechseln(self):
@@ -468,9 +468,13 @@ class TestSchema(unittest.TestCase):
 class TestWebview(unittest.TestCase):
     """Argumente und Umgebung des cog-Prozesses einer App (ohne echtes cog)."""
 
-    def test_dir_handler_und_datenordner(self):
-        tmp = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, tmp)
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def starten(self, key, url, **kw):
+        """Startet den Prozess mit einem falschen Popen; gibt (Argumente, Umgebung) zurück, sobald er beendet und
+        sein Profil gelöscht ist."""
         gestartet = {}
 
         class Popen:
@@ -481,24 +485,37 @@ class TestWebview(unittest.TestCase):
 
             def wait(self, timeout=None):
                 return 0
-        daten = os.path.join(tmp, "app-daten", "max-rechner")
-        p = tiles.WebviewProcess("tile-t1", "oneapp://max-rechner/index.html", os.path.join(tmp, "profiles", "tile-t1"),
-                                 {}, app_ordner="/z/apps/max-rechner/1.0.0", daten_dir=daten)
+        profil = os.path.join(self.tmp, "profiles", key)
+        p = tiles.WebviewProcess(key, url, profil, {}, **kw)
         with mock.patch.object(tiles.subprocess, "Popen", Popen):
             p.start()
-        self.assertEqual(gestartet["args"], tiles.WEBVIEW + ["--dir-handler=oneapp:/z/apps/max-rechner/1.0.0",
-                                                             "oneapp://max-rechner/index.html"])
-        self.assertEqual(gestartet["env"]["XDG_DATA_HOME"], daten)
-        self.assertTrue(gestartet["env"]["XDG_CACHE_HOME"].startswith(os.path.join(tmp, "profiles")))
-        self.assertEqual(stat.S_IMODE(os.stat(daten).st_mode), 0o700)
         self.assertTrue(p.warten(1))
-        profil = os.path.join(tmp, "profiles", "tile-t1")
         for _ in range(200):                      # _reap löscht das Profil im eigenen Thread
             if not os.path.exists(profil):
                 break
             time.sleep(0.01)
         self.assertFalse(os.path.exists(profil))
+        return gestartet["args"], gestartet["env"]
+
+    def test_dir_handler_und_datenordner(self):
+        daten = os.path.join(self.tmp, "app-daten", "max-rechner")
+        args, env = self.starten("tile-t1", "oneapp://max-rechner/index.html",
+                                 app_ordner="/z/apps/max-rechner/1.0.0", daten_dir=daten)
+        self.assertEqual(args, tiles.WEBVIEW + ["--dir-handler=oneapp:/z/apps/max-rechner/1.0.0",
+                                                "oneapp://max-rechner/index.html"])
+        self.assertEqual(env["XDG_DATA_HOME"], daten)
+        self.assertTrue(env["XDG_CACHE_HOME"].startswith(os.path.join(self.tmp, "profiles")))
+        self.assertEqual(stat.S_IMODE(os.stat(daten).st_mode), 0o700)
         self.assertTrue(os.path.isdir(daten))     # die App-Daten bleiben
+
+    def test_webassembly_nur_mit_freigabe(self):
+        _args, env = self.starten("tile-t1", "oneapp://max-rechner/index.html", app_ordner="/z/a/1.0.0",
+                                  daten_dir=os.path.join(self.tmp, "daten"), wasm_aus=True)
+        self.assertEqual(env["JSC_useWasm"], "false")
+        for key, url, kw in (("tile-t2", "oneapp://max-rechner/index.html", {"app_ordner": "/z/a/1.0.0"}),
+                             ("tile-t3", "https://example.org/", {})):
+            _args, env = self.starten(key, url, **kw)
+            self.assertEqual([k for k in env if k.startswith("JSC_")], [], key)
 
 
 if __name__ == "__main__":

@@ -43,12 +43,15 @@ def parse_load_line(line):
 
 class WebviewProcess:
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
-                 cache=None, app_ordner=None, daten_dir=None):
+                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False):
         self.key = key
         # Installierte App: cog liefert oneapp://… aus diesem Ordner (nur dieser Version) und speichert die Daten
         # der App (localStorage, IndexedDB) dauerhaft in daten_dir statt im Profil auf tmpfs.
         self.app_ordner = app_ordner
         self.daten_dir = daten_dir
+        # App ohne "wasm": true: WebAssembly in JavaScriptCore ganz aus. Die CSP allein reicht nicht: WebKit 2.48
+        # lässt WebAssembly auch ohne 'wasm-unsafe-eval' zu (in der VM geprüft, tests/vm/test_a2.py).
+        self.wasm_aus = wasm_aus
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # gesetzt: erst in diese cgroup (Netzsperre), dann cog
@@ -88,6 +91,8 @@ class WebviewProcess:
             "TMPDIR": os.path.join(self.profile, "tmp"),
         }
         env.update(self.client_env)
+        if self.wasm_aus:
+            env["JSC_useWasm"] = "false"    # Option von JavaScriptCore: kein WebAssembly-Objekt
         args = list(WEBVIEW)
         if self.bg:
             args += ["--bg-color=" + self.bg]
