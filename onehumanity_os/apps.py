@@ -1,8 +1,8 @@
 """Mitgelieferte Apps (G): ein fester Katalog, keine Installation.
 
 Zwei Sorten, beide als Kachel:
-- eigene Apps des Daemons (art = System-Kachel): Notizen und Rechner laufen offline, Dateien und
-  Einstellungen sind die bekannten System-Kacheln;
+- eigene Apps des Daemons (art = System-Kachel): Notizen und Rechner laufen offline, Dateien,
+  Einstellungen und der App-Store (A5) sind die bekannten System-Kacheln;
 - Web-Apps (url): quelloffene oder datensparsame Dienste, die ohne Konto im Browser laufen. Sie sind ganz
   normale Web-Kacheln (eigener Prozess, eigenes Profil im RAM, Netzsperre) – nichts davon wird installiert.
 
@@ -69,6 +69,9 @@ APPS = [
     {"name": "einstellungen", "titel": "Einstellungen", "art": "einstellungen", "farbe": "#8e8e93",
      "zeichen": "⚙", "beschreibung": "Darstellung, Ton, WLAN, Region …",
      "stichwoerter": "einstellungen system optionen konfiguration"},
+    {"name": "store", "titel": "App-Store", "art": "store", "farbe": "#5e5ce6", "zeichen": "↓",
+     "beschreibung": "Web-Apps aus GitHub finden und installieren",
+     "stichwoerter": "app store appstore apps installieren herunterladen github programme erweitern"},
 ]
 NAMEN = tuple(a["name"] for a in APPS)
 _NACH_NAME = {a["name"]: a for a in APPS}

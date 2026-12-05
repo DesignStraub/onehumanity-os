@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Testserver statt GitHub für tests/vm/test_a3.py (nur 127.0.0.1; der Daemon nutzt ihn nur im Profil dev über
+"""Testserver statt GitHub für tests/vm/test_a3.py und test_a5.py (nur 127.0.0.1; der Daemon nutzt ihn nur im Profil dev über
 den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB).
 
 Pfade wie bei github.GitHub mit Testbasis: /api/… (REST-API), /raw/… (Dateien eines Tags), /web/… (Downloads,
@@ -8,8 +8,9 @@ leiten auf /assets/<sha> um). Nur für den Test: /_steuer/abfragen (alle Pfade),
 
 Repos: a3-test/rechner (installierbar), a3-test/ohne-manifest, a3-test/beschreibung (Script und Steuerzeichen in
 der Beschreibung), a3-test/falsche-summe (digest passt nicht zu den Bytes), a3-test/fremder-host (Download leitet
-auf einen anderen Host um), fremd/ohne-topic (ohne Topic: unbekannte Quelle). Eine Suche mit "limit" meldet das
-GitHub-Limit (403 mit X-RateLimit-Reset).
+auf einen anderen Host um), fremd/ohne-topic (ohne Topic: unbekannte Quelle), a5-test/xss (ohne Topic; HTML in der
+Beschreibung: Zeigte die Store-Seite sie als HTML, lüde das Bild /api/a5-xss-probe vom Daemon – test_a5 sucht das im
+Journal). Eine Suche mit "limit" meldet das GitHub-Limit (403 mit X-RateLimit-Reset).
 
 Aufruf: github_server.py PORT
 """
@@ -86,6 +87,8 @@ veroeffentlichen("a3-test/beschreibung", "Beschreibung", "1.0.0",
 veroeffentlichen("a3-test/falsche-summe", "Falsche Summe", "1.0.0", digest="ab" * 32)
 veroeffentlichen("a3-test/fremder-host", "Fremder Host", "1.0.0", weiterleitung="http://127.0.0.1:8096/paket.zip")
 veroeffentlichen("fremd/ohne-topic", "Ohne Topic", "1.0.0", themen=("pwa",))
+veroeffentlichen("a5-test/xss", "XSS-Probe", "1.0.0", themen=("pwa",),
+                 beschreibung='<img src="/api/a5-xss-probe"><script>document.title="a5"</script> Text bleibt Text')
 
 
 class Handler(BaseHTTPRequestHandler):

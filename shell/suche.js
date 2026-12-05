@@ -7,7 +7,8 @@
   const $ = (id) => document.getElementById(id);
   const q = $("q");
   const liste = $("liste");
-  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤", app: "◆" };
+  const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤", app: "◆",
+    store: "↓" };
   let appsKey = "";
   let items = [];
   let sel = 0;

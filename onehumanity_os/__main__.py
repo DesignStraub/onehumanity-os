@@ -164,6 +164,8 @@ def main():
     sperre_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Einrichtung (erster Start): ihr Zustand, WLAN-Liste, Zeitzonen, server.EINRICHTUNG_BEFEHLE.
     einrichtung_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Store-Kachel (A5): installierte Apps, Anfrage, nur server.STORE_BEFEHLE.
+    store_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -238,6 +240,7 @@ def main():
                 system_urls={
                     "notizen": lambda: seite("/notizen", notizen_token),
                     "rechner": lambda: seite("/rechner", rechner_token),
+                    "store": lambda: seite("/store", store_token),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
@@ -341,11 +344,11 @@ def main():
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
-              einrichtung)
+              einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,
-                           "einrichtung": einrichtung_token}, api, shell_dir)
+                           "einrichtung": einrichtung_token, "store": store_token}, api, shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

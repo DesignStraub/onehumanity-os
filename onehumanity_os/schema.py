@@ -13,7 +13,7 @@ Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster
 Arbeitsraum nutzt; per Ziehen angepasste als {"raster": 48, "felder": [[x, y, b, h], …]} (feines Raster).
 Geprüft mit denselben Regeln wie im Editor (layout.pruefe_definition).
 Eine Kachel hat genau eins von "url" (Web-Kachel), "art" (System-Kachel: vorlage, dateien, einstellungen,
-notizen, rechner) und "app" (installierte App, Kennung wie oneapp://<kennung>/; fehlt sie beim Laden, bleibt die
+notizen, rechner, store) und "app" (installierte App, Kennung wie oneapp://<kennung>/; fehlt sie beim Laden, bleibt die
 Kachel weg). "slot" ist die Position der Kachel: Passen alle auf einen Desktop, ist es
 das Feld; sonst die Reihenfolge, aus der die Desktops entstehen (layout.seiten).
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
@@ -28,7 +28,7 @@ from . import layout as L
 from .urlcheck import UrlError, check_url, gueltige_kennung
 
 # Arten der System-Kacheln (= core.SYSTEM_ARTEN; hier ohne Import, das Schema bleibt unabhängig)
-SYSTEM_ARTEN = ("vorlage", "dateien", "einstellungen", "notizen", "rechner")
+SYSTEM_ARTEN = ("vorlage", "dateien", "einstellungen", "notizen", "rechner", "store")
 
 VERSION = 1
 MAX_BYTES = 64 * 1024

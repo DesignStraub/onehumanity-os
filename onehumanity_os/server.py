@@ -6,7 +6,8 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               Jedes Token gehört zu einer Rolle: "shell" (alles), "suche" (nur
               Vorschläge und die Befehle aus suche.BEFEHLE), "vorlage" (nur Variablen lesen),
               "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE), "sperre" (nur ihr Zustand,
-              ihr Bild und sperre.entsperren).
+              ihr Bild und sperre.entsperren), "store" (App-Store: installierte Apps, ihre Symbole, die Anfrage
+              aus store.oeffnen und nur die Befehle aus STORE_BEFEHLE).
 Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren – alles andere 423, auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
@@ -72,12 +73,17 @@ STATIC = {
     "/einrichtung": ("einrichtung.html", "text/html; charset=utf-8"),
     "/einrichtung.js": ("einrichtung.js", "text/javascript; charset=utf-8"),
     "/einrichtung.css": ("einrichtung.css", "text/css; charset=utf-8"),
+    "/store": ("store.html", "text/html; charset=utf-8"),
+    "/store.js": ("store.js", "text/javascript; charset=utf-8"),
+    "/store.css": ("store.css", "text/css; charset=utf-8"),
 }
 # Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
-# Die Suche zeigt die Symbole installierter Apps ebenso (GET /api/apps/<kennung>/symbol, dann blob:).
-CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB}
-ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung")
+# Die Suche und der App-Store zeigen die Symbole installierter Apps ebenso (GET /api/apps/<kennung>/symbol, dann blob:).
+CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB,
+             "/store": _CSP_BLOB}
+ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung",
+         "store")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
@@ -90,6 +96,10 @@ OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "sperre.entsperren", "einrichtun
                               "einrichtung.starten"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
+# Nur diese Befehle darf die Store-Kachel ausführen (A5). Alles von GitHub geht über den Daemon.
+# Ein Update installiert die Seite mit app.installieren (genau das gezeigte Release und die gezeigte Prüfsumme).
+STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "app.installieren", "app.zuruecksetzen", "app.entfernen",
+                           "app.oeffnen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
                              "datei.wiederherstellen"])
@@ -119,8 +129,9 @@ class Api:
     """Transportneutrales Routing: (Methode, Pfad, Query, Body) -> (Status, Objekt)."""
 
     def __init__(self, core, workspaces=None, registry=None, vorlage=None, eigene_layouts=None, dateien=None,
-                 einstellungen=None, notizen=None, sperre=None, einrichtung=None):
+                 einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None):
         self.core = core
+        self.store = store
         self.sperre = sperre
         self.einrichtung = einrichtung
         self.notizen = notizen
@@ -166,6 +177,7 @@ class Api:
             ("GET", r(r"^/api/einrichtung$"), self.get_einrichtung),
             ("GET", r(r"^/api/apps$"), self.get_apps),
             ("GET", r(r"^/api/apps/%s/symbol$" % _KENNUNG), self.get_app_symbol),
+            ("GET", r(r"^/api/store/anfrage$"), self.get_store_anfrage),
         ]
         # Erlaubte Endpunkte je eingeschränkter Rolle. "suche": Befehle zusätzlich nur aus suche.BEFEHLE.
         # "vorlage": nur lesend die Variablen (kein Zustand, keine Befehle).
@@ -181,10 +193,11 @@ class Api:
             "rechner": (),
             "sperre": (self.get_sperre, self.get_sperre_bild, self.run_command),
             "einrichtung": (self.get_einrichtung, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
+            "store": (self.get_store_anfrage, self.get_apps, self.get_app_symbol, self.run_command),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
-                             "sperre": SPERRE_BEFEHLE, "einrichtung": EINRICHTUNG_BEFEHLE}
+                             "sperre": SPERRE_BEFEHLE, "einrichtung": EINRICHTUNG_BEFEHLE, "store": STORE_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False
@@ -460,6 +473,16 @@ class Api:
     def get_app_symbol(self, p, _q, _b):
         data, mime = self._need_apps().symbol(p["kennung"])
         return 200, Roh(data, mime)
+
+    def get_store_anfrage(self, _p, query, _b):
+        """Long-Poll der Store-Kachel: was sie suchen oder zeigen soll (store.oeffnen). seit=-1: sofort."""
+        if self.store is None:
+            raise ApiError(501, "not_available", "App-Store nicht verfügbar")
+        try:
+            seit = int(query.get("seit", "-1"))
+        except ValueError:
+            raise bad_request("bad_since", "seit muss eine Zahl sein")
+        return 200, self.store.anfrage_warten(seit, timeout=0 if seit < 0 else 25.0)
 
     def get_suche_zustand(self, _p, query, _b):
         try:

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>App-Store</title>
+<link rel="stylesheet" href="/basis.css">
+<link rel="stylesheet" href="/store.css">
+<script src="/texte.js" defer></script>
+<script src="/store.js" defer></script>
+</head>
+<body>
+<!-- App-Store (A5): System-Kachel mit eigener Rolle "store". Spricht nur mit dem Daemon (nur der Daemon spricht mit
+     GitHub). Alles von GitHub kommt nur als textContent auf die Seite, nie als HTML; READMEs werden nicht gezeigt. -->
+<div id="app">
+  <header id="kopf">
+    <h1 data-t="store.titel">App-Store</h1>
+    <div class="segmente" role="tablist" data-t-label="store.ansicht">
+      <button type="button" role="tab" id="r-entdecken" aria-checked="true" aria-controls="entdecken" data-t="store.entdecken">Entdecken</button>
+      <button type="button" role="tab" id="r-installiert" aria-checked="false" aria-controls="installiert"><span data-t="store.installiert">Installiert</span><span id="anzahl" class="anzahl"></span></button>
+    </div>
+  </header>
+
+  <section id="entdecken" role="tabpanel" aria-labelledby="r-entdecken">
+    <div class="suche">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg>
+      <input id="q" type="search" maxlength="100" autocomplete="off" spellcheck="false" data-t-placeholder="store.suchen" data-t-label="store.suchen">
+    </div>
+    <div class="direkt">
+      <button type="button" id="direkt-auf" class="leer klein" aria-expanded="false" aria-controls="direkt" data-t="store.direkt">Repo-Adresse direkt eingeben</button>
+      <div id="direkt" hidden>
+        <input id="repo" type="text" maxlength="300" autocomplete="off" spellcheck="false" data-t-placeholder="store.repo_platz" data-t-label="store.direkt">
+        <button type="button" id="repo-zeigen" data-t="store.ansehen">Ansehen</button>
+        <p class="leise" data-t="store.direkt_text">Repos ohne das Topic „onehumanity-app“ gelten als unbekannte Quelle.</p>
+      </div>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <ul id="treffer" aria-labelledby="r-entdecken"></ul>
+    <p id="fuss" class="leise" data-t="store.statisch" hidden>Installieren lassen sich nur statische Web-Apps</p>
+  </section>
+
+  <section id="installiert" role="tabpanel" aria-labelledby="r-installiert" hidden>
+    <p id="status-meine" class="leise" role="status"></p>
+    <ul id="meine"></ul>
+  </section>
+</div>
+
+<!-- Bestätigung vor dem Installieren, Entfernen und Zurücksetzen. Standard-Knopf ist „Abbrechen“. -->
+<div id="schleier" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="d-titel">
+    <h2 id="d-titel"></h2>
+    <p id="d-text" class="leise"></p>
+    <dl id="d-angaben"></dl>
+    <div id="d-hinweise"></div>
+    <p id="d-fehler" role="alert" hidden></p>
+    <div class="knoepfe">
+      <button type="button" id="d-nein" data-t="store.abbrechen">Abbrechen</button>
+      <button type="button" id="d-ja" class="haupt"></button>
+    </div>
+  </div>
+</div>
+<div id="meldung" role="status"></div>
+</body>
+</html>

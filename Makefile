@@ -75,6 +75,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a3.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a4.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a5.py
 	./tests/vm/test_m7.sh
 	./vm/ssh.sh "sudo tar -C /var/tmp/onehumanity-os-artifacts -cf - ." | tar -C artifacts -xf -
 

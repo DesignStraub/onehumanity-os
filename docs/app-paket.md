@@ -4,8 +4,8 @@ One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilde
 Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
 Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
 
-Stand: Schritt A3 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
-die System-API). Die Store-Kachel kommt mit A5.
+Stand: Schritt A5 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
+die System-API, Netz des Daemons nur zu GitHub, Store-Kachel). Hinweise auf Updates kommen mit A6.
 
 ## So veröffentlichst du eine App
 

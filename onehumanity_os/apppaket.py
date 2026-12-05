@@ -135,11 +135,17 @@ def _groesse(n):
 
 
 # --- Repo, Kennung, Version, Prüfsumme ----------------------------------------------------------------------
+_OHNE_SCHEMA = re.compile(r"(?i)(www\.)?github\.com/")
+
+
 def repo_teile(text):
-    """'besitzer/repo' oder eine Adresse unter https://github.com/besitzer/repo -> (besitzer, repo)."""
+    """'besitzer/repo' oder eine Adresse unter https://github.com/besitzer/repo (auch ohne https://) ->
+    (besitzer, repo)."""
     if not isinstance(text, str) or len(text) > 300:
         _fehler("Repo", "Text erwartet (besitzer/repo)")
     t = text.strip()
+    if _OHNE_SCHEMA.match(t):
+        t = "https://" + t                  # so kopieren viele die Adresse: github.com/besitzer/repo
     if "://" in t:
         try:
             teile = urlsplit(t)

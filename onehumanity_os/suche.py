@@ -6,14 +6,17 @@ Die Such-Seite führt nur diese Befehle aus; der Daemon prüft sie wie jeden and
 """
 from __future__ import annotations
 
+import unicodedata
 from urllib.parse import quote_plus, urlsplit
 
-from . import schema
+from . import apppaket, schema
 from .core import SYSTEM_TITEL
 from .urlcheck import UrlError, check_url
 
 MAX_ANFRAGE = 256
 MAX_TREFFER = 8
+MAX_STORE_TEXT = 100        # = store.MAX_SUCHTEXT (Test prüft das)
+_STEUER = frozenset(("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
 
 SUCHMASCHINEN = {
     "duckduckgo": ("DuckDuckGo", "https://duckduckgo.com/?q="),
@@ -77,7 +80,8 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "aufteilung.anpassen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
-                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren"])
+                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
+                     "store.oeffnen"])
 
 
 def _norm(s):
@@ -127,6 +131,28 @@ def als_url(anfrage, api_port=None):
         return check_url(a, blocked_ports=(api_port,) if api_port else ())
     except UrlError:
         return None
+
+
+def _store_eintrag(text, url):
+    """„Im App-Store suchen“ (A5): Repo-Adresse von GitHub -> dieses Repo im Store ansehen; sonst Suchwörter. Bei
+    anderen Web-Adressen keiner (die öffnet der erste Vorschlag)."""
+    if "github.com/" in text.lower():
+        try:
+            repo = "%s/%s" % apppaket.repo_teile(text)
+        except apppaket.PaketFehler:
+            pass
+        else:
+            return {"art": "store", "titel": "Im App-Store ansehen: " + repo, "detail": "App-Store · Repo auf GitHub",
+                    "befehl": "store.oeffnen", "args": {"repo": repo}}
+    if url:
+        return None
+    # Wie store.oeffnen es annimmt: ohne Steuerzeichen, Leerraum zusammengefasst, höchstens MAX_STORE_TEXT Zeichen
+    text = " ".join("".join(" " if unicodedata.category(c) in _STEUER else c for c in text).split())
+    text = text[:MAX_STORE_TEXT].strip()
+    if not text:
+        return None
+    return {"art": "store", "titel": "Im App-Store suchen: " + text, "detail": "App-Store · Web-Apps aus GitHub",
+            "befehl": "store.oeffnen", "args": {"text": text}}
 
 
 def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
@@ -226,10 +252,14 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                                                       "befehl": "layout.loeschen", "args": {"name": name}}))
 
     treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
-    out = [t[3] for t in treffer][:limit - 1 if anfrage.strip() else limit]
+    # Mit Eingabe stehen am Ende „Im App-Store suchen“ (nicht bei Web-Adressen) und „Im Web suchen“.
+    store = _store_eintrag(anfrage.strip(), url) if anfrage.strip() else None
+    out = [t[3] for t in treffer][:limit - 1 - (store is not None) if anfrage.strip() else limit]
     if not anfrage.strip() and not out:
         out.append({"art": "hinweis", "titel": "Adresse, Favorit, Arbeitsraum oder Befehl eintippen",
                     "detail": "z. B. debian.org · viertel · speichern arbeit", "befehl": None, "args": {}})
+    if store is not None:
+        out.append(store)
     if anfrage.strip():
         name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
         out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,

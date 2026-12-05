@@ -509,6 +509,19 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("app.aktualisieren", "Installiert das zuletzt angezeigte neuere Release einer App; die bisherige "
                  "Version bleibt für Zurücksetzen.", [kennung], lambda name: laden().aktualisieren(name))
 
+    # Store-Kachel (A5): System-Kachel mit eigener Rolle; „Im App-Store suchen“ der zentralen Suche kommt hierher
+    def store_oeffnen(text=None, repo=None, ausgabe=None):
+        laden().anfrage_zeigen(text, repo)
+        offen = [t for t in core.tile_list() if t.get("art") == "store"]
+        if offen:
+            return core.focus_tile(offen[0]["id"])
+        return core.open_tile(None, ausgabe, art="store")
+    reg.register("store.oeffnen", "Öffnet die Store-Kachel (oder holt sie nach vorn); mit text sucht sie, mit repo "
+                 "zeigt sie dieses Repo.",
+                 [Param("text", "text", "Suchwörter", pflicht=False, max_len=MAX_SUCHTEXT),
+                  Param("repo", "text", "Repo auf GitHub: besitzer/repo oder https://github.com/besitzer/repo",
+                        pflicht=False, max_len=300), ausgabe], store_oeffnen)
+
     def noz():
         if notizen is None:
             raise ApiError(501, "not_available", "Notizen nicht verfügbar")

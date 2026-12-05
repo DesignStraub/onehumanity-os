@@ -1,4 +1,5 @@
-"""App-Store (PLAN.md 3c, Schritt A3): Suchen und Details über GitHub, Installieren und Aktualisieren aus Releases.
+"""App-Store (PLAN.md 3c, Schritte A3 und A5): Suchen und Details über GitHub, Installieren und Aktualisieren aus
+Releases; Anfragen an die Store-Kachel (A5).
 
 Angebot: Was store.suchen (die ersten PRUEFEN Treffer) oder store.details als installierbar zeigt, merkt sich der
 Store ANGEBOT_ZEIT Sekunden: Repo, Tag, SHA-256 des Pakets (GitHubs digest) und das Manifest aus dem Repo.
@@ -8,6 +9,11 @@ Installiert wird genau das, was der Nutzer bestätigt hat.
 
 Alles von GitHub ist nicht vertrauenswürdig: Texte werden gekürzt, Steuer- und Formatzeichen entfernt, Zahlen und
 Zeiten geprüft. Die Store-Kachel zeigt Texte nur mit textContent.
+
+Anfrage (A5): store.oeffnen (z. B. „Im App-Store suchen“ in der zentralen Suche) legt fest, was die Store-Kachel
+zeigen soll – Suchwörter oder ein Repo. Die Seite holt sie per Long-Poll (GET /api/store/anfrage). Eine frisch
+geöffnete Seite übernimmt nur eine Anfrage, die höchstens ANFRAGE_FRISCH Sekunden alt ist: Sie kam mit dem Öffnen.
+Eine ältere (Store danach geschlossen) wiederholt sie nicht.
 """
 from __future__ import annotations
 
@@ -34,6 +40,7 @@ MAX_WOERTER = 10
 MAX_BESCHREIBUNG = 300
 ANGEBOT_ZEIT = 3600.0          # so lange lässt sich ein gezeigtes Release installieren
 MAX_ANGEBOTE = 100
+ANFRAGE_FRISCH = 30.0          # so lange übernimmt eine eben geöffnete Store-Kachel die Anfrage, mit der sie kam
 _STEUER = frozenset(("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
 _ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -102,12 +109,13 @@ class Store:
     """Suchen, Details, Installieren, Aktualisieren. github: github.GitHub; apps: meine_apps.InstallierteApps;
     laden_dir: Ordner für Downloads (auf der Platte, wird beim Start geleert); core: für Neustart und Meldung."""
 
-    def __init__(self, github, apps, laden_dir, core=None, grenzen=None, uhr=time.time):
+    def __init__(self, github, apps, laden_dir, core=None, grenzen=None, uhr=time.time, mono=time.monotonic):
         self.gh = github
         self.apps = apps
         self.core = core
         self.grenzen = grenzen or apppaket.Grenzen()
         self.uhr = uhr
+        self.mono = mono
         self.laden_dir = laden_dir
         os.makedirs(laden_dir, mode=0o700, exist_ok=True)
         os.chmod(laden_dir, 0o700)
@@ -115,6 +123,8 @@ class Store:
         self._lock = threading.Lock()
         self._angebote = OrderedDict()      # (Repo klein, Tag) -> Angebot
         self._laden = threading.Lock()      # eine Installation zur Zeit
+        self._anfrage = (0, None, None, None)                 # nr, Suchtext, Repo, Zeitpunkt (mono)
+        self._anfrage_cond = threading.Condition()
 
     def _reste_entfernen(self):
         """Halbe Downloads (Absturz, Strom weg) löschen; nie einem Link folgen."""
@@ -125,6 +135,38 @@ class Store:
                     os.unlink(p)
                 except OSError as e:
                     log.error("Download-Rest %s nicht gelöscht: %s", n, e.strerror)
+
+    # --- Anfrage an die Store-Kachel (A5) ------------------------------------------------------------------
+    def anfrage_zeigen(self, text=None, repo=None):
+        """Die Store-Kachel soll nach text suchen oder das Repo zeigen (nie beides). Ohne beides: nichts Neues für
+        eine offene Kachel; eine eben geöffnete zeigt dann ihren Anfang."""
+        if text is not None and repo is not None:
+            raise bad_request("bad_params", "entweder text oder repo")
+        if repo is not None:
+            repo = "%s/%s" % self._repo(repo)
+        if text is not None:
+            text = " ".join(text.split())[:MAX_SUCHTEXT] or None
+        with self._anfrage_cond:
+            self._anfrage = (self._anfrage[0] + 1, text, repo, self.mono())
+            self._anfrage_cond.notify_all()
+            return {"nr": self._anfrage[0], "text": text, "repo": repo}
+
+    def anfrage_warten(self, seit, timeout=25.0):
+        """Long-Poll der Store-Seite: zurück, sobald es eine Anfrage nach seit gibt (seit < 0: sofort).
+
+        Rückgabe {nr, text, repo}. Bei seit < 0 (Seite frisch geöffnet) nur mit Inhalt, wenn die Anfrage höchstens
+        ANFRAGE_FRISCH Sekunden alt ist."""
+        ende = time.monotonic() + max(0.0, timeout)
+        with self._anfrage_cond:
+            while self._anfrage[0] <= seit:
+                rest = ende - time.monotonic()
+                if rest <= 0:
+                    break
+                self._anfrage_cond.wait(rest)
+            nr, text, repo, wann = self._anfrage
+        if seit < 0 and (wann is None or self.mono() - wann > ANFRAGE_FRISCH):
+            text = repo = None
+        return {"nr": nr, "text": text, "repo": repo}
 
     # --- Angebote ------------------------------------------------------------------------------------------
     def _merken(self, repo, tag, sha256, manifest, groesse):
