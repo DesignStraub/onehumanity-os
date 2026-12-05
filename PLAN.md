@@ -210,6 +210,122 @@ Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `
 7. **Version** im Manifest muss zum Release-Tag passen (ohne führendes `v`)? Vorschlag: ja.
 8. **Echter Test**: Es gibt noch kein Repo mit `topic:onehumanity-app`. Die VM-Tests laufen mit Test-Antworten. Für eine echte Vorführung braucht es ein öffentliches Repo mit Topic und Release – soll ich eine kleine Beispiel-App samt Paket vorbereiten, die du unter deinem Konto veröffentlichst? (Ich veröffentliche nichts selbst.)
 
+## 3d. Erweiterung 3 – Anzeige-Baukasten (Auftrag: `docs/auftrag/erweiterung-3.md`)
+
+**Voraussetzung nicht erfüllt (Stand 5.12.) – Umsetzung erst nach deinem OK.**
+- `make test`: 528 Tests grün (Stand `ba933c6`, mit Schritt 9).
+- `make vm-test`: Der letzte Gesamtlauf vor Schritt 9 war grün (21 Suiten); Schritt 9 einzeln 30/30. Ich habe die Suite jetzt nicht neu gestartet, weil die VM gerade für den Einrichtungs-Assistenten (Schritt 10) läuft. Dessen Sitzung lässt die Suite am Ende komplett laufen.
+- **Der App-Store ist noch nicht gebaut.** Sein Plan (3c) wartet auf dein OK und Antworten auf 8 Fragen. Laut Auftrag halte ich deshalb an. Dieser Plan liegt nur bereit, damit du beide zusammen freigeben kannst (Frage 1).
+
+**Geprüft (nicht geraten)**
+- Vorlagen-Kachel (E4): `vorlage.py` kennt 7 Variablen (Whitelist) und zerlegt Text in Teile (`zerlegen`). Werte speichert sie zwischen: die Zeit immer frisch, den Rest höchstens alle 5 s. `GET /api/variablen` (Rolle `vorlage`) liefert nur Teile und Werte des einen Vorlagentexts. Der Baukasten erweitert diese Liste und diesen Endpunkt, er ersetzt sie nicht.
+- Webview: cog 0.18.5 mit WPE WebKit 2.48.3 (`docs/webview.md`).
+- Schriften sind schon installiert: Inter (`fonts-inter-variable`) und DejaVu (`fonts-dejavu-core`, kommt mit cog). Es braucht kein neues Paket. Ob DejaVu Sans Mono dabei ist, bestätige ich in G3 mit `fc-list`.
+- CSP der System-Seiten: `style-src 'self'`, also keine `<style>`-Blöcke und keine Inline-Styles. Der Layout-Editor setzt Positionen deshalb per CSSOM.
+- `tests/vm/test_g1.py` und `test_g2.py` gibt es schon (Meilenstein G „Vollständigkeit“).
+
+**Entscheidungen**
+- **Ansicht = Daten, kein Code.** Beispiel:
+  ```json
+  {"version": 1, "name": "Küche", "stil": "minimal-dunkel",
+   "bausteine": [{"typ": "uhr", "x": 0, "y": 0, "breite": 12, "hoehe": 7,
+                  "parameter": {"art": "digital", "sekunden": false}}]}
+  ```
+  - Prüfung im neuen Modul `onehumanity_os/anzeige.py` (nur Standardbibliothek, wie `schema.py`).
+  - Raster 12 × 12, keine Überlappung, jeder Baustein mindestens 1 × 1, höchstens 24 Bausteine.
+  - Texte höchstens 200 Zeichen, ohne Steuer- und Richtungszeichen.
+  - Unbekannte oder doppelte Schlüssel, Typen und Parameter sind Fehler. Die Meldung nennt die Stelle, z. B. `bausteine[3].parameter.variable: unbekannt`.
+  - Eine Datei hat höchstens 64 KiB.
+  - Name: 1–64 Zeichen; erlaubt sind Buchstaben (auch Umlaute), Ziffern, Leerzeichen und `. + - _`.
+  - Gespeichert in `anzeigen.json` im Zustandsverzeichnis (`0600`, atomar, `O_NOFOLLOW`), höchstens 50 Ansichten. Beim Laden wird alles geprüft; eine ungültige Datei wird beiseitegelegt und gemeldet (wie `layouts.json`).
+- **Bausteine**: nur die 6 aus dem Auftrag, mit festen Parametern.
+
+  | Baustein | Parameter |
+  |---|---|
+  | `text` | `text` mit Platzhaltern `{name}` wie in E4 (unbekannte bleiben Text, der Baukasten markiert sie); `groesse` klein/mittel/groß; `ausrichtung` links/mitte/rechts |
+  | `uhr` | `art` digital oder analog; `sekunden` an/aus |
+  | `datum` | `format`: `lang` („Samstag, 5. Dezember 2026“), `mittel` („Sa., 5. Dez.“), `kurz` („05.12.2026“), `iso` („2026-12-05“) oder `wochentag` |
+  | `wert` | `variable` (nur Variablen mit Zahl), `beschriftung`, `einheit` |
+  | `balken`, `ring` | `variable` (nur Prozentwerte: `cpu_last`, `ram_last`, `speicher_frei`, `akku`), `beschriftung` |
+
+  Fehlt ein Wert, zeigt der Baustein „–“; Balken und Ring bleiben leer.
+- **Variablen**: eine gemeinsame Whitelist für die Vorlagen-Kachel und die Anzeige, jeweils mit Text und Zahl (`{"text": "85 %", "zahl": 85}`, sonst `null`). Der Daemon speichert die Werte im angegebenen Takt zwischen; Quellen und Takt kommen in `docs/api.md`.
+
+  | Variable | Quelle | Takt |
+  |---|---|---|
+  | `zeit`, `datum` | Uhr der Seite (Zeitzone vom Daemon) | Sekunde bzw. Minute |
+  | `cpu_last` | `/proc/stat` (Differenz zweier Messungen) | 2 s |
+  | `ram_last` | `/proc/meminfo` (`MemAvailable`) | 2 s |
+  | `temperatur` | `/sys/class/thermal/thermal_zone*/temp`, höchster Wert; ohne Sensor `null` | 5 s |
+  | `netz`, `arbeitsraum`, `layout`, `kacheln_anzahl` | wie bisher | 5 s |
+  | `akku` | `/sys/class/power_supply` (wie bisher, jetzt auch als Zahl) | 30 s |
+  | `laufzeit` | `/proc/uptime` | 60 s |
+  | `speicher_frei` | `os.statvfs(~/Dateien)` | 60 s |
+- **Stil = reine CSS-Datei mit Schema-Prüfung.** So lässt sich ein Stil später ebenso installieren.
+  - Genau eine Regel `.stil-<name> { --a-…: Wert; }`.
+  - Nur Variablen aus einer festen Liste: Farben für Hintergrund, Fläche, Text, leisen Text, Akzent und Spur; Schrift; Schriftgrößen; Abstand; Ecken; Linie.
+  - Erlaubte Werte: `#rrggbb`, `Npx` und Schriften aus einer Liste (Inter, DejaVu Sans, DejaVu Sans Mono, DejaVu Serif).
+  - Verboten: `url(`, `@`-Regeln und andere Selektoren. Eine Datei hat höchstens 4 KiB.
+  - Der Daemon prüft die Datei, bevor er sie ausliefert.
+  - Startstile: `minimal-hell`, `minimal-dunkel`, `mono`, `warm` und `one-humanity`. Bei `one-humanity` sind die Farben als **PLATZHALTER** markiert, auch im Baukasten.
+  - Kontrast-Test (Unit-Test): Jede Textfarbe erreicht auf jeder Fläche, auf der sie vorkommt, mindestens 4,5:1 nach WCAG.
+- **Web Components ohne Shadow DOM** (Light DOM), damit die strenge CSP bleibt.
+  - `oh-text`, `oh-uhr`, `oh-datum`, `oh-wert`, `oh-balken` und `oh-ring` liegen in einer Datei `shell/anzeige-bausteine.js`. Anzeige-Kachel und Vorschau im Baukasten nutzen sie gemeinsam.
+  - Jede Komponente hat `setzen(parameter)` und `aktualisieren(werte, jetzt)`, aber keinen eigenen Timer.
+  - Analoge Uhr und Ring sind SVG über `createElementNS`. Texte setzt die Seite nur per `textContent`, Größen per CSSOM.
+- **Eine Schleife je Anzeige**:
+  - Ein `setTimeout` im kleinsten Takt der benutzten Bausteine (1 s nur bei einer Uhr mit Sekunden). Werte holt sie nur, wenn ihr Takt fällig ist.
+  - Pause bei `visibilityState === "hidden"`. Ob WPE das für Fenster im Scratchpad meldet, prüfe ich in G2 in der VM.
+  - Falls nicht, meldet der Daemon die Sichtbarkeit: Die pausierte Seite wartet mit einer einzigen Long-Poll-Anfrage, bis sie wieder sichtbar ist.
+- **Anzeige-Kachel**:
+  - System-Kachel `{"art": "anzeige", "name": …}` mit eigenem Token und Rolle `anzeige`.
+  - Sie darf **nur** `GET /api/variablen?ansicht=NAME` lesen. Die Antwort enthält die Ansicht, den Stilnamen, die Werte der benutzten Variablen und die Zeitzone.
+  - Kein Zugriff auf Befehle; sie läuft nicht in der Web-cgroup.
+  - Im Arbeitsraum steht sie wie die Vorlagen-Kachel, ohne Token (Schema-Erweiterung).
+- **Baukasten-Kachel**:
+  - System-Kachel `{"art": "baukasten"}`, Rolle `baukasten`.
+  - Sie liest Vorlagen, Ansichten, Stile und den Baustein-Katalog (`GET /api/anzeigen`) und holt Werte für die Vorschau.
+  - Ihr Entwurf liegt im Daemon (`PUT /api/anzeigen/entwurf`, geprüft). `anzeige.speichern(name)` speichert diesen Entwurf, wie `aufteilung.speichern`. So passt die Befehlsform aus dem Auftrag, und die Fehlermeldung kommt immer vom Schema.
+  - Bedienung: Rechteck aufziehen mit Maus oder Tastatur (Pfeile, Umschalt+Pfeile, Entf), Formular je Typ, Stilwahl, Live-Vorschau mit denselben Komponenten.
+- **Export und Import**:
+  - `anzeige.exportieren(name)` schreibt `~/Dateien/Eingang/<name>.anzeige.json` (Namensregeln der Dateien-Kachel).
+  - `anzeige.importieren(ordner, datei)` liest über `dir_fd` und `O_NOFOLLOW` höchstens 64 KiB und prüft mit demselben Schema.
+  - Der Baukasten listet passende Dateien aus „Dateien“, wie die Bildwahl des Sperrbildschirms.
+- **Ruhebildschirm**:
+  - Hat eine Ausgabe keine Kachel, zeigt sie die gewählte Ansicht über der Fläche und unter der Leiste. Die Ansicht ist keine Kachel und zählt nicht mit.
+  - Je Ausgabe eine eigene Webview, erst bei Bedarf gestartet. Ist sie 60 s versteckt, wird sie beendet (spart je etwa 130 MiB).
+  - Sperre und Einrichtung verdecken sie wie alles andere.
+  - Die Wahl liegt in den Einstellungen (neuer Bereich „Ruhebildschirm“), Befehl `ruhebildschirm.setzen(name | aus)`.
+- **Befehle, Suche, Favoriten**:
+  - Befehle aus dem Auftrag: `anzeige.oeffnen`, `anzeige.speichern`, `anzeige.entfernen`, `anzeige.stil_setzen`, `ruhebildschirm.setzen`.
+  - Zusätzlich: `baukasten.oeffnen [name]`, `anzeige.exportieren`, `anzeige.importieren`.
+  - Die Suche findet Ansichten und Vorlagen („Anzeige: Uhr groß“, „Neue Anzeige bauen“, „Anzeige bearbeiten: …“).
+  - Favoriten bekommen den Typ `anzeige` (Schema-Erweiterung in `favorites.py`).
+
+**Meilensteine** (Namen wie im Auftrag; die Testdateien heißen `test_anzeige_*.py`, weil `test_g1/g2.py` schon belegt sind)
+- **G1** – Datenmodell und Variablen:
+  - `anzeige.py` mit Schema und Speicher, Variablen mit Text und Zahl, `GET /api/variablen?ansicht=`.
+  - Unit-Tests für jede Regel: Überlappung, unbekannter Typ oder Parameter, zu langer Text, doppelte Schlüssel, manipulierte Datei.
+  - Variablen-Tests mit nachgebautem `/proc` und `/sys`.
+- **G2** – Komponenten und Schleife:
+  - VM: Custom Elements und `visibilityState` im Scratchpad prüfen.
+  - Fehlender Wert zeigt „–“, Script-Text erscheint als Text.
+  - CPU messen, bevor und nachdem die Anzeige versteckt wird.
+- **G3** – Stile: Format mit Prüfung, die 5 Stile, Kontrast-Test, `fc-list`.
+- **G4** – Vorlagen: die 4 Vorlagen und 20 Screenshots (`artifacts/g4-<vorlage>-<stil>.png`), die ich selbst ansehe.
+- **G5** – Baukasten:
+  - VM: Bauen mit echter Maus und Tastatur. Ungültiges Speichern zeigt den Grund.
+  - Export und Import; eine manipulierte Datei wird abgelehnt.
+- **G6** – Ruhebildschirm, Befehle, Suche, Favoriten, mit VM-Test.
+- **G7** – Messung und Doku:
+  - Messung mit allen 6 Bausteinen, sichtbar und pausiert: Speicher (PSS) mit `pss.py`, CPU aus `/proc/<pid>/stat`. Ergebnis in `docs/webview.md`.
+  - Doku: `CLAUDE.md`, `docs/api.md`, `docs/shortcuts.md`, `docs/security.md` und `docs/packages.md` (erwartet: kein neues Paket).
+
+**Offene Fragen an dich**
+1. **Reihenfolge**: Laut Auftrag kommt der App-Store zuerst; er wartet noch auf dein OK zu 3c. Technisch hängt der Baukasten nicht vom App-Store ab, ich bereite nur das Stil-Format für später vor. Soll ich nach deinem OK erst den App-Store (A1–A7) und dann G1–G7 bauen? Oder den Baukasten vorziehen?
+2. **Farben „One Humanity“**: Ich brauche fünf Farben als #rrggbb: Hintergrund, Fläche, Text, leiser Text und Akzent. Alternativ eine Vorlage, aus der ich sie ableite. Im Repo gibt es nur das Weltherz-Logo (hell auf Schwarz), aber keine Palette. Bis zur Antwort nehme ich markierte Platzhalter.
+3. **Ruhebildschirm ab Werk**: aus (mein Vorschlag, damit nichts ungefragt läuft) oder gleich die Vorlage „Ruhebildschirm“?
+
 ## 4. Repo-Struktur (geplant)
 
 ```
