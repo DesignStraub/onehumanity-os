@@ -85,7 +85,7 @@ def gemeldet(app, version):
 
 
 def pid_von(app):
-    _rc, out, _e = sh(["pgrep", "-u", "one", "-f", "^cog -P wl --dir-handler=oneapp:.*/apps/%s/" % app])
+    _rc, out, _e = sh(["pgrep", "-u", "one", "-f", "^cog -P wl (--[^ ]+ )*--dir-handler=oneapp:.*/apps/%s/" % app])
     pids = [int(p) for p in out.split()]
     return pids[0] if len(pids) == 1 else None
 

@@ -37,6 +37,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Kacheln nur `http:`/`https:`. Alle anderen Schemas lehnt der Daemon ab (dafür gibt es einen Test). Einzige Ausnahme: `oneapp:` als Adresse der eigenen App-Kachel (`urlcheck.check_app_url`).
 - Kein `shell=True`. Prozess-Argumente immer als Liste. Eingaben nie in Shell-Befehle einsetzen.
 - Jede Kachel ist ein eigener Prozess mit eigenem Profil auf tmpfs (Ausnahmen: der Browser-Cache einer Web-Kachel, je Website ein Ordner auf der Platte, und die Daten einer installierten App, je App ein Ordner; siehe `docs/security.md`). Browser-Sandbox bleibt an (nie `--no-sandbox`).
+- Seiten bekommen keine Berechtigungen (Kamera, Mikrofon, Standort, Benachrichtigungen): cog startet immer mit `--set-permissions=none` (dafür gibt es einen Test).
 - Arbeitsraum-JSON vor dem Laden gegen das Schema prüfen; ungültige Dateien mit klarer Meldung ablehnen.
 - App-Pakete: nur das angezeigte Release (Tag und SHA-256 aus GitHubs `digest`), nur nach Bestätigung; sicher entpacken (`apppaket.py`, Tests für bösartige Archive sind Pflicht). CSP und Inhaltsfilter aus dem Manifest. Daten von GitHub sind nicht vertrauenswürdig: prüfen, nur als Text zeigen, keine READMEs. Testschalter nur im Profil dev.
 - Nur Debian-Pakete, keine `curl | bash`-Installationen. Images nur von cloud.debian.org mit SHA512-Prüfung.

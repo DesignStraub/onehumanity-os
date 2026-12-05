@@ -1,5 +1,6 @@
 import unittest
 
+from onehumanity_os import tiles
 from onehumanity_os.tiles import parse_load_line, redact
 
 # Echte Zeilen aus der VM (cog 0.18.4), Token gekürzt.
@@ -26,6 +27,14 @@ class ParseTest(unittest.TestCase):
     def test_token_maskiert(self):
         raw = b"<http://127.0.0.1:7777/#token=BGSH_-9x&output=HEADLESS-1> Loading...\n"
         self.assertEqual(redact(raw), b"<http://127.0.0.1:7777/#token=***&output=HEADLESS-1> Loading...\n")
+
+
+class BerechtigungenTest(unittest.TestCase):
+    def test_cog_lehnt_jede_berechtigung_ab(self):
+        """Kamera, Mikrofon, Standort, Benachrichtigungen: cog lehnt jede Anfrage einer Seite ab (docs/security.md).
+        Jede Webview startet mit tiles.WEBVIEW (Kacheln, Apps, Shell, System-Seiten)."""
+        self.assertIn("--set-permissions=none", tiles.WEBVIEW)
+        self.assertEqual([a for a in tiles.WEBVIEW if a.startswith("--set-permissions")], ["--set-permissions=none"])
 
 
 if __name__ == "__main__":

@@ -18,7 +18,11 @@ from .urlcheck import APP_SCHEMA
 
 log = logging.getLogger("onehumanity_os.tiles")
 
-WEBVIEW = ["cog", "-P", "wl"]
+# cog lehnt jede Berechtigungsanfrage einer Seite ab: Kamera, Mikrofon, Standort, Benachrichtigungen usw. Das ist
+# auch cogs Standard (0.18.5); hier steht es ausdrücklich, damit die Sperre nicht an einem Standard hängt. In der VM
+# geprüft (Stromsparen S3b, 6.12.): Mit Aufnahmegerät und Ton-Paketen bekommt getUserMedia NotAllowedError, nur mit
+# "all" bekäme die Seite das Mikrofon (docs/security.md).
+WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
 CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
 MAX_LINE = 8192
 

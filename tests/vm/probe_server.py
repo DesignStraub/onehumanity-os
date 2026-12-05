@@ -11,6 +11,8 @@
 /datei.html         F3: ganze Seite ist ein Dateiauswahl-Feld
 /download.bin       F6: Anhang (Content-Disposition: attachment)
 /zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
+/ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
+                    dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -151,6 +153,41 @@ setInterval(() => fetch("/report?" + new URLSearchParams({seite: "zaehler", lade
                                                          t: Date.now()})), 1000);"""
 
 
+# S3b (Ton): Dauerton über Web Audio, sehr leise. Startet beim Laden; verlangt WebKit eine Nutzergeste, startet er beim
+# ersten Tastendruck. Meldet jede Sekunde Zustand des AudioContext und einen Zähler, dazu einmal, ob getUserMedia da ist.
+TON_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>ton</title><script src="/ton.js" defer></script>'
+            '</head><body style="margin:0;background:#a36;color:#fff;font:48px sans-serif"><p id="z" style="margin:24px">'
+            'Ton</p></body></html>')
+TON_JS = """const lade = Math.random().toString(36).slice(2, 10);
+let n = 0, ac = null, fehler = "", gum = "ungeprüft";
+function starten() {
+  try {
+    if (!ac) {
+      ac = new AudioContext();
+      const o = ac.createOscillator(), g = ac.createGain();
+      g.gain.value = 0.02;
+      o.frequency.value = 440;
+      o.connect(g).connect(ac.destination);
+      o.start();
+    }
+    if (ac.state !== "running") ac.resume();
+  } catch (e) { fehler = e.name + ": " + e.message; }
+}
+starten();
+document.addEventListener("keydown", starten);
+const md = navigator.mediaDevices;
+if (md && md.getUserMedia) {
+  md.getUserMedia({audio: true}).then((s) => { gum = "erlaubt"; s.getTracks().forEach((t) => t.stop()); },
+                                      (e) => { gum = "abgelehnt:" + e.name; });
+} else {
+  gum = "nicht angeboten";
+}
+setInterval(() => { n += 1; document.getElementById("z").textContent = "Ton " + n; }, 250);
+setInterval(() => fetch("/report?" + new URLSearchParams({seite: "ton", lade: lade, n: n,
+                                                         zustand: ac ? ac.state : "keiner", fehler: fehler,
+                                                         gum: gum})), 1000);"""
+
+
 # Browser-Cache (Schritt 6): Seite ohne Cache, Bild einen Tag cachebar. Wird /cache.png beim zweiten
 # Öffnen nicht mehr geholt, kam es aus dem Cache auf der Platte (neuer Prozess = leerer Speicher-Cache).
 CACHE_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:#246;color:#fff;font:40px sans-serif">'
@@ -216,6 +253,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, ZAEHLER_HTML, "text/html")
         elif u.path == "/zaehler.js":
             self._send(200, ZAEHLER_JS, "text/javascript")
+        elif u.path == "/ton.html":
+            self._send(200, TON_HTML, "text/html")
+        elif u.path == "/ton.js":
+            self._send(200, TON_JS, "text/javascript")
         elif u.path == "/cache.html":
             self._send(200, CACHE_HTML, "text/html")
         elif u.path == "/cache.png":

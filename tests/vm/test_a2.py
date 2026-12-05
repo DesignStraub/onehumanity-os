@@ -169,7 +169,7 @@ def ergebnis(app, version=None, alt=None):
 
 
 def pid_von(app):
-    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl --dir-handler=oneapp:.*/apps/%s/" % app])
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl (--[^ ]+ )*--dir-handler=oneapp:.*/apps/%s/" % app])
     pids = [int(p) for p in out.split()]
     return pids[0] if len(pids) == 1 else None
 

@@ -9,6 +9,9 @@
   Zähler steht
 - Stromsparen aus, während sie eingefroren ist: taut auf; wieder an: gleich wieder eingefroren
 - Eine eingefrorene Kachel schließen: cgroup, Profil und alle Prozesse sind schnell weg
+- S3b, Stand ohne Ton-Pakete: Eine Seite bekommt das Mikrofon nicht (getUserMedia scheitert), und cog läuft mit
+  --set-permissions=none (lehnt jede Berechtigung ab, auch wenn später ein Aufnahmegerät da ist). Die Ausnahme
+  „Kachel mit Ton wird nicht eingefroren“ prüft die VM erst mit Ton (PLAN 3f, Frage 5); bis dahin Unit-Tests.
 """
 import glob
 import json
@@ -173,6 +176,30 @@ def ablauf():
     info("Schließen dauerte %.1f s" % (time.time() - t_zu))
 
 
+def ton_und_berechtigungen():
+    """S3b: Was eine Seite heute mit Ton und Mikrofon erreicht (ohne Ton-Pakete)."""
+    t = oeffnen(TEST + "/ton.html")
+    check("Ton-Seite geöffnet", t, t)
+    r = wait_until(lambda: [x for x in reports() if x.get("seite") == "ton" and x.get("gum") != "ungeprüft"], 20)
+    letzter = r[-1] if r else {}
+    check("Mikrofon: getUserMedia scheitert (%s)" % letzter.get("gum"),
+          str(letzter.get("gum", "")).startswith("abgelehnt:"), letzter)
+    cogs = []
+    for pid in [int(p) for p in open(os.path.join(gruppe(t), "cgroup.procs")).read().split()]:
+        try:
+            with open("/proc/%d/comm" % pid) as f:
+                if f.read().strip() != "cog":
+                    continue
+            with open("/proc/%d/cmdline" % pid, "rb") as f:
+                cogs.append(f.read().split(b"\0"))
+        except OSError:
+            pass
+    check("cog der Kachel lehnt jede Berechtigung ab (--set-permissions=none)",
+          len(cogs) == 1 and b"--set-permissions=none" in cogs[0], cogs)
+    info("AudioContext der Ton-Seite: %s (ohne gstreamer1.0-plugins-good fehlt autoaudiosink)" % letzter.get("zustand"))
+    ctl("close", t)
+
+
 def main():
     print("S3 – unsichtbare Kacheln einfrieren, vor dem Zeigen auftauen")
     alt = json_datei("einstellungen.json").get("stromsparen")
@@ -180,6 +207,7 @@ def main():
     start_probe_server()
     try:
         ablauf()
+        ton_und_berechtigungen()
     finally:
         ctl("befehl", "stromsparen.setzen", alt or "automatisch")
         for tid in list(tiles()):

@@ -376,6 +376,36 @@ Geprüft:
 
 **Noch offen:** Das Profil user (`make vm-test-user`) habe ich mit S2 noch nicht neu gebaut; das hole ich nach, sobald die VM frei ist. Ohne cpu-Regler im Kernel läuft alles weiter, nur ohne Drosseln – das ist nur im Unit-Test geprüft.
 
+**Stand 6.12. nachts: S3a fertig (Einfrieren), S3b (Ton) wartet auf Frage 5.**
+- **Einfrieren** (`einfrieren.py`, Takt in eigenem Thread): jede Sekunde, solange Stromsparen wirkt, sonst alle 5 s. Eine Web- oder App-Kachel, die seit 30 s nicht sichtbar ist, bekommt `cgroup.freeze = 1`; im Journal steht „tile-… eingefroren (seit N s nicht sichtbar)“. Nicht sichtbar: anderer Desktop, gesperrt, unter der Einrichtung, Bildschirm aus. Leiste, Suche und System-Kacheln liegen in `kern` und frieren nie ein.
+- **Auftauen** vor dem Zeigen (`core._apply`, bevor Sway das Fenster umlegt), beim Einschalten des Bildschirms (nur die dann sichtbaren Kacheln), vor dem Beenden (`tiles.stop`, vor jedem Signal) und im Takt, sobald Stromsparen nicht mehr wirkt. Auf dem Bildschirm erscheint nie eine Meldung.
+- **Ausnahme Ton, Mikrofon, Kamera:** geprüft alle 5 s und noch einmal direkt vor dem Einfrieren. Quellen: `owner_pid` in `/proc/asound/…/status` und offene Geräte der Kachel-Prozesse (`/dev/snd/pcmC*D*[pc]`, `/dev/video*`); über dmix nennt `/proc/asound` nur das erste Programm. Solange ein Gerät offen ist, beginnt die Wartezeit immer neu.
+- **Fehler, den die VM gefunden hat:** War eine Kachel kürzer als ein Takt sichtbar, fror der Takt sie gleich wieder ein („seit 40 s“). Jetzt setzt der Kern beim Verstecken den Zeitpunkt „zuletzt sichtbar“. Vor dem Einfrieren prüft der Takt unter dem Lock des Kerns noch einmal Sichtbarkeit und diesen Zeitpunkt.
+- **Ton (S3b), Korrektur meiner Annahme vom 5.12.:** Die 10 Ton-Pakete reichen nicht. WebKit spielt jeden Ton über `autoaudiosink`, und das steckt in `gstreamer1.0-plugins-good`. Mit base + alsa bleibt der AudioContext „suspended“; im Log steht „GStreamer element autoaudiosink not found“. Ton gibt es also nur mit dem Paket, das du für Video zurückgestellt hast → Frage 5. Bis dahin installiere ich nichts, und `one` bekommt die Gruppe `audio` nicht. Die Dev-VM ist wieder im ausgelieferten Stand.
+- **Kamera und Mikrofon (nebenbei geprüft):** WebKit bietet Seiten `getUserMedia` an. Testaufbau in der VM: ein Aufnahmegerät (ALSA-Loopback `snd-aloop`, nur für den Test geladen), base + alsa und `one` in der Gruppe `audio`. Damit lehnt cog die Anfrage ab (`NotAllowedError`); mit `--set-permissions=all` bekam die Seite das Mikrofon. Deshalb steht `--set-permissions=none` jetzt ausdrücklich in `tiles.WEBVIEW`. Das war schon cogs Standard und gilt auch für Standort und Benachrichtigungen. Dazu gibt es einen Unit-Test, eine VM-Prüfung, eine Regel in `CLAUDE.md` und eine Zeile in `docs/security.md`. Drei Test-Muster haben die Befehlszeile von cog genau verglichen; sie erlauben jetzt weitere Optionen.
+
+Geprüft:
+- `make test`: 1001 grün (Python 3.9 und 3.12), davon 44 in `test_einfrieren.py`:
+  - reine Entscheidung;
+  - Ton-Erkennung mit nachgebautem `/proc`;
+  - Takt mit falscher Uhr;
+  - Kern: Sichtbarkeit, System-Kacheln nie, Auftauen vor dem Zeigen, Bildschirm an und aus, Vorhang;
+  - Stop taut auf.
+- VM `test_s3.py` 32/32:
+  - Ohne Stromsparen friert in 33 s nichts ein.
+  - Bei „An“ frieren Zähler und A in etwa 4 s ein, die sichtbare Kachel B nicht.
+  - Zurück auf Desktop 1: sofort aufgetaut, Fenster in 0,1 s am Platz. Die Seite lädt nicht neu; Zählerstand und Eingabe „hallo“ bleiben.
+  - Wieder unsichtbar: nach 20 s läuft sie noch, nach 30,7 s ist sie eingefroren und der Zähler steht.
+  - Stromsparen aus: aufgetaut in 0,9 s. Wieder an: nach 5 s wieder eingefroren.
+  - Eine eingefrorene Kachel schließen: cgroup in 0,1 s weg, Profil und Prozesse ebenso.
+  - Das Mikrofon bleibt zu, cog läuft mit `--set-permissions=none`.
+  - Screenshot: `artifacts/s3-1-aufgetaut.png`.
+
+**Noch offen:**
+- Der VM-Test „Kachel mit Ton wird nicht eingefroren“ braucht Ton (Frage 5). Bis dahin decken Unit-Tests mit nachgebautem `/proc` die Ausnahme ab.
+- Kamera: ungetestet, die VM hat keine.
+- `make vm-test` komplett und `make vm-test-user` mit S2 und S3 folgen.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
 - **Akku:** `geraete.akku()` liest `/sys/class/power_supply` schon alle 3 s und zählt nur `type=Battery` ohne `scope=Device` (Funkmaus usw.) – genau die Regel des Auftrags. Es fehlen `chassis_type` und das Netzteil als eigener Wert. VM: `/sys/class/power_supply` ist leer, `chassis_type` = 1 („Other“), keine Hintergrundbeleuchtung, kein cpufreq, kein `platform_profile`.
@@ -401,7 +431,7 @@ Geprüft:
   - Helligkeit −20 Prozentpunkte (mindestens 5 %, wie bei `helligkeit.setzen`), am Netzteil wieder der eingestellte Wert; nur mit `/sys/class/backlight`.
 - **Befehl und Variablen:** `stromsparen.setzen aus|an|automatisch` (Registry, Rollen `einstellungen` und `suche`; die zentrale Suche bietet „Stromsparen: An/Aus/Automatisch“ an). Den Namen `energie.stromsparen_setzen` aus dem Auftrag lehnt die Registry ab (Befehlsnamen nur `bereich.verb` aus Kleinbuchstaben, ohne Unterstrich). Variablen `stromsparen` (`an`/`aus`) und `netzteil` (`ja`/`nein`) im Variablen-Endpunkt, nur lesbar.
 - **Einstellungen › Energie:** Auswahl Aus/An/Automatisch und eine Zeile mit Stand und Grund, z. B. „Aktiv – Automatisch: Akkubetrieb“, „Aus – Automatisch: kein Systemakku“, „Aktiv – An: am Netzteil nur leichte Maßnahmen“.
-- **Pakete:** Das Stromsparen selbst braucht kein neues Paket (Standardbibliothek, sysfs, cgroupfs, Sway-IPC). Pakete kommen nur für Ton und Video dazu: Ton (`gstreamer1.0-plugins-base` + `gstreamer1.0-alsa`, 10 Pakete) mit S3, Video und FFmpeg nur auf deinen Wunsch (Frage 2). Hardware-Videodekodierung erst mit den Video-Paketen und einem echten Gerät (Frage 3); bis dahin bleibt sie als ungetestet markiert.
+- **Pakete:** Das Stromsparen selbst braucht kein neues Paket (Standardbibliothek, sysfs, cgroupfs, Sway-IPC). Pakete kommen nur für Ton und Video dazu: Ton (`gstreamer1.0-plugins-base` + `gstreamer1.0-alsa`, 10 Pakete) mit S3, Video und FFmpeg nur auf deinen Wunsch (Frage 2). Hardware-Videodekodierung erst mit den Video-Paketen und einem echten Gerät (Frage 3); bis dahin bleibt sie als ungetestet markiert. **Korrektur 6.12.:** Für Ton reichen die 10 Pakete nicht (Stand S3, Frage 5).
 
 **Schritte** (jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
 - **S0** – die Lücke aus Erweiterung 2 (Frage 1 = ja).
@@ -414,12 +444,12 @@ Geprüft:
 - **S2** – eine cgroup je Kachel, `kern` für den Rest. Alle bisherigen Netzsperre-Proben in der VM wieder grün; fail-closed bleibt.
 - **S3** – Einfrieren und Auftauen.
   - VM-Test: Testseite mit Zähler und Eingabefeld auf einem anderen Desktop; nach 30 s `cgroup.events` = `frozen 1`, der Zähler steht. Zurückwechseln: Sie läuft weiter, Zählerstand und Eingabe sind erhalten.
-  - Ton-Ausnahme: Unit-Test mit einer Attrappe von `/proc/asound`. Dazu kommt Ton in Kacheln (Frage 2: die 10 Ton-Pakete, mit Begründung in `docs/packages.md`), danach der VM-Test „Kachel mit Ton wird nicht eingefroren“.
+  - Ton-Ausnahme: Unit-Test mit einer Attrappe von `/proc/asound`. Dazu kommt Ton in Kacheln (Frage 2: die 10 Ton-Pakete, mit Begründung in `docs/packages.md`), danach der VM-Test „Kachel mit Ton wird nicht eingefroren“. **Stand 6.12.:** Der VM-Teil wartet auf Frage 5.
 - **S4** – Drosseln, mit CPU-Messung in der VM: Testseite mit Daueranimation in einer Kachel ohne Fokus, `cpu.stat usage_usec` über 30 s ohne und mit Stromsparen. Ergebnis in `docs/webview.md`.
 - **S5** – stärkere Maßnahmen mit Test-Backend (Profil, früher dimmen und ausschalten, Helligkeit). Dimmen und Ausschalten prüfe ich in der VM per Screenshot. Profil, Helligkeit und Akku sind **nur auf einem echten Laptop testbar**.
 - **S6** – Doku (`CLAUDE.md`, `docs/api.md`, `docs/security.md`, `docs/packages.md`), alle Tests, Bericht.
 
-**Offene Fragen an dich** (beantwortet am 5.12.: alle Vorschläge angenommen; Frage 3 bleibt offen, bis du ein Gerät nennst)
+**Offene Fragen an dich** (beantwortet am 5.12.: alle Vorschläge angenommen; Frage 3 bleibt offen, bis du ein Gerät nennst; Frage 5 ist neu vom 6.12.)
 1. **Lücke aus Erweiterung 2:** Energie-Profile und „Bildschirm aus nach X Minuten“ fehlen. Soll ich sie als S0 mitbauen (Vorschlag)? Ohne sie entfallen von den stärkeren Maßnahmen das Profil „Sparen“ und das frühere Dimmen und Ausschalten; es bliebe nur die Helligkeit.
 2. **Ton und Video in Kacheln** gehen heute gar nicht (keine GStreamer-Plugins). Soll ich sie einbauen? Vorschlag in zwei Stufen:
    - Ton (10 Pakete) gleich mit S3, weil der Test „Kachel mit Ton wird nicht eingefroren“ ihn braucht.
@@ -427,6 +457,13 @@ Geprüft:
    - FFmpeg (`gstreamer1.0-libav`, 99 Pakete) nur auf ausdrücklichen Wunsch.
 3. **Zielhardware:** Auf welchem echten Gerät soll ich später Hardware-Videodekodierung, Akku, Helligkeit und Profile prüfen (Intel- oder AMD-Laptop → VA-API; Raspberry Pi → V4L2)? Bis dahin bleibt das als ungetestet markiert.
 4. **Reihenfolge:** Der App-Store läuft gerade in einer eigenen Sitzung. Danach Stromsparen, dann Erweiterung 3 (Vorschlag)? Erweiterung 3 wartet ohnehin noch auf die Farben und baut die Sparregeln für Anzeigen dann gleich ein. Stromsparen parallel zum App-Store geht schlecht: Es ändert Kern, Kachelstart und Netzsperre, und beide brauchen dieselbe VM.
+5. **Ton in Kacheln (neu, 6.12., offen):** Ton geht nur mit `gstreamer1.0-plugins-good` (siehe Stand S3).
+   - Umfang: Zusammen mit base + alsa sind das 40 Pakete, rund 31 MB installiert.
+   - Darin stecken auch die Video-Bausteine (VP8/VP9 über libvpx, WebM- und MP4-Container), V4L2 für Kameras und Bibliotheken wie libpulse, libdv, libraw1394 und libcaca.
+   - Dazu käme `one` in die Gruppe `audio`.
+   - Das Mikrofon bleibt auch dann zu (geprüft). Die Kamera hat dieselbe Sperre, ist aber ohne Gerät ungetestet.
+   - **A (Vorschlag): jetzt einbauen.** Dann geht Ton in Kacheln; Video-Wiedergabe habe ich nicht geprüft. Ich mache S3b fertig: VM-Test „Kachel mit Ton wird nicht eingefroren“, dieselbe Ausnahme beim Drosseln (S4) und beim Hinweis des Updaters (U6).
+   - **B: Ton bleibt vorerst aus.** S3b ruht. Die Ton-Ausnahme ist dann nur mit Unit-Tests geprüft.
 
 ## 3g. Ergänzung Updater (Auftrag: `docs/auftrag/updater.md`)
 

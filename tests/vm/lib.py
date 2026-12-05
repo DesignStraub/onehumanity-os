@@ -230,7 +230,7 @@ def window_of_tile(tid):
     t = tiles().get(tid)
     if not t:
         return None
-    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl " + t["url"] + "$"])
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl (--[^ ]+ )*" + t["url"] + "$"])
     pids = {int(p) for p in out.split()}
     for w in windows():
         if w["pid"] in pids:
