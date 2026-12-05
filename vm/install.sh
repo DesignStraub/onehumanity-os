@@ -114,6 +114,11 @@ if command -v plymouth >/dev/null && [ -d "$SRC/startbild" ]; then
   printf '%s\n' '# onehumanity-os: Startbild statt Kernel-Meldungen' \
     'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 rd.udev.log_level=3 vt.global_cursor_default=0 plymouth.ignore-serial-consoles"' \
     'GRUB_TIMEOUT=0' 'GRUB_TIMEOUT_STYLE=hidden' 'GRUB_RECORDFAIL_TIMEOUT=0' > /etc/default/grub.d/90-onehumanity-os.cfg
+  # GRUB schreibt sonst "Loading Linux …" / "Loading initial ramdisk …" auf den Bildschirm.
+  # Debian setzt quiet_boot fest auf 0; 10_linux ist eine Conffile (lokale Änderung bleibt bei
+  # Updates erhalten, dpkg fragt bzw. unattended-upgrades behält sie). Ein GRUB-"function echo"
+  # überdeckt den eingebauten Befehl nicht (in der VM getestet).
+  sed -i 's/^quiet_boot="0"$/quiet_boot="1"/' /etc/grub.d/10_linux
   update-initramfs -u >/dev/null 2>&1 || echo "install.sh: update-initramfs fehlgeschlagen" >&2
   update-grub >/dev/null 2>&1 || echo "install.sh: update-grub fehlgeschlagen" >&2
 else
