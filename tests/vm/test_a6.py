@@ -77,8 +77,10 @@ def pruefen():
     ok, out = store_oeffnen()
     check("Store geöffnet: genau eine API-Abfrage für die App", ok and wait_until(
         lambda: anzahl(LATEST) - api0 == 1, 10) and anzahl(LATEST) - api0 == 1, (out, anzahl(LATEST) - api0))
-    check("… Manifest von 1.1.0 über raw, nichts geladen", anzahl("/raw/%s/refs/tags/v1.1.0/" % REPO) - raw0 == 1
-          and downloads(REPO) == 1, (anzahl("/raw/"), downloads(REPO)))
+    # Der Daemon holt das Manifest erst nach der Antwort der API (im selben Hintergrund-Thread): darauf warten
+    raw = "/raw/%s/refs/tags/v1.1.0/" % REPO
+    check("… Manifest von 1.1.0 über raw, nichts geladen", wait_until(lambda: anzahl(raw) - raw0 >= 1, 10)
+          and anzahl(raw) - raw0 == 1 and downloads(REPO) == 1, (anzahl(raw) - raw0, anzahl("/raw/"), downloads(REPO)))
     u = updates() or []
     check("store.updates: 1.1.0 installierbar, mit der neuen Domain", len(u) == 1 and u[0]["installierbar"]
           and u[0]["manifest"]["version"] == "1.1.0" and u[0]["manifest"]["domains"] == ["api.example.org"]
