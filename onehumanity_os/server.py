@@ -210,7 +210,7 @@ class Api:
                     try:
                         return fn(mt.groupdict(), query, body)
                     except ApiError as e:
-                        return e.status, {"error": {"code": e.code, "message": e.message}}
+                        return e.status, {"error": dict(e.extra, code=e.code, message=e.message)}
         if allowed:
             return 405, {"error": {"code": "method_not_allowed", "message": "Methode nicht erlaubt"}}
         return 404, {"error": {"code": "not_found", "message": "Unbekannter Pfad"}}

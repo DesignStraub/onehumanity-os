@@ -164,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None, sperre=None, einrichtung=None):
+          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -483,12 +483,31 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("app.oeffnen", "Öffnet eine mitgelieferte oder installierte App (eine offene kommt nach vorn).",
                  [Param("name", "wahl", "Name der App", werte=app_namen), ausgabe],
                  lambda name, ausgabe=None: apps.oeffnen(core, name, ausgabe, meldung))
-    # App-Store (PLAN.md 3c): installierte Apps (meine_apps); Installieren kommt mit A3
+    # App-Store (PLAN.md 3c): installierte Apps (meine_apps), Suchen und Installieren über GitHub (store)
     kennung = Param("name", "text", "Kennung der installierten App (onectl apps)", max_len=63)
     reg.register("app.entfernen", "Entfernt eine installierte App samt ihren Daten (localStorage usw.).",
                  [kennung], lambda name: apps.entfernen(core, name))
     reg.register("app.zuruecksetzen", "Setzt eine installierte App auf die vorherige Version zurück.",
                  [kennung], lambda name: apps.zuruecksetzen(core, name))
+
+    def laden():
+        if store is None:
+            raise ApiError(501, "not_available", "App-Store nicht verfügbar")
+        return store
+    from .store import MAX_SUCHTEXT
+    repo = Param("repo", "text", "Repo auf GitHub: besitzer/repo oder https://github.com/besitzer/repo", max_len=300)
+    reg.register("store.suchen", "Sucht Apps im App-Store (öffentliche GitHub-Repos mit dem Topic onehumanity-app).",
+                 [Param("text", "text", "Suchwörter; ohne: alle Apps", pflicht=False, max_len=MAX_SUCHTEXT)],
+                 lambda text=None: laden().suchen(text))
+    reg.register("store.details", "Zeigt ein Repo mit neuestem Release, Prüfsumme und Manifest (auch ohne Topic: "
+                 "dann unbekannte Quelle).", [repo], lambda repo: laden().details(repo))
+    reg.register("app.installieren", "Installiert ein angezeigtes Release (store.details) mit der angezeigten "
+                 "Prüfsumme.",
+                 [repo, Param("release", "text", "Tag des Releases, z. B. v1.2.0", max_len=40),
+                  Param("sha256", "text", "SHA-256 des Pakets, wie angezeigt", max_len=64)],
+                 lambda repo, release, sha256: laden().installieren(repo, release, sha256))
+    reg.register("app.aktualisieren", "Installiert das zuletzt angezeigte neuere Release einer App; die bisherige "
+                 "Version bleibt für Zurücksetzen.", [kennung], lambda name: laden().aktualisieren(name))
 
     def noz():
         if notizen is None:

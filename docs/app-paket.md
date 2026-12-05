@@ -4,8 +4,8 @@ One Humanity OS installiert **statische Web-Apps** (HTML, CSS, JavaScript, Bilde
 Es gibt keinen Build und kein `npm install` auf dem Gerät, und Server-Teile (Node.js, Python …) sind nicht möglich.
 Geprüft und entpackt wird in `onehumanity_os/apppaket.py`; die Tests liegen in `tests/unit/test_apppaket.py`.
 
-Stand: Schritt A2 (Paket prüfen und entpacken, installierte Apps als Kacheln). Das Installieren aus GitHub und die
-Store-Kachel kommen mit A3 und A5.
+Stand: Schritt A3 (Paket prüfen und entpacken, installierte Apps als Kacheln, Suchen und Installieren aus GitHub über
+die System-API). Die Store-Kachel kommt mit A5.
 
 ## So veröffentlichst du eine App
 
@@ -133,12 +133,31 @@ mit Script öffnen, liefe sie ohne CSP. Deshalb gilt:
 
 Die Grenzen werden beim Entpacken mitgezählt; die Größenangaben im ZIP allein reichen nicht.
 
+## Was der Store prüft, bevor er „Installieren“ anbietet
+
+Die Suche zeigt bis zu 20 Repos mit dem Topic; die ersten fünf prüft sie gleich, jedes andere die Detailansicht
+(`store.details`). Geprüft wird das neueste Release (`releases/latest`, also keine Entwürfe und keine Vorabversionen).
+Fehlt etwas, steht statt des Knopfs der Grund da:
+
+- „Kein Release“, oder der Tag ohne führendes `v` ist keine gültige `version` (siehe Manifest).
+- Im Release fehlt `onehumanity-app.zip`, sie ist mehrfach da, noch nicht fertig hochgeladen, größer als 50 MB oder
+  ohne SHA-256 (`digest`).
+- Kein `onehumanity.json` im Repo beim Stand des Tags, es ist größer als 16 KB oder ungültig, oder seine Version passt
+  nicht zum Tag.
+
+Antworten von GitHub speichert das System 10 Minuten zwischen: Ein neues Release erscheint im Store spätestens nach
+10 Minuten. Ohne Anmeldung erlaubt GitHub nur wenige Abfragen (Suche 10 je Minute, sonst 60 je Stunde); ist das Limit
+erreicht, nennt der Store die Wartezeit.
+
 ## Was das System beim Installieren tut
 
-Die Schritte 1–5 setzen `apppaket.entpacken()` (A1) und `meine_apps.InstallierteApps.installieren()` (A2) um; das
-Laden von GitHub kommt mit A3.
+Geladen wird in `onehumanity_os/github.py` (A3), geprüft und entpackt in `apppaket.entpacken()` (A1) und
+`meine_apps.InstallierteApps.installieren()` (A2); den Ablauf steuert `onehumanity_os/store.py`.
 
-1. SHA-256 der geladenen Datei mit GitHubs `digest` vergleichen, vorher wird nichts geöffnet.
+1. Installiert wird nur ein Release, das der Store vorher angezeigt hat, und nur mit genau der angezeigten SHA-256.
+   Die geladene Datei muss diese SHA-256 haben; vorher wird nichts geöffnet. Der Download folgt höchstens fünf
+   Weiterleitungen, und nur zu den GitHub-Hosts des Stores (`api.github.com`, `github.com`,
+   `raw.githubusercontent.com`, `release-assets.githubusercontent.com`).
 2. Inhaltsverzeichnis prüfen: Namen, Arten, Typen, Größen, überlappende Einträge (Zip-Bomben). Erst danach wird geschrieben.
 3. Manifest prüfen; Version gegen Tag und gegen das angezeigte Manifest.
 4. In einen frischen Zwischenordner entpacken, dabei HTML mit CSP versehen und SVG prüfen. Dateien sind danach nur lesbar

@@ -232,6 +232,44 @@ class InstallierteApps:
             raise not_found("App %r ist nicht installiert" % (kennung,))
         return e
 
+    def eintrag(self, kennung):
+        """Kopie des Eintrags (Kennung, Repo, aktuelle und vorherige Version); nicht installiert -> 404."""
+        with self.lock:
+            return json.loads(json.dumps(self._eintrag(kennung)))
+
+    def vorab(self, repo, tag, sha256):
+        """Vor einem Download: Konflikte melden (409) und sagen, ob genau dieses Paket schon da ist.
+
+        Gibt "aktuell" oder "vorher" zurück (gleiches Tag, gleiche Prüfsumme), sonst None. Dieselbe Version mit
+        anderem Inhalt wird abgelehnt: Der Ordner einer Version wird nie überschrieben.
+        """
+        try:
+            besitzer, name = apppaket.repo_teile(repo)
+            version = apppaket.version_aus_tag(tag)
+        except apppaket.PaketFehler as e:
+            raise bad_request("bad_params", str(e))
+        k = apppaket.kennung(besitzer, name)
+        with self.lock:
+            e = self._apps.get(k)
+            if e is None:
+                if len(self._apps) >= MAX_APPS:
+                    raise ApiError(409, "too_many_apps", "Höchstens %d Apps" % MAX_APPS)
+                return None
+            if e["repo"].lower() != ("%s/%s" % (besitzer, name)).lower():
+                raise ApiError(409, "app_conflict", "Die Kennung %s gehört schon zur App aus %s" % (k, e["repo"]))
+            if k in self._belegt:
+                raise ApiError(409, "app_busy", "An dieser App wird gerade gearbeitet – bitte gleich noch einmal")
+            for wo in ("aktuell", "vorher"):
+                v = e[wo]
+                if v is None or _version(v) != version:
+                    continue
+                if v["tag"] == tag and v["sha256"] == sha256.lower():
+                    return wo
+                raise ApiError(409, "version_exists", "Version %s ist schon %s, aber mit anderem Inhalt – bitte die "
+                               "App erst entfernen" % (version, "installiert" if wo == "aktuell" else
+                                                      "als vorherige Version da"))
+        return None
+
     def kennungen(self):
         with self.lock:
             return tuple(self._apps)

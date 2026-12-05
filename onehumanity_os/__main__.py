@@ -245,6 +245,13 @@ def main():
     core.apps = InstallierteApps(state_dir)
     if core.apps.fehler:
         log.error("%s", core.apps.fehler)
+    # App-Store: nur der Daemon spricht mit GitHub (im Profil dev wahlweise mit einem Testserver)
+    from .github import GitHub, testbasis
+    from .store import Store
+    github_basis = testbasis(os.environ)
+    if github_basis:
+        log.warning("App-Store: Testserver %s statt GitHub (Testschalter, Profil dev)", github_basis)
+    store = Store(GitHub(github_basis), core.apps, os.path.join(state_dir, "laden"), core=core)
 
     # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
     from .sperre import Sperre
@@ -332,7 +339,7 @@ def main():
         core.einrichtung_beginnen()
         log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen, sperre, einrichtung)
+                              notizen, sperre, einrichtung, store)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,

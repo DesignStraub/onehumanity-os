@@ -39,11 +39,12 @@ VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste verste
 
 
 class ApiError(Exception):
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, extra=None):
         Exception.__init__(self, message)
         self.status = status
         self.code = code
         self.message = message
+        self.extra = dict(extra or {})      # weitere Felder der Fehlerantwort, z. B. {"warten": 30}
 
 
 def bad_request(code, msg):

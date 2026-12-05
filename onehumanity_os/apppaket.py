@@ -186,6 +186,11 @@ def version_aus_tag(tag):
     return tag[1:] if len(tag) > 1 and tag[0] in "vV" else tag
 
 
+def gueltiges_tag(tag):
+    """Tag eines installierbaren Releases: eine gültige Version, davor höchstens ein v (v1.2.0 oder 1.2.0)."""
+    return isinstance(tag, str) and bool(_VERSION.fullmatch(version_aus_tag(tag)))
+
+
 def sha256_aus_digest(digest):
     """GitHubs Feld digest ("sha256:<hex>") -> Hex. Fehlt es oder ist es ein anderes Verfahren: abgelehnt."""
     if isinstance(digest, str) and digest.startswith("sha256:"):
