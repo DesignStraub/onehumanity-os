@@ -152,7 +152,16 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 
 **D2 – Startbild** (erledigt): Weltherz (`startbild/herz.svg`) hell auf Schwarz, darunter ein runder Fortschrittsbalken; Plymouth-Script-Thema, Bilder erzeugt `startbild/bilder.py` bei der Installation (nur Standardbibliothek). Kernel-Zeile `quiet splash … plymouth.ignore-serial-consoles` (sonst zeigt Plymouth wegen der seriellen Konsole nur Text). Die Sitzung beendet Plymouth mit `--retain-splash`: kein Konsolen-Text zwischen Startbild und Oberfläche.
 
-**Leiste → Dock** (erledigt, Wunsch vom 4.12.): Die Kopfleiste ist weg. Unten bleibt ein rundes Dock mit Suche-Knopf, Aufteilungen und Favoriten; Adresse, offene Kacheln, Arbeitsräume, Favoriten merken/entfernen liegen in der Suche.
+**Leiste → Dock** (erledigt, Wunsch vom 4.12.): Die Kopfleiste ist weg. Unten bleibt ein rundes Dock mit Suche-Knopf, Aufteilungen und Favoriten; Adresse, offene Kacheln, Arbeitsräume, Favoriten merken/entfernen liegen in der Suche. (Seit G wieder „Leiste“ genannt und erweitert, siehe G.)
+
+**G – Vollständigkeit** (erledigt, Wunsch vom 4.12., selbstständig entschieden):
+- **Desktops statt Reiter:** Mehr Kacheln als Felder → weitere Desktops im gewählten Layout, ein Rest je Kachel ein Einzel-Desktop (`layout.seiten`, reine Funktion). `Super+Tab` / `Super+Shift+Tab`, Befehle `seite.weiter`, `seite.zurueck`, `seite.zeigen`. Sichtbar ist immer der Desktop der aktiven Kachel. Sways eigene Fokus-Meldungen ändern die Wahl nicht (Kachel ohne Fenster wartet bis 10 s; Fokus auf verdeckter Kachel geht zurück) – Befund aus M5 (Ausgabe trennen).
+- **Leiste:** Uhr (Zone vom System), Ein/Aus (Neu starten/Ausschalten neben dem Knopf), Einstellungen; Farbe, Form (schwebend/breit), Datum, Sekunden, Animationen, Ort und Reihenfolge jedes Elements einstellbar (`leiste.py`, `leiste.setzen`). Rechtsklick öffnet die Einstellungen. Eigene Animations-Hilfe `shell/bewegung.js` (FLIP, Web Animations API).
+- **Einstellungen:** Hintergrund zwischen den Kacheln, Akzentfarbe, Abstand; Tastatur; Zeitzone (über den root-Dienst, `timedatectl`); Geräte-Infos. Reihenfolge der Karten: Ton, Helligkeit, WLAN zuerst (wie GNOME, Windows, macOS).
+- **Apps** (`docs/apps.md`): Notizen und Rechner als eigene System-Kacheln (offline); CryptPad, Excalidraw, diagrams.net, OpenStreetMap, Wikipedia als Web-Kacheln. Hinweis in der Leiste, was nach dem Schließen bleibt. Keine Bildbearbeitung (cog: kein Öffnen, kein Download).
+- **Sauberes Ende:** Ein angeforderter Stopp gilt als Erfolg (vorher stand die Sitzung nach jedem Stopp auf „failed“).
+- **Start:** Keine GRUB-Zeilen („Loading Linux …“) mehr vor dem Startbild (`quiet_boot`). Die Suche blitzt beim Hochfahren nicht mehr auf: Sway zeigt ihr Fenster kurz, bevor der Daemon es versteckt, darum bleibt die Seite bis zur ersten Öffnung unsichtbar. Geprüft mit einer Bildschirmaufnahme beim Neustart (`artifacts/boot-*.png`). Offen: Beim Übergang Plymouth → Sway flackert es einmal kurz (Herz, schwarz, dasselbe Herz, schwarz – zusammen etwa 0,4 s, dann die Oberfläche). Abhilfe wäre `plymouth deactivate` vor Sway und `plymouth quit --retain-splash` erst nach Sways erstem Bild; das braucht einen festen root-Befehl und ändert, wann der Start als fertig gilt – nicht umgesetzt.
+- Tests: `tests/unit/test_desktops.py`, `test_leiste.py`, `test_apps.py`; VM: `test_g1.py` (Desktops, Leiste, Einstellungen), `test_g2.py` (Apps).
 
 **Entschieden:** Standard-Suchmaschine DuckDuckGo. Reihenfolge: W, D, D2, F4 (Suchdialog), dann E3–E6, dann F3, F5–F7.
 

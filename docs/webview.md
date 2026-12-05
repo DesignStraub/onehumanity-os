@@ -26,17 +26,21 @@ Hinweis: PSS einer **einzelnen** Kachel enthält die geteilten Bibliotheken fast
 
 Chromium wurde nach der Messung wieder entfernt.
 
-## Messwerte F7 (frische VM, `test_m7.sh`, 5.12.2026)
+## Messwerte F7 und G (`test_m7.sh`, 5.12.2026)
 
-| | MVP (M7) | jetzt (nach E1–E6, F1–F6) |
-|---|---|---|
-| Oberfläche ohne Kachel (PSS `one`) | 284 MiB | 428 MiB |
-| mit 1 Kachel | 429 MiB | 567 MiB |
-| mit 4 Kacheln | – | 958 MiB (System belegt 1226 MiB) |
-| Start bis zur Shell (ab Kernelstart) | – | 5,0 s (`systemd-analyze`: 4,7 s) |
-| Pakete | 476 (E2) | 487 (+ `alsa-utils` mit 4 Bibliotheken, `iwd`, `libell0`) |
+F7: frische VM. G: dieselbe VM (Profil dev) nach einem Neustart, zwei Läufe – angegeben ist der letzte, in Klammern der Bereich.
+
+| | MVP (M7) | nach E1–E6, F1–F6 | nach G |
+|---|---|---|---|
+| Oberfläche ohne Kachel (PSS `one`) | 284 MiB | 428 MiB | 440 MiB (430–440) |
+| mit 1 Kachel | 429 MiB | 567 MiB | 578 MiB (578–579) |
+| mit 4 Kacheln | – | 958 MiB (System belegt 1226 MiB) | 969 MiB (969–973; System belegt 1219–1251 MiB) |
+| Start bis zur Shell (ab Kernelstart) | – | 5,0 s (`systemd-analyze`: 4,7 s) | 4,95 s (4,5–5,0; `systemd-analyze`: 4,2–4,7 s) |
+| Pakete | 476 (E2) | 487 (+ `alsa-utils` mit 4 Bibliotheken, `iwd`, `libell0`) | 487 (G braucht kein neues Paket) |
 
 Die +144 MiB ohne Kachel sind die zwei Prozesse, die seit F4 bzw. „System-Ebene“ immer laufen: die Such-Webview (liegt versteckt bereit, damit Super sofort öffnet) und die System-Ebene (runde Ecken, Fokusrahmen, Ziehen). Je weitere Kachel kommen etwa 130 MiB dazu (eigener WebKit-Prozess je Kachel – gewollt, Abschottung). Leerlauf: zusammen etwa 3,5 % eines Kerns mit vier Kacheln (davon die Vorlagen-Kachel mit Sekundenuhr den größten Teil). Mögliche Einsparung: die Such-Webview erst beim ersten Öffnen starten (kostet beim ersten Mal ca. 1 s) – nicht umgesetzt, weil die Suche sofort da sein soll.
+
+G (Leiste mit Uhr und eigener Animations-Hilfe, Desktops, App-Katalog, weitere Einstellungen) kostet etwa 10 MiB mehr, je Kachel bleibt es bei etwa 130–140 MiB. Die Startzeit schwankt zwischen zwei Läufen um etwa 0,5 s (4,53 s und 4,95 s); eine Änderung durch G ist darin nicht erkennbar.
 
 ## Popups, neue Fenster und Dateiauswahl (F3)
 
@@ -56,4 +60,5 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 - Anmelde-Popups, die über `window.opener.postMessage` an die Ausgangsseite zurückmelden (manche „Mit X anmelden“-Knöpfe), funktionieren nicht. Anmeldungen per Weiterleitung (die meisten) funktionieren.
 - Downloads sind nicht möglich (siehe Tabelle). Dateien kommen heute nur über andere Wege nach `~/Dateien` (z. B. später ein USB-Import im Einstellungs-Dienst).
 - Datei-Uploads sind nicht möglich. Ein eigener Auswahldialog bräuchte eine Änderung an cog (C, eigener Build) – nicht ohne Rückfrage.
-- Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt das Dock links im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.
+- Adressänderungen ohne Ladevorgang (`history.pushState`, nur der `#`-Teil) meldet cog nicht: Es schreibt nur „Loading…“/„Loaded successfully.“ beim Laden auf stderr. Geprüft am 5.12. in der VM: CryptPad (`/doc/` → Dokument angelegt) und Excalidraw – der Daemon kennt 30 s lang nur die Start-Adresse, im Log steht nichts anderes. Folge für Favoriten: siehe `docs/apps.md`.
+- Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt die Leiste im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.

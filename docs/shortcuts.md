@@ -11,14 +11,17 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
 | Super+Shift+→ / ← | Strg+Alt+Shift+→ / ← | `kachel.verschieben` andere-ausgabe |
-| Super+Tab | Strg+Alt+Tab | `kachel.wechseln` |
+| Super+Tab | Strg+Alt+Tab | `seite.weiter` (nächster Desktop, nach dem letzten der erste) |
+| Super+Shift+Tab | Strg+Alt+Shift+Tab | `seite.zurueck` (voriger Desktop) |
 | Super antippen (allein) | Strg+Alt+Leertaste | `suche.umschalten` (zentrale Suche) |
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
-| Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus aufs Dock) |
+| Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste) |
 | Layout-Editor (in der Suche) | – | Raster aufziehen; Entf/× löscht ein Feld, Strg+Z das letzte, **Strg+Enter** speichert und wendet an, Escape zurück. Eigene Layouts haben keine Zifferntaste; sie liegen im Dock und in der Suche. |
 | Dateien-Kachel | – | ↑/↓ Datei wählen (Vorschau), **Entf** in den Papierkorb (im Papierkorb: wiederherstellen), **F2** umbenennen, **/** suchen, **Escape** Vorschau schließen |
 | Einstellungs-Kachel | – | Tab/Pfeiltasten wie in jeder Webseite; Neu starten und Ausschalten brauchen einen zweiten Klick innerhalb von 4 s |
+| Notizen | – | **Strg+N** neue Notiz, **Strg+S** sofort speichern (sonst von selbst 700 ms nach der letzten Eingabe); im Titelfeld Enter übernimmt den Namen, Escape verwirft |
+| Rechner | – | Ziffern, `+ - * / %`, Komma oder Punkt, **Enter** oder `=` rechnet, **Escape**/Entf löscht alles, Rücktaste die letzte Ziffer |
 | Alt+← / Alt+→ | – | in cog eingebaut: in der aktiven Kachel zurück / vor (z. B. nach einem Popup, das cog im selben Fenster öffnet) |
 | Alt + Ziehen mit linker Maustaste | – | Kachel in ein anderes Feld ziehen; liegt dort eine Kachel, tauschen beide den Platz. Das Zielfeld wird beim Ziehen markiert. Alt+Klick erreicht Webseiten deshalb nicht. |
 
@@ -30,4 +33,13 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 - **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
 - **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
 - Kein Kürzel startet ein Terminal oder ein beliebiges Programm.
-- **Suche (F4):** `bindsym --release Super_L` löst in Sway 1.10 nur aus, wenn zwischen Drücken und Loslassen keine andere Taste kam – in der VM mit `wtype` geprüft (Super allein: ja; Super gehalten + 1: nein). Dazu Super+Leertaste (wie Cmd+Leertaste) und Strg+Alt+Leertaste. **Tab allein wird nicht belegt** (Formulare und Barrierefreiheit brauchen Tab); Super+Tab ist schon `kachel.wechseln`. Da Sway die Taste abfängt, kann keine Webseite die Suche öffnen oder vortäuschen.
+- **Suche (F4):** `bindsym --release Super_L` löst in Sway 1.10 nur aus, wenn zwischen Drücken und Loslassen keine andere Taste kam – in der VM mit `wtype` geprüft (Super allein: ja; Super gehalten + 1: nein). Dazu Super+Leertaste (wie Cmd+Leertaste) und Strg+Alt+Leertaste. **Tab allein wird nicht belegt** (Formulare und Barrierefreiheit brauchen Tab); Super+Tab wechselt den Desktop. Da Sway die Taste abfängt, kann keine Webseite die Suche öffnen oder vortäuschen.
+
+## Desktops
+
+Sind mehr Kacheln offen, als das Layout Felder hat, liegen die übrigen auf weiteren Desktops: volle Desktops im gewählten Layout, ein Rest, der nicht aufgeht, je Kachel als Einzel-Desktop (Beispiel: 4 Kacheln, Layout Spalten mit 3 Feldern → Desktop 1 mit drei Spalten, Desktop 2 mit einer Kachel voll). Sichtbar ist je Bildschirm ein Desktop – immer der mit der aktiven Kachel.
+
+- **Super+Tab / Super+Shift+Tab** (Ersatz Strg+Alt+Tab / Strg+Alt+Shift+Tab): nächster / voriger Desktop. Die erste Kachel des Desktops bekommt den Fokus.
+- **Leiste:** Die Punkte zeigen die Desktops (Symbol = Layout des Desktops); ein Klick zeigt ihn. Sie erscheinen erst, wenn es mehr als einen Desktop gibt.
+- **Befehle:** `seite.weiter`, `seite.zurueck`, `seite.zeigen nummer=N` (je mit optionaler `ausgabe`). `kachel.wechseln` ist der ältere Name für `seite.weiter`.
+- **Vorher (bis F7):** Mehrere Kacheln im selben Feld waren "Reiter"; Super+Tab wechselte den Reiter. Arbeitsräume mit doppelten Feldern laden weiter: die Reihenfolge in der Datei bestimmt die Desktops.

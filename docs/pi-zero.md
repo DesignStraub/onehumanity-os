@@ -18,7 +18,7 @@ Ein Vollbild mit einer Kachel ist wahrscheinlich machbar, aber knapp. Das volle 
 
 ## Abschätzung RAM (aus den VM-Messwerten, arm64)
 
-Gemessen in der VM (`artifacts/m7-messwerte.txt`, PSS des Benutzers `one`): etwa 284 MiB nur mit Shell, etwa 429 MiB mit Shell und einer Kachel. Auf 32-bit ist der Bedarf etwas kleiner (kleinere Zeiger), aber nicht halb so groß. Der Zero W hat 512 MB, davon gehen GPU-Speicher und System ab.
+Gemessen in der VM (`artifacts/m7-messwerte.txt`, PSS des Benutzers `one`): beim MVP etwa 284 MiB nur mit Shell, etwa 429 MiB mit Shell und einer Kachel; heute (Stand G, mit Such-Webview und System-Ebene) etwa 440 MiB bzw. 578 MiB. Auf 32-bit ist der Bedarf etwas kleiner (kleinere Zeiger), aber nicht halb so groß. Der Zero W hat 512 MB, davon gehen GPU-Speicher und System ab.
 
 Folgerung: Auf dem Zero W **keine eigene Shell-Webview**. Stattdessen genau eine Vollbild-Kachel (`cog` direkt unter Sway oder `cog -P drm` ohne Sway). Die Steuerung käme dann nur über Tasten (`onectl`) statt über die Shell.
 

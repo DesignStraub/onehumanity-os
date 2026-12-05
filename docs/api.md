@@ -6,7 +6,7 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 
 | Zugang | Adresse | Für | Schutz |
 |---|---|---|---|
-| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Shell-Webview, Such-Webview | Token je Rolle, Host-, Origin-Prüfung |
+| HTTP | `http://127.0.0.1:7777` (nur Loopback) | Leiste (Shell), Suche, System-Kacheln | Token je Rolle, Host-, Origin-Prüfung |
 | Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
@@ -20,13 +20,25 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
    - `Sec-Fetch-Site`, falls vorhanden, muss `same-origin` oder `none` sein, sonst **403 `bad_origin`**.
    - `OPTIONS` (CORS-Preflight) wird immer mit **403 `no_cors`** abgelehnt. Die API sendet nie `Access-Control-*`-Header.
    - Header `X-OneHumanity-Token` muss das Sitzungs-Token sein (Vergleich mit `secrets.compare_digest`), sonst **401 `bad_token`**.
-3. **Rollen:** Es gibt drei Tokens. Das Shell-Token darf alles. Das Such-Token (Rolle `suche`) darf nur `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage` und `POST /api/befehle/{befehl}` für die Befehle aus `suche.BEFEHLE` (`kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `layout.speichern`, `layout.loeschen`, `dateien.oeffnen`, `einstellungen.oeffnen`) sowie `GET /api/layouts`. Das Vorlagen-Token (Rolle `vorlage`) darf nur `GET /api/variablen`. Das Dateien-Token (Rolle `dateien`) darf nur `GET /api/dateien`, `GET /api/dateien/inhalt` und die Befehle aus `server.DATEIEN_BEFEHLE` (`ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen`). Das Einstellungs-Token (Rolle `einstellungen`) darf nur `GET /api/einstellungen`, `GET /api/einstellungen/wlan` und die Befehle aus `server.EINSTELLUNGEN_BEFEHLE` (`ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen`). Alles andere: **403 `forbidden`**.
+3. **Rollen:** Jede Seite des Daemons hat ein eigenes Token und damit eine Rolle. Was nicht in der Tabelle steht: **403 `forbidden`**.
+
+   | Rolle (Seite) | darf |
+   |---|---|
+   | `shell` (Leiste) | alles |
+   | `suche` | `GET /api/suche`, `GET /api/suche/zustand`, `GET /api/vorlage`, `GET /api/layouts`; Befehle aus `suche.BEFEHLE`: `kachel.oeffnen`, `kachel.zeigen`, `kachel.schliessen`, `kachel.wechseln`, `seite.weiter`, `seite.zurueck`, `seite.zeigen`, `app.oeffnen`, `favorit.oeffnen`, `favorit.hinzufuegen`, `favorit.entfernen`, `raum.laden`, `raum.speichern`, `layout.setzen`, `layout.speichern`, `layout.loeschen`, `suche.schliessen`, `vorlage.oeffnen`, `vorlage.setzen`, `dateien.oeffnen`, `einstellungen.oeffnen` |
+   | `vorlage` | `GET /api/variablen` |
+   | `dateien` | `GET /api/dateien`, `GET /api/dateien/inhalt`; Befehle aus `server.DATEIEN_BEFEHLE`: `ordner.anlegen`, `datei.umbenennen`, `datei.verschieben`, `datei.loeschen`, `datei.wiederherstellen` |
+   | `einstellungen` | `GET /api/einstellungen`, `GET /api/einstellungen/wlan`, `GET /api/einstellungen/zeitzonen`; Befehle aus `server.EINSTELLUNGEN_BEFEHLE`: `darstellung.setzen`, `leiste.setzen`, `leiste.zuruecksetzen`, `tastatur.setzen`, `zeitzone.setzen`, `ton.setzen`, `ton.stumm`, `helligkeit.setzen`, `wlan.verbinden`, `wlan.trennen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen` |
+   | `notizen` | `GET /api/notizen`, `GET /api/notizen/inhalt`; Befehle aus `server.NOTIZEN_BEFEHLE`: `notiz.speichern`, `notiz.umbenennen`, `notiz.loeschen` |
+   | `rechner` | nichts – der Rechner rechnet nur in der Seite |
+
+   Den Zustand (`GET /api/state`) liest nur die Leiste.
 4. Jedes Token erzeugt der Daemon beim Start: `secrets.token_urlsafe(32)` (256 Bit). Die Shell bekommt es im URL-Fragment `#token=…&output=…`, das der Browser nie an einen Server sendet. Die Shell entfernt es sofort per `history.replaceState` aus der Adresse.
 5. Bodies: höchstens 64 KiB (**413 `too_large`**), `Content-Type: application/json` (**415 `bad_content_type`**), gültiges JSON ohne doppelte Schlüssel (**400 `bad_json`**).
 6. Alle Antworten tragen `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` sowie `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`, `Cache-Control: no-store`.
 
 ### Statische Dateien (nur HTTP, ohne Token)
-`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /suche`, `GET /suche.js`, `GET /suche.css`, `GET /vorlage`, `GET /vorlage.js`, `GET /vorlage.css`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`. Sie enthalten keine Geheimnisse. Die Dateien-Seite hat als einzige `img-src 'self' blob:` (Bildvorschau aus dem eigenen `fetch`).
+`GET /`, `GET /shell.js`, `GET /shell.css`, `GET /bewegung.js` (kleine Animations-Hilfe der Leiste, Web Animations API), `GET /suche(.js|.css)`, `GET /vorlage(.js|.css)`, `GET /dateien(.js|.css)`, `GET /einstellungen(.js|.css)`, `GET /notizen(.js|.css)`, `GET /rechner(.js|.css)`. Sie enthalten keine Geheimnisse. Die Dateien-Seite hat als einzige `img-src 'self' blob:` (Bildvorschau aus dem eigenen `fetch`).
 
 ## Fehlerformat
 ```json
@@ -34,12 +46,12 @@ Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 ```
 | Status | Codes |
 |---|---|
-| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length` |
+| 400 | `bad_url`, `bad_body`, `bad_json`, `bad_layout`, `bad_slot`, `bad_page`, `bad_output`, `bad_direction`, `bad_since`, `bad_name`, `bad_workspace`, `bad_length`, `bad_params` |
 | 401 | `bad_token` |
-| 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer` |
-| 404 | `not_found` |
+| 403 | `bad_host`, `bad_origin`, `no_cors`, `bad_peer`, `forbidden` (Rolle) |
+| 404 | `not_found`, `unknown_command`, `unknown_app` |
 | 405 | `method_not_allowed` |
-| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready` |
+| 409 | `too_many_tiles` (max. 16), `no_output`, `shell_not_ready`, `exists`, `not_available` |
 | 413 | `too_large` |
 | 415 | `bad_content_type` |
 
@@ -54,21 +66,33 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "version": 12,
   "layouts": ["full", "halves", "thirds", "columns", "quarters"],
   "slot_counts": {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4},
-  "focused_tile": "t2",
+  "focused_tile": "t3",
+  "suche_offen": false,
+  "darstellung": {"bg": "#e8e8ed", "akzent": "#0071e3", "abstand": 12},
   "outputs": [{
     "name": "HEADLESS-1", "rect": {"x": 0, "y": 0, "w": 1280, "h": 800},
     "layout": "halves", "slots": 2,
-    "tiles": [{"id": "t1", "url": "https://example.org/", "current_url": "https://example.org/seite2",
-               "slot": 0, "stored_slot": 0,
+    "seite": 1,
+    "seiten": [{"layout": "halves", "kacheln": ["t1", "t2"]}, {"layout": "full", "kacheln": ["t3"]}],
+    "tiles": [{"id": "t3", "art": "web", "url": "https://example.org/", "current_url": "https://example.org/seite2",
+               "slot": 0, "stored_slot": 2, "seite": 1,
                "visible": true, "home_output": "HEADLESS-1", "ready": true,
-               "rect": {"x": 0, "y": 40, "w": 640, "h": 760}}]
+               "rect": {"x": 12, "y": 12, "w": 1256, "h": 724}}]
   }],
   "favoriten": {"liste": [{"typ": "kachel", "url": "https://example.org/", "feld": 0},
                           {"typ": "raum", "name": "arbeit"}],
-                "fehler": null}
+                "fehler": null},
+  "leiste": {"farbe": "#ffffff", "form": "schwebend", "datum": true, "sekunden": false, "animationen": true,
+             "elemente": [{"name": "suche", "ort": "links"}, {"name": "desktops", "ort": "links"}, "…"]},
+  "uhr": {"zeitzone": "Europe/Berlin"},
+  "meldung": {"nr": 3, "text": "Dokument: Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar"}
 }
 ```
+**Desktops:** Die Kacheln einer Ausgabe stehen in einer Reihenfolge (`stored_slot` = Position). Hat das Layout weniger Felder, als Kacheln offen sind, entstehen weitere Desktops (`seiten`, Regel `layout.seiten`): je volle Gruppe ein Desktop im Layout der Ausgabe; ein Rest, der nicht aufgeht, bekommt je Kachel einen Einzel-Desktop (`full`). Beispiel: 4 Kacheln, Layout `columns` (3 Felder) → `[t1 t2 t3]`, `[t4]`. `seite` der Ausgabe = sichtbarer Desktop (0 = erster). Je Kachel: `seite` = ihr Desktop, `slot` = ihr Feld dort, `visible: false` = sie liegt auf einem anderen Desktop (Fenster im Scratchpad, verdeckt nie etwas). Sichtbar ist immer der Desktop der aktiven Kachel. Passen alle Kacheln auf einen Desktop, ist die Position das Feld (freie Felder dazwischen bleiben frei).
+
 `url` = Start-URL. `current_url` = zuletzt festgeschriebene Navigation in der Kachel (siehe "Aktuelle URL" unten). `favoriten.fehler` enthält die Meldung, wenn `favoriten.json` ungültig ist (dann ist die Liste leer).
+
+`meldung` (G): Hinweis der zuletzt geöffneten App mit Hinweis (`app.oeffnen`, siehe Apps). `nr` zählt ab 0 hoch. Die Leiste zeigt den Text 10 s lang, wenn sie eine neue `nr` sieht; die erste nach ihrem eigenen Start merkt sie sich nur.
 
 `layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
 
@@ -84,22 +108,21 @@ Dateien in `~/.local/state/onehumanity-os/` (Rechte `0600`, atomar geschrieben):
 - `zuletzt-gescheitert.json` – bei `fehlstarts ≥ 2` (sicherer Start) oder ungültiger Datei wird `zuletzt.json` hierher verschoben, damit es nicht überschrieben wird.
 
 Stirbt Sway, enden alle Kacheln. Dieser leere Zwischenstand wird nicht gespeichert.
-`slot` = Feld im aktuellen Layout. `stored_slot` = gemerktes Feld (bleibt bei einem Wechsel auf ein kleineres Layout erhalten). `visible: false` = verdeckter Reiter.
 
 ### `POST /api/tiles` – Kachel öffnen
 Eingabe `{"url": "https://…", "output": "HEADLESS-1"}` (`output` optional, Standard: fokussierte Ausgabe).
 Die URL muss `http:` oder `https:` sein, ohne Zugangsdaten, ohne Leer- und Steuerzeichen, max. 2048 Zeichen, und darf nicht auf die API selbst zeigen (Loopback + Port 7777, auch `127.1`, `2130706433`, `[::1]`, `*.localhost`).
-Die Kachel kommt ins **nächste freie Feld**. Ist das Raster voll, wird sie Reiter im Feld der fokussierten Kachel.
+Die Kachel kommt ans Ende der Reihenfolge: ins **nächste freie Feld**, und ist der letzte Desktop voll, auf einen **weiteren Desktop**. Sie bekommt den Fokus, ihr Desktop wird sichtbar.
 Antwort **201** `{"id": "t3", "output": "HEADLESS-1", "slot": 1, "url": "https://…/"}`.
 
 ### `DELETE /api/tiles/{id}` – Kachel schließen
 Antwort `{"closed": "t3"}`. Der Prozess wird beendet, das Profil auf tmpfs gelöscht.
 
 ### `POST /api/tiles/{id}/focus`
-Kachel fokussieren. Ist sie ein verdeckter Reiter, wird sie der sichtbare Reiter ihres Feldes.
+Kachel fokussieren. Liegt sie auf einem anderen Desktop, wird dieser sichtbar.
 
 ### `POST /api/tiles/{id}/cycle`
-Nächsten Reiter im selben Feld nach vorn holen. Antwort `{"focused": "t4"}`.
+Nächsten Desktop der Ausgabe dieser Kachel zeigen (wie `seite.weiter`; früher: nächster Reiter im Feld). Antwort `{"output": "HEADLESS-1", "seite": 2, "seiten": 3}` (`seite` ab 1).
 
 ### `POST /api/tiles/{id}/move`
 Entweder `{"direction": "next" | "prev" | "other-output"}` oder `{"output": "HEADLESS-2", "slot": 0}` (`slot` optional, Standard: nächstes freies Feld).
@@ -144,7 +167,7 @@ Format (Version 1):
               "tiles": [{"url": "https://example.org/", "slot": 0}]}]}
 ```
 Nutzt ein Bildschirm ein eigenes Layout, steht dessen Beschreibung unter `"layouts": {"NAME": [[x,y,b,h], …]}` mit im Arbeitsraum (gleiche Regeln). So bleibt er auch dort ladbar, wo das Layout fehlt; beim Laden wird es dann angelegt.
-Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` innerhalb des Layouts, Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel.
+Grenzen: 1–8 Ausgaben, insgesamt höchstens 16 Kacheln, `slot` 0–15 (Position in der Reihenfolge, aus der die Desktops entstehen), Datei höchstens 64 KiB, keine unbekannten oder doppelten Schlüssel. Ältere Dateien aus der Zeit der Reiter (gleiches Feld mehrfach) laden weiter; die Reihenfolge in der Datei bestimmt dann die Desktops.
 
 ### Vorlagen-Kachel (E4)
 
@@ -170,6 +193,8 @@ Text mit Platzhaltern, den das System ersetzt, z. B. `Es ist {zeit}. Akku: {akku
 - `GET /api/einstellungen` (Rolle `einstellungen`) → `{"dienst": bool, "dienst_meldung", "geraete": {"ton": {"verfuegbar", "lautstaerke", "stumm"}, "helligkeit": {"verfuegbar", "prozent"}, "wlan": {"verfuegbar", "geraet", "verbunden"}}, "suchmaschine", "suchmaschinen": [{"name", "titel"}]}`. Fehlt ein Gerät: `verfuegbar: false` mit Meldung.
 - `GET /api/einstellungen/wlan` → `{"geraet", "netze": [{"ssid", "sicherheit", "staerke"}]}` (sucht neu).
 - Befehle: `einstellungen.oeffnen [ausgabe]`, `ton.setzen PROZENT`, `ton.stumm an|aus`, `helligkeit.setzen PROZENT` (mindestens 5 %), `wlan.verbinden SSID [PASSWORT]` (Passwort 8–63 ASCII; geht als Datei `0600` an iwd, nie in eine Kommandozeile oder ins Journal), `wlan.trennen`, `energie.neustart`, `energie.ausschalten`, `suchmaschine.setzen duckduckgo|startpage|ecosia|brave|google` (gespeichert in `einstellungen.json`, `0600`). Dienst nicht erreichbar: **503 `service_unavailable`**; Gerät fehlt: **409 `not_available`**.
+- Ohne root (im Daemon, gespeichert in `einstellungen.json`): `darstellung.setzen [hintergrund=#rrggbb] [akzent=#rrggbb] [abstand=0|4|8|12|16|24]` (Hintergrund zwischen den Kacheln, Akzent für Fokusrahmen und aktive Elemente, Abstand), `tastatur.setzen BELEGUNG` (Sway `input type:keyboard xkb_layout`), `leiste.setzen …` / `leiste.zuruecksetzen` (siehe Leiste). Über den Dienst: `zeitzone.setzen ZONE` (Namen aus tzdata `zone1970.tab` plus `UTC`, `GET /api/einstellungen/zeitzonen` liefert die Liste; der Dienst ruft `timedatectl set-timezone`).
+- `GET /api/einstellungen` enthält außerdem `darstellung` (aktuelle Werte und Auswahl), `tastatur`/`tastaturen`, `system` (nur lesend: Debian-Version, Kernel, Gerät, Speicher, freier Platz, Laufzeit, Updates) und `leiste` (Einstellung plus Katalog: Elemente, Orte, Formen, Farben).
 
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
@@ -177,6 +202,31 @@ Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`
 - `GET /api/suche?q=TEXT` (höchstens 256 Zeichen) → `{"anfrage", "vorschlaege": [{"art", "titel", "detail", "befehl", "args"}]}`. Arten: `adresse` (geprüfte http(s)-URL), `kachel` (offene Kachel), `favorit`, `raum`, `system` (Layouts, merken, schließen, `speichern NAME`, `entfernen …`), `hinweis` (ohne Befehl), `web` ("Im Web suchen", DuckDuckGo). Die Such-Seite führt nur `befehl` mit `args` aus; der Daemon prüft wie bei jedem Befehl.
 - `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
 - `GET /api/state` enthält `suche_offen`.
+
+### Desktops (G)
+Weitere Desktops entstehen von selbst, wenn mehr Kacheln offen sind, als das Layout Felder hat (Regel oben bei `GET /api/state`). Es gibt keine leeren Desktops und nichts zu verwalten: Schließt man Kacheln, rücken die folgenden nach.
+- Befehle: `seite.weiter [ausgabe]`, `seite.zurueck [ausgabe]` (ringsum), `seite.zeigen nummer [ausgabe]` (1 = erster; gibt es den Desktop nicht: **400 `bad_page`**). Die erste Kachel des gezeigten Desktops bekommt den Fokus. `kachel.wechseln` ist der ältere Name für `seite.weiter`.
+- Tasten: Super+Tab / Super+Shift+Tab (auch Strg+Alt+Tab / Strg+Alt+Shift+Tab). Die Leiste zeigt ab zwei Desktops je Desktop einen Knopf mit dem Layout-Symbol (belegte Felder voll, freie als Umriss) und der Nummer.
+- Layoutwechsel: Die Desktops werden neu gebildet; sichtbar bleibt der Desktop der aktiven Kachel.
+- Ausgabe getrennt: Ihre Kacheln kommen hinten an die Reihenfolge der verbleibenden Ausgabe (eigene Reihenfolge bleibt) und bilden dort weitere Desktops.
+- Welche Kachel aktiv ist, entscheidet der Daemon; Sway meldet nur Fokuswechsel. Zwei Arten dieser Meldungen kommen nicht vom Nutzer und ändern die Wahl nicht:
+  - Fokus auf einer Kachel eines verdeckten Desktops (anklicken kann man sie nicht): Sway fokussiert so selbst, z. B. nach dem Trennen einer Ausgabe oder wenn ein fokussiertes Fenster in den Scratchpad geht. Der Tastaturfokus geht zurück an die aktive Kachel.
+  - Fokus auf einer anderen Kachel, solange die eben geöffnete noch auf ihr Fenster wartet (höchstens 10 s, `core.FOKUS_WARTET_S`): Die neue Kachel bleibt aktiv und bekommt den Fokus, sobald ihr Fenster erscheint.
+
+### Leiste (G)
+Die Leiste unten ist selbst eine Webview (Rolle `shell`). Ihre Einstellung steht in `einstellungen.json` unter `"leiste"` und kommt mit `GET /api/state` (Feld `leiste`, wirksame Werte) zur Leiste.
+- `leiste.setzen [farbe=#rrggbb] [form=schwebend|breit] [elemente=NAME:ORT,…] [datum=an|aus] [sekunden=an|aus] [animationen=an|aus]` – setzt nur die genannten Teile. Elemente: `suche` (Suche und Adresse), `desktops`, `layouts`, `favoriten`, `uhr`, `einstellungen`, `energie` (Ein/Aus); Orte: `links`, `mitte`, `rechts`, `aus`. Die Reihenfolge in `elemente` ist die Reihenfolge innerhalb eines Ortes; nicht genannte Elemente behalten ihren Standardort. Ungültiges: **400**.
+- `leiste.zuruecksetzen` – Standard: weiß, schwebend, Suche/Desktops/Aufteilungen links, Favoriten Mitte, Uhr/Einstellungen/Ein/Aus rechts, Datum an, Sekunden aus, Animationen an.
+- Nur die Leiste und die Einstellungs-Kachel dürfen das (die Suche nicht).
+- Uhr: Die Leiste formatiert die Zeit mit `Intl.DateTimeFormat` in der Zone aus `uhr.zeitzone` (Ziel des Symlinks `/etc/localtime`). WebKit liest die Zone nur beim Start; so stimmt die Uhr auch direkt nach `zeitzone.setzen`.
+- Ein/Aus öffnet "Neu starten" und "Ausschalten" neben dem Knopf, über der Leiste (es verschiebt sich nichts unter dem Zeiger); Klicks in den ersten 450 ms nach dem Öffnen zählen nicht; das Menü schließt nach 8 s, mit Escape oder einem Klick daneben. Rechtsklick auf die Leiste öffnet die Einstellungen.
+- Animationen: eigene kleine Hilfe `bewegung.js` (Web Animations API, kein Framework): Elemente gleiten an ihren neuen Platz (FLIP), neue blenden ein, entfernte blenden aus. Aus, wenn `animationen=aus` oder das System weniger Bewegung wünscht.
+
+### Apps (G)
+Ein fester Katalog (`onehumanity_os/apps.py`), nichts wird installiert. Die Suche zeigt ihn als Raster (leere Suche) und findet Apps über Stichwörter (z. B. "word", "excel").
+- `app.oeffnen name [ausgabe]` – Web-Apps (Dokument, Tabelle, Präsentation, Aufgaben: CryptPad; Whiteboard: Excalidraw; Diagramm: diagrams.net; Karten; Wikipedia) sind normale Web-Kacheln (eigener Prozess, Profil im RAM, Netzsperre). Hat die App einen Hinweis (CryptPad, Excalidraw, diagrams.net: was nach dem Schließen bleibt), setzt der Daemon `state.meldung`. Eigene Apps (Notizen, Rechner, Dateien, Einstellungen) sind System-Kacheln; eine offene wird nach vorn geholt statt doppelt geöffnet. Unbekannt: **400 `bad_params`** (Befehl) bzw. **404 `unknown_app`**. Katalog, Datenablage und Grenzen: `docs/apps.md`.
+- **Notizen** (Rolle `notizen`): jede Notiz ist eine Datei `.txt` oder `.md` in `~/Dateien/Notizen` (damit auch in der Dateien-Kachel und der Suche). `GET /api/notizen[?seit=V]` → `{"ordner", "notizen": [{"name", "titel", "geaendert", "groesse"}], "version"}` (mit `seit`: Long-Poll bis 25 s); `GET /api/notizen/inhalt?name=` → `{"name", "titel", "text"}`. Befehle `notiz.speichern text [name]` (ohne Namen: neue Datei `Notiz JJJJ-MM-TT HH.MM.txt`; atomar über eine Zwischendatei, `0600`), `notiz.umbenennen name neu`, `notiz.loeschen name` (Papierkorb). Höchstens 200 KB je Notiz (**413 `too_large`**). Der Text ist ein Freitext-Parameter: leer, Zeilenumbrüche, Tabs und Emoji-Folgen (U+200D) erlaubt, andere Steuerzeichen nicht.
+- **Rechner** (Rolle `rechner`): rechnet nur in der Seite (eigener kleiner Parser, kein `eval`); er darf an der API nichts.
 
 ## Befehle (Befehlsmodell)
 
@@ -197,28 +247,41 @@ Body: Parameter als JSON-Objekt (oder leer). Antwort: `{"befehl": "...", "ergebn
 
 Fehler: **404 `unknown_command`** (unbekannter Befehl), **400 `bad_params`** (unbekannter, fehlender oder ungültiger Parameter; die Meldung nennt Befehl und Parameter, z. B. `layout.setzen(name): muss eines von full, halves, thirds, columns, quarters sein`). Fehler der Ausführung kommen mit ihrem eigenen Code (`bad_url`, `not_found`, `no_tile`, `bad_favorites`, …).
 
-Parameter-Typen: `text` (keine Steuerzeichen, Längengrenze), `zahl` (ganze Zahl, kein bool, Bereich), `wahl` (feste Werte).
+Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengrenze), `zahl` (ganze Zahl, kein bool, Bereich), `wahl` (feste Werte). Freitext (nur der Inhalt einer Notiz): darf leer sein und Zeilenumbrüche, Tabs und U+200D enthalten.
 
 | Befehl | Parameter | Wirkung |
 |---|---|---|
-| `kachel.oeffnen` | `url`, `ausgabe`? | Webseite als neue Kachel im nächsten freien Feld |
+| `kachel.oeffnen` | `url`, `ausgabe`? | Webseite als neue Kachel (nächstes freies Feld, sonst ein weiterer Desktop) |
+| `kachel.zeigen` | `id` | offene Kachel nach vorn holen (ihr Desktop wird sichtbar) |
 | `kachel.schliessen` | – | aktive Kachel schließen |
 | `kachel.verschieben` | `richtung`: `weiter` \| `zurueck` \| `andere-ausgabe` | aktive Kachel verschieben |
-| `kachel.wechseln` | – | nächster Reiter im Feld der aktiven Kachel |
+| `seite.weiter` / `seite.zurueck` | `ausgabe`? | nächster / voriger Desktop (ringsum) |
+| `seite.zeigen` | `nummer` (ab 1), `ausgabe`? | bestimmter Desktop |
+| `kachel.wechseln` | – | älterer Name für `seite.weiter` (Desktop der aktiven Kachel) |
 | `layout.setzen` | `name`: Layout (Standard oder eigenes), `ausgabe`? | Layout eines Bildschirms |
 | `layout.speichern` | `name`, `felder` (`x,y,b,h;…`) | eigenes Layout im Raster 12 × 12 anlegen oder ändern |
 | `layout.loeschen` | `name` | eigenes Layout löschen (Bildschirme damit → Hälften) |
-| `leiste.fokus` | `ausgabe`? | Fokus ins URL-Feld der Leiste |
+| `suche.oeffnen` / `suche.schliessen` / `suche.umschalten` | – | zentrale Suche |
+| `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste |
+| `leiste.setzen` | `farbe`?, `form`?, `elemente`?, `datum`?, `sekunden`?, `animationen`? | Leiste einstellen (siehe Leiste) |
+| `leiste.zuruecksetzen` | – | Leiste auf den Standard |
+| `app.oeffnen` | `name`, `ausgabe`? | mitgelieferte App öffnen (siehe Apps) |
+| `notiz.speichern` / `notiz.umbenennen` / `notiz.loeschen` | siehe Apps | Notizen |
 | `raum.speichern` | `name` | offene Kacheln + Layout als Arbeitsraum speichern (mit aktueller URL jeder Kachel) |
 | `raum.laden` | `name` | gespeicherten Arbeitsraum laden |
 | `zustand.laden` | – | nach einem sicheren Start den letzten (gescheiterten) Zustand trotzdem laden |
 | `favorit.hinzufuegen` | `raum`? | ohne Parameter: aktive Kachel (aktuelle URL + Feld) merken; mit `raum`: gespeicherten Arbeitsraum merken |
-| `favorit.oeffnen` | `nummer` (1–50) | Favorit öffnen (Kachel ins gemerkte Feld, sonst ins nächste freie; Arbeitsraum laden) |
+| `favorit.oeffnen` | `nummer` (1–50) | Favorit öffnen (Kachel ins gemerkte Feld des sichtbaren Desktops – die Kachel dort rückt ans Ende –, ohne Feld ans Ende; Arbeitsraum laden) |
 | `favorit.entfernen` | `nummer` (1–50) | Favorit aus der Liste entfernen |
+| `vorlage.oeffnen` / `vorlage.setzen` | siehe Vorlagen-Kachel | |
+| `dateien.oeffnen`, `ordner.anlegen`, `datei.*` | siehe Dateien-Kachel | |
+| `einstellungen.oeffnen`, `darstellung.setzen`, `tastatur.setzen`, `zeitzone.setzen`, `ton.*`, `helligkeit.setzen`, `wlan.*`, `energie.*`, `suchmaschine.setzen` | siehe Einstellungen | |
+
+Die vollständige, aktuelle Liste mit allen Parametern liefert `GET /api/befehle` (bzw. `onectl befehle`).
 
 Die Namen sind kurz und sprechbar (Bereich.Tätigkeit), damit eine spätere Sprachsteuerung sie direkt nutzen kann.
 
-Die Shell nutzt die Befehle für alle Aktionen ohne Kachel-ID (URL öffnen, Layout, Arbeitsräume, Favoriten). Aktionen an einer bestimmten Kachel (Reiter-Knöpfe: fokussieren, verschieben, schließen) laufen über `/api/tiles/{id}/…`, weil die Befehle immer die aktive Kachel meinen.
+Die Leiste nutzt die Befehle für alle Aktionen (Suche, Desktops, Layouts, Favoriten, Einstellungen, Ein/Aus). Aktionen an einer bestimmten Kachel laufen über `/api/tiles/{id}/…`, weil die Befehle immer die aktive Kachel meinen.
 
 ### Favoriten
 Datei `~/.local/state/onehumanity-os/favoriten.json` (Rechte `0600`). Ein Favorit ist eine Kachel (URL, optional Feld 0–3 und Titel) oder ein gespeicherter Arbeitsraum:
@@ -235,7 +298,7 @@ Navigiert man in einer Kachel, weicht die aktuelle URL von der Start-URL ab. So 
 - Der Daemon liest stderr jeder Kachel über eine Pipe und wertet nur vollständige Zeilen in genau diesem Format aus (`Loading...` = Navigation festgeschrieben, `Loaded successfully.`). Zeilen über 8 KiB werden verworfen.
 - Jede gemeldete URL läuft erneut durch `urlcheck` (nur http/https, kein API-Port usw.). Andere Schemas (`about:`, `data:`, `file:`) werden ignoriert, die letzte gültige URL bleibt stehen.
 - Untersucht und verworfen: die D-Bus-Schnittstelle von cog (`cogctl`) bietet nur Aktionen (öffnen, zurück, neu laden), keine Abfrage der URL. Der Fenstertitel ist fest "Cog". WebDriver/Automation bräuchte ein Zusatzpaket und öffnet eine Steuerschnittstelle.
-- Grenze: Reine Verlaufsänderungen ohne Ladevorgang (`history.pushState` in Single-Page-Apps) erscheinen erst beim nächsten Ladeschritt.
+- Grenze: Reine Verlaufsänderungen ohne Ladevorgang (`history.pushState`, Änderungen nur am `#`-Teil) erscheinen erst beim nächsten Ladeschritt – cog meldet sie nicht. Folge: Ein Favorit merkt bei solchen Seiten die zuletzt geladene Adresse (geprüft 5.12.: CryptPad-Dokument → `https://cryptpad.fr/doc/` ohne den Schlüssel im `#`-Teil). Abhilfe bräuchte eine Änderung an cog (Meldung bei `notify::uri`).
 
 Das Log der Kachel (tmpfs) bekommt dieselben Zeilen, mit maskiertem Sitzungs-Token (`token=***`).
 
@@ -248,7 +311,7 @@ onectl layout NAME [--output N] | move next|prev|other-output [ID] | move-to ID 
 onectl shell [--output N]
 onectl workspace export | import DATEI | save NAME | load NAME | list
 ```
-Bei `befehl` gelten Werte ohne `PARAM=` der Reihe nach für die Parameter des Befehls; `onectl` holt dazu die Befehlsliste und wandelt Werte für `zahl`-Parameter in Zahlen um. Beispiele: `onectl befehl kachel.oeffnen https://example.org/`, `onectl befehl favorit.oeffnen 3`, `onectl befehl favorit.hinzufuegen raum=arbeit`.
+`tab [ID]` zeigt den nächsten Desktop (wie `seite.weiter`). Bei `befehl` gelten Werte ohne `PARAM=` der Reihe nach für die Parameter des Befehls; `onectl` holt dazu die Befehlsliste und wandelt Werte für `zahl`-Parameter in Zahlen um. Beispiele: `onectl befehl kachel.oeffnen https://example.org/`, `onectl befehl favorit.oeffnen 3`, `onectl befehl favorit.hinzufuegen raum=arbeit`.
 
 Ausgabe: JSON. Exit-Code 0 bei Erfolg, 1 bei API-Fehler.
 

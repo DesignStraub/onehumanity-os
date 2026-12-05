@@ -1,9 +1,9 @@
 # One Humanity OS (MVP)
 
-Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste unten (die **Shell**, ein Dock mit Aufteilungen und Favoriten) und die **zentrale Suche** sind selbst Webseiten.
+Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste unten (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
 
 - Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2)
-- Mehr Kacheln als Felder: Sie liegen als Reiter im Feld übereinander.
+- Mehr Kacheln als Felder: Sie liegen auf weiteren **Desktops** (je volle Gruppe ein Desktop im gewählten Layout, ein Rest je Kachel ein Einzel-Desktop). `Super+Tab` wechselt, die Leiste zeigt alle Desktops.
 - Zwei Bildschirme: Jede Ausgabe hat ihr eigenes Layout und ihre eigene Shell.
 - Arbeitsräume speichern URL und Feld jeder Kachel als JSON (mit Schema-Prüfung).
 - Browser-Profile liegen nur im RAM (tmpfs) und sind nach dem Schließen weg.
@@ -12,9 +12,12 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Netzsperre: Web-Kacheln erreichen weder Loopback noch private Netze (nftables je cgroup).
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
-- Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken kann Debians Sway nicht; nur die Bedienelemente der Shell sind rund.
+- Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken und den Fokusrahmen zeichnet eine eigene System-Ebene (Debians Sway kann es nicht). Hintergrund zwischen den Kacheln, Akzentfarbe und Abstand stellt man in den Einstellungen ein.
+- Leiste: Farbe, Form (schwebend oder volle Breite), Uhr mit Datum/Sekunden und Ort und Reihenfolge jedes Elements sind einstellbar; Rechtsklick auf die Leiste öffnet die Einstellungen.
+- Einstellungen (eigene Kachel, root-Teil nur über einen Dienst mit festen Befehlen): Ton, Helligkeit, WLAN, Darstellung, Leiste, Tastatur, Zeitzone, Suchmaschine, Geräte-Infos, Neu starten/Ausschalten.
+- Mitgelieferte Apps (`docs/apps.md`): Notizen und Rechner offline als eigene Kacheln; Dokument, Tabelle, Präsentation und Aufgaben (CryptPad, verschlüsselt), Whiteboard (Excalidraw), Diagramm (diagrams.net), Karten (OpenStreetMap), Wikipedia als Web-Kacheln.
 - Zentrale Suche (Super antippen oder Super+Leertaste): eigene System-Webview, erscheint als Dialog über der aktiven Kachel. Findet Adressen, offene Kacheln, Favoriten, Arbeitsräume und Systembefehle, sonst "Im Web suchen" (DuckDuckGo).
-- Startbild: das One-Humanity-Weltherz mit rundem Fortschrittsbalken (Plymouth) statt Kernel-Meldungen; beim Herunterfahren nur das Herz.
+- Startbild: das One-Humanity-Weltherz mit rundem Fortschrittsbalken (Plymouth) statt Kernel-Meldungen, ohne GRUB-Zeilen davor; danach direkt die Oberfläche. Beim Herunterfahren nur das Herz.
 
 ## Aufbau
 
@@ -34,14 +37,14 @@ tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Man
 
 | Verzeichnis | Inhalt |
 |---|---|
-| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion), `core.py`, `server.py` (API), `commands.py` (Befehle), `favorites.py`, `compositor_sway.py`, `sway_ipc.py`, `ebene.py` + `ebene_dienst.py` + `wayland.py` (System-Ebene), `zuletzt.py` (letzter Zustand), `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py`, `state.py`; Netzsperre: `netguard.py`, `cgexec.py`; `selbsttest.py` |
-| `shell/` | Shell: HTML/CSS/JS ohne Framework |
+| `onehumanity_os/` | Daemon: `layout.py` (reine Funktion, auch die Desktops), `core.py`, `server.py` (API), `commands.py` (Befehle), `favorites.py`, `compositor_sway.py`, `sway_ipc.py`, `ebene.py` + `ebene_dienst.py` + `wayland.py` (System-Ebene), `zuletzt.py` (letzter Zustand), `suche.py`, `vorlage.py`, `dateien.py`, `einstellungen.py` + `einstellungen_dienst.py` (root-Dienst), `leiste.py`, `apps.py`, `notizen.py`, `tiles.py`, `schema.py`, `urlcheck.py`, `workspace.py`, `state.py`; Netzsperre: `netguard.py`, `cgexec.py`; Werbeblocker: `adblock.py`; `selbsttest.py` |
+| `shell/` | Leiste, Suche und System-Kacheln (Dateien, Einstellungen, Vorlage, Notizen, Rechner): HTML/CSS/JS ohne Framework; `bewegung.js` = eigene kleine Animations-Hilfe |
 | `bin/onectl` | Kommandozeile für die API |
 | `systemd/` | `onehumanity-os-session.service` (tty1), `onehumanity-os-headless.service` (Tests), `onehumanity-os-selbsttest.service` |
 | `vm/` | QEMU/HVF, Image-Download mit SHA512, cloud-init mit Profilen, `install.sh` |
 | `tests/unit/` | Host-Tests (`make test`) |
 | `tests/vm/` | Tests in der VM (`make vm-test`) |
-| `docs/` | `api.md`, `shortcuts.md`, `security.md`, `packages.md`, `webview.md`, `umbenennung.md`, `pi-zero.md` |
+| `docs/` | `api.md`, `apps.md`, `shortcuts.md`, `security.md`, `packages.md`, `webview.md`, `umbenennung.md`, `pi-zero.md` |
 
 ## Schnellstart (macOS, Apple Silicon)
 
@@ -51,7 +54,7 @@ Voraussetzung: `brew install qemu` (die einzige Host-Installation).
 make test        # Unit-Tests, ohne VM
 make vm-show     # VM mit sichtbarem Fenster: Oberfläche startet auf tty1
 make vm-up       # dasselbe ohne Fenster
-make vm-test     # alle VM-Tests im Profil dev (M1–M7, E1, E2), Screenshots nach artifacts/
+make vm-test     # alle VM-Tests im Profil dev (M1–M7, E1–E5, F3–F6, G1, G2 …), Screenshots nach artifacts/
 make vm-test-user  # frische VM im Profil user (ohne SSH) bauen und von außen prüfen
 make vm-down     # VM anhalten
 make vm-destroy  # VM-Disk, Seed und known_hosts löschen
@@ -64,7 +67,8 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 ### Bedienen (im QEMU-Fenster)
 
 - Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel öffnet sich im nächsten freien Feld. Escape schließt die Suche.
-- Unten im Dock: Lupe (Suche), Aufteilungen, Favoriten. Das Dock bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel).
+- Unten in der Leiste: Suche (mit der Adresse der aktiven Kachel), Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus. Die Leiste bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel). Ein/Aus zeigt „Neu starten“ und „Ausschalten“ neben dem Knopf.
+- Apps: Suche öffnen – ohne Suchtext zeigt sie alle Apps; oder z. B. „tabelle“ tippen.
 - Vorlagen-Kachel: in der Suche „vorlage“ tippen. „Vorlage als Kachel öffnen“ zeigt Text mit Systemvariablen ({zeit}, {datum}, {akku}, {netz}, {arbeitsraum}, {layout}, {kacheln_anzahl}), „Vorlage bearbeiten“ ändert den Text.
 - Alt halten und eine Kachel mit der Maus in ein anderes Feld ziehen: Die Kacheln tauschen den Platz.
 - Nach zwei gescheiterten Starts hintereinander beginnt das System mit leerem Raster; das Dock bietet „Letzten Zustand trotzdem laden“ an.
@@ -72,7 +76,7 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
   - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
   - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken
   - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+Shift+→`: anderer Bildschirm
-  - `Super+Tab`: nächster Reiter; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste
+  - `Super+Tab` / `Super+Shift+Tab`: nächster / voriger Desktop; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste
   - `Super+1`–`9` ist für Arbeitsräume reserviert
 
   In QEMU ist `Strg+Alt` meist bequemer, weil macOS `Super` (⌘) abfängt.
@@ -80,18 +84,18 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 
 ## Messwerte (VM: 4 vCPU, 4 GiB RAM, virtio-gpu 1280×800, pixman-Renderer)
 
-Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. Gemessen mit lokalen Testseiten nach einem Neustart (Stand E2: Profil dev, Netzsperre aktiv).
+Die aktuellen Werte schreibt `make vm-test` nach `artifacts/m7-messwerte.txt`. Gemessen mit lokalen Testseiten nach einem Neustart (Stand G, 5.12.2026: Profil dev, Netzsperre aktiv). Zwischen zwei Läufen schwanken die Werte um einige MiB und etwa 0,5 s.
 
 | Messung | Wert |
 |---|---|
-| Start bis zur Shell (erste API-Anfrage der Shell, ab Kernelstart) | **3,6 s** |
-| `systemd-analyze` | 0,5 s Kernel + 2,8 s Userspace = 3,3 s |
-| Pakete installiert | **476** (Cloud-Image 321 + 155; seit E2 mit `seatd`, Profil dev mit `grim`/`wtype`) |
-| RAM belegt, 0 Kacheln (nur Shell) | System 435 MiB · Oberfläche 284 MiB |
-| RAM belegt, 1 Kachel | System 568 MiB · Oberfläche 420 MiB |
-| RAM belegt, 4 Kacheln | System 1028 MiB · Oberfläche 820 MiB |
+| Start bis zur Shell (erste API-Anfrage der Shell, ab Kernelstart) | **4,5–5,0 s** (zwei Läufe) |
+| `systemd-analyze` | 0,4 s Kernel + 3,8–4,3 s Userspace = 4,2–4,7 s |
+| Pakete installiert | **487** (Cloud-Image 321 + 166; seit F5 mit `alsa-utils` und `iwd`, Profil dev mit `grim`/`wtype`) |
+| RAM belegt, 0 Kacheln (Leiste, Suche, System-Ebene) | System 619 MiB · Oberfläche 440 MiB |
+| RAM belegt, 1 Kachel | System 742 MiB · Oberfläche 578 MiB |
+| RAM belegt, 4 Kacheln | System 1219 MiB · Oberfläche 969 MiB |
 
-"System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `one` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 140–170 MiB, vor allem durch den eigenen WebKit-Prozess.
+"System belegt" = `MemTotal − MemAvailable` nach dem Leeren des Seitencaches. "Oberfläche" = PSS aller Prozesse des Benutzers `one` (Sway, Daemon, Shell, Kacheln). Eine Kachel kostet etwa 130–140 MiB, vor allem durch den eigenen WebKit-Prozess. Ohne Kachel laufen neben Sway, Daemon und Leiste auch die Such-Webview (liegt versteckt bereit) und die System-Ebene (runde Ecken, Fokusrahmen) – Vergleich mit dem MVP in `docs/webview.md`.
 
 Screenshots: `artifacts/m7-1-nach-start.png`, `m7-2-eine-kachel.png`, `m7-3-vier-kacheln.png` (vom echten Bildschirm `Virtual-1` der tty1-Sitzung).
 
@@ -102,6 +106,8 @@ Siehe `docs/security.md`, Abschnitt "Offene Punkte". Kurz:
 - Kacheln erreichen weder Loopback noch private Netze (Netzsperre); siehe Grenzen der DNS-Sperre in `docs/security.md`.
 - `cog` stürzt bei SIGTERM ab.
 - `grim` und `wtype` sind nur Test-Werkzeuge.
+- cog kann weder herunterladen noch hochladen (`docs/webview.md`). Favoriten merken bei Seiten, die nur den `#`-Teil ändern (z. B. CryptPad), die zuletzt geladene Adresse (`docs/apps.md`).
+- Beim Übergang vom Startbild zur Oberfläche flackert es einmal kurz (Plymouth → Sway, etwa 0,4 s; `PLAN.md`, G).
 - Kein eigenes Image: Das MVP baut auf dem Debian-Cloud-Image auf.
 
 ## Lizenz

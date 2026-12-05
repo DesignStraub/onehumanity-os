@@ -1,0 +1,66 @@
+# Mitgelieferte Apps (G)
+
+Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installiert wird nichts: Jede App ist eine Kachel.
+
+**Öffnen:** Suche (Super) – ohne Suchtext zeigt sie alle Apps als Raster; mit Text findet sie Apps auch über Stichwörter („word“, „excel“, „todo“ …). Per Befehl: `onectl befehl app.oeffnen NAME` bzw. `POST /api/befehle/app.oeffnen {"name": NAME}`.
+
+## Zwei Sorten
+
+| Sorte | Apps | Wie sie laufen |
+|---|---|---|
+| Eigene Apps (System-Kacheln) | Notizen, Rechner, Dateien, Einstellungen | Seiten des Daemons mit eigenem Token und eigener Rolle, nicht in der Web-cgroup, laufen offline. Jede gibt es nur einmal: Eine offene wird nach vorn geholt. |
+| Web-Apps | Dokument, Tabelle, Präsentation, Aufgaben, Whiteboard, Diagramm, Karten, Wikipedia | Ganz normale Web-Kacheln: eigener Prozess, eigenes Profil im RAM, Netzsperre (kein Zugriff auf den Daemon und das lokale Netz). |
+
+## Katalog
+
+| Name | Titel | Dienst | Lizenz / Betreiber | Hinweis in der Leiste |
+|---|---|---|---|---|
+| `notizen` | Notizen | eigene App | – | – |
+| `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar |
+| `tabelle` | Tabelle | CryptPad (`/sheet/`) | wie oben | wie oben |
+| `praesentation` | Präsentation | CryptPad (`/presentation/`) | wie oben | wie oben |
+| `aufgaben` | Aufgaben | CryptPad Kanban (`/kanban/`) | wie oben | wie oben |
+| `whiteboard` | Whiteboard | Excalidraw (`excalidraw.com`) | MIT | Bleibt nur, bis die Kachel geschlossen wird |
+| `diagramm` | Diagramm | diagrams.net (`app.diagrams.net`) | Apache-2.0 | wie oben |
+| `karten` | Karten | OpenStreetMap | ODbL (Daten) | – |
+| `wikipedia` | Wikipedia | de.wikipedia.org | CC BY-SA (Inhalte) | – |
+| `rechner` | Rechner | eigene App | – | – |
+| `dateien` | Dateien | eigene App (F6) | – | – |
+| `einstellungen` | Einstellungen | eigene App (F5, G) | – | – |
+
+Auswahl: quelloffen oder datensparsam, ohne Konto nutzbar, läuft in cog 0.18.5. Jede Web-Adresse prüft der Daemon beim Laden mit derselben Prüfung wie jede Kachel (`https://`, `urlcheck`).
+
+## Wo die Daten liegen (wichtig)
+
+- **Profil im RAM:** Jede Web-Kachel hat ein eigenes Profil auf tmpfs. Es wird gelöscht, wenn die Kachel endet (`tiles.py`, `_reap`). Was eine Web-App im Browser speichert (localStorage, IndexedDB), ist danach weg. Das ist gewollt: Sicherheitsregel „eigenes Profil auf tmpfs“.
+- **Keine Downloads, keine Uploads:** cog kann beides nicht (`docs/webview.md`, F3). „Speichern auf dem Gerät“ und „Datei öffnen“ in Web-Apps gehen deshalb nicht.
+- **Favoriten helfen bei diesen Apps nicht:** Favoriten merken die zuletzt *geladene* Adresse. CryptPad und Excalidraw ändern nach dem Laden nur noch den `#`-Teil der Adresse. Diese Änderung meldet cog nicht (`docs/api.md`, „Aktuelle URL“). Geprüft am 5.12. in der VM: Nach dem Anlegen eines CryptPad-Dokuments kennt der Daemon weiter nur `https://cryptpad.fr/doc/`. Ein Favorit würde ein neues, leeres Dokument öffnen.
+- **Was dauerhaft geht:** Mit einem CryptPad-Konto liegen die Dokumente verschlüsselt im CryptDrive beim Dienst und sind nach dem Anmelden wieder da (in jeder neuen Kachel neu anmelden, da das Profil im RAM liegt). Ohne Konto: Das Dokument liegt zwar bei cryptpad.fr, ist aber nur über seinen Link erreichbar – und den kennt nach dem Schließen niemand mehr.
+- **Notizen** sind die eine Text-App, die lokal und dauerhaft speichert (siehe unten).
+
+Deshalb zeigt die Leiste nach dem Öffnen einer dieser Web-Apps 10 Sekunden lang einen kurzen Hinweis (`state.meldung`, Tabelle oben).
+
+## Notizen
+
+- Jede Notiz ist eine Textdatei (`.txt` oder `.md`) in `~/Dateien/Notizen`. Sie erscheint auch in der Dateien-Kachel und in der Suche.
+- Neue Notizen heißen „Notiz JJJJ-MM-TT HH.MM.txt“ (bei Gleichstand mit Zähler, z. B. „… (2).txt“). Den Namen ändert man oben im Titelfeld (Enter übernimmt, Escape verwirft).
+- Speichert von selbst 700 ms nach der letzten Eingabe und beim Verlassen des Textfelds. Strg+S speichert sofort, Strg+N beginnt eine neue Notiz.
+- Löschen: erster Klick macht den Knopf „scharf“, ein zweiter innerhalb von 4 s löscht. Die Notiz geht in den Papierkorb der Dateien-Kachel (dort 30 Tage).
+- Grenzen: höchstens 200 KB je Notiz, die Liste zeigt höchstens 500. Dateien werden atomar geschrieben (Rechte 0600), symbolische Links nie verfolgt (gleiche Prüfung wie die Dateien-Kachel).
+- Rolle `notizen`: darf nur die Notiz-Endpunkte, sonst nichts (403).
+
+## Rechner
+
+- Rechnet nur in der Seite, spricht nie mit der API (Rolle `rechner` ohne Endpunkte). Kein `eval`: eine kleine Zustandsmaschine wie ein Taschenrechner.
+- Tastatur: Ziffern, `+ - * /` und `%`, Komma oder Punkt, Enter oder `=` rechnet, Escape oder Entf löscht alles, Rücktaste die letzte Ziffer. Anzeige in deutscher Schreibweise (Komma, Tausenderpunkte).
+
+## Bewusst nicht im Katalog
+
+- **Bildbearbeitung** (z. B. miniPaint): ohne Datei öffnen und ohne Download wäre sie nutzlos. War im Entwurf, am 5.12. entfernt.
+- **Office offline** (z. B. LibreOffice): keine Web-App (Konzept: jede App ist eine Webview-Kachel) und mehrere hundert MB groß – gegen die Schlank-Regel.
+
+## Geprüft
+
+- Unit-Tests (`tests/unit/test_apps.py`): Katalog (Namen, Farben, genau `url` oder `art`, jede Adresse durch `urlcheck`), Öffnen (Web-App als Web-Kachel, System-App nur einmal), Hinweis in `state.meldung` (nur bei Web-Apps mit Hinweis, höchstens 80 Zeichen), Notizen (Namen, atomar, `0600`, Größen, Symlinks, Papierkorb), Rollen `notizen` und `rechner`.
+- VM (`tests/vm/test_g2.py`, 5.12., 39 Prüfungen bestanden): Alle acht Web-Apps laden in cog 0.18.5 in eigener Kachel und sind gemalt (Screenshots `artifacts/g2-<name>.png`). Die Leiste zeigt den Hinweis und ist 10 s später wieder schmal (`artifacts/g2-hinweis-leiste.png`). Notizen: Getipptes landet als Datei (`0600`, Besitzer `one`) in `~/Dateien/Notizen`. Rechner: `12*3` + Enter ergibt 36 (nur im Bild geprüft: `artifacts/g2-rechner.png`).
+- Nicht geprüft: Bedienung innerhalb der fremden Web-Apps, Anmeldung mit CryptPad-Konto, Speichern bei den Diensten.
