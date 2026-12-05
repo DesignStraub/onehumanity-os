@@ -98,7 +98,8 @@ Was das für die App heißt:
 - Links und `location` nur auf eigene Seiten oder auf Domains aus dem Manifest. Ein Link auf eine andere Website (z. B.
   die Projektseite auf GitHub) zeigt statt der App eine Fehlerseite („The URL was blocked by a content blocker“);
   Schließen und erneut Öffnen startet die App wieder auf ihrer Startseite. Adressen von Websites besser als Text zeigen.
-- Neue Fenster (`window.open`, `target="_blank"`) öffnen nichts (in der VM geprüft).
+- Neue Fenster: `window.open()` gibt `null` zurück, und ein per Script angeklickter Link mit `target="_blank"` lädt
+  nichts (in der VM geprüft; ein echter Mausklick nicht eigens).
 - Navigiert die App zu einer Domain aus dem Manifest, zeigt die Kachel diese Website. Für das System bleibt es die App:
   Es übernimmt in einer App-Kachel nur Adressen `oneapp://<app-id>/…` dieser App.
 
