@@ -1,0 +1,68 @@
+/* Sperrbildschirm: schwarz (oder Verlauf / eigenes Bild), mittig Uhr, Datum und ein rundes Passwortfeld.
+   Keine Nutzernamen, keine Bilder von Personen, nichts von den Kacheln. */
+html, body { overflow: hidden; -webkit-user-select: none; user-select: none; cursor: default; }
+body { display: flex; align-items: center; justify-content: center; color: #fff; }
+#bild { position: fixed; inset: 0; background: center / cover no-repeat; }
+/* Eigenes Bild: leicht abdunkeln, damit Uhr und Feld auf jedem Bild lesbar bleiben */
+body.mit-bild { background: #000; }
+body.mit-bild #bild::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(0, 0, 0, .16), rgba(0, 0, 0, .4)); }
+body.mit-bild #zeit { text-shadow: 0 2px 24px rgba(0, 0, 0, .38); }
+body.mit-bild #datum { text-shadow: 0 1px 12px rgba(0, 0, 0, .45); }
+
+#mitte {
+  position: relative; display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 24px; margin-top: -5vh; animation: auf .35s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes auf { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.schloss {
+  width: 20px; height: 20px; margin-bottom: 16px; fill: none; stroke: rgba(255, 255, 255, .7);
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+#zeit {
+  font-size: clamp(64px, 14vmin, 140px); font-weight: 300; line-height: 1; letter-spacing: -.035em;
+  font-variant-numeric: tabular-nums; text-shadow: 0 2px 30px rgba(0, 0, 0, .25);
+}
+#datum { margin-top: 12px; font-size: clamp(15px, 2.5vmin, 21px); font-weight: 500; color: rgba(255, 255, 255, .82); }
+#form { margin-top: clamp(40px, 9vmin, 80px); display: flex; justify-content: center; }
+
+/* Passwortfeld: Pille, Text mittig, Pfeil erscheint rechts innen, sobald etwas getippt ist */
+.feld {
+  position: relative; width: 288px; max-width: calc(100vw - 48px); height: 48px; border-radius: 24px;
+  background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+  transition: background-color .2s ease, box-shadow .2s ease, opacity .2s ease;
+}
+.feld:focus-within { background: rgba(255, 255, 255, .2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .38); }
+.feld input[type=password] {
+  width: 100%; height: 100%; padding: 0 48px; border: 0; border-radius: 24px; background: transparent;
+  color: #fff; font-size: 16px; text-align: center; letter-spacing: .12em;
+}
+.feld input[type=password]::placeholder { color: rgba(255, 255, 255, .58); letter-spacing: 0; }
+.feld input[type=password]:focus { border: 0; outline: none; }
+/* leer: kein Strich mitten im Platzhalter (der Text steht mittig); das helle Feld zeigt den Fokus */
+.feld:not(.hat-text) input[type=password] { caret-color: transparent; }
+.feld input:disabled { cursor: default; }
+.feld.wartet { opacity: .55; }
+#los {
+  position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; padding: 0; border-radius: 50%;
+  background: #fff; color: #000; display: flex; align-items: center; justify-content: center;
+  opacity: 0; transform: scale(.7); pointer-events: none; transition: opacity .15s ease, transform .15s ease;
+}
+#los:hover { background: #fff; opacity: .9; }
+.feld.hat-text #los { opacity: 1; transform: none; pointer-events: auto; }
+#los svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Ohne Passwort: ein runder Knopf */
+.pille {
+  height: 48px; padding: 0 30px; border-radius: 24px; font-size: 16px; font-weight: 500; color: #fff;
+  background: rgba(255, 255, 255, .16); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18);
+}
+.pille:hover { background: rgba(255, 255, 255, .24); }
+.pille:focus-visible { outline: none; background: rgba(255, 255, 255, .22); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .5); }
+
+#hinweis { margin-top: 16px; min-height: 20px; font-size: 14px; color: rgba(255, 255, 255, .78); }
+#hinweis.fehler { color: #ffbdb7; }
+.wackeln { animation: wackeln .45s cubic-bezier(.36, .07, .19, .97); }
+@keyframes wackeln {
+  10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); }
+  30%, 50%, 70% { transform: translateX(-9px); } 40%, 60% { transform: translateX(9px); }
+}

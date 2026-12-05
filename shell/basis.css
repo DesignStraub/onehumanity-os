@@ -106,6 +106,15 @@ input[type=range]:disabled { opacity: .4; cursor: default; }
 }
 #meldung.sichtbar { opacity: 1; transform: translate(-50%, 0); }
 
+/* Hintergründe des Sperrbildschirms (sperre.HINTERGRUENDE) – auch die Vorschau in den Einstellungen.
+   Nur Verläufe, keine Dateien; dunkel genug für weiße Schrift. */
+.hg-schwarz { background: #000; }
+.hg-nacht { background: #04060c radial-gradient(130% 100% at 50% 0%, #22345c 0%, #0b1426 48%, #04060c 100%); }
+.hg-graphit { background: #050505 radial-gradient(130% 100% at 50% 0%, #4a4a4f 0%, #1c1c1f 50%, #050505 100%); }
+.hg-daemmerung { background: #120a1c linear-gradient(170deg, #120a1c 0%, #3a1d48 45%, #8a4558 82%, #b06c58 100%); }
+.hg-wald { background: #020604 radial-gradient(130% 100% at 30% 0%, #26503d 0%, #0d2219 50%, #020604 100%); }
+.hg-meer { background: #02070a radial-gradient(130% 100% at 70% 0%, #17607a 0%, #0a2a38 50%, #02070a 100%); }
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
