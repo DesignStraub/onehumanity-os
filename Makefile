@@ -74,6 +74,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s3.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_cache.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_aufteilung.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_einrichtung.py

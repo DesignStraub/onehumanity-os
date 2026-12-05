@@ -1,4 +1,5 @@
-"""Stromsparen S3: unsichtbare Web-Kacheln einfrieren, vor dem Zeigen auftauen (einfrieren.py, core, tiles)."""
+"""Stromsparen S3/S4: unsichtbare Web-Kacheln einfrieren, vor dem Zeigen auftauen; Kacheln ohne Fokus drosseln
+(einfrieren.py, cgroups, core, tiles)."""
 import os
 import shutil
 import tempfile
@@ -186,11 +187,17 @@ class FalscheGruppe:
     def __init__(self, ereignisse, name):
         self.pfad = "/cg/web/" + name
         self.gefroren = False
+        self.gedrosselt = False
         self.ereignisse = ereignisse
 
     def einfrieren(self, an):
         self.ereignisse.append(("einfrieren" if an else "auftauen", self.pfad))
         self.gefroren = bool(an)
+        return True
+
+    def drosseln(self, an):
+        self.ereignisse.append(("drosseln" if an else "entdrosseln", self.pfad))
+        self.gedrosselt = bool(an)
         return True
 
 
@@ -204,10 +211,10 @@ class FalscherProzess:
 class FalscherKern:
     def __init__(self):
         self.lock = threading.RLock()
-        self.kacheln = []            # [(tid, proc, sichtbar)] oder mit "zuletzt sichtbar" als viertem Wert
+        self.kacheln = []            # [(tid, proc, sichtbar)], dazu wahlweise "zuletzt sichtbar" und Fokus
 
     def einfrier_kandidaten(self):
-        return [k if len(k) == 4 else k + (None,) for k in self.kacheln]
+        return [k + (None, False)[len(k) - 3:] for k in self.kacheln]
 
 
 class EinfriererTest(unittest.TestCase):
@@ -322,14 +329,14 @@ class EinfriererTest(unittest.TestCase):
         def wechselnd():
             aufrufe[0] += 1
             if aufrufe[0] == 1:
-                return [k + (None,) for k in kandidaten]
-            return [("t2", self.p2, True, None)]         # t1 geschlossen, t2 eben sichtbar geworden
+                return [k + (None, False) for k in kandidaten]
+            return [("t2", self.p2, True, None, False)]  # t1 geschlossen, t2 eben sichtbar geworden
         self.kern.einfrier_kandidaten = wechselnd
         self.e._seit = {"t1": 0.0, "t2": 0.0}
         self.takt()
         self.assertEqual(self.ereignisse, [])
         # beim Beenden (stopping) nie einfrieren
-        self.kern.einfrier_kandidaten = lambda: [("t1", self.p1, False, None)]
+        self.kern.einfrier_kandidaten = lambda: [("t1", self.p1, False, None, False)]
         self.p1.stopping = True
         self.takt(1.0)
         self.assertEqual(self.ereignisse, [])
@@ -341,7 +348,7 @@ class EinfriererTest(unittest.TestCase):
 
         def wechselnd():
             aufrufe[0] += 1
-            return [("t1", self.p1 if aufrufe[0] == 1 else neu, False, None)]
+            return [("t1", self.p1 if aufrufe[0] == 1 else neu, False, None, False)]
         self.kern.einfrier_kandidaten = wechselnd
         self.e._seit = {"t1": 0.0}
         self.takt()
@@ -369,7 +376,7 @@ class EinfriererTest(unittest.TestCase):
 
         def wechselnd():
             aufrufe[0] += 1
-            return [("t1", self.p1, False, None if aufrufe[0] == 1 else 1000.5)]
+            return [("t1", self.p1, False, None if aufrufe[0] == 1 else 1000.5, False)]
         self.kern.einfrier_kandidaten = wechselnd
         self.e._seit = {"t1": 900.0}
         self.takt()
@@ -520,6 +527,35 @@ class KernTest(Base):
         self.core.on_aus()
         self.assertGreaterEqual(self.zuletzt(a), vorher)
 
+    def fokus(self):
+        return dict((k[0], k[4]) for k in self.core.einfrier_kandidaten())
+
+    def test_fokus_in_den_kandidaten(self):
+        a, b, c = self.drei_kacheln()
+        self.assertEqual(self.fokus(), {a: False, b: False, c: True})
+        self.core.focus_tile(a)
+        self.assertEqual(self.fokus(), {a: True, b: False, c: False})
+
+    def test_fokus_hebt_die_cpu_grenze_sofort_auf(self):
+        a, b, c = self.drei_kacheln()
+        ta = self.core.tiles[a]
+        ta.proc.gruppe.gedrosselt = True
+        del self.ereignisse[:]
+        self.core.focus_tile(a)
+        self.assertIn(("entdrosseln", ta.proc.gruppe.pfad), self.ereignisse)
+        self.assertFalse(ta.proc.gruppe.gedrosselt)
+
+    def test_klick_hebt_die_cpu_grenze_sofort_auf(self):
+        a, b = self.open("https://a.example/"), self.open("https://b.example/")   # halves: beide sichtbar
+        ta = self.core.tiles[a]
+        self.assertEqual(self.core.focused_tile, b)
+        ta.proc.gruppe.gedrosselt = True
+        del self.ereignisse[:]
+        self.core.on_window_focus(ta.win)                # Klick: Sway meldet den Fokus
+        self.assertEqual(self.core.focused_tile, a)
+        self.assertIn(("entdrosseln", ta.proc.gruppe.pfad), self.ereignisse)
+        self.assertFalse(ta.proc.gruppe.gedrosselt)
+
     def test_beim_herunterfahren_keine_kandidaten(self):
         self.open("https://a.example/")
         self.core.shutting_down = True
@@ -543,6 +579,197 @@ class StopTautAufTest(unittest.TestCase):
             p.stop(polite=2.0)
             self.assertEqual(ereignisse[0], ("auftauen", "/cg/web/tile-t1.1"))   # noch im Aufruf, vor allem anderen
             self.assertFalse(p.gruppe.gefroren)
+
+    def test_stop_hebt_die_cpu_grenze_auf(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p = tiles.WebviewProcess("tile-t1", "https://a.example/", os.path.join(tmp, "profil"), {})
+        ereignisse = []
+        p.gruppe = FalscheGruppe(ereignisse, "tile-t1.1")
+        p.gruppe.gedrosselt = True
+        p.gruppe.toeten = lambda: ereignisse.append(("toeten", None))
+        p.proc = mock.Mock(pid=4242)
+        p.proc.wait.return_value = 0
+        with mock.patch.object(tiles.os, "killpg"):
+            p.stop(polite=2.0)
+            self.assertEqual(ereignisse[0], ("entdrosseln", "/cg/web/tile-t1.1"))
+            self.assertFalse(p.gruppe.gedrosselt)
+
+
+class DrosselSollTest(unittest.TestCase):
+    def test_regel(self):
+        self.assertTrue(E.drossel_soll(True, False, False))      # wirkt, kein Fokus, kein Gerät offen
+        self.assertFalse(E.drossel_soll(False, False, False))    # Stromsparen wirkt nicht
+        self.assertFalse(E.drossel_soll(True, True, False))      # Fokus
+        self.assertFalse(E.drossel_soll(True, False, True))      # Ton, Mikrofon oder Kamera
+
+
+class GruppeDrosselnTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.g = KachelGruppe(self.tmp, "tile-t1")
+        os.mkdir(self.g.pfad)
+
+    def test_schreibt_cpu_max(self):
+        self.assertTrue(self.g.drosseln(True))
+        with open(os.path.join(self.g.pfad, "cpu.max")) as f:
+            self.assertEqual(f.read(), "25000 100000")          # höchstens 25 ms je 100 ms
+        self.assertTrue(self.g.gedrosselt)
+        self.assertTrue(self.g.drosseln(False))
+        with open(os.path.join(self.g.pfad, "cpu.max")) as f:
+            self.assertEqual(f.read(), "max 100000")
+        self.assertFalse(self.g.gedrosselt)
+
+    def test_kachel_schon_weg(self):
+        os.rmdir(self.g.pfad)
+        self.assertFalse(self.g.drosseln(True))
+        self.assertFalse(self.g.gedrosselt)
+
+
+class DrosselnTest(unittest.TestCase):
+    """Takt mit cpu-Regler (S4): Kacheln ohne Fokus drosseln, solange Stromsparen wirkt."""
+
+    def setUp(self):
+        self.ereignisse = []
+        self.jetzt = [1000.0]
+        self.wirksam = [True]
+        self.mit_medien = set()
+        self.medien_aufrufe = []
+        self.kern = FalscherKern()
+
+        def medien(gruppen):
+            self.medien_aufrufe.append(sorted(g.pfad for g in gruppen))
+            return set(g.pfad for g in gruppen) & self.mit_medien
+
+        self.e = E.Einfrierer(self.kern, lambda: self.wirksam[0], medien=medien, uhr=lambda: self.jetzt[0],
+                              drosseln=True)
+        self.p1 = FalscherProzess(self.ereignisse, "tile-t1")
+        self.p2 = FalscherProzess(self.ereignisse, "tile-t2")
+
+    def takt(self, nach=0.0):
+        self.jetzt[0] += nach
+        return self.e.takt()
+
+    def test_ohne_fokus_gedrosselt_mit_fokus_nie(self):
+        self.kern.kacheln = [("t1", self.p1, True, None, False), ("t2", self.p2, True, None, True)]
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.takt()
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
+        self.assertIn("tile-t1 gedrosselt (cpu.max 25000 100000)", "\n".join(logs.output))
+        self.takt(1.0)
+        self.takt(60.0)                                  # bleibt so; sichtbar: nie eingefroren
+        self.assertEqual(len(self.ereignisse), 1)
+
+    def test_fokuswechsel(self):
+        self.kern.kacheln = [("t1", self.p1, True, None, False), ("t2", self.p2, True, None, True)]
+        self.takt()
+        self.kern.kacheln = [("t1", self.p1, True, None, True), ("t2", self.p2, True, None, False)]
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.takt(1.0)
+        self.assertEqual(self.ereignisse[1:], [("entdrosseln", "/cg/web/tile-t1"), ("drosseln", "/cg/web/tile-t2")])
+        self.assertIn("tile-t1 nicht mehr gedrosselt (Fokus)", "\n".join(logs.output))
+
+    def test_nur_solange_stromsparen_wirkt(self):
+        self.kern.kacheln = [("t1", self.p1, True, None, False)]
+        self.wirksam[0] = False
+        self.takt()
+        self.takt(10.0)
+        self.assertEqual(self.ereignisse, [])
+        self.wirksam[0] = True
+        self.takt(1.0)
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
+        self.wirksam[0] = False
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.takt(1.0)
+        self.assertEqual(self.ereignisse[-1], ("entdrosseln", "/cg/web/tile-t1"))
+        self.assertIn("nicht mehr gedrosselt (Stromsparen wirkt nicht mehr)", "\n".join(logs.output))
+
+    def test_ton_schuetzt(self):
+        self.mit_medien.add("/cg/web/tile-t1")
+        self.kern.kacheln = [("t1", self.p1, True, None, False)]
+        self.takt()
+        self.assertEqual(self.ereignisse, [])
+        self.mit_medien.clear()                          # Ton aus: gedrosselt nach der nächsten Prüfung (5 s)
+        self.takt(1.0)
+        self.assertEqual(self.ereignisse, [])
+        self.takt(4.0)
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
+        self.mit_medien.add("/cg/web/tile-t1")           # Ton beginnt: spätestens nach 5 s wieder frei
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.takt(5.0)
+        self.assertEqual(self.ereignisse[-1], ("entdrosseln", "/cg/web/tile-t1"))
+        self.assertIn("nicht mehr gedrosselt (Ton, Mikrofon oder Kamera)", "\n".join(logs.output))
+
+    def test_ton_eben_erst_begonnen(self):
+        self.kern.kacheln = [("t1", self.p1, True, None, False)]
+        aufrufe = [0]
+
+        def medien(gruppen):                             # im Takt still, direkt vor dem Drosseln: Ton
+            aufrufe[0] += 1
+            return set() if aufrufe[0] == 1 else set(g.pfad for g in gruppen)
+        self.e.medien = medien
+        self.takt()
+        self.assertEqual(self.ereignisse, [])
+        self.assertIn("/cg/web/tile-t1", self.e._mit_medien)
+
+    def test_inzwischen_fokus_oder_beim_beenden(self):
+        aufrufe = [0]
+
+        def wechselnd():
+            aufrufe[0] += 1
+            return [("t1", self.p1, True, None, aufrufe[0] > 1)]    # beim Anwenden hat t1 schon den Fokus
+        self.kern.einfrier_kandidaten = wechselnd
+        self.takt()
+        self.assertEqual(self.ereignisse, [])
+        self.kern.einfrier_kandidaten = lambda: [("t1", self.p1, True, None, False)]
+        self.p1.stopping = True
+        self.takt(1.0)
+        self.assertEqual(self.ereignisse, [])
+
+    def test_unsichtbar_ohne_fokus_erst_gedrosselt_dann_eingefroren(self):
+        self.kern.kacheln = [("t1", self.p1, False, None, False)]
+        self.takt()
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
+        self.takt(30.0)
+        self.assertEqual(self.ereignisse[1:], [("einfrieren", "/cg/web/tile-t1")])
+
+    def test_unsichtbar_mit_fokus_nur_eingefroren(self):
+        # gesperrt: die gewählte Kachel ist unsichtbar, behält aber den Fokus
+        self.kern.kacheln = [("t1", self.p1, False, None, True)]
+        self.takt()
+        self.takt(30.0)
+        self.assertEqual(self.ereignisse, [("einfrieren", "/cg/web/tile-t1")])
+
+    def test_medien_auch_fuer_sichtbare_ohne_fokus(self):
+        self.kern.kacheln = [("t1", self.p1, True, None, False), ("t2", self.p2, True, None, True)]
+        self.takt()
+        # t1 (sichtbar, ohne Fokus): im Takt und direkt vor dem Drosseln; t2 (Fokus, sichtbar) nie
+        self.assertEqual(self.medien_aufrufe, [["/cg/web/tile-t1"], ["/cg/web/tile-t1"]])
+
+    def test_ohne_cpu_regler_nie(self):
+        self.e.drosseln_an = False
+        self.kern.kacheln = [("t1", self.p1, True, None, False)]
+        self.takt()
+        self.takt(60.0)
+        self.assertEqual(self.ereignisse, [])
+        self.assertEqual(self.medien_aufrufe, [])         # sichtbar und ohne Drosseln: nichts zu prüfen
+
+
+class EntdrosselnTest(unittest.TestCase):
+    def test_ohne_gruppe_nichts(self):
+        self.assertFalse(E.entdrosseln(None, "Fokus"))
+        self.assertFalse(E.entdrosseln(object(), "Fokus"))
+
+    def test_nur_wenn_gedrosselt(self):
+        ereignisse = []
+        p = FalscherProzess(ereignisse, "tile-t1")
+        self.assertFalse(E.entdrosseln(p, "Fokus"))
+        p.gruppe.gedrosselt = True
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.assertTrue(E.entdrosseln(p, "Fokus"))
+        self.assertEqual(ereignisse, [("entdrosseln", "/cg/web/tile-t1")])
+        self.assertIn("tile-t1 nicht mehr gedrosselt (Fokus)", logs.output[0])
 
 
 if __name__ == "__main__":

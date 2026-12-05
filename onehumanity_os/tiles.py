@@ -197,9 +197,12 @@ class WebviewProcess:
                 pass
 
     def _auftauen(self):
-        """Stromsparen S3: Eine eingefrorene Kachel kann weder auf die Schließ-Anfrage noch auf SIGTERM antworten."""
+        """Stromsparen S3: Eine eingefrorene Kachel kann weder auf die Schließ-Anfrage noch auf SIGTERM antworten.
+        S4: Eine gedrosselte soll sich zügig beenden."""
         if self.gruppe is not None and self.gruppe.gefroren:
             self.gruppe.einfrieren(False)
+        if self.gruppe is not None and self.gruppe.gedrosselt:
+            self.gruppe.drosseln(False)
 
     def stop(self, polite=0.0, grace=3.0):
         """Beendet den Prozess samt Kindern. Nicht blockierend.

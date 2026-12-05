@@ -10,6 +10,12 @@ Auftauen: vor dem Zeigen (core._apply; Sway wartet beim Umlegen sonst vergeblich
 des Bildschirms (core._wach), vor dem Beenden (tiles.WebviewProcess.stop) und im Takt, sobald Stromsparen nicht mehr
 wirkt. Leiste, Suche, Dialoge und System-Kacheln liegen in "kern" und haben keine eigene cgroup: nie eingefroren.
 
+Drosseln (Stromsparen S4, derselbe Takt): Solange Stromsparen wirkt, bekommt jede Web- oder App-Kachel ohne Fokus
+cpu.max = 25000 100000 (höchstens ein Viertel eines Kerns, cgroups.DROSSEL), auch eine unsichtbare, bis sie
+einfriert. Die Kachel mit Fokus (core.focused_tile) hat nie eine Grenze: Der Kern hebt sie beim Fokuswechsel sofort
+auf (entdrosseln), der Takt drosselt die vorige Kachel spätestens nach einem Takt. Kacheln mit Ton, Mikrofon oder
+Kamera werden nie gedrosselt.
+
 cog hat keine eigene Funktion zum Einfrieren (PLAN 3f). Nur Dateien unter /proc und /sys/fs/cgroup lesen und
 schreiben, keine Befehle.
 """
@@ -22,6 +28,7 @@ import re
 import threading
 import time
 
+from .cgroups import DROSSEL
 from .netguard import CGROOT
 
 log = logging.getLogger("onehumanity_os.einfrieren")
@@ -57,6 +64,12 @@ def schritt(sichtbar, seit, medien, gefroren, wirksam, jetzt, wartezeit=WARTEZEI
     if not soll and gefroren:
         return seit, "auftauen"
     return seit, None
+
+
+def drossel_soll(wirksam, fokus, medien):
+    """Reine Entscheidung (S4): Soll die Kachel gedrosselt sein? Nur solange Stromsparen wirkt, nie mit Fokus, nie mit
+    offenem Ton-, Mikrofon- oder Kamera-Gerät."""
+    return bool(wirksam) and not fokus and not medien
 
 
 def _strom_besitzer(asound):
@@ -139,16 +152,28 @@ def auftauen(proc, grund):
     return True
 
 
+def entdrosseln(proc, grund):
+    """Hebt die CPU-Grenze der Kachel auf, falls sie gedrosselt ist (S4). -> True, wenn sie gedrosselt war."""
+    g = getattr(proc, "gruppe", None)
+    if g is None or not g.gedrosselt:
+        return False
+    if g.drosseln(False):
+        log.info("%s nicht mehr gedrosselt (%s)", getattr(proc, "key", "Kachel"), grund)
+    return True
+
+
 class Einfrierer:
-    """Takt des Einfrierens in einem eigenen Thread.
+    """Takt des Einfrierens (S3) und Drosselns (S4) in einem eigenen Thread.
 
-    core.einfrier_kandidaten() liefert [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar)] der Kacheln mit eigener
-    cgroup; wirksam() sagt, ob Stromsparen gerade wirkt (einstellungen.stromsparen_zustand)."""
+    core.einfrier_kandidaten() liefert [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar, Fokus)] der Kacheln mit
+    eigener cgroup; wirksam() sagt, ob Stromsparen gerade wirkt (einstellungen.stromsparen_zustand). drosseln: nur mit
+    cpu-Regler (cgroups.einrichten)."""
 
-    def __init__(self, core, wirksam, wartezeit=WARTEZEIT, medien=medien_gruppen, uhr=time.monotonic):
+    def __init__(self, core, wirksam, wartezeit=WARTEZEIT, medien=medien_gruppen, uhr=time.monotonic, drosseln=False):
         self.core = core
         self.wirksam = wirksam
         self.wartezeit = wartezeit
+        self.drosseln_an = bool(drosseln)
         self.medien = medien
         self.uhr = uhr
         self._seit = {}             # Kachel-ID -> Zeitpunkt (uhr), ab dem die Wartezeit zählt
@@ -190,11 +215,13 @@ class Einfrierer:
         with self.core.lock:
             kandidaten = self.core.einfrier_kandidaten()
         if wirksam and (self._medien_zeit is None or jetzt - self._medien_zeit >= MEDIEN_TAKT):
-            pruefen = [k[1].gruppe for k in kandidaten if not k[2] and not k[1].gruppe.gefroren]
+            # Ton, Mikrofon, Kamera: jede Kachel, die einfrieren (unsichtbar) oder gedrosselt werden könnte (kein Fokus)
+            pruefen = [k[1].gruppe for k in kandidaten
+                       if not k[1].gruppe.gefroren and (not k[2] or (self.drosseln_an and not k[4]))]
             self._mit_medien = set(self.medien(pruefen)) if pruefen else set()
             self._medien_zeit = jetzt
         aktionen = []
-        for tid, proc, sichtbar, zuletzt in kandidaten:
+        for tid, proc, sichtbar, zuletzt, fokus in kandidaten:
             g = proc.gruppe
             medien = g.pfad in self._mit_medien
             seit, aktion = schritt(sichtbar, self._seit.get(tid), medien, g.gefroren, wirksam, jetzt, self.wartezeit,
@@ -209,6 +236,14 @@ class Einfrierer:
                 aktionen.append((tid, proc, zuletzt, aktion, grund))
             elif aktion == "einfrieren":
                 aktionen.append((tid, proc, zuletzt, aktion, jetzt - seit))
+            if self.drosseln_an:
+                soll = drossel_soll(wirksam, fokus, medien)
+                if soll and not g.gedrosselt:
+                    aktionen.append((tid, proc, zuletzt, "drosseln", None))
+                elif not soll and g.gedrosselt:
+                    grund = "Stromsparen wirkt nicht mehr" if not wirksam else \
+                        "Fokus" if fokus else "Ton, Mikrofon oder Kamera"
+                    aktionen.append((tid, proc, zuletzt, "entdrosseln", grund))
         lebend = set(k[0] for k in kandidaten)
         for tid in [t for t in self._seit if t not in lebend]:
             del self._seit[tid]
@@ -217,21 +252,36 @@ class Einfrierer:
         return wirksam
 
     def _anwenden(self, aktionen, jetzt):
-        # Direkt vor dem Einfrieren noch einmal nachsehen: Ton kann seit der letzten Prüfung begonnen haben
-        frieren = [a[1].gruppe for a in aktionen if a[3] == "einfrieren"]
-        frisch = set(self.medien(frieren)) if frieren else set()
+        # Direkt vor dem Einfrieren oder Drosseln noch einmal nachsehen: Ton kann seit der letzten Prüfung begonnen haben
+        neu = dict((a[1].gruppe.pfad, a[1].gruppe) for a in aktionen if a[3] in ("einfrieren", "drosseln"))
+        frisch = set(self.medien(list(neu.values()))) if neu else set()
         with self.core.lock:
-            # Unter dem Lock des Kerns neu nachsehen: Was inzwischen sichtbar war, geschlossen oder neu gestartet
-            # wurde, bleibt, wie es ist (der Kern taut vor dem Zeigen selbst auf; der nächste Takt entscheidet neu).
+            # Unter dem Lock des Kerns neu nachsehen: Was inzwischen sichtbar war, den Fokus bekam, geschlossen oder
+            # neu gestartet wurde, bleibt, wie es ist (der Kern taut vor dem Zeigen selbst auf und hebt beim
+            # Fokuswechsel die CPU-Grenze auf; der nächste Takt entscheidet neu).
             aktuell = dict((k[0], k[1:]) for k in self.core.einfrier_kandidaten())
             for tid, proc, zuletzt, aktion, x in aktionen:
-                p, sichtbar, zuletzt_jetzt = aktuell.get(tid, (None, True, None))
+                p, sichtbar, zuletzt_jetzt, fokus = aktuell.get(tid, (None, True, None, True))
                 if p is not proc:
                     continue
                 if aktion == "auftauen":
                     auftauen(proc, x)
                     continue
-                if sichtbar or zuletzt_jetzt != zuletzt or getattr(proc, "stopping", False):
+                if aktion == "entdrosseln":
+                    entdrosseln(proc, x)
+                    continue
+                if getattr(proc, "stopping", False):
+                    continue
+                if aktion == "drosseln":
+                    if fokus:
+                        continue
+                    if proc.gruppe.pfad in frisch:
+                        self._mit_medien.add(proc.gruppe.pfad)   # Ton eben erst begonnen: nicht drosseln
+                        continue
+                    if proc.gruppe.drosseln(True):
+                        log.info("%s gedrosselt (cpu.max %s)", getattr(proc, "key", tid), DROSSEL)
+                    continue
+                if sichtbar or zuletzt_jetzt != zuletzt:
                     continue
                 if proc.gruppe.pfad in frisch:
                     self._mit_medien.add(proc.gruppe.pfad)

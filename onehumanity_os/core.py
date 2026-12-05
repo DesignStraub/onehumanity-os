@@ -11,7 +11,7 @@ import time
 
 from . import layout as L
 from .compositor import EventHandler
-from .einfrieren import auftauen
+from .einfrieren import auftauen, entdrosseln
 from .layout import Rect
 from .urlcheck import UrlError, check_app_url, check_url
 
@@ -507,6 +507,7 @@ class Core(EventHandler):
 
     def _focus(self, t):
         self.focused_tile = t.id         # vor _apply: dessen Regel zeigt den Desktop dieser Kachel
+        entdrosseln(t.proc, "Fokus")     # Stromsparen S4: die Kachel mit Fokus hat nie eine CPU-Grenze
         self._apply(t.output)
         if t.win is not None:
             self._fenster_fokus(t.win)
@@ -957,11 +958,12 @@ class Core(EventHandler):
             return True              # Ausgabe gerade getrennt: kein sichtbarer Platz
 
     def einfrier_kandidaten(self):
-        """Stromsparen S3 (einfrieren.py): [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar)] der Web- und
-        App-Kacheln mit eigener cgroup. Sichtbar heißt: auf dem sichtbaren Desktop ihrer Ausgabe, kein Vorhang
+        """Stromsparen S3/S4 (einfrieren.py): [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar, Fokus)] der Web-
+        und App-Kacheln mit eigener cgroup. Sichtbar heißt: auf dem sichtbaren Desktop ihrer Ausgabe, kein Vorhang
         (gesperrt, Einrichtung) und der Bildschirm an. "zuletzt sichtbar" (monotonic oder None) setzt der Kern beim
         Verstecken und beim Ausschalten des Bildschirms: Auch wer kürzer als ein Takt sichtbar war, wartet danach
-        wieder die ganze Zeit. Der Aufrufer hält das Lock, solange er nach der Liste einfriert."""
+        wieder die ganze Zeit. Fokus: die gewählte Kachel (focused_tile), auch während die Suche offen ist. Der
+        Aufrufer hält das Lock, solange er nach der Liste einfriert oder drosselt."""
         with self.lock:
             if self.shutting_down:
                 return []
@@ -980,7 +982,7 @@ class Core(EventHandler):
                             plaene[t.output] = {}
                     p = plaene[t.output].get(t.id)
                     sichtbar = p is not None and p.visible
-                out.append((t.id, t.proc, sichtbar, t.zuletzt_sichtbar))
+                out.append((t.id, t.proc, sichtbar, t.zuletzt_sichtbar, t.id == self.focused_tile))
             return out
 
     def on_window_focus(self, win):
@@ -1013,6 +1015,7 @@ class Core(EventHandler):
                 if t.win == win:
                     if self.focused_tile != t.id and not self._fokus_wartet(t):
                         self.focused_tile = t.id
+                        entdrosseln(t.proc, "Fokus")
                         self.focus_pending = None      # ein spätes Fenster nimmt den Fokus nicht mehr weg
                         self._bump()
                     return

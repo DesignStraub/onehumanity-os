@@ -28,6 +28,10 @@ log = logging.getLogger("onehumanity_os.cgroups")
 
 KERN = "kern"
 REGLER = "cpu"
+# Stromsparen S4: eine gedrosselte Kachel bekommt höchstens 25 ms CPU-Zeit je 100 ms, alle ihre Prozesse zusammen
+# (also höchstens ein Viertel eines Kerns); FREI hebt die Grenze wieder auf.
+DROSSEL = "25000 100000"
+FREI = "max 100000"
 # Name der cgroup einer Kachel: Schlüssel des Prozesses und eine laufende Nummer. Jeder Start bekommt eine neue
 # cgroup; die alte darf noch aufgeräumt werden, während die neue schon läuft.
 _NAME_RE = re.compile(r"^tile-[A-Za-z0-9_-]{1,100}\.[0-9]{1,12}$")
@@ -74,6 +78,7 @@ class KachelGruppe:
             raise ValueError("ungültiger Name für die cgroup einer Kachel: %r" % name)
         self.pfad = os.path.join(web_dir, name)
         self.gefroren = False         # zuletzt geschrieben: cgroup.freeze = 1 (Stromsparen S3, einfrieren.py)
+        self.gedrosselt = False       # zuletzt geschrieben: cpu.max = DROSSEL (Stromsparen S4, einfrieren.py)
 
     def anlegen(self):
         try:
@@ -125,6 +130,19 @@ class KachelGruppe:
             log.warning("cgroup.freeze für %s: %s", self.pfad, e)
             return False
         self.gefroren = bool(an)
+        return True
+
+    def drosseln(self, an):
+        """cpu.max = DROSSEL (an) oder FREI (aus) für alle Prozesse der Kachel zusammen (Stromsparen S4). Ohne
+        cpu-Regler (einrichten) fehlt die Datei: dann wird nie gedrosselt. -> True, wenn geschrieben."""
+        try:
+            _schreiben(os.path.join(self.pfad, "cpu.max"), DROSSEL if an else FREI)
+        except FileNotFoundError:
+            return False                    # Kachel schon beendet oder kein cpu-Regler
+        except OSError as e:
+            log.warning("cpu.max für %s: %s", self.pfad, e)
+            return False
+        self.gedrosselt = bool(an)
         return True
 
     def toeten(self):

@@ -173,6 +173,7 @@ def main():
     # Netzsperre (E2): Web-Kacheln laufen in <eigene cgroup>/web, jede in ihrer eigenen cgroup darunter (S2); die
     # nft-Regeln hat ExecStartPre (root) geladen. Gefordert, aber nicht vorhanden -> nicht starten.
     web_cgroup = None
+    regler = False                  # cpu-Regler für die Kachel-cgroups (Stromsparen S4: Drosseln)
     if os.environ.get("ONEHUMANITY_NETSPERRE") == "1":
         from .cgroups import einrichten
         from .netguard import CGROOT, WEB, own_cgroup
@@ -183,6 +184,7 @@ def main():
             return 3
         # Vor jedem Kindprozess: Daemon nach kern, dann der cpu-Regler für die Kacheln (cgroups.py)
         aufbau = einrichten(dienst_cgroup, web_cgroup)
+        regler = aufbau["regler"]
         log.info("Netzsperre: Web-Kacheln je in einer eigenen cgroup unter %s; Daemon in kern: %s, cpu-Regler: %s",
                  web_cgroup, "ja" if aufbau["kern"] else "nein", "ja" if aufbau["regler"] else "nein")
 
@@ -370,9 +372,10 @@ def main():
     core.extra_state["geraete"] = einstellungen.geraete.wert      # Akku, Netz, Bluetooth, Ton für die Leiste
     core.extra_state["stromsparen"] = einstellungen.stromsparen_zustand   # auch Quelle der Variablen (vorlage.py)
     einstellungen.geraete.starten()
-    # Stromsparen S3: unsichtbare Web-Kacheln nach 30 s einfrieren, solange Stromsparen wirkt
+    # Stromsparen S3/S4: unsichtbare Web-Kacheln nach 30 s einfrieren, Kacheln ohne Fokus drosseln, solange
+    # Stromsparen wirkt
     from .einfrieren import Einfrierer
-    Einfrierer(core, lambda: einstellungen.stromsparen_zustand()["wirksam"]).starten()
+    Einfrierer(core, lambda: einstellungen.stromsparen_zustand()["wirksam"], drosseln=regler).starten()
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien)

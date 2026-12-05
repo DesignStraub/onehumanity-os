@@ -13,6 +13,8 @@
 /zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
 /ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
+/last.html          S4: Dauer-Animation (requestAnimationFrame, je Bild 10 ms Rechenarbeit); meldet jede Sekunde die
+                    Zahl der Bilder und einen 250-ms-Zähler
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -188,6 +190,34 @@ setInterval(() => fetch("/report?" + new URLSearchParams({seite: "ton", lade: la
                                                          gum: gum})), 1000);"""
 
 
+# S4 (Drosseln): Dauer-Animation mit Rechenarbeit in jedem Bild, damit die Kachel ohne Grenze deutlich CPU braucht.
+# Meldet jede Sekunde, wie viele Bilder gezeichnet wurden und wie weit ein 250-ms-Zähler kam (läuft die Seite noch?).
+LAST_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>last</title><script src="/last.js" defer></script>'
+             '</head><body style="margin:0;background:#123"><canvas id="c" width="600" height="700"></canvas></body></html>')
+LAST_JS = """const lade = Math.random().toString(36).slice(2, 10);
+const c = document.getElementById("c"), g = c.getContext("2d");
+let bilder = 0, n = 0, winkel = 0, x = 0;
+function bild() {
+  const start = performance.now();
+  while (performance.now() - start < 10) { for (let i = 1; i < 2000; i++) x += Math.sqrt(i * winkel + i); }
+  winkel += 0.05;
+  g.fillStyle = "#123";
+  g.fillRect(0, 0, c.width, c.height);
+  g.save();
+  g.translate(c.width / 2, c.height / 2);
+  g.rotate(winkel);
+  g.fillStyle = "#fc3";
+  g.fillRect(-150, -150, 300, 300);
+  g.restore();
+  bilder += 1;
+  requestAnimationFrame(bild);
+}
+requestAnimationFrame(bild);
+setInterval(() => { n += 1; }, 250);
+setInterval(() => fetch("/report?" + new URLSearchParams({seite: "last", lade: lade, bilder: bilder, n: n,
+                                                         t: Date.now()})), 1000);"""
+
+
 # Browser-Cache (Schritt 6): Seite ohne Cache, Bild einen Tag cachebar. Wird /cache.png beim zweiten
 # Öffnen nicht mehr geholt, kam es aus dem Cache auf der Platte (neuer Prozess = leerer Speicher-Cache).
 CACHE_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:#246;color:#fff;font:40px sans-serif">'
@@ -257,6 +287,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, TON_HTML, "text/html")
         elif u.path == "/ton.js":
             self._send(200, TON_JS, "text/javascript")
+        elif u.path == "/last.html":
+            self._send(200, LAST_HTML, "text/html")
+        elif u.path == "/last.js":
+            self._send(200, LAST_JS, "text/javascript")
         elif u.path == "/cache.html":
             self._send(200, CACHE_HTML, "text/html")
         elif u.path == "/cache.png":
