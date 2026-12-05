@@ -1,0 +1,366 @@
+"""Updater U3 Teil 1 (PLAN.md 3g): Starter der OS-Versionen – Entscheidungen, Verweis, Aufräumen, Läufe."""
+import datetime
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+DATEI = os.path.join(HIER, "..", "..", "starter", "starter.py")
+_spec = importlib.util.spec_from_file_location("onehumanity_starter", DATEI)
+S = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(S)
+
+ZEIT = datetime.datetime(2026, 12, 5, 21, 0, 0, tzinfo=datetime.timezone.utc)
+
+
+def zustand(**k):
+    z = S.leer()
+    z.update(k)
+    return S.pruefe_zustand(z)
+
+
+class Version(unittest.TestCase):
+    def test_gueltig(self):
+        for v in ("0.1.0", "1.2.3", "10.0.12", "1.2.3-dev", "1.2.3-dev.4", "1.2.3-rc1.b2"):
+            self.assertTrue(S.gueltige_version(v), v)
+
+    def test_ungueltig(self):
+        for v in ("1.2", "1.2.3.4", "v1.2.3", "1.2.3\n", " 1.2.3", "1.2.3-", "1.2.3-RC1", "../1.2.3",
+                  "1.2.3/..", "1.2.3-a/b", "", None, 123, "1.2.3-a.b.c.d.e", "1234567.0.0"):
+            self.assertFalse(S.gueltige_version(v), repr(v))
+
+
+    def test_ordnung(self):
+        reihe = ["0.9.9", "1.2.3-3", "1.2.3-dev", "1.2.3-dev.2", "1.2.3-dev.10", "1.2.3-rc1", "1.2.3", "1.2.10",
+                 "2.0.0"]
+        self.assertEqual(sorted(reversed(reihe), key=S.ordnung), reihe)
+
+
+class Zustand(unittest.TestCase):
+    def test_kaputt_wird_leer(self):
+        for d in (None, [], "x", 3, {"aktiv": "../x"}):
+            self.assertEqual(S.pruefe_zustand(d)["aktiv"], None)
+
+    def test_teile(self):
+        z = S.pruefe_zustand({"aktiv": "1.0.0", "vorherige": "0.9.0\n", "probe": {"version": "1.0.0", "starts": True},
+                              "abgelehnt": ["0.8.0", "x", 3] + ["0.%d.1" % i for i in range(20)], "fremd": 1})
+        self.assertEqual(z["aktiv"], "1.0.0")
+        self.assertIsNone(z["vorherige"])
+        self.assertIsNone(z["probe"])                     # bool ist kein Zähler
+        self.assertEqual(len(z["abgelehnt"]), S.MAX_ABGELEHNT)
+        self.assertNotIn("fremd", z)
+        self.assertEqual(S.pruefe_zustand({"probe": {"version": "1.0.0", "starts": 1}})["probe"],
+                         {"version": "1.0.0", "starts": 1})
+
+
+class Boot(unittest.TestCase):
+    def test_nichts_zu_tun(self):
+        z = zustand(aktiv="1.0.0", vorherige="0.9.0")
+        neu, ziel, e, _ = S.boot_schritt(z, "1.0.0", {"1.0.0", "0.9.0"}, None, False)
+        self.assertEqual((neu, ziel, e), (z, None, []))
+
+    def test_wartende_version(self):
+        z = zustand(aktiv="1.0.0", vorherige="0.9.0")
+        neu, ziel, e, _ = S.boot_schritt(z, "1.0.0", {"1.0.0", "0.9.0", "1.1.0"}, "1.1.0", False)
+        self.assertEqual(ziel, "1.1.0")
+        self.assertEqual((neu["aktiv"], neu["vorherige"]), ("1.1.0", "1.0.0"))
+        self.assertEqual(neu["probe"], {"version": "1.1.0", "starts": 0})
+        self.assertEqual(e, [{"art": "wechsel", "von": "1.0.0", "nach": "1.1.0"}])
+        self.assertEqual(z["aktiv"], "1.0.0")            # Eingabe bleibt unverändert
+
+    def test_wartende_fehlt_oder_abgelehnt(self):
+        z = zustand(aktiv="1.0.0", abgelehnt=["1.1.0"])
+        for vorhanden, wartend in (({"1.0.0"}, "1.2.0"), ({"1.0.0", "1.1.0"}, "1.1.0")):
+            neu, ziel, e, m = S.boot_schritt(z, "1.0.0", vorhanden, wartend, False)
+            self.assertEqual((neu["aktiv"], ziel, e), ("1.0.0", None, []), wartend)
+            self.assertIn("verworfen", m[-1])
+
+    def test_zurueck(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0")
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, None, True)
+        self.assertEqual(ziel, "1.0.0")
+        self.assertEqual((neu["aktiv"], neu["vorherige"], neu["probe"]), ("1.0.0", None, None))
+        self.assertEqual(neu["abgelehnt"], ["1.1.0"])
+        self.assertEqual(e, [{"art": "zurueck", "von": "1.1.0", "nach": "1.0.0"}])
+
+    def test_zurueck_hat_vorrang_und_verwirft(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0")
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", {"1.0.0", "1.1.0", "1.2.0"}, "1.2.0", True)
+        self.assertEqual(ziel, "1.0.0")
+        self.assertEqual(e[-1], {"art": "verworfen", "version": "1.2.0"})
+
+    def test_zurueck_ohne_vorherige(self):
+        z = zustand(aktiv="1.1.0")
+        neu, ziel, e, m = S.boot_schritt(z, "1.1.0", {"1.1.0"}, None, True)
+        self.assertEqual((ziel, e, neu), (None, [], z))
+        self.assertIn("keine vorherige", m[-1])
+
+    def test_von_aussen_gesetzt(self):
+        # deploy.sh/install.sh hat 'aktuell' umgesetzt: der Verweis gilt, eine alte Probe endet
+        z = zustand(aktiv="1.0.0", vorherige="0.9.0", probe={"version": "1.0.0", "starts": 1})
+        neu, ziel, e, m = S.boot_schritt(z, "0.9.0", {"1.0.0", "0.9.0"}, None, False)
+        self.assertEqual((neu["aktiv"], neu["vorherige"], neu["probe"], ziel, e), ("0.9.0", None, None, None, []))
+        self.assertIn("von außen", m[0])
+
+    def test_wechsel_nachgetragen(self):
+        # Strom weg zwischen Umsetzen des Verweises und Speichern: 'wartend' steht noch da
+        z = zustand(aktiv="1.0.0")
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, "1.1.0", False)
+        self.assertEqual((neu["aktiv"], neu["vorherige"], ziel), ("1.1.0", "1.0.0", None))
+        self.assertEqual(neu["probe"], {"version": "1.1.0", "starts": 0})
+
+    def test_verweis_kaputt(self):
+        z = zustand(aktiv="1.0.0", vorherige="0.9.0")
+        neu, ziel, e, m = S.boot_schritt(z, None, {"0.9.0", "2.0.0"}, None, False)
+        self.assertEqual((ziel, neu["aktiv"], neu["vorherige"]), ("0.9.0", "0.9.0", None))   # bekannte zuerst
+        neu, ziel, e, m = S.boot_schritt(S.leer(), None, {"0.9.0", "1.0.0", "1.0.0-dev"}, None, False)
+        self.assertEqual(ziel, "1.0.0")                                                      # sonst die höchste
+        neu, ziel, e, m = S.boot_schritt(z, None, set(), "1.1.0", False)
+        self.assertIsNone(ziel)
+        self.assertIn("keine benutzbare Version", m[0])
+
+    def test_stabil_beim_boot(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, None, False, "1.1.0")
+        self.assertEqual((neu["probe"], ziel), (None, None))
+
+    def test_neue_version_waehrend_probe(self):
+        # Die vorherige bleibt die letzte bewährte Version, nicht die unbewiesene aus der Probe
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
+        v = {"1.0.0", "1.1.0", "1.2.0"}
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", v, "1.2.0", False)
+        self.assertEqual((ziel, neu["vorherige"], neu["probe"]), ("1.2.0", "1.0.0", {"version": "1.2.0", "starts": 0}))
+        neu, ziel, e, _ = S.boot_schritt(z, "1.1.0", v, "1.2.0", False, "1.1.0")         # 1.1.0 wurde stabil
+        self.assertEqual((ziel, neu["vorherige"]), ("1.2.0", "1.1.0"))
+
+
+class Sitzung(unittest.TestCase):
+    def test_zwei_starts_dann_ruecksprung(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 0})
+        v = {"1.0.0", "1.1.0"}
+        for n in (1, 2):
+            z, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", v, None)
+            self.assertEqual((z["probe"]["starts"], ziel, e), (n, None, []))
+        z, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", v, None)
+        self.assertEqual(ziel, "1.0.0")
+        self.assertEqual((z["aktiv"], z["vorherige"], z["probe"], z["abgelehnt"]), ("1.0.0", None, None, ["1.1.0"]))
+        self.assertEqual(e, [{"art": "ruecksprung", "von": "1.1.0", "nach": "1.0.0", "starts": 2}])
+
+    def test_stabil_beendet_probe(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 2})
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, "1.1.0")
+        self.assertEqual((neu["probe"], neu["vorherige"], ziel, e), (None, "1.0.0", None, []))
+        # Eine Marke für eine andere Version zählt nicht
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", {"1.0.0", "1.1.0"}, "1.0.0")
+        self.assertEqual(ziel, "1.0.0")
+
+    def test_ohne_probe_nichts(self):
+        z = zustand(aktiv="1.0.0")
+        self.assertEqual(S.sitzung_schritt(z, "1.0.0", {"1.0.0"}, None)[:3], (z, None, []))
+
+    def test_probe_passt_nicht(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 2})
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.0.0", {"1.0.0", "1.1.0"}, None)
+        self.assertEqual((neu["probe"], ziel), (None, None))
+
+    def test_ruecksprung_unmoeglich(self):
+        z = zustand(aktiv="1.1.0", probe={"version": "1.1.0", "starts": 2})
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", {"1.1.0"}, None)
+        self.assertEqual((neu["probe"], ziel), (None, None))
+        self.assertEqual(e, [{"art": "ruecksprung_unmoeglich", "version": "1.1.0"}])
+
+
+class Aufraeumen(unittest.TestCase):
+    def test_nur_bekanntes(self):
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0")
+        namen = ["0.9.0", "1.0.0", "1.1.0", "0.8.0-dev", ".neu-abc", "README", ".aktuell-x", "1.2"]
+        self.assertEqual(S.aufzuraeumen(namen, "1.1.0", "1.0.0"), [".neu-abc", "0.8.0-dev", "0.9.0"])
+        self.assertEqual(S.aufzuraeumen(namen, None, "1.0.0"), [])          # ohne aktive Version: nichts
+
+
+class Dateien(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.basis = os.path.join(self.tmp, "lib")
+        self.ordner = os.path.join(self.tmp, "update")
+        os.makedirs(os.path.join(self.basis, "versionen"))
+        os.chmod(os.path.join(self.basis, "versionen"), 0o755)
+        self.uid = os.getuid()
+        self.aufrufe = []
+
+    def version(self, v, modus=0o755):
+        p = os.path.join(self.basis, "versionen", v)
+        os.makedirs(os.path.join(p, "onehumanity_os"))
+        os.chmod(p, modus)
+        return p
+
+    def lauf(self, modus):
+        return S.lauf(modus, self.basis, self.ordner, self.uid, ZEIT,
+                      systemctl=lambda args: self.aufrufe.append(args) or 0)
+
+    def json(self, name):
+        with open(os.path.join(self.ordner, name)) as f:
+            return json.load(f)
+
+    def schreibe(self, name, text):
+        os.makedirs(self.ordner, exist_ok=True)
+        with open(os.path.join(self.ordner, name), "w") as f:
+            f.write(text)
+
+    def test_setze_aktuell(self):
+        self.version("1.0.0")
+        self.version("1.1.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        S.setze_aktuell(self.basis, "1.1.0")
+        self.assertEqual(os.readlink(os.path.join(self.basis, "aktuell")), "versionen/1.1.0")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        self.assertEqual(sorted(os.listdir(self.basis)), ["aktuell", "versionen"])     # kein Rest
+        with self.assertRaises(ValueError):
+            S.setze_aktuell(self.basis, "../1.0.0")
+        with self.assertRaises(OSError):
+            S.setze_aktuell(self.basis, "2.0.0")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+
+    def test_ist_version_fremdes_ziel(self):
+        for ziel in ("/tmp", "versionen/../x", "versionen/1.0.0/onehumanity_os", "1.0.0"):
+            p = os.path.join(self.basis, "aktuell")
+            if os.path.lexists(p):
+                os.unlink(p)
+            os.symlink(ziel, p)
+            self.assertIsNone(S.ist_version(self.basis), ziel)
+
+    def test_nur_sichere_ordner(self):
+        self.version("1.0.0")
+        self.version("1.1.0", 0o775)                                  # für die Gruppe schreibbar
+        os.symlink("1.0.0", os.path.join(self.basis, "versionen", "1.2.0"))
+        open(os.path.join(self.basis, "versionen", "1.3.0"), "w").close()
+        self.version("kaputt")
+        gut, namen = S.versionen_auf_platte(self.basis, self.uid)
+        self.assertEqual(gut, {"1.0.0"})
+        self.assertEqual(len(namen), 5)
+        self.assertEqual(S.versionen_auf_platte(self.basis, self.uid + 1)[0], set())   # fremder Besitzer
+        os.chmod(os.path.join(self.basis, "versionen"), 0o777)
+        self.assertEqual(S.versionen_auf_platte(self.basis, self.uid), (set(), []))    # versionen/ unsicher
+
+    def test_wechsel_probe_ruecksprung(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        log = self.lauf("boot")
+        self.assertEqual(self.json("zustand.json")["aktiv"], "1.0.0")
+        self.assertTrue(any("von außen" in z for z in log), log)
+        # Der Einstellungs-Dienst hat 1.1.0 abgelegt; eine alte Stabil-Marke liegt noch da
+        self.version("1.1.0")
+        self.schreibe("wartend", "1.1.0\n")
+        self.schreibe("stabil", "1.1.0\n")
+        self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "wartend")))
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "stabil")))
+        z = self.json("zustand.json")
+        self.assertEqual((z["aktiv"], z["vorherige"], z["probe"]), ("1.1.0", "1.0.0", {"version": "1.1.0", "starts": 0}))
+        self.lauf("sitzung")
+        self.lauf("sitzung")
+        self.assertEqual(self.aufrufe, [])
+        log = self.lauf("sitzung")                                       # dritter Start ohne „stabil“
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertEqual(self.aufrufe, [["--no-block", "restart", "onehumanity-os-einstellungen.service"]])
+        v = self.json("verlauf.json")
+        self.assertEqual([e["art"] for e in v], ["wechsel", "ruecksprung"])
+        self.assertEqual((v[1]["von"], v[1]["nach"], v[1]["zeit"], v[1]["quelle"]),
+                         ("1.1.0", "1.0.0", "2026-12-05T21:00:00Z", "starter"))
+        self.assertTrue(any("nicht stabil" in z for z in log), log)
+        # Nächster Gerätestart räumt die gescheiterte Version weg
+        self.lauf("boot")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.basis, "versionen"))), ["1.0.0"])
+        self.assertEqual(self.json("zustand.json")["abgelehnt"], ["1.1.0"])
+
+    def test_stabil_und_zurueck(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.lauf("boot")
+        self.version("1.1.0")
+        self.schreibe("wartend", "1.1.0")
+        self.lauf("boot")
+        self.lauf("sitzung")
+        self.schreibe("stabil", "1.1.0")                                 # Regel des sicheren Starts erfüllt
+        self.lauf("sitzung")
+        self.lauf("sitzung")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        self.assertIsNone(self.json("zustand.json")["probe"])
+        # „Zur vorherigen Version zurück“ wirkt erst beim nächsten Gerätestart
+        self.schreibe("zurueck", "")
+        self.lauf("sitzung")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "zurueck")))
+        self.assertEqual([e["art"] for e in self.json("verlauf.json")], ["wechsel", "zurueck"])
+        self.assertEqual(os.listdir(os.path.join(self.basis, "versionen")), ["1.0.0"])
+
+    def test_aufraeumen_beim_boot(self):
+        for v in ("0.9.0", "1.0.0", "1.1.0"):
+            self.version(v)
+        os.makedirs(os.path.join(self.basis, "versionen", ".neu-123", "x"))
+        open(os.path.join(self.basis, "versionen", "notiz"), "w").close()
+        S.setze_aktuell(self.basis, "1.1.0")
+        self.schreibe("zustand.json", json.dumps({"aktiv": "1.1.0", "vorherige": "1.0.0"}))
+        self.lauf("boot")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.basis, "versionen"))), ["1.0.0", "1.1.0", "notiz"])
+
+    def test_version_ohne_wartend_kommt_weg(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.version("1.1.0")                       # z. B. Strom weg zwischen Entpacken und 'wartend'
+        self.lauf("boot")
+        self.assertEqual(os.listdir(os.path.join(self.basis, "versionen")), ["1.0.0"])
+
+    def test_unsicher_nichts_loeschen(self):
+        # 'aktuell' zeigt auf einen Ordner, den der Starter nicht benutzen darf: nichts weg, nichts umgesetzt
+        self.version("1.0.0", 0o775)
+        self.version("0.9.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        log = self.lauf("boot")
+        self.assertEqual(sorted(os.listdir(os.path.join(self.basis, "versionen"))), ["0.9.0", "1.0.0"])
+        self.assertTrue(any("nichts weggeräumt" in z for z in log), log)
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+
+    def test_kaputter_zustand(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.schreibe("zustand.json", "{kaputt")
+        self.schreibe("verlauf.json", "[1, 2")
+        self.schreibe("wartend", "../../etc\n")
+        log = self.lauf("boot")
+        self.assertIn("kein gültiges JSON", log[0])
+        self.assertEqual(self.json("zustand.json")["aktiv"], "1.0.0")
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+
+    def test_main_haelt_nie_auf(self):
+        aus = io.StringIO()
+        alt = S.lauf
+
+        def kaputt(*a, **k):
+            raise PermissionError("kein Zugriff")
+        S.lauf = kaputt
+        self.addCleanup(setattr, S, "lauf", alt)
+        self.assertEqual(S.main(["sitzung"], aus), 0)
+        self.assertIn("PermissionError", aus.getvalue())
+        self.assertEqual(S.main(["unsinn"], aus), 0)
+
+    def test_laeuft_isoliert(self):
+        # Wie im Betrieb: python3 -I, eine Datei ohne Importe aus dem eigenen Ordner
+        r = subprocess.run([sys.executable, "-I", DATEI], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, timeout=30)
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("Aufruf: starter.py boot|sitzung", r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

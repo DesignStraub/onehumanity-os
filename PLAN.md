@@ -438,6 +438,22 @@ Stand 5.12.: **Freigegeben am 5.12. („ja freigeben“), mit meinen Vorschläge
 
 **Grenzen:** `deb.debian.org` liegt bei Fastly; die Adressen teilen sich viele Websites. Die Sperre gilt nur für die zwei apt-Dienste, nicht für ein `apt-get` von Hand. Lässt sich die Kette nicht laden, kommen keine Updates; das steht bis U5 nur im Journal. Weiter mit U3.
 
+**Stand 5.12. spät: U3 Teil 1 fertig, noch nicht eingebaut.** Der Starter `starter/starter.py` ist eine Datei, nur Standardbibliothek; er läuft mit `python3 -I` und liegt später fest außerhalb der Versionen. Seine Entscheidungen sind reine Funktionen:
+- **Gerätestart (`boot`):** Er übernimmt ein vorgemerktes „zurück“ oder eine wartende Version; die wartende kommt in die Probe. Danach räumt er auf: Es bleiben nur die aktive und die vorherige Version, abgebrochene `.neu-*`-Ordner kommen weg.
+- **Vor jedem Start der Sitzung (`sitzung`):** Er zählt die Starts einer Version in Probe. Ist sie nach 2 Starts ohne Stabil-Marke, setzt er `aktuell` zurück. Er startet den Einstellungs-Dienst neu (nicht blockierend) und schreibt den Rücksprung in `verlauf.json`.
+- **Schnittstelle zum versionierten Code:** nur die Dateien `wartend`, `zurueck` und `stabil` in `/var/lib/onehumanity-os/update/`. `zustand.json` und `verlauf.json` schreibt nur der Starter.
+
+Meine Entscheidungen:
+- „Zurück“ hat Vorrang vor einer wartenden Version und verwirft sie.
+- Verlassene und gescheiterte Versionen kommen auf die Liste „abgelehnt“; der Updater installiert sie nicht noch einmal von selbst.
+- Kommt eine neue Version, während die aktive noch in Probe ist, bleibt die vorherige die letzte bewährte.
+- Der Starter benutzt nur Versionsordner, die root gehören und für andere nicht schreibbar sind.
+- Er löscht nichts, solange `aktuell` nicht sicher auf eine benutzbare Version zeigt.
+- Fehlt der Verweis, repariert er ihn: zuerst mit einer bekannten Version, sonst mit der höchsten.
+- Er hält die Sitzung nie auf: Er gibt immer 0 zurück, Fehler stehen im Journal.
+
+Geprüft: `make test` 912 grün (Python 3.9 und 3.12), davon 33 Tests für den Starter. **Teil 2 fehlt noch:** `install.sh` und `deploy.sh` auf `versionen/` + `aktuell`, die Units, die Stabil-Marke aus dem Daemon über den Einstellungs-Dienst, der Befehl „zurück“ und die VM-Tests.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
