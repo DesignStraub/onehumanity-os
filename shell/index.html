@@ -49,6 +49,13 @@
     </div>
     <button id="ein-aus" class="ein-aus symbol" type="button" data-t-title="leiste.ein_aus" data-t-label="leiste.ein_aus" aria-expanded="false" aria-controls="energie-menue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></button>
   </div>
+  <!-- Aufteilung anpassen läuft (Ränder ziehen): Name, Speichern, Abbrechen – in der Mitte wie Hinweis und Meldung -->
+  <div id="anpassen-leiste" class="el anpassen-leiste" role="group" data-t-label="anpassen.gruppe" hidden>
+    <span class="anpassen-text" data-t="anpassen.text">Ränder ziehen</span>
+    <input id="anpassen-name" class="anpassen-name" type="text" maxlength="64" spellcheck="false" autocomplete="off" data-t-label="anpassen.name" data-t-title="anpassen.name">
+    <button id="anpassen-speichern" class="anpassen-speichern" type="button" data-t="anpassen.speichern">Speichern</button>
+    <button id="anpassen-abbrechen" class="anpassen-abbrechen" type="button" data-t="anpassen.abbrechen">Abbrechen</button>
+  </div>
   <div id="msg" class="el msg" role="status" hidden></div>
 </div>
 </body>

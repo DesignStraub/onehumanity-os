@@ -22,6 +22,14 @@
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Aufteilung",
     "leiste.anpassen": "Aufteilung anpassen: Ränder ziehen, als eigene speichern (Super+R)",
+    "leiste.anpassen_aus": "Anpassen beenden, ohne zu speichern",
+    "anpassen.gruppe": "Aufteilung anpassen",
+    "anpassen.text": "Ränder ziehen",
+    "anpassen.name": "Name der eigenen Aufteilung (A–Z, 0–9, _ . -)",
+    "anpassen.speichern": "Speichern",
+    "anpassen.abbrechen": "Abbrechen",
+    "anpassen.gespeichert": "Aufteilung „{name}“ gespeichert",
+    "anpassen.name_falsch": "Name: A–Z, a–z, 0–9, _ . - (ohne Leerzeichen, höchstens 64)",
     "leiste.favoriten": "Favoriten",
     "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
     "leiste.merken_nicht": "Merken geht bei Webseiten (die aktive Kachel ist keine)",
@@ -69,6 +77,14 @@
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Layout",
     "leiste.anpassen": "Adjust layout: drag the edges, save as your own (Super+R)",
+    "leiste.anpassen_aus": "Stop adjusting without saving",
+    "anpassen.gruppe": "Adjust layout",
+    "anpassen.text": "Drag the edges",
+    "anpassen.name": "Name of your layout (A–Z, 0–9, _ . -)",
+    "anpassen.speichern": "Save",
+    "anpassen.abbrechen": "Cancel",
+    "anpassen.gespeichert": "Layout “{name}” saved",
+    "anpassen.name_falsch": "Name: A–Z, a–z, 0–9, _ . - (no spaces, at most 64)",
     "leiste.favoriten": "Favourites",
     "leiste.merken": "Save the active tile as a favourite (Super+M)",
     "leiste.merken_nicht": "Only web pages can be saved (the active tile is not one)",
@@ -295,8 +311,8 @@
     // Standard: dunkle Leiste mit heller Schrift; helle Leistenfarbe -> dunkle Schrift und Flächen
     document.body.classList.toggle("leiste-hell", helligkeit(cfg.farbe) >= 150);
     document.body.classList.toggle("breit", cfg.form === "breit");
-    // Elemente auf die Orte verteilen (Reihenfolge der Liste); Hinweis und Meldung immer in der Mitte
-    const orte = { links: [], mitte: [$("hinweis")], rechts: [] };
+    // Elemente auf die Orte verteilen (Reihenfolge der Liste); Hinweis, Anpassen und Meldung immer in der Mitte
+    const orte = { links: [], mitte: [$("hinweis"), $("anpassen-leiste")], rechts: [] };
     const gezeigt = new Set();
     cfg.elemente.forEach((e) => {
       const id = ELEMENT_ID[e.name];
@@ -422,11 +438,36 @@
     });
   }
 
-  // Anpassen: nur, wenn der sichtbare Desktop eine Aufteilung mit mindestens zwei Feldern zeigt
+  // Anpassen: der Knopf erscheint, wenn der sichtbare Desktop eine Aufteilung mit Teilungen zeigt (o.anpassbar).
+  // Läuft das Anpassen auf diesem Bildschirm, ist er gedrückt (Klick: abbrechen), und in der Mitte stehen Name,
+  // Speichern und Abbrechen. Den Namen füllt die Leiste einmal mit dem Vorschlag des Daemons.
+  const NAME_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$/;
+  let anpassenAktiv = false;
   function renderAnpassen(o) {
-    const s = o && o.seiten && o.seiten[o.seite];
-    const name = s ? s.layout : (o ? o.layout : null);
-    $("anpassen").hidden = !(o && name === o.layout && (felder()[name] || []).length > 1);
+    const a = state.anpassen;
+    const aktiv = !!(a && o && a.ausgabe === o.name);
+    const knopf = $("anpassen");
+    knopf.hidden = !(o && (o.anpassbar || aktiv));
+    knopf.setAttribute("aria-pressed", String(aktiv));
+    knopf.title = T(aktiv ? "leiste.anpassen_aus" : "leiste.anpassen");
+    $("anpassen-leiste").hidden = !aktiv;
+    if (aktiv && !anpassenAktiv) {
+      $("anpassen-name").value = a.vorschlag || "";
+      nameStatus();
+    }
+    anpassenAktiv = aktiv;
+  }
+  function nameStatus() {
+    const n = $("anpassen-name").value.trim();
+    const ok = NAME_RE.test(n);
+    $("anpassen-name").setAttribute("aria-invalid", String(!!n && !ok));
+    $("anpassen-speichern").disabled = !ok;
+    return ok ? n : null;
+  }
+  function anpassenSpeichern() {
+    const n = nameStatus();
+    if (!n) { msg(T("anpassen.name_falsch")); return; }
+    act(() => befehl("aufteilung.speichern", { name: n }), T("anpassen.gespeichert", { name: n }));
   }
 
   let favKey = "";
@@ -633,7 +674,15 @@
 
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
   $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
-  $("anpassen").addEventListener("click", () => act(() => befehl("aufteilung.anpassen", { ausgabe: output })));
+  $("anpassen").addEventListener("click", () => act(() => anpassenAktiv
+    ? befehl("aufteilung.abbrechen") : befehl("aufteilung.anpassen", { ausgabe: output })));
+  $("anpassen-name").addEventListener("input", nameStatus);
+  $("anpassen-name").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); anpassenSpeichern(); }
+    else if (e.key === "Escape") { e.preventDefault(); act(() => befehl("aufteilung.abbrechen")); }
+  });
+  $("anpassen-speichern").addEventListener("click", anpassenSpeichern);
+  $("anpassen-abbrechen").addEventListener("click", () => act(() => befehl("aufteilung.abbrechen")));
   $("merken").addEventListener("click", () => act(() => befehl("favorit.hinzufuegen")));
   $("einst").addEventListener("click", () => act(() => befehl("einstellungen.oeffnen")));
   // Gerätesymbole: Klick öffnet den passenden Bereich der Einstellungen

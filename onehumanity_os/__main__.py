@@ -73,6 +73,7 @@ def bindings():
         b("%s+q" % mod, "kachel.schliessen")
         b("%s+Return" % mod, "leiste.fokus")
         b("%s+l" % mod, "sperre.sperren")
+        b("%s+r" % mod, "aufteilung.anpassen")       # Ränder der Aufteilung ziehen (Speichern/Abbrechen in der Leiste)
     return out
 
 

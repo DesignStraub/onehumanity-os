@@ -201,8 +201,8 @@
   $("vspeichern").addEventListener("click", () => speichern(false));
   $("vkachel").addEventListener("click", () => speichern(true));
 
-  // --- Layout-Editor (E5): Raster 12 × 12 ---------------------------------
-  const R = 12;
+  // --- Layout-Editor (E5): Raster 12 × 12; per Ziehen angepasste Layouts im feinen Raster 48 × 48 -------
+  let R = 12;            // Raster des bearbeiteten Layouts (neue: 12)
   const raster = $("lraster");
   const lname = $("lname");
   let lfelder = [];      // [[x, y, b, h], …] in Einheiten
@@ -228,19 +228,26 @@
     return [x, y, Math.abs(zug.x1 - zug.x0) + 1, Math.abs(zug.y1 - zug.y0) + 1];
   }
 
+  // Kleinste Feldseite im Raster R (immer 1/6 der Fläche; lregeln.min_seite gilt für das Raster 12)
+  function minSeite() {
+    return lregeln.min_seite * R / (lregeln.raster || 12);
+  }
+
   function fehlerVon(r) {
-    if (r[2] < lregeln.min_seite || r[3] < lregeln.min_seite) return "Feld mindestens " + lregeln.min_seite + " × " + lregeln.min_seite;
+    const m = minSeite();
+    if (r[2] < m || r[3] < m) return "Feld mindestens " + m + " × " + m;
     const i = lfelder.findIndex((f) => ueberlappt(f, r));
     if (i >= 0) return "überlappt Feld " + (i + 1);
     if (lfelder.length >= lregeln.max_felder) return "höchstens " + lregeln.max_felder + " Felder";
     return null;
   }
 
-  function platz(e, r) {
-    e.style.left = (r[0] / R * 100) + "%";
-    e.style.top = (r[1] / R * 100) + "%";
-    e.style.width = (r[2] / R * 100) + "%";
-    e.style.height = (r[3] / R * 100) + "%";
+  function platz(e, r, rr) {
+    const q = rr || R;
+    e.style.left = (r[0] / q * 100) + "%";
+    e.style.top = (r[1] / q * 100) + "%";
+    e.style.width = (r[2] / q * 100) + "%";
+    e.style.height = (r[3] / q * 100) + "%";
   }
 
   function lzeichnen() {
@@ -278,7 +285,7 @@
     let text;
     if (fehler) text = fehler;
     else if (name && !nameOk) { fehler = true; text = lstandard.indexOf(name.toLowerCase()) >= 0 ? "Name eines Standard-Layouts" : "Name: A–Z, 0–9, _ . - (max. 64)"; }
-    else if (!lfelder.length) text = "Im Raster Felder aufziehen (mind. " + lregeln.min_seite + " × " + lregeln.min_seite + ")";
+    else if (!lfelder.length) text = "Im Raster Felder aufziehen (mind. " + minSeite() + " × " + minSeite() + ")";
     else {
       const frei = R * R - lfelder.reduce((s, f) => s + f[2] * f[3], 0);
       text = lfelder.length + (lfelder.length === 1 ? " Feld" : " Felder") +
@@ -338,12 +345,19 @@
       start.replaceChildren();
       li.layouts.filter((l) => l.standard).forEach((l) => {
         const ikon = el("span", { className: "ikon" });
-        l.felder.forEach((f) => { const i = el("i"); platz(i, f); ikon.appendChild(i); });
+        l.felder.forEach((f) => { const i = el("i"); platz(i, f, l.raster || 12); ikon.appendChild(i); });
         const b = el("button", { type: "button", title: "Ausgangspunkt: " + l.name }, [ikon]);
-        b.addEventListener("click", () => { lfelder = l.felder.map((f) => f.slice()); lsel = -1; lzeichnen(); });
+        // Ausgangspunkt im Raster des bearbeiteten Layouts (Standard-Layouts liegen im Raster 12)
+        b.addEventListener("click", () => {
+          lfelder = l.felder.map((f) => f.map((v) => v * R / (l.raster || 12)));
+          lsel = -1;
+          lzeichnen();
+        });
         start.appendChild(b);
       });
       const vorhanden = name && li.layouts.find((l) => l.name === name && !l.standard);
+      R = vorhanden && vorhanden.raster ? vorhanden.raster : 12;
+      raster.style.backgroundSize = "calc(100% / " + R + ") calc(100% / " + R + ")";
       lfelder = vorhanden ? vorhanden.felder.map((f) => f.slice()) : [];
       lname.value = vorhanden ? name : "";
       lsel = -1;
@@ -374,8 +388,9 @@
   async function layoutSpeichern(anwenden) {
     const name = lname.value.trim();
     try {
-      await api("POST", "/api/befehle/layout.speichern",
-        { name: name, felder: lfelder.map((f) => f.join(",")).join(";") });
+      const args = { name: name, felder: lfelder.map((f) => f.join(",")).join(";") };
+      if (R !== 12) args.raster = String(R);
+      await api("POST", "/api/befehle/layout.speichern", args);
       if (anwenden) await api("POST", "/api/befehle/layout.setzen", { name: name });
       layoutZu();
       await schliessen();

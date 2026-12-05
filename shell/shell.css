@@ -183,6 +183,20 @@ body.breit .energie-menue { top: -12px; bottom: -12px; border-radius: 0; }
 .msg { color: var(--warn); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 16px; }
 .msg.ok { color: var(--dim); max-width: 520px; }   /* auch Hinweise der Apps (state.meldung), eine Zeile */
 
+/* Aufteilung anpassen: Knopf gedrückt, solange es läuft; in der Mitte Name, Speichern, Abbrechen */
+.anpassen[aria-pressed="true"] { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); }
+.anpassen-leiste { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.anpassen-text { color: var(--dim); white-space: nowrap; padding: 0 2px 0 4px; line-height: 16px; }
+.anpassen-name {
+  font: inherit; color: var(--fg); background: var(--flaeche); border: 0; border-radius: 8px; height: 28px;
+  width: 150px; min-width: 70px; padding: 0 10px; outline: none; box-shadow: inset 0 0 0 1px transparent;
+  transition: box-shadow .15s ease, background-color .15s ease;
+}
+.anpassen-name:focus { box-shadow: inset 0 0 0 1.5px var(--akzent-leiste); }
+.anpassen-name[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--warn); }
+.anpassen-speichern { background: var(--fg); color: var(--leiste); }
+.anpassen-speichern:hover { background: var(--fg); opacity: .88; }
+
 /* Sicherer Start (E3): Hinweis mit Knopf */
 .hinweis { display: flex; align-items: center; gap: 8px; padding-left: 4px; min-width: 0; flex: 0 1 auto; }
 .hinweis-text { color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; line-height: 16px; }

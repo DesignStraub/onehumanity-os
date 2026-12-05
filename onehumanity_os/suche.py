@@ -35,6 +35,8 @@ LAYOUT_NAMEN = {
 # Systembefehle, die die Suche anbietet: (Titel, Stichwörter, Befehl, Argumente)
 SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setzen", {"name": name})
           for name, titel in LAYOUT_NAMEN.items()] + [
+    ("Aufteilung anpassen (Ränder ziehen)", "aufteilung anpassen ränder raender ziehen breiter schmaler groesse "
+     "größe teilung layout eigenes", "aufteilung.anpassen", {}),
     ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
@@ -73,7 +75,7 @@ DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "seite.weiter", "seite.zurueck", "seite.zeigen",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
-                     "raum.laden", "raum.speichern", "layout.setzen", "suche.schliessen",
+                     "raum.laden", "raum.speichern", "layout.setzen", "aufteilung.anpassen", "suche.schliessen",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
                      "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren"])
 
