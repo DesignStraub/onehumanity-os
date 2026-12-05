@@ -15,6 +15,8 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
               sonst energy_performance_preference, sonst scaling_governor. In der VM nichts davon – UNGETESTET.
   Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
+  Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil und zurueck für den Starter und liest
+              dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
 """
 from __future__ import annotations
 
@@ -558,9 +560,108 @@ class Zeit:
 
 
 # --- Befehle ----------------------------------------------------------------------
+# --- OS-Versionen (Updater U3) ---------------------------------------------------
+# Wie starter.py (dort fest außerhalb der Versionen); test_einstellungen_update prüft, dass beide gleich sind.
+_VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[a-z0-9]{1,24}(?:\.[a-z0-9]{1,24}){0,3})?")
+VERLAUF_ARTEN = ("wechsel", "zurueck", "verworfen", "ruecksprung", "ruecksprung_unmoeglich")
+
+
+def gueltige_version(v):
+    return isinstance(v, str) and _VERSION.fullmatch(v) is not None
+
+
+class Update:
+    """Schnittstelle zum Starter (/usr/local/lib/onehumanity-os/starter.py). Dieser Dienst schreibt nur die Marken
+    'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt) und 'zurueck' (beim nächsten Start zur
+    vorherigen Version); zustand.json und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
+
+    def __init__(self, basis="/usr/local/lib/onehumanity-os", ordner="/var/lib/onehumanity-os/update"):
+        self.basis, self.ordner = basis, ordner
+
+    def aktiv(self):
+        try:
+            ziel = os.readlink(os.path.join(self.basis, "aktuell"))
+        except OSError:
+            raise Fehler("not_available", "keine aktive Version (Verweis aktuell fehlt)")
+        teile = ziel.split("/")
+        if len(teile) != 2 or teile[0] != "versionen" or not gueltige_version(teile[1]):
+            raise Fehler("not_available", "Verweis aktuell zeigt auf keine Version")
+        return teile[1]
+
+    def _lies_json(self, name, standard):
+        try:
+            fd = os.open(os.path.join(self.ordner, name), os.O_RDONLY | os.O_NOFOLLOW)
+        except OSError:
+            return standard
+        with os.fdopen(fd, "rb") as f:
+            try:
+                return json.loads(f.read(256 * 1024).decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                return standard
+
+    def _marke(self, name, inhalt):
+        os.makedirs(self.ordner, mode=0o755, exist_ok=True)
+        ziel = os.path.join(self.ordner, name)
+        tmp = ziel + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(inhalt)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, ziel)
+
+    def zustand(self):
+        z = self._lies_json("zustand.json", {})
+        z = z if isinstance(z, dict) else {}
+        p = z.get("probe")
+        probe = None
+        if isinstance(p, dict) and gueltige_version(p.get("version")) and type(p.get("starts")) is int:
+            probe = {"version": p["version"], "starts": p["starts"]}
+        abgelehnt = z.get("abgelehnt") if isinstance(z.get("abgelehnt"), list) else []
+        return {"vorherige": z.get("vorherige") if gueltige_version(z.get("vorherige")) else None,
+                "probe": probe, "abgelehnt": [v for v in abgelehnt if gueltige_version(v)][-10:]}
+
+    def stabil(self, version):
+        """version: die Version, aus der der meldende Daemon läuft (sein Versionsordner beim Start). Nur die aktive
+        Version kann stabil werden: ein Daemon, der noch aus einem anderen Versionsordner läuft, beendet so nie die
+        Probe einer neueren Version."""
+        if not gueltige_version(version):
+            raise Fehler("bad_params", "version: Versionsnummer erwartet")
+        v = self.aktiv()
+        if version != v:
+            raise Fehler("not_possible", "Version %s ist nicht die aktive Version %s" % (version, v))
+        self._marke("stabil", v + "\n")
+        return {"version": v}
+
+    def zurueck(self):
+        v = self.zustand()["vorherige"]
+        if not v or not os.path.isdir(os.path.join(self.basis, "versionen", v)) or v == self.aktiv():
+            raise Fehler("not_possible", "keine vorherige Version vorhanden")
+        self._marke("zurueck", "")
+        return {"vorherige": v, "wirkt": "beim nächsten Neustart"}
+
+    def stand(self):
+        verlauf = []
+        roh = self._lies_json("verlauf.json", [])
+        for e in (roh if isinstance(roh, list) else [])[-50:]:
+            if not isinstance(e, dict) or e.get("art") not in VERLAUF_ARTEN:
+                continue
+            eintrag = {"art": e["art"]}
+            for k in ("von", "nach", "version"):
+                if gueltige_version(e.get(k)):
+                    eintrag[k] = e[k]
+            if type(e.get("starts")) is int:
+                eintrag["starts"] = e["starts"]
+            if isinstance(e.get("zeit"), str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", e["zeit"]):
+                eintrag["zeit"] = e["zeit"]
+            verlauf.append(eintrag)
+        return dict(self.zustand(), aktiv=self.aktiv(), verlauf=verlauf,
+                    zurueck_vorgemerkt=os.path.lexists(os.path.join(self.ordner, "zurueck")))
+
+
 class Dienst:
     def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None,
-                 bluetooth=None, profil=None):
+                 bluetooth=None, profil=None, update=None):
         self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
@@ -569,6 +670,7 @@ class Dienst:
         self.profil = profil or Profil()
         self.startbild = startbild or Startbild()
         self.bluetooth = bluetooth or Bluetooth()
+        self.update = update or Update()
         self._lock = threading.Lock()
         a = lambda d, *k: tuple(d.get(x) for x in k)  # noqa: E731
         # Name -> (erlaubte Argumente, Funktion)
@@ -592,6 +694,9 @@ class Dienst:
             "bluetooth.verbinden": (("adresse",), lambda d: self.bluetooth.verbinden(d.get("adresse"))),
             "bluetooth.trennen": (("adresse",), lambda d: self.bluetooth.trennen(d.get("adresse"))),
             "bluetooth.entfernen": (("adresse",), lambda d: self.bluetooth.entfernen(d.get("adresse"))),
+            "update.stabil": (("version",), lambda d: self.update.stabil(d.get("version"))),
+            "update.zurueck": ((), lambda d: self.update.zurueck()),
+            "update.stand": ((), lambda d: self.update.stand()),
         }
 
     def status(self):

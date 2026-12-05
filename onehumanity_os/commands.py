@@ -347,6 +347,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("wlan.trennen", "Trennt die WLAN-Verbindung.", [], lambda: ein().geraet("wlan.trennen"))
     reg.register("energie.neustart", "Startet das Gerät neu.", [], lambda: ein().dienst("energie.neustart"))
     reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
+    reg.register("update.zuruecksetzen", "Merkt die Rückkehr zur vorherigen OS-Version vor; sie wirkt beim nächsten "
+                 "Neustart.", [], lambda: ein().dienst("update.zurueck"))
+    reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version und den Verlauf der Wechsel.", [],
+                 lambda: ein().dienst("update.stand"))
     from .einstellungen import ENERGIE_PROFILE, BILDSCHIRM_AUS_MINUTEN, STROMSPAREN
     reg.register("energieprofil.setzen", "Wählt das Energieprofil (nur wenn das Gerät eines anbietet).",
                  [Param("profil", "wahl", "Energieprofil", werte=[p for p, _ in ENERGIE_PROFILE])],

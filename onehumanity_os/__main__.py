@@ -114,8 +114,42 @@ def startbild_beenden_einmal(einstellungen, core, spaetestens=10.0):
     t.start()
 
 
+def eigene_version(paket=None):
+    """Updater U3: die OS-Version, aus der dieser Daemon läuft, also der Versionsordner über dem Paket
+    (.../versionen/<version>/onehumanity_os). Wird beim Start bestimmt, denn der Verweis 'aktuell' kann sich
+    danach ändern. None, wenn der Code nicht in einem Versionsordner liegt (Entwicklung, Unit-Tests)."""
+    paket = paket or os.path.dirname(os.path.realpath(__file__))
+    kopf, name = os.path.split(os.path.dirname(paket))
+    return name if os.path.basename(kopf) == "versionen" else None
+
+
+def stabil_melden(einstellungen, version, versuche=6, pause=5.0):
+    """Updater U3: Der Starter zählt die Starts einer neuen OS-Version (Probe); die Marke „stabil“ beendet die
+    Probe. Der Daemon meldet sie mit seiner eigenen Version, sobald der Start nach der Regel des sicheren Starts
+    stabil ist (zuletzt.py). Der Dienst nimmt sie nur für die aktive Version an."""
+    from .core import ApiError
+    if version is None:
+        log.info("Stabil-Meldung entfällt: der Daemon läuft nicht aus einem Versionsordner")
+        return False
+    for i in range(versuche):
+        try:
+            einstellungen.dienst("update.stabil", {"version": version})
+            log.info("OS-Version %s als stabil gemeldet", version)
+            return True
+        except ApiError as e:
+            # Nur ein Dienst, der gerade nicht antwortet (z. B. Neustart), ist einen neuen Versuch wert
+            if e.code not in ("service_unavailable", "bad_service_reply"):
+                log.warning("Stabil-Meldung für %s abgelehnt: %s", version, e.message)
+                return False
+            if i + 1 < versuche:
+                time.sleep(pause)
+    log.error("OS-Version %s nicht als stabil gemeldet: Einstellungs-Dienst nicht erreichbar", version)
+    return False
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s %(levelname)s: %(message)s", stream=sys.stderr)
+    meine_version = eigene_version()        # Updater U3: gleich beim Start, bevor sich 'aktuell' ändern kann
     # Eigene Variable: in der tty-Sitzung setzt PAM XDG_RUNTIME_DIR auf /run/user/UID.
     rt = os.environ.get("ONEHUMANITY_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR")
     if not rt or not os.path.isdir(rt):
@@ -316,6 +350,7 @@ def main():
     threading.Thread(target=aufraeumen, name="papierkorb", daemon=True).start()
     from .einstellungen import Einstellungen
     einstellungen = Einstellungen(core, state_dir)
+    zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache

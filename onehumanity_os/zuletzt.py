@@ -80,6 +80,7 @@ class Zuletzt:
         self.sicher = False
         self.stabil = False
         self.fehler = None
+        self.bei_stabil = None          # Updater U3: meldet dem Starter (über den Einstellungs-Dienst) „stabil“
         self._stop = threading.Event()
         self._last = None
         self._threads = []
@@ -182,6 +183,11 @@ class Zuletzt:
         self._zaehler_null()
         self.stabil = True
         log.info("Start stabil – Startzähler zurückgesetzt")
+        if self.bei_stabil is not None:
+            try:
+                self.bei_stabil()
+            except Exception as e:      # die Meldung an den Starter darf den Daemon nie stören
+                log.error("Stabil-Meldung fehlgeschlagen: %s", e)
 
     def _zaehler_null(self):
         try:

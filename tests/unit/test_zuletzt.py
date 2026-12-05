@@ -134,6 +134,22 @@ class MitKern(Base):
         self.assertTrue(z.stabil)
         self.assertEqual(self.zaehler(), 0)
 
+    def test_stabil_meldet_dem_starter(self):
+        # Updater U3: genau eine Meldung, sobald der Start stabil ist; ein Fehler darin stört den Daemon nicht
+        aufrufe = []
+        z = self.z(stabil_nach=0.05, intervall=0.02)
+        z.bei_stabil = lambda: aufrufe.append(1) or 1 / 0
+        z.beim_start()
+        z.starten()
+        self.addCleanup(z.halt)
+        self.core.note_shell_request()
+        deadline = time.monotonic() + 2
+        while not aufrufe and time.monotonic() < deadline:
+            time.sleep(0.02)
+        time.sleep(0.1)
+        self.assertEqual(aufrufe, [1])
+        self.assertTrue(z.stabil)
+
     def test_speicher_schleife(self):
         z = self.z(intervall=0.02)
         z.starten()
