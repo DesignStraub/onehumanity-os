@@ -49,15 +49,27 @@ class EbeneDienst:
         threading.Thread(target=self._lesen, args=(self.proc,), name="ebene-lesen", daemon=True).start()
         self.core.set_ebene(self)
 
-    def stop(self):
+    def stop(self, frist=2.0):
+        """Beenden ohne Rückfall und ohne Neustart. Zuerst stdin schließen: die Ebene endet dann selbst (Code 0);
+        nach `frist` Sekunden SIGTERM, nach einer weiteren SIGKILL."""
         self._stopping = True
         p = self.proc
-        if p and p.poll() is None:
-            p.terminate()
+        if not p or p.poll() is not None:
+            return
+        with self._lock:
             try:
-                p.wait(2)
+                if p.stdin:
+                    p.stdin.close()
+            except OSError:
+                pass
+        for schritt in (None, p.terminate, p.kill):
+            if schritt is not None:
+                schritt()
+            try:
+                p.wait(frist)
+                return
             except subprocess.TimeoutExpired:
-                p.kill()
+                pass
 
     def ausgaben_geaendert(self):
         """Bildschirme an/ab: die Ebene legt ihre Flächen beim Start an -> neu starten."""
@@ -75,7 +87,7 @@ class EbeneDienst:
             try:
                 p.stdin.write(data)
                 p.stdin.flush()
-            except (BrokenPipeError, OSError):
+            except (OSError, ValueError):    # Ebene weg oder stdin schon geschlossen (stop)
                 pass
 
     def bild(self, bild):

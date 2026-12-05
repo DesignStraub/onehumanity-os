@@ -258,5 +258,77 @@ class EndeDerEbene(unittest.TestCase):
         self.assertEqual(d.gestartet, 1)
 
 
+EBENE_SKRIPT = r"""
+import os, signal, sys, time
+modus = sys.argv[1]
+if modus == "stur":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+sys.stdout.write("bereit\n")
+sys.stdout.flush()
+if modus != "brav":
+    time.sleep(60)                  # liest stdin nicht und merkt das Schließen nicht
+while os.read(0, 65536):            # wie ebene.py: Ende von stdin -> Code 0
+    pass
+"""
+
+
+class StoppDerEbene(unittest.TestCase):
+    """stop() beim geordneten Beenden: stdin schließen, die Ebene endet selbst (Code 0); hängt sie, nach der Frist
+    SIGTERM, dann SIGKILL. Kein Rückfall, kein Neustart, keine Warnung – bisher starb sie beim Sitzungsende mit -15,
+    der Daemon meldete das wie einen Absturz und startete sie neu."""
+
+    def stoppen(self, modus, frist=0.3):
+        import subprocess
+        import sys
+        import threading
+        import time
+        from unittest import mock
+        from onehumanity_os import ebene_dienst
+        kern, sway = _Kern(), _Sway()
+        d = ebene_dienst.EbeneDienst(kern, sway, {}, "/")
+        d.gestartet = 0
+
+        def start():
+            d.gestartet += 1
+        d.start = start
+        d.proc = subprocess.Popen([sys.executable, "-I", "-c", EBENE_SKRIPT, modus], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE)
+        self.addCleanup(lambda: d.proc.poll() is None and d.proc.kill())
+        self.assertEqual(d.proc.stdout.readline(), b"bereit\n")
+        leser = threading.Thread(target=d._lesen, args=(d.proc,), daemon=True)
+        with mock.patch.object(ebene_dienst.log, "warning") as warnung, \
+                mock.patch.object(ebene_dienst.log, "error") as fehler:
+            leser.start()
+            t0 = time.monotonic()
+            d.stop(frist)
+            dauer = time.monotonic() - t0
+            leser.join(5)
+        self.assertFalse(leser.is_alive())
+        self.assertEqual((warnung.call_args_list, fehler.call_args_list), ([], []))
+        self.assertEqual((kern.aufrufe, d.gestartet), ([], 0))
+        return d.proc.returncode, dauer
+
+    def test_endet_selbst_wenn_stdin_zu_ist(self):
+        code, dauer = self.stoppen("brav")
+        self.assertEqual(code, 0)
+        self.assertLess(dauer, 0.3)
+
+    def test_haengt_sigterm_nach_der_frist(self):
+        code, dauer = self.stoppen("taub")
+        self.assertEqual(code, -15)
+        self.assertGreaterEqual(dauer, 0.3)
+
+    def test_ignoriert_sigterm_dann_sigkill(self):
+        code, dauer = self.stoppen("stur")
+        self.assertEqual(code, -9)
+        self.assertGreaterEqual(dauer, 0.6)
+
+    def test_schon_beendet(self):
+        from onehumanity_os.ebene_dienst import EbeneDienst
+        d = EbeneDienst(_Kern(), _Sway(), {}, "/")
+        d.stop()                                                # ohne Prozess: nichts zu tun
+        self.assertTrue(d._stopping)
+
+
 if __name__ == "__main__":
     unittest.main()
