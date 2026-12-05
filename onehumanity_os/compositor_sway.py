@@ -174,6 +174,23 @@ class SwayCompositor(Compositor):
     def windows(self):
         return {n["id"]: n["pid"] for n in walk(self.ipc.get_tree()) if n.get("pid") and n.get("type") in ("con", "floating_con")}
 
+    def geometrien(self):
+        # rect = äußere Box des Containers (so wie show() sie mit "resize set" und "move position" setzt);
+        # Fenster im Scratchpad (Arbeitsbereich __i3_scratch) gelten als versteckt.
+        out = {}
+
+        def gehe(node, versteckt):
+            if node.get("type") == "workspace":
+                versteckt = node.get("name") == "__i3_scratch"
+            if node.get("pid") and node.get("type") in ("con", "floating_con"):
+                r = node.get("rect") or {}
+                out[node["id"]] = None if versteckt else (r.get("x"), r.get("y"), r.get("width"), r.get("height"))
+            for c in node.get("nodes", []) + node.get("floating_nodes", []):
+                gehe(c, versteckt)
+
+        gehe(self.ipc.get_tree(), False)
+        return out
+
     # --- Befehle -------------------------------------------------------
     def _cmd(self, win, text):
         self.ipc.command("[con_id=%d] %s" % (int(win), text))

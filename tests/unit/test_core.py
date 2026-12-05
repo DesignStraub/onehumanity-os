@@ -54,6 +54,11 @@ class FakeComp(Compositor):
     def close(self, win):
         self.closed.append(win)
 
+    def geometrien(self):
+        g = {w: None for w in self.hidden}
+        g.update(self.shown)
+        return g
+
 
 OUT1 = Output("OUT-1", 0, 0, 1280, 800, True)
 OUT2 = Output("OUT-2", 1280, 0, 1280, 800, False)

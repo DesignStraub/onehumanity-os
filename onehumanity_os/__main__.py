@@ -283,6 +283,8 @@ def main():
     log.info("API: http://127.0.0.1:%d und %s", port, os.path.join(rt, "onehumanity-os.sock"))
 
     threading.Thread(target=comp.run_events, args=(core,), daemon=True).start()
+    # Nach jedem Umlegen kurz nachsehen, ob die Fenster wirklich so liegen (Core.nachpruefen)
+    threading.Thread(target=core.nachkontrolle, name="nachkontrolle", daemon=True).start()
     core.sync_outputs()
     # System-Ebene: runde Ecken, Fokusrahmen, Alt+Ziehen (eigener Wayland-Client)
     from .ebene_dienst import EbeneDienst, cwd_of_package

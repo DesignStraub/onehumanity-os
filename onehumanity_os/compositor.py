@@ -78,6 +78,11 @@ class Compositor:
         """{win: pid} aller Client-Fenster."""
         raise NotImplementedError
 
+    def geometrien(self):
+        """{win: (x, y, w, h)} wo die Fenster gerade wirklich liegen, None für versteckte. Für die Nachkontrolle
+        des Daemons (Core.nachpruefen). None = kann der Compositor nicht (dann keine Nachkontrolle)."""
+        return None
+
     def show(self, win, rect, frame=False):
         """Fenster sichtbar exakt auf rect (x, y, w, h) legen. frame: schmaler Rahmen (Kacheln; aktiv = Akzentfarbe)."""
         raise NotImplementedError

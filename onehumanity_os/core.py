@@ -136,6 +136,11 @@ class Core(EventHandler):
         self._ebene_last = None
         self.bg = DESKTOP_BG         # Hintergrund zwischen den Kacheln (Einstellungen → Darstellung)
         self.akzent = AKZENT         # Fokusrahmen, aktive Elemente
+        # Nachkontrolle (nachpruefen): bis _pruefen_bis nach jedem Umlegen nachsehen; je Fenster (Ziel, Versuche)
+        self._pruefen_bis = 0.0
+        self._pruefen = threading.Event()
+        self._umlege_nr = 0
+        self._nachgelegt = {}
 
     # ------------------------------------------------------------------
     # Hilfen (Aufrufer hält das Lock)
@@ -345,6 +350,7 @@ class Core(EventHandler):
             if t.win is not None and p.visible and t.applied != want:
                 self.comp.show(t.win, p.rect, frame=self.rahmen)
                 t.applied = want
+                self._umgelegt()
 
     def _apply_all(self):
         for name in self._output_names():
@@ -359,6 +365,7 @@ class Core(EventHandler):
         if s.win is not None and s.applied != want:
             self.comp.show(s.win, Rect(*want))
             s.applied = want
+            self._umgelegt()
 
     def _suche_offen(self):
         return self.suche is not None and self.suche.offen and self.suche.win is not None
@@ -510,6 +517,71 @@ class Core(EventHandler):
         rest = self._reihe(t.output)
         if refocus and rest and self.focused_tile is None and not self.shutting_down:
             self._focus(rest[min(t.slot, len(rest) - 1)])
+
+    # ------------------------------------------------------------------
+    # Nachkontrolle: liegen die Fenster dort, wo der Daemon sie hingelegt hat?
+    # ------------------------------------------------------------------
+    NACHKONTROLLE_S = 3.0        # so lange nach dem letzten Umlegen nachsehen (im Leerlauf: gar nicht)
+    NACHLEGEN_MAX = 3            # höchstens so oft je Fenster und Ziel neu anlegen
+
+    def _umgelegt(self):
+        self._umlege_nr += 1
+        self._pruefen_bis = time.monotonic() + self.NACHKONTROLLE_S
+        self._pruefen.set()
+
+    def nachkontrolle(self, takt=0.4):
+        """Eigener Thread: nach jedem Umlegen einige Sekunden lang alle takt Sekunden nachpruefen()."""
+        while not self.shutting_down:
+            self._pruefen.wait()
+            time.sleep(takt)
+            if time.monotonic() > self._pruefen_bis:
+                self._pruefen.clear()
+                if time.monotonic() <= self._pruefen_bis:   # gerade eben erneut umgelegt
+                    self._pruefen.set()
+                continue
+            try:
+                self.nachpruefen()
+            except Exception:                             # der Thread darf nicht sterben
+                log.exception("Nachkontrolle fehlgeschlagen")
+
+    def nachpruefen(self):
+        """Fenster, die nicht (mehr) dort liegen, wo der Daemon sie hingelegt hat, neu anlegen.
+        Anlass (VM-Befund): Eine eben gestartete Kachel legt ihr erstes Bild noch in der alten Größe vor, nachdem
+        der Daemon sie schon umgelegt hat (z. B. über Desktops verschoben) – Sway übernimmt bei schwebenden
+        Fenstern dann die Größe des Clients, die Kachel ragt über ihr Feld hinaus. Höchstens NACHLEGEN_MAX-mal je
+        Fenster und Ziel: ein Client, der eine Größe nie annimmt, wird kein Dauerlauf.
+        Rückgabe: Zahl der neu angelegten Fenster."""
+        nr = self._umlege_nr
+        geo = self.comp.geometrien()        # außerhalb des Locks (IPC)
+        if geo is None:
+            return 0
+        n = 0
+        with self.lock:
+            if nr != self._umlege_nr or self.shutting_down:
+                return 0                    # inzwischen umgelegt: die nächste Runde sieht den neuen Stand
+            soll = [(t.win, t) for t in self.tiles.values()
+                    if t.win is not None and t.applied is not None and t.applied[1]]
+            soll += [(s.win, s) for s in self.shells.values() if s.win is not None and s.applied is not None]
+            for win, obj in soll:
+                ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
+                if win not in geo or geo[win] == ziel:
+                    continue                # passt (oder Fenster gerade weg)
+                alt, versuche = self._nachgelegt.get(win, (None, 0))
+                if alt != ziel:
+                    versuche = 0
+                if versuche >= self.NACHLEGEN_MAX:
+                    continue
+                self._nachgelegt[win] = (ziel, versuche + 1)
+                log.info("Fenster %s liegt bei %s statt %s – neu angelegt (%d. Mal)", win, geo[win], ziel, versuche + 1)
+                obj.applied = None
+                if isinstance(obj, Tile):
+                    self._apply(obj.output)
+                else:
+                    self._place_shell(obj)
+                n += 1
+            lebend = {w for w, _o in soll}
+            self._nachgelegt = {w: v for w, v in self._nachgelegt.items() if w in lebend}
+        return n
 
     # ------------------------------------------------------------------
     # Compositor-Ereignisse
@@ -1085,6 +1157,7 @@ class Core(EventHandler):
     def shutdown(self):
         with self.lock:
             self.shutting_down = True
+            self._pruefen.set()          # Nachkontrolle-Thread endet
             for t in self.tiles.values():
                 t.proc.stop()
             for s in self.shells.values():
