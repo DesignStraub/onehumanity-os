@@ -170,6 +170,46 @@ Stand: E0–E2 von Erweiterung 1 und F1–F2 von Erweiterung 2 sind fertig und g
 2. F5 braucht neue Pakete (`iwd`; für Ton ggf. `alsa-utils` oder `pipewire`/`wireplumber`) und einen Dienst, der als root läuft. Einverstanden, wenn jedes Paket in `docs/packages.md` begründet ist?
 3. Reihenfolge wie oben: E3–E6 zuerst, dann F3–F7?
 
+## 3c. Freier App-Store – Web-Apps aus GitHub (Auftrag: `docs/auftrag/app-store.md`)
+
+Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). **Umsetzung erst nach deinem OK.**
+
+**Geprüft (nicht geraten), 5.12.**
+- `topic:` funktioniert in `search/repositories`: `topic:pwa topic:static-site` → 467 Treffer, alle mit beiden Topics. `topic:onehumanity-app` → **0 Treffer** – der Store ist leer, bis Repos das Topic tragen.
+- Limits ohne Anmeldung (Antwort-Header): Suche 10 pro Minute (`x-ratelimit-resource: search`), alle anderen API-Abfragen 60 pro Stunde (`core`).
+- Release-Dateien haben in der API ein Feld `digest: "sha256:…"` (geprüft an einem Release von `cli/cli`: stimmt mit der eigenen SHA-256 des Downloads überein). Quell-Archive (zipball) haben keins → nicht installierbar.
+- Download: `github.com/<besitzer>/<repo>/releases/download/<tag>/<datei>` → 302 → `release-assets.githubusercontent.com` (signierte Adresse). Dateien eines Tags liefert die Contents-API (`api.github.com`, base64) oder `raw.githubusercontent.com`.
+- **cog 0.18.5 hat `--dir-handler=SCHEMA:PFAD`** (eigenes URL-Schema für einen Ordner). In der VM in einem eigenen Headless-Sway geprüft: Origin `oneapp://a`, sicherer Kontext, localStorage geht; App B sieht im **selben** Profil die Daten von App A nicht; eine CSP als `<meta>` setzt WebKit durch (erlaubte Domain erreichbar, andere blockiert, Verstöße gemeldet); `..`, `%2e%2e` und `..%2f` kommen nicht aus dem Ordner. Grenze: Das Schema kann **keine eigenen Antwort-Header** setzen → CSP nur als `<meta>`.
+- dnsmasq 2.91 in der VM ist mit `nftset` gebaut: Hosts für den Daemon lassen sich per DNS in ein nft-Set eintragen (GitHubs IP-Adressen wechseln, feste Listen veralten).
+- Der Daemon braucht heute kein Internet (nur der Werbeblocker lädt Listen, eigener Dienst und Benutzer).
+
+**Entscheidungen (laut Auftrag)**
+- **Auslieferung über das cog-Schema `oneapp://<app-id>/`** – kein App-Server, keine Port-Ausnahme in der Netzsperre. Jede App-Kachel bekommt `--dir-handler=oneapp:<Ordner der aktuellen Version>`: Der Prozess kann nur Dateien seiner eigenen App lesen. App-Kacheln sind Web-Kacheln (cgroup `web`, Sandbox an, Profil auf tmpfs, keine Daemon-API). Der Daemon erlaubt `oneapp://` nur für installierte Apps, nur in ihrer eigenen Kachel; überall sonst bleibt es bei `http:`/`https:`.
+- **CSP aus dem Manifest** als `<meta http-equiv="Content-Security-Policy">`, beim Installieren als erstes Element (nach dem Doctype) in jede HTML-Datei gesetzt. Weil `<meta>` nur HTML-Dokumente schützt: nur erlaubte Dateitypen (Liste), SVG mit Script, Event-Attributen oder `foreignObject` wird abgelehnt, kein XML/XSLT.
+- **App-Kennung** = `<besitzer>-<repo>` klein (nur `a-z0-9-`, höchstens 63 Zeichen) → eigener Origin je App, gleich über alle Versionen.
+- **Paket** = genau eine Release-Datei `onehumanity-app.zip`. Der Daemon lädt sie, prüft die SHA-256 gegen den `digest` von GitHub (und gegen die im Dialog bestätigte) **vor** dem Entpacken. Maßgeblich ist das Manifest im Paket; weicht es vom angezeigten ab (z. B. andere Domains), bricht die Installation ab.
+- **Ablage**: `~/.local/state/onehumanity-os/apps/<app-id>/<version>/` (Mount `noexec`), dazu `apps.json` mit aktueller und vorheriger Version (Schema-Prüfung beim Laden). Zurück = vorherige Version wird wieder aktuell.
+- **GitHub** nur im Daemon (Standardbibliothek: `urllib`, `ssl`, `json`), nur HTTPS, Weiterleitungen nur zu Hosts aus der Liste, feste Größen- und Zeitlimits, Ergebnisse 10 Minuten zwischengespeichert. Die Store-Seite spricht nur mit dem Daemon (strenge CSP, nur `textContent`, keine READMEs).
+
+**Schritte** (jeder mit Unit- und VM-Tests, eigener Commit)
+- **A1 Paket prüfen und entpacken** (reine Funktionen): Manifest-Schema, CSP-Bau, sicheres Entpacken (absolute Pfade, `..`, `\`, Symlinks, doppelte Namen, verschlüsselte Einträge, Steuerzeichen, Typen-Liste, SVG-Prüfung, Grenzen beim Schreiben gezählt statt den Zip-Angaben geglaubt), Ziel erst in einem Zwischenordner, dann atomar umbenannt. Tests mit bösartigen Archiven (Pflicht).
+- **A2 App-Kacheln**: Start mit `--dir-handler`, Ausnahme in `urlcheck` nur für installierte Kennungen, Navigation aus der App heraus wird wie bisher geprüft; installierte Apps in Suche und App-Raster; `app.entfernen`, `app.zuruecksetzen`. VM-Test mit zwei lokalen Test-Apps: eigener Origin, keine gegenseitigen Daten, CSP blockiert fremde Domains, Daemon-API unerreichbar.
+- **A3 GitHub-Anbindung**: `store.suchen(text)`, `store.details(repo)`, `app.installieren(repo, release)`, `app.aktualisieren(name)`; Limit-Fehler (403/429) mit Wartezeit aus `Retry-After` bzw. `X-RateLimit-Reset`. Basis-Adresse nur im Profil dev auf den Testserver umstellbar (Test-Antworten ohne echtes Netz: Suche, Limit, Repo ohne Manifest, Script in der Beschreibung, falsche Prüfsumme, Weiterleitung auf fremden Host).
+- **A4 Netz des Daemons**: nur `api.github.com`, `github.com`, `release-assets.githubusercontent.com` (+ `raw.githubusercontent.com`, siehe Frage 6) über dnsmasq-`nftset` und eine Regel für die cgroup des Dienstes; die Regeln der Web-cgroup bleiben unverändert. VM-Test: Daemon erreicht `example.com` nicht.
+- **A5 Store-Kachel** (System-Kachel, eigenes Token, Rolle `store`): Suche bei Enter oder nach 500 ms Pause, Treffer (Name, Beschreibung, Sterne, Aktualisierung, Lizenz, Release ja/nein, Manifest gültig ja/nein), Feld „Repo-Adresse direkt eingeben“ mit Warnung „unbekannte Quelle“, Bestätigung mit Quelle, Release, Prüfsumme und Domains; „Im App-Store suchen“ in der zentralen Suche. Nicht-statische Repos: kurze Erklärung statt Knopf.
+- **A6 Updates**: Prüfung beim Öffnen des Stores und einmal täglich (eine API-Abfrage je App), Angebot im Store; geänderte Domains werden vor der Bestätigung hervorgehoben; die vorherige Version bleibt.
+- **A7 Doku**: `CLAUDE.md`, `docs/api.md`, `docs/security.md` (offener Punkt: App-Daten liegen auf dem Gerät, später Datendienst), `docs/packages.md` (erwartet: kein neues Paket).
+
+**Offene Fragen an dich**
+1. **Größenlimit**: Vorschlag 50 MB Download, 200 MB entpackt, höchstens 5 000 Dateien, 50 MB je Datei, Pfadtiefe 16. Begründung: typische statische Web-Apps haben 1–20 MB (mit Schriften und Bildern); genug Luft, aber 10 Apps brauchen selbst im schlimmsten Fall nur 2 GB (VM: 5,5 GB frei). Gezählt wird beim Entpacken, damit Zip-Bomben früh abbrechen.
+2. **Paket-Regel**: genau eine Datei `onehumanity-app.zip` je Release; Prüfsumme nur aus GitHubs `digest` (gibt es für Uploads seit Mitte 2025; ältere Releases würden abgelehnt). Einverstanden – oder zusätzlich eine Datei `onehumanity-app.zip.sha256` erlauben?
+3. **CSP-Strenge**: `script-src 'self'` (kein Inline-Script, kein `eval`), `style-src 'self' 'unsafe-inline'`, WebAssembly nur mit `"wasm": true` im Manifest, keine Frames, keine Plugins. Ältere „einfache“ Apps mit Inline-Script laufen dann nicht. OK?
+4. **App-Daten**: Ich lese „liegen auf dem Gerät“ als dauerhaft: je App ein eigener Ordner auf der Platte (wie der Browser-Cache, ein Prozess je App – ein zweites Öffnen holt die offene Kachel nach vorn), gelöscht mit `app.entfernen`. Oder wie Web-Kacheln heute: weg beim Schließen?
+5. **Limit 60 Abfragen pro Stunde**: Release und Manifest automatisch nur für die ersten 5 Treffer prüfen, die übrigen erst in den Details. OK?
+6. **Manifest vor der Installation** über `raw.githubusercontent.com` lesen (kostet keine API-Abfrage, ein vierter Host) oder über die Contents-API (nur drei Hosts, kostet Abfragen)? Vorschlag: `raw`.
+7. **Version** im Manifest muss zum Release-Tag passen (ohne führendes `v`)? Vorschlag: ja.
+8. **Echter Test**: Es gibt noch kein Repo mit `topic:onehumanity-app`. Die VM-Tests laufen mit Test-Antworten. Für eine echte Vorführung braucht es ein öffentliches Repo mit Topic und Release – soll ich eine kleine Beispiel-App samt Paket vorbereiten, die du unter deinem Konto veröffentlichst? (Ich veröffentliche nichts selbst.)
+
 ## 4. Repo-Struktur (geplant)
 
 ```
