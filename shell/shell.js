@@ -1,8 +1,9 @@
 "use strict";
 // One-Humanity-Leiste unten – selbst eine Webview. Elemente nach Einstellung (state.leiste) an drei Orten:
-// Suche/Adresse, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus.
+// Suche/Adresse, Desktops, Aufteilungen, Anpassen, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Einstellungen,
+// Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das Gerät gibt (state.geraete).
 // Spricht nur mit der System-API des Daemons (gleicher Ursprung). Kein Framework, kein innerHTML.
-// Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API).
+// Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API), Texte über texte.js.
 (function () {
   const params = new URLSearchParams(location.hash.slice(1));
   const token = params.get("token");
@@ -12,16 +13,118 @@
 
   const $ = (id) => document.getElementById(id);
   const B = window.Bewegung;
-  const LAYOUT_TITLE = {
-    full: "Voll", halves: "Hälften", thirds: "Drittel (1/3 + 2/3)", columns: "Spalten (3 × 1/3)", quarters: "Viertel (2 × 2)",
-  };
-  const SYSTEM_TITEL = { vorlage: "Vorlage", dateien: "Dateien", einstellungen: "Einstellungen", notizen: "Notizen",
-    rechner: "Rechner" };
+  const T = window.Texte.t;
+
+  window.Texte.dazu({
+    "leiste.zustand_laden": "Letzten Zustand trotzdem laden",
+    "leiste.suche": "Suchen (Super antippen oder Super+Leertaste)",
+    "leiste.suche_kurz": "Suchen",
+    "leiste.desktops": "Desktops",
+    "leiste.aufteilung": "Aufteilung",
+    "leiste.anpassen": "Aufteilung anpassen: Ränder ziehen, als eigene speichern (Super+R)",
+    "leiste.favoriten": "Favoriten",
+    "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
+    "leiste.merken_nicht": "Merken geht bei Webseiten (die aktive Kachel ist keine)",
+    "leiste.einstellungen": "Einstellungen",
+    "leiste.ein_aus": "Ein/Aus",
+    "leiste.sperren": "Sperren",
+    "leiste.neustart": "Neu starten",
+    "leiste.ausschalten": "Ausschalten",
+    "leiste.neustart_laeuft": "Wird neu gestartet …",
+    "leiste.aus_laeuft": "Wird ausgeschaltet …",
+    "leiste.verbindung": "Verbindung: {fehler}",
+    "leiste.kein_token": "Kein Token – Leiste nur vom Daemon aus startbar.",
+    "leiste.sicherer_start": "Sicherer Start: {n} Starts nacheinander gescheitert – leeres Raster.",
+    "leiste.nicht_geladen": "Letzter Zustand nicht geladen: {fehler}",
+    "leiste.unverschluesselt": "Unverschlüsselt: ",
+    "leiste.desktop": "Desktop {nr} von {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
+    "leiste.desktop_kurz": "Desktop {nr}",
+    "leiste.kachel": "1 Kachel",
+    "leiste.kacheln": "{n} Kacheln",
+    "leiste.arbeitsraum": "Arbeitsraum {name}",
+    "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
+    "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
+    "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
+    "system.notizen": "Notizen", "system.rechner": "Rechner",
+    "geraet.klick": "Klick: Einstellungen",
+    "geraet.wlan": "WLAN verbunden, Empfang {s} von 4",
+    "geraet.lan": "LAN verbunden",
+    "geraet.lan_ohne": "LAN: Kabel steckt, keine Verbindung",
+    "geraet.keins": "Keine Netzwerkverbindung",
+    "geraet.bt_aus": "Bluetooth aus",
+    "geraet.bt_an": "Bluetooth an",
+    "geraet.bt_verbunden": "Bluetooth: verbunden mit {namen}",
+    "geraet.ton": "Lautstärke {p} %",
+    "geraet.stumm": "Ton aus",
+    "geraet.rad": "Mausrad: lauter/leiser",
+    "geraet.akku": "Akku {p} %",
+    "geraet.akku_laedt": "Akku {p} %, lädt",
+    "geraet.akku_netz": "Akku {p} %, am Netzteil",
+    "geraet.akku_voll": "Akku voll, am Netzteil",
+    "geraet.akku_niedrig": "Akku {p} % – bald aufladen",
+  }, {
+    "leiste.zustand_laden": "Load last state anyway",
+    "leiste.suche": "Search (tap Super or Super+Space)",
+    "leiste.suche_kurz": "Search",
+    "leiste.desktops": "Desktops",
+    "leiste.aufteilung": "Layout",
+    "leiste.anpassen": "Adjust layout: drag the edges, save as your own (Super+R)",
+    "leiste.favoriten": "Favourites",
+    "leiste.merken": "Save the active tile as a favourite (Super+M)",
+    "leiste.merken_nicht": "Only web pages can be saved (the active tile is not one)",
+    "leiste.einstellungen": "Settings",
+    "leiste.ein_aus": "Power",
+    "leiste.sperren": "Lock",
+    "leiste.neustart": "Restart",
+    "leiste.ausschalten": "Shut down",
+    "leiste.neustart_laeuft": "Restarting …",
+    "leiste.aus_laeuft": "Shutting down …",
+    "leiste.verbindung": "Connection: {fehler}",
+    "leiste.kein_token": "No token – the bar can only be started by the daemon.",
+    "leiste.sicherer_start": "Safe start: {n} starts failed in a row – empty grid.",
+    "leiste.nicht_geladen": "Last state not loaded: {fehler}",
+    "leiste.unverschluesselt": "Not encrypted: ",
+    "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
+    "leiste.desktop_kurz": "Desktop {nr}",
+    "leiste.kachel": "1 tile",
+    "leiste.kacheln": "{n} tiles",
+    "leiste.arbeitsraum": "Workspace {name}",
+    "layout.full": "Full", "layout.halves": "Halves", "layout.thirds": "Thirds (1/3 + 2/3)",
+    "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
+    "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
+    "system.notizen": "Notes", "system.rechner": "Calculator",
+    "geraet.klick": "Click: settings",
+    "geraet.wlan": "Wi-Fi connected, signal {s} of 4",
+    "geraet.lan": "Ethernet connected",
+    "geraet.lan_ohne": "Ethernet: cable plugged in, not connected",
+    "geraet.keins": "No network connection",
+    "geraet.bt_aus": "Bluetooth off",
+    "geraet.bt_an": "Bluetooth on",
+    "geraet.bt_verbunden": "Bluetooth: connected to {namen}",
+    "geraet.ton": "Volume {p} %",
+    "geraet.stumm": "Muted",
+    "geraet.rad": "Scroll: louder/quieter",
+    "geraet.akku": "Battery {p} %",
+    "geraet.akku_laedt": "Battery {p} %, charging",
+    "geraet.akku_netz": "Battery {p} %, plugged in",
+    "geraet.akku_voll": "Battery full, plugged in",
+    "geraet.akku_niedrig": "Battery {p} % – charge soon",
+  });
+  window.Texte.anwenden(document);
+
+  function layoutTitel(name) {
+    const k = "layout." + name;
+    const t = T(k);
+    return t === k ? name : t;
+  }
+
   // Element -> ID im Dokument
-  const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", favoriten: "favoriten", uhr: "uhr",
+  const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", anpassen: "anpassen",
+    favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku", uhr: "uhr",
     einstellungen: "einst", energie: "energie" };
-  // Ohne Einstellung im Zustand (älterer Daemon): die frühere Leiste
-  const STANDARD = { farbe: "#ffffff", form: "schwebend", datum: true, sekunden: false, animationen: true,
+  // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
+  const STANDARD = { farbe: "#000000", form: "schwebend", datum: true, sekunden: false, animationen: true,
+    prozent: true,
     elemente: [{ name: "suche", ort: "links" }, { name: "layouts", ort: "links" }, { name: "favoriten", ort: "mitte" }] };
   // Was beim Umbau gleitet: die Elemente in den Orten und die Trennstriche (nie Kinder davon: doppelte Bewegung)
   const AUSWAHL = ".zone > .el, #dock > .trenner";
@@ -71,7 +174,7 @@
   }
 
   if (!token) {
-    document.body.textContent = "Kein Token – Leiste nur vom Daemon aus startbar.";
+    document.body.textContent = T("leiste.kein_token");
     return;
   }
 
@@ -150,6 +253,15 @@
     return box;
   }
 
+  // --- Sprache ---------------------------------------------------------------------
+  // Wechselt die Sprache (Einstellungen, Einrichtung): alle festen Texte neu, alle Listen neu zeichnen.
+  function renderSprache() {
+    if (!window.Texte.setzen(state.sprache || "de")) return;
+    window.Texte.anwenden(document);
+    adrKey = deskKey = layKey = geraetKey = "";
+    favNeu = true;
+  }
+
   // --- Darstellung und Leiste ----------------------------------------------------
   // Hintergrund hinter der Leiste = Sway-Hintergrund, Akzentfarbe (CSSOM, CSP-konform)
   function renderDarstellung() {
@@ -161,6 +273,14 @@
     document.body.classList.toggle("dunkel", helligkeit(d.bg) < 128);
   }
 
+  // Akzent auf der Leiste: zu wenig Abstand zur Leistenfarbe (z. B. weißer Akzent auf weißer Leiste) ->
+  // Schriftfarbe der Leiste. Am body gesetzt, damit var(--fg) dort (hell/dunkel) aufgelöst wird.
+  function renderKontrast() {
+    const akz = (state.darstellung && state.darstellung.akzent) || "#ffffff";
+    document.body.style.setProperty("--akzent-leiste",
+      Math.abs(helligkeit(akz) - helligkeit(leiste.farbe)) < 70 ? "var(--fg)" : akz);
+  }
+
   let leisteKey = "";
   function renderLeiste() {
     const cfg = state.leiste || STANDARD;
@@ -168,11 +288,12 @@
     if (k === leisteKey) return;
     leisteKey = k;
     leiste = cfg;
+    geraetKey = "";
     B.setzen(cfg.animationen);
     $("dock-hg").style.backgroundColor = cfg.farbe;
     document.documentElement.style.setProperty("--leiste", cfg.farbe);   // auch für das Ein/Aus-Menü
-    // Schrift und Flächen hell auf dunkler Leiste
-    document.body.classList.toggle("leiste-dunkel", helligkeit(cfg.farbe) < 150);
+    // Standard: dunkle Leiste mit heller Schrift; helle Leistenfarbe -> dunkle Schrift und Flächen
+    document.body.classList.toggle("leiste-hell", helligkeit(cfg.farbe) >= 150);
     document.body.classList.toggle("breit", cfg.form === "breit");
     // Elemente auf die Orte verteilen (Reihenfolge der Liste); Hinweis und Meldung immer in der Mitte
     const orte = { links: [], mitte: [$("hinweis")], rechts: [] };
@@ -220,8 +341,8 @@
     $("hinweis").hidden = !zeigen;
     if (!zeigen) return;
     $("hinweis-text").textContent = $("hinweis-text").title = z.sicherer_start
-      ? "Sicherer Start: " + z.fehlstarts + " Starts nacheinander gescheitert – leeres Raster."
-      : z.fehler ? "Letzter Zustand nicht geladen: " + z.fehler : lf;
+      ? T("leiste.sicherer_start", { n: z.fehlstarts })
+      : z.fehler ? T("leiste.nicht_geladen", { fehler: z.fehler }) : lf;
     $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
   }
 
@@ -239,7 +360,8 @@
         voll = u.origin;
       } catch (e) { host = ""; }
     } else if (t) {
-      host = SYSTEM_TITEL[t.art] || "";
+      host = T("system." + t.art);
+      if (host === "system." + t.art) host = "";
     }
     const k = host + "|" + unsicher;
     if (k === adrKey) return;
@@ -248,8 +370,8 @@
     a.textContent = host;
     a.classList.toggle("unsicher", unsicher);
     $("suche").classList.toggle("mit-adresse", !!host);
-    $("suche").title = (host ? (unsicher ? "Unverschlüsselt: " : "") + voll + " – " : "") +
-      "Suchen (Super antippen oder Super+Leertaste)";
+    $("suche").title = (host && voll ? (unsicher ? T("leiste.unverschluesselt") : "") + voll + " – " : "") +
+      T("leiste.suche");
   }
 
   // Desktops: erscheinen, sobald mehr Kacheln offen sind, als das Layout Felder hat.
@@ -268,9 +390,9 @@
       const n = s.kacheln.length;
       const b = el("button", { type: "button", className: "desk" },
         [ikon(s.layout, new Set(belegung[i])), el("span", { className: "nr" }, [String(i + 1)])]);
-      b.title = "Desktop " + (i + 1) + " von " + seiten.length + ": " + (LAYOUT_TITLE[s.layout] || s.layout) +
-        ", " + n + (n === 1 ? " Kachel" : " Kacheln") + " (Super+Tab / Super+Shift+Tab)";
-      b.setAttribute("aria-label", "Desktop " + (i + 1));
+      b.title = T("leiste.desktop", { nr: i + 1, n: seiten.length, layout: layoutTitel(s.layout),
+        kacheln: n === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: n }) });
+      b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
       b.setAttribute("aria-pressed", String(i === o.seite));
       b.dataset.desktop = String(i + 1);
       b.addEventListener("click", () => act(() => befehl("seite.zeigen", { nummer: i + 1, ausgabe: output })));
@@ -291,8 +413,8 @@
     const lay = $("layouts");
     lay.replaceChildren();
     passend.forEach((name) => {
-      const b = el("button", { type: "button", title: LAYOUT_TITLE[name] || name }, [ikon(name)]);
-      b.setAttribute("aria-label", LAYOUT_TITLE[name] || name);
+      const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name)]);
+      b.setAttribute("aria-label", layoutTitel(name));
       b.dataset.layout = name;
       b.setAttribute("aria-pressed", String(!!o && o.layout === name));
       b.addEventListener("click", () => act(() => befehl("layout.setzen", { name: name, ausgabe: output })));
@@ -300,25 +422,34 @@
     });
   }
 
+  // Anpassen: nur, wenn der sichtbare Desktop eine Aufteilung mit mindestens zwei Feldern zeigt
+  function renderAnpassen(o) {
+    const s = o && o.seiten && o.seiten[o.seite];
+    const name = s ? s.layout : (o ? o.layout : null);
+    $("anpassen").hidden = !(o && name === o.layout && (felder()[name] || []).length > 1);
+  }
+
   let favKey = "";
+  let favNeu = true;
   function renderFavoriten() {
     const aktiv = alleKacheln().find((x) => x.id === state.focused_tile);
     const merkbar = !!aktiv && aktiv.art === "web";
     $("merken").disabled = !merkbar;
-    $("merken").title = merkbar ? "Aktive Kachel als Favorit merken (Super+M)"
-      : "Merken geht bei Webseiten (die aktive Kachel ist keine)";
+    $("merken").title = merkbar ? T("leiste.merken") : T("leiste.merken_nicht");
     const f = state.favoriten || { liste: [], fehler: null };
     const fk = JSON.stringify(f);
-    if (fk === favKey) return null;
-    const vorher = favKey === "" ? null : new Set(Array.from($("favs").children).map((b) => b.dataset.schluessel));
+    if (fk === favKey && !favNeu) return null;
+    const vorher = favKey === "" || favNeu ? null
+      : new Set(Array.from($("favs").children).map((b) => b.dataset.schluessel));
     favKey = fk;
+    favNeu = false;
     const box = $("favs");
     box.replaceChildren();
     f.liste.forEach((fav, i) => {
       const raum = fav.typ === "raum";
       const titel = raum ? fav.name : (fav.titel || kurz(fav.url));
       const b = el("button", { type: "button", className: "fav" + (raum ? " raum" : ""),
-        title: (raum ? "Arbeitsraum " + fav.name : fav.url) + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
+        title: (raum ? T("leiste.arbeitsraum", { name: fav.name }) : fav.url) + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
       [el("span", { className: "nr" }, [String(i + 1)]), el("span", { className: "t" }, [titel])]);
       b.dataset.favorit = String(i + 1);
       b.dataset.schluessel = raum ? "raum:" + fav.name : "url:" + fav.url;
@@ -329,16 +460,97 @@
     return f.fehler || null;
   }
 
+  // --- Gerätestatus (state.geraete, geraete.py): nur zeigen, was es gibt -----------------------
+  let geraetKey = "";
+  function titel(b, text) {
+    b.title = text;
+    b.setAttribute("aria-label", text);
+  }
+  function renderGeraete() {
+    const g = state.geraete || {};
+    const k = JSON.stringify([g, leiste.prozent]);
+    if (k === geraetKey) return;
+    geraetKey = k;
+    const klick = " – " + T("geraet.klick");
+
+    // Netz: WLAN mit Empfang (1–4), LAN, oder durchgestrichen
+    const n = g.netz || { art: "keins" };
+    const nb = $("netz");
+    nb.hidden = false;
+    nb.dataset.art = n.art === "wlan" || n.art === "lan" ? n.art : "keins";
+    nb.dataset.staerke = String(n.staerke || 0);
+    nb.dataset.verbunden = n.verbunden ? "1" : "0";
+    titel(nb, (n.art === "wlan" ? T("geraet.wlan", { s: n.staerke || 0 })
+      : n.art === "lan" ? T(n.verbunden ? "geraet.lan" : "geraet.lan_ohne") : T("geraet.keins")) + klick);
+
+    // Bluetooth: nur mit Adapter; aus = blass, verbunden = Punkt
+    const bt = g.bluetooth || {};
+    const bb = $("bluetooth");
+    bb.hidden = !bt.verfuegbar;
+    if (bt.verfuegbar) {
+      const verbunden = (bt.verbunden || []).filter(Boolean);
+      bb.dataset.an = bt.an ? "1" : "0";
+      bb.dataset.verbunden = bt.an && verbunden.length ? "1" : "0";
+      titel(bb, (!bt.an ? T("geraet.bt_aus") : verbunden.length
+        ? T("geraet.bt_verbunden", { namen: verbunden.join(", ") }) : T("geraet.bt_an")) + klick);
+    }
+
+    // Ton: nur mit Soundkarte; Wellen nach Lautstärke, durchgestrichen wenn stumm
+    const t = g.ton || {};
+    const tb = $("ton");
+    tb.hidden = !t.verfuegbar;
+    if (t.verfuegbar) {
+      const p = Math.max(0, Math.min(100, t.lautstaerke | 0));
+      tb.dataset.stumm = t.stumm ? "1" : "0";
+      tb.dataset.stufe = p === 0 ? "0" : p <= 50 ? "1" : "2";
+      titel(tb, (t.stumm ? T("geraet.stumm") : T("geraet.ton", { p: p })) + " – " + T("geraet.rad") + klick);
+    }
+
+    // Akku: nur mit Akku (Laptop); Füllung nach Ladezustand, Blitz beim Laden, warnfarben unter 15 %
+    const a = g.akku || {};
+    const ab = $("akku");
+    ab.hidden = !a.verfuegbar;
+    if (a.verfuegbar) {
+      const p = Math.max(0, Math.min(100, a.prozent | 0));
+      const niedrig = p <= 15 && !a.laedt && !a.netzteil;
+      $("akku-fuellung").setAttribute("width", Math.max(1.5, 13 * p / 100).toFixed(2));
+      ab.classList.toggle("laedt", !!a.laedt);
+      ab.classList.toggle("niedrig", niedrig);
+      $("akku-text").textContent = p + " %";
+      $("akku-text").hidden = !leiste.prozent;
+      titel(ab, (a.voll ? T("geraet.akku_voll") : a.laedt ? T("geraet.akku_laedt", { p: p })
+        : niedrig ? T("geraet.akku_niedrig", { p: p }) : a.netzteil ? T("geraet.akku_netz", { p: p })
+          : T("geraet.akku", { p: p })) + klick);
+    }
+  }
+
+  // Mausrad über dem Lautsprecher: in Schritten von 5 %, höchstens alle 60 ms ein Schritt
+  let tonZiel = null, tonSenden = 0, tonVergessen = 0, tonZuletzt = 0;
+  $("ton").addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const t = (state && state.geraete && state.geraete.ton) || {};
+    if (!t.verfuegbar || !e.deltaY || performance.now() - tonZuletzt < 60) return;
+    tonZuletzt = performance.now();
+    const basis = tonZiel !== null ? tonZiel : (t.lautstaerke | 0);
+    tonZiel = Math.max(0, Math.min(100, Math.round((basis + (e.deltaY < 0 ? 5 : -5)) / 5) * 5));
+    clearTimeout(tonSenden);
+    clearTimeout(tonVergessen);
+    const ziel = tonZiel;
+    tonSenden = setTimeout(() => act(() => befehl("ton.setzen", { prozent: ziel })), 120);
+    tonVergessen = setTimeout(() => { tonZiel = null; }, 1500);
+  }, { passive: false });
+
   // Uhr: Zeitzone vom Daemon (die Webview kennt nur die Zone ihres Starts); Takt genau zur Minute bzw. Sekunde
   const formate = new Map();
   function format(d, opt, zone) {
-    const k = JSON.stringify([opt, zone || ""]);
+    const loc = window.Texte.locale();
+    const k = JSON.stringify([loc, opt, zone || ""]);
     let f = formate.get(k);
     if (!f) {
       try {
-        f = new Intl.DateTimeFormat("de-DE", Object.assign({}, opt, zone ? { timeZone: zone } : {}));
+        f = new Intl.DateTimeFormat(loc, Object.assign({}, opt, zone ? { timeZone: zone } : {}));
       } catch (e) {
-        f = new Intl.DateTimeFormat("de-DE", opt);       // unbekannte Zone: Ortszeit der Webview
+        f = new Intl.DateTimeFormat(loc, opt);       // unbekannte Zone: Ortszeit der Webview
       }
       formate.set(k, f);
     }
@@ -360,9 +572,9 @@
     uhrTimer = setTimeout(renderUhr, schritt - (jetzt.getTime() % schritt) + 25);
   }
 
-  // Ein/Aus: erster Klick zeigt "Neu starten" und "Ausschalten", der zweite führt aus. Das Menü legt sich
-  // neben den Knopf über die Leiste (zur Bildmitte hin): nichts verschiebt sich, unter dem Mauszeiger bleibt
-  // der Ein/Aus-Knopf. Klicks in den ersten 450 ms zählen nicht (kein versehentlicher Doppelklick).
+  // Ein/Aus: erster Klick zeigt "Sperren", "Neu starten" und "Ausschalten", der zweite führt aus. Das Menü legt
+  // sich neben den Knopf über die Leiste (zur Bildmitte hin): nichts verschiebt sich, unter dem Mauszeiger
+  // bleibt der Ein/Aus-Knopf. Klicks in den ersten 450 ms zählen nicht (kein versehentlicher Doppelklick).
   // Schließt nach 8 s, mit Escape oder einem Klick daneben.
   const SPERRE_MS = 450;
   let energieOffen = false;
@@ -387,25 +599,29 @@
       B.ausblenden(m, () => { if (!energieOffen) m.hidden = true; });
     }
   }
-  function energieBefehl(name, text) {
+  function energieBefehl(name, textSchluessel) {
     return () => {
       if (performance.now() - energieSeit < SPERRE_MS) return;
       energie(false);
-      act(() => befehl(name), text);
+      act(() => befehl(name), textSchluessel ? T(textSchluessel) : null);
     };
   }
 
   function render() {
     let fehler = null;
+    renderSprache();
     umbau(() => {
       renderDarstellung();
       renderLeiste();
+      renderKontrast();
       renderHinweis();
       const o = ausgabe();
       renderAdresse(o);
       renderDesktops(o);
       renderLayouts(o);
+      renderAnpassen(o);
       fehler = renderFavoriten();
+      renderGeraete();
       renderUhr();
       zonenPflegen();
     });
@@ -417,21 +633,27 @@
 
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
   $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
+  $("anpassen").addEventListener("click", () => act(() => befehl("aufteilung.anpassen", { ausgabe: output })));
   $("merken").addEventListener("click", () => act(() => befehl("favorit.hinzufuegen")));
   $("einst").addEventListener("click", () => act(() => befehl("einstellungen.oeffnen")));
+  // Gerätesymbole: Klick öffnet den passenden Bereich der Einstellungen
+  ["netz", "bluetooth", "ton", "akku"].forEach((id) => {
+    $(id).addEventListener("click", () => act(() => befehl("einstellungen.oeffnen", { bereich: $(id).dataset.bereich })));
+  });
   $("ein-aus").addEventListener("click", () => energie(!energieOffen));
-  $("neustart").addEventListener("click", energieBefehl("energie.neustart", "Wird neu gestartet …"));
-  $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten", "Wird ausgeschaltet …"));
+  $("sperren").addEventListener("click", energieBefehl("sperre.sperren", null));
+  $("neustart").addEventListener("click", energieBefehl("energie.neustart", "leiste.neustart_laeuft"));
+  $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten", "leiste.aus_laeuft"));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") energie(false);
   });
   document.addEventListener("click", (e) => {
     if (energieOffen && !$("energie").contains(e.target)) energie(false);
   });
-  // Rechtsklick auf die Leiste: Einstellungen (dort auch die Leiste selbst: Farbe, Form, Elemente)
+  // Rechtsklick auf die Leiste: Einstellungen, gleich im Bereich "Leiste" (Farbe, Form, Elemente)
   $("dock").addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    act(() => befehl("einstellungen.oeffnen"));
+    act(() => befehl("einstellungen.oeffnen", { bereich: "leiste" }));
   });
 
   async function loop() {
@@ -442,7 +664,7 @@
         version = state.version;
         render();
       } catch (e) {
-        if (state) msg("Verbindung: " + e.message);
+        if (state) msg(T("leiste.verbindung", { fehler: e.message }));
         await new Promise((r) => setTimeout(r, 1000));
       }
     }

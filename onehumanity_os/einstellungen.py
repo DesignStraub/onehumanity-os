@@ -15,6 +15,7 @@ import socket
 import threading
 import time
 
+from . import geraete
 from . import leiste as LEISTE
 from . import suche
 from .core import ApiError
@@ -27,16 +28,24 @@ _CODES = {"not_available": 409, "bad_params": 400, "unknown_command": 400, "bad_
 
 FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # Vorschläge in der Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
-HINTERGRUENDE = [("Nebel", "#e8e8ed"), ("Sand", "#ebe5da"), ("Salbei", "#dce4da"), ("Himmel", "#d9e3ee"),
-                 ("Flieder", "#e3def0"), ("Rosé", "#f0dfe2"), ("Schiefer", "#596170"), ("Nacht", "#1c1c1e")]
-AKZENTE = [("Blau", "#0071e3"), ("Lila", "#8944ab"), ("Rosa", "#e0457b"), ("Rot", "#d70015"),
-           ("Orange", "#f56300"), ("Grün", "#1f9d55"), ("Graphit", "#6e6e73")]
+# Standard: Schwarz und Weiß (core.DESKTOP_BG, core.AKZENT) – jeweils zuerst.
+HINTERGRUENDE = [("Schwarz", "#000000"), ("Graphit", "#1c1c1e"), ("Schiefer", "#3a3d45"), ("Weiß", "#ffffff"),
+                 ("Nebel", "#e8e8ed"), ("Sand", "#ebe5da"), ("Salbei", "#dce4da"), ("Himmel", "#d9e3ee"),
+                 ("Flieder", "#e3def0")]
+AKZENTE = [("Weiß", "#ffffff"), ("Schwarz", "#000000"), ("Blau", "#0a84ff"), ("Lila", "#8944ab"),
+           ("Rosa", "#e0457b"), ("Rot", "#ff453a"), ("Orange", "#ff9f0a"), ("Grün", "#30d158")]
 ABSTAENDE = (0, 4, 8, 12, 16, 24)
 # xkb-Namen (in Debian unter /usr/share/X11/xkb/symbols, in der VM geprüft)
 TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (Österreich)"),
               ("us", "Englisch (USA)"), ("gb", "Englisch (UK)"), ("fr", "Französisch"), ("es", "Spanisch"),
               ("it", "Italienisch"), ("nl", "Niederländisch"), ("pl", "Polnisch"), ("tr", "Türkisch")]
-SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste")
+# Sprache der Oberfläche (Leiste, Seiten des Daemons; shell/texte.js). Standard: Deutsch.
+SPRACHEN = [("de", "Deutsch"), ("en", "English")]
+STANDARD_SPRACHE = "de"
+SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache")
+# Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
+BEREICHE = ("netz", "bluetooth", "ton", "bildschirm", "energie", "darstellung", "leiste", "sperre", "sprache",
+            "suche", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
 MAX_DATEI = 16384               # einstellungen.json (heute < 1 KB)
 _ZONE_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$")
@@ -55,12 +64,28 @@ def pruefe(obj):
         raise ValueError("abstand: einer von %s" % (ABSTAENDE,))
     if "tastatur" in obj and obj["tastatur"] not in dict(TASTATUREN):
         raise ValueError("unbekannte Tastaturbelegung")
+    if "sprache" in obj and (not isinstance(obj["sprache"], str) or obj["sprache"] not in dict(SPRACHEN)):
+        raise ValueError("unbekannte Sprache")
     if "abstand" in obj and isinstance(obj["abstand"], bool):
         raise ValueError("abstand: Zahl erwartet")
     aus = dict(obj)
     if "leiste" in obj:
         aus["leiste"] = LEISTE.pruefe(obj["leiste"])
     return aus
+
+
+def gespeicherte_farben(state_dir, bg="#000000", akzent="#ffffff"):
+    """(Hintergrund, Akzent) aus einstellungen.json – schon vor dem Start von Sway (erste Konfiguration).
+    Fehlt die Datei oder ist sie ungültig: die übergebenen Standardfarben (die Prüfung mit Meldung macht
+    später Einstellungen._laden)."""
+    try:
+        fd = os.open(os.path.join(state_dir, "einstellungen.json"), os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as f:
+            raw = f.read(MAX_DATEI + 1)
+        werte = pruefe(json.loads(raw.decode("utf-8"))) if len(raw) <= MAX_DATEI else {}
+    except (OSError, ValueError, UnicodeDecodeError):
+        werte = {}
+    return werte.get("hintergrund", bg), werte.get("akzent", akzent)
 
 
 def zeitzone_lokal(pfad="/etc/localtime"):
@@ -148,10 +173,30 @@ class Einstellungen:
         self.werte = {}              # nur gesetzte Werte; fehlende = Standard
         self.fehler = None
         self._laden()
+        # Gerätestatus für die Leiste (Akku, Netz, Bluetooth, Ton); starten() erst, wenn der Daemon läuft
+        self.geraete = geraete.Status(core.notify, dienst=self.dienst)
+        # Sprung in einen Bereich der Kachel (Klick auf ein Symbol der Leiste): Nummer + Name, Long-Poll der Seite
+        self._bereich = (0, None)
+        self._bereich_cond = threading.Condition()
 
     @property
     def suchmaschine(self):
         return self.werte.get("suchmaschine", suche.STANDARD_SUCHMASCHINE)
+
+    @property
+    def sprache(self):
+        return self.werte.get("sprache", STANDARD_SPRACHE)
+
+    def sprache_zustand(self):
+        """Teil von GET /api/state: Die Leiste und die Seiten folgen einer Änderung sofort."""
+        return self.sprache
+
+    def sprache_setzen(self, sprache):
+        if sprache not in dict(SPRACHEN):
+            raise ApiError(400, "bad_params", "unbekannte Sprache")
+        self._setzen({"sprache": sprache})
+        self.core.notify()
+        return {"sprache": sprache}
 
     def _laden(self):
         try:
@@ -235,12 +280,12 @@ class Einstellungen:
         return {"zeitzone": zeitzone_lokal()}
 
     def leiste_setzen(self, **teile):
-        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen.
+        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen, prozent.
         Gespeichert werden nur die geänderten Schlüssel; der Rest bleibt Standard."""
         teile = {k: v for k, v in teile.items() if v is not None}
         if not teile:
             raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, elemente, datum, "
-                                              "sekunden, animationen)")
+                                              "sekunden, animationen, prozent)")
         with self._lock:
             neu = dict(self.werte.get("leiste", {}))
             neu.update(teile)
@@ -272,6 +317,31 @@ class Einstellungen:
         time.tzset()                 # eigene Uhr (Variablen {zeit}, {datum}) sofort in der neuen Zone
         self.core.notify()
         return erg
+
+    # --- Bereich (Sprung aus der Leiste) ----------------------------------------
+    def bereich_zeigen(self, name):
+        if name is not None and name not in BEREICHE:
+            raise ApiError(400, "bad_params", "unbekannter Bereich")
+        with self._bereich_cond:
+            self._bereich = (self._bereich[0] + 1, name)
+            self._bereich_cond.notify_all()
+
+    def bereich_warten(self, seit, timeout=25.0):
+        ende = time.monotonic() + timeout
+        with self._bereich_cond:
+            while self._bereich[0] <= seit:
+                rest = ende - time.monotonic()
+                if rest <= 0:
+                    break
+                self._bereich_cond.wait(rest)
+            return {"nr": self._bereich[0], "bereich": self._bereich[1]}
+
+    # --- Geräte (Ton, Bluetooth): nach jeder Änderung den Status der Leiste auffrischen ---------------
+    def geraet(self, befehl, args=None):
+        try:
+            return self.dienst(befehl, args)
+        finally:
+            self.geraete.aktualisieren()
 
     # --- Einstellungs-Dienst --------------------------------------------------
     def dienst(self, befehl, args=None):
@@ -316,5 +386,7 @@ class Einstellungen:
                 "darstellung": dict(self.darstellung(), hintergruende=farben(HINTERGRUENDE), akzente=farben(AKZENTE),
                                     abstaende=list(ABSTAENDE)),
                 "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
+                "sprache": self.sprache, "sprachen": liste(SPRACHEN),
                 "leiste": dict(self.leiste(), **LEISTE.katalog()),
+                "geraete_status": self.geraete.wert(),
                 "system": system_info()}

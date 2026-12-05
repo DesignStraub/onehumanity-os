@@ -45,7 +45,7 @@ def token():
         with open("/proc/%s/cmdline" % p, "rb") as f:
             for a in f.read().split(b"\0"):
                 if b"/einstellungen#token=" in a:
-                    return a.split(b"#token=", 1)[1].decode()
+                    return a.split(b"#token=", 1)[1].split(b"&", 1)[0].decode()
 
 
 def api(method, path, tok, body=None):

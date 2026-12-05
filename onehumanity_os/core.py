@@ -17,9 +17,9 @@ from .urlcheck import UrlError, check_url
 log = logging.getLogger("onehumanity_os.core")
 
 BAR_HEIGHT = 52                 # Leiste (Dock) am unteren Rand: Layouts, Favoriten, Suche
-# Design: heller, ruhiger Hintergrund hinter den Kacheln (auch Shell-Hintergrund)
-DESKTOP_BG = "#e8e8ed"
-AKZENT = "#0071e3"
+# Design: Standardfarben des Systems sind Schwarz und Weiß (Hintergrund hinter den Kacheln, Akzent = Fokusrahmen)
+DESKTOP_BG = "#000000"
+AKZENT = "#ffffff"
 ECKEN_RADIUS = 10               # runde Kachelecken (zeichnet die System-Ebene, ebene.py)
 MAX_TILES = 16
 VORLAGE_URL = "vorlage:"        # interne Kennung der Vorlagen-Kachel (keine Web-Adresse, nie an cog)

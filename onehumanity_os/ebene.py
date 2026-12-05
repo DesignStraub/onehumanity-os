@@ -197,8 +197,8 @@ class Leinwand:
 def zeichne(lw, bild, ausgabe, ziel=None, quelle=None):
     """Malt den Zustand einer Ausgabe. Beim Ziehen: ziel = Feld unter dem Zeiger,
     quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst)."""
-    bg = farbe(bild.get("bg", "#e8e8ed"))
-    akzent = farbe(bild.get("akzent", "#0071e3"))
+    bg = farbe(bild.get("bg", "#000000"))
+    akzent = farbe(bild.get("akzent", "#ffffff"))
     radius = float(bild.get("radius", 10))
     a = bild.get("ausgaben", {}).get(ausgabe) or {}
     lw.leeren()

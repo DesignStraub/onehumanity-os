@@ -35,7 +35,12 @@ HEADLESS_OUTPUTS = [
 
 
 class SwayCompositor(Compositor):
-    def __init__(self, runtime_dir, bindings, ctl_path, headless=False, log_path=None):
+    def __init__(self, runtime_dir, bindings, ctl_path, headless=False, log_path=None, bg="#000000",
+                 akzent="#ffffff"):
+        """bg/akzent: Farben schon in der ersten Sway-Konfiguration (gespeicherte Darstellung), damit beim Start
+        nicht erst die Standardfarbe erscheint."""
+        if not (_FARBE_RE.match(bg) and _FARBE_RE.match(akzent)):
+            raise ValueError("ungültige Farbe")
         self.rt = runtime_dir
         self.bindings = list(bindings)
         self.ctl_path = ctl_path
@@ -46,8 +51,8 @@ class SwayCompositor(Compositor):
         self.socket_path = None
         self.wayland_display = None
         self._hidden = set()
-        self.bg = "#e8e8ed"          # Hintergrund zwischen den Kacheln (set_appearance)
-        self.akzent = "#0071e3"
+        self.bg = bg                 # Hintergrund zwischen den Kacheln (set_appearance)
+        self.akzent = akzent
         self._lock = threading.Lock()
 
     # --- Konfiguration -------------------------------------------------
@@ -65,11 +70,11 @@ class SwayCompositor(Compositor):
             "for_window [all] floating enable, border none",
             # Hintergrund zwischen den Kacheln (Abstände). Ecken runden kann Debians Sway nicht.
             "output * bg %s solid_color" % self.bg,
-            # Rahmen nur für Kacheln (show(..., frame=True)): aktive Kachel blau, andere zarte Haarlinie.
-            # Spalten: Rand, Hintergrund, Text, Indikator, Kind-Rand
-            "client.focused {0} {0} #ffffff {0} {0}".format(self.akzent),
-            "client.focused_inactive #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
-            "client.unfocused #d8d8de #d8d8de #1d1d1f #d8d8de #d8d8de",
+            # Rahmen nur für Kacheln (show(..., frame=True), ohne System-Ebene): aktive Kachel in Akzentfarbe,
+            # andere dunkle Haarlinie. Spalten: Rand, Hintergrund, Text, Indikator, Kind-Rand
+            "client.focused {0} {0} #000000 {0} {0}".format(self.akzent),
+            "client.focused_inactive #3a3a3c #3a3a3c #ffffff #3a3a3c #3a3a3c",
+            "client.unfocused #3a3a3c #3a3a3c #ffffff #3a3a3c #3a3a3c",
         ]
         # Alt + linke Maustaste: Ziehen zwischen Feldern. "nop" startet keinen Prozess; der Daemon
         # sieht die Belegung als IPC-Ereignis und lässt die System-Ebene den Zeiger fangen.
@@ -134,7 +139,7 @@ class SwayCompositor(Compositor):
             raise ValueError("ungültige Farbe")
         self.bg, self.akzent = bg, akzent
         self.ipc.command("output * bg %s solid_color" % bg)
-        self.ipc.command("client.focused {0} {0} #ffffff {0} {0}".format(akzent))
+        self.ipc.command("client.focused {0} {0} #000000 {0} {0}".format(akzent))
 
     def set_keyboard(self, layout):
         if not _XKB_RE.match(layout):

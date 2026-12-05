@@ -155,7 +155,11 @@ def main():
     notizen_token = secrets.token_urlsafe(32)
     rechner_token = secrets.token_urlsafe(32)
 
-    comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"))
+    from .core import AKZENT, DESKTOP_BG
+    from .einstellungen import gespeicherte_farben
+    bg, akzent = gespeicherte_farben(state_dir, DESKTOP_BG, AKZENT)
+    comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"),
+                          bg=bg, akzent=akzent)
     comp.start()
     log.info("Sway läuft (Wayland: %s)", comp.wayland_display)
 
@@ -165,9 +169,16 @@ def main():
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
                               on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None)
 
-    def shell_url(output):
+    # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
+    # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
+    sprache_jetzt = [lambda: "de"]
+
+    def seite(pfad, tok, extra=""):
         # Token im URL-Fragment: wird nie an einen Server gesendet und taucht in keinem Log auf.
-        return "http://127.0.0.1:%d/#token=%s&output=%s" % (port, token, quote(output, safe=""))
+        return "http://127.0.0.1:%d%s#token=%s%s&sprache=%s" % (port, pfad, tok, extra, sprache_jetzt[0]())
+
+    def shell_url(output):
+        return seite("/", token, "&output=" + quote(output, safe=""))
 
     try:
         gap = int(os.environ.get("ONEHUMANITY_GAP", "12"))
@@ -177,23 +188,23 @@ def main():
         log.error("ONEHUMANITY_GAP muss eine gerade Zahl 0..64 sein")
         return 2
     def suche_url():
-        return "http://127.0.0.1:%d/suche#token=%s" % (port, suche_token)
+        return seite("/suche", suche_token)
 
     def vorlage_url():
-        return "http://127.0.0.1:%d/vorlage#token=%s" % (port, vorlage_token)
+        return seite("/vorlage", vorlage_token)
 
     def dateien_url():
-        return "http://127.0.0.1:%d/dateien#token=%s" % (port, dateien_token)
+        return seite("/dateien", dateien_token)
 
     def einstellungen_url():
-        return "http://127.0.0.1:%d/einstellungen#token=%s" % (port, einstellungen_token)
+        return seite("/einstellungen", einstellungen_token)
 
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
                 dateien_url=dateien_url, einstellungen_url=einstellungen_url,
                 default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"),
                 system_urls={
-                    "notizen": lambda: "http://127.0.0.1:%d/notizen#token=%s" % (port, notizen_token),
-                    "rechner": lambda: "http://127.0.0.1:%d/rechner#token=%s" % (port, rechner_token),
+                    "notizen": lambda: seite("/notizen", notizen_token),
+                    "rechner": lambda: seite("/rechner", rechner_token),
                 })
 
     from . import commands
@@ -246,6 +257,7 @@ def main():
     einstellungen = Einstellungen(core, state_dir)
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
+    sprache_jetzt[0] = lambda: einstellungen.sprache
     try:
         einstellungen.anwenden()
     except (ValueError, OSError, IpcError) as e:
@@ -253,6 +265,9 @@ def main():
     # Die Leiste (Shell) liest ihre Einstellung und die Zeitzone für die Uhr aus GET /api/state.
     core.extra_state["leiste"] = einstellungen.leiste
     core.extra_state["uhr"] = einstellungen.uhr
+    core.extra_state["sprache"] = einstellungen.sprache_zustand
+    core.extra_state["geraete"] = einstellungen.geraete.wert      # Akku, Netz, Bluetooth, Ton für die Leiste
+    einstellungen.geraete.starten()
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien)

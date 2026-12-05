@@ -68,7 +68,7 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "slot_counts": {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4},
   "focused_tile": "t3",
   "suche_offen": false,
-  "darstellung": {"bg": "#e8e8ed", "akzent": "#0071e3", "abstand": 12},
+  "darstellung": {"bg": "#000000", "akzent": "#ffffff", "abstand": 12},
   "outputs": [{
     "name": "HEADLESS-1", "rect": {"x": 0, "y": 0, "w": 1280, "h": 800},
     "layout": "halves", "slots": 2,
@@ -82,9 +82,15 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "favoriten": {"liste": [{"typ": "kachel", "url": "https://example.org/", "feld": 0},
                           {"typ": "raum", "name": "arbeit"}],
                 "fehler": null},
-  "leiste": {"farbe": "#ffffff", "form": "schwebend", "datum": true, "sekunden": false, "animationen": true,
+  "leiste": {"farbe": "#000000", "form": "schwebend", "datum": true, "sekunden": false, "animationen": true,
+             "prozent": true,
              "elemente": [{"name": "suche", "ort": "links"}, {"name": "desktops", "ort": "links"}, "…"]},
   "uhr": {"zeitzone": "Europe/Berlin"},
+  "sprache": "de",
+  "geraete": {"akku": {"verfuegbar": true, "prozent": 87, "laedt": false, "voll": false, "netzteil": false},
+              "netz": {"art": "wlan", "geraet": "wlan0", "verbunden": true, "staerke": 3},
+              "bluetooth": {"verfuegbar": true, "an": true, "verbunden": ["Kopfhörer"]},
+              "ton": {"verfuegbar": true, "lautstaerke": 40, "stumm": false}},
   "meldung": {"nr": 3, "text": "Dokument: Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar"}
 }
 ```
@@ -97,6 +103,10 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 `layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
 
 `eigene_layouts` (E5): `{"fehler": text|null}` – Meldung, wenn `layouts.json` ungültig war (dann beiseitegelegt als `layouts-ungueltig.json`); die Leiste zeigt sie als Hinweis.
+
+`sprache`: Sprache der Oberfläche (`de` oder `en`, Befehl `sprache.setzen`). Die Leiste und die Seiten des Daemons übersetzen sich sofort (`shell/texte.js`); neue Seiten bekommen sie zusätzlich im Fragment (`#token=…&sprache=en`).
+
+`geraete`: Gerätestatus für die Symbole der Leiste (`geraete.py`). Akku und Netz liest der Daemon selbst alle 3 s aus `/sys/class/power_supply`, `/proc/net/route` und `/proc/net/wireless` (ohne root); Ton und Bluetooth fragt er den Einstellungs-Dienst alle 30 s und sofort nach jedem `ton.*`/`bluetooth.*`/`wlan.*`-Befehl. Nur Änderungen wecken den Long-Poll. `akku.verfuegbar: false` (kein Akku, Zubehör zählt nicht) blendet das Akku-Symbol aus, ebenso Bluetooth ohne Adapter und Ton ohne Soundkarte. `netz.art`: `wlan` (mit `staerke` 1–4), `lan` (`verbunden: false` = Kabel ohne Standardroute) oder `keins` (`wlan_moeglich` = es gibt WLAN-Hardware). Ein Klick auf ein Symbol öffnet die Einstellungen im passenden Bereich (`einstellungen.oeffnen bereich=…`). **Bluetooth auf echter Hardware ungetestet** (die VM hat keinen Adapter).
 
 `zuletzt` (E3): `{"sicherer_start": bool, "fehlstarts": n, "fehler": text|null, "ladbar": bool}`. `sicherer_start` = die letzten zwei Starts sind gescheitert, das Raster startete leer. `fehler` = der gespeicherte Zustand war ungültig. `ladbar` = es gibt einen beiseitegelegten Zustand (`zuletzt-gescheitert.json`), den `zustand.laden` lädt.
 

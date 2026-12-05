@@ -12,6 +12,8 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
   Helligkeit  /sys/class/backlight. In der VM gibt es keine – auf echter Hardware UNGETESTET.
   WLAN        iwd (iwctl, Netz-Dateien in /var/lib/iwd). In der VM kein WLAN – UNGETESTET.
   Energie     systemctl reboot / poweroff.
+  Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
+  Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
 """
 from __future__ import annotations
 
@@ -243,6 +245,139 @@ class Wlan:
         return self.status()
 
 
+# --- Bluetooth (BlueZ, bluetoothctl) ------------------------------------------------
+_MAC_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+_GERAET_RE = re.compile(r"^Device ([0-9A-F]{2}(?::[0-9A-F]{2}){5}) ?(.*)$")
+
+
+def pruefe_mac(mac):
+    if not isinstance(mac, str) or not _MAC_RE.match(mac.upper()):
+        raise Fehler("bad_params", "adresse: Bluetooth-Adresse AA:BB:CC:DD:EE:FF erwartet")
+    return mac.upper()
+
+
+def geraete_liste(text):
+    """Ausgabe von "bluetoothctl devices [Filter]" -> [{"adresse", "name"}]. Namen kommen von fremden Geräten:
+    Steuerzeichen raus, höchstens 64 Zeichen (die Seite zeigt sie nur als Text)."""
+    out, gesehen = [], set()
+    for zeile in Wlan._ANSI.sub("", text or "").splitlines():
+        m = _GERAET_RE.match(zeile.strip())
+        if m and m.group(1) not in gesehen:
+            gesehen.add(m.group(1))
+            name = "".join(c for c in m.group(2) if ord(c) >= 32 and ord(c) != 127).strip()[:64]
+            out.append({"adresse": m.group(1), "name": name if name and name != m.group(1).replace(":", "-") else ""})
+    return out
+
+
+def schalter_wert(text, schluessel):
+    """'Powered: yes' -> True; fehlt der Schlüssel: None."""
+    for zeile in Wlan._ANSI.sub("", text or "").splitlines():
+        k, sep, v = zeile.strip().partition(":")
+        if sep and k.strip() == schluessel:
+            return v.strip().lower() == "yes"
+    return None
+
+
+class Bluetooth:
+    """Ein/aus, gekoppelte und gefundene Geräte, koppeln/verbinden/trennen/entfernen – über bluetoothctl
+    (D-Bus zu bluetoothd). Gibt es keinen Adapter (/sys/class/bluetooth), läuft bluetoothd gar nicht
+    (Bedingung in Debians bluetooth.service) und alles meldet "nicht verfügbar".
+    In der VM gibt es keinen Adapter (Debians Kernel ohne hci_vhci) – auf echter Hardware UNGETESTET.
+    Koppeln geht nur mit Geräten ohne PIN-Eingabe (Kopfhörer, Mäuse, Lautsprecher; Bestätigung "yes")."""
+
+    def __init__(self, run=_run, ctl="/usr/bin/bluetoothctl", sysfs="/sys/class/bluetooth",
+                 rfkill="/sys/class/rfkill"):
+        self.run, self.ctl, self.sysfs, self.rfkill = run, ctl, sysfs, rfkill
+
+    def _da(self):
+        try:
+            adapter = any(n.startswith("hci") for n in os.listdir(self.sysfs))
+        except OSError:
+            adapter = False
+        if not adapter or not os.path.exists(self.ctl):
+            raise nicht_verfuegbar("Bluetooth")
+
+    def _ctl(self, *args, **kw):
+        return self.run([self.ctl] + list(args), timeout=kw.get("timeout", 10), stdin=kw.get("stdin"))
+
+    def status(self):
+        self._da()
+        rc, out = self._ctl("show")
+        if rc != 0:
+            raise nicht_verfuegbar("Bluetooth")
+        an = bool(schalter_wert(out, "Powered"))
+        gekoppelt = geraete_liste(self._ctl("devices", "Paired")[1]) if an else []
+        verbunden = {d["adresse"] for d in geraete_liste(self._ctl("devices", "Connected")[1])} if an else set()
+        for d in gekoppelt:
+            d["verbunden"] = d["adresse"] in verbunden
+        return {"an": an, "geraete": gekoppelt[:20]}
+
+    def _rfkill_frei(self):
+        """Software-Sperre (rfkill) für Bluetooth lösen – sonst schlägt "power on" fehl (org.bluez.Error.Blocked)."""
+        try:
+            namen = os.listdir(self.rfkill)
+        except OSError:
+            return
+        for n in namen:
+            if not re.match(r"^rfkill\d{1,4}$", n):
+                continue
+            d = os.path.join(self.rfkill, n)
+            try:
+                with open(os.path.join(d, "type")) as f:
+                    if f.read(32).strip() != "bluetooth":
+                        continue
+                with open(os.path.join(d, "soft"), "w") as f:
+                    f.write("0")
+            except OSError:
+                pass
+
+    def schalten(self, an):
+        if not isinstance(an, bool):
+            raise Fehler("bad_params", "an: true oder false")
+        self._da()
+        if an:
+            self._rfkill_frei()
+        rc, out = self._ctl("power", "on" if an else "off")
+        if rc != 0:
+            raise Fehler("failed", "Bluetooth nicht %sgeschaltet" % ("ein" if an else "aus"))
+        return self.status()
+
+    def suchen(self, sekunden=8):
+        """Einige Sekunden suchen; Rückgabe: gefundene, noch nicht gekoppelte Geräte."""
+        self._da()
+        self._ctl("--timeout", str(int(sekunden)), "scan", "on", timeout=sekunden + 5)
+        alle = geraete_liste(self._ctl("devices")[1])
+        gekoppelt = {d["adresse"] for d in geraete_liste(self._ctl("devices", "Paired")[1])}
+        return {"gefunden": [d for d in alle if d["adresse"] not in gekoppelt][:30]}
+
+    def verbinden(self, adresse):
+        mac = pruefe_mac(adresse)
+        self._da()
+        gekoppelt = {d["adresse"] for d in geraete_liste(self._ctl("devices", "Paired")[1])}
+        if mac not in gekoppelt:
+            # Bestätigung ("Confirm passkey … (yes/no)") beantwortet stdin; PIN-Eingabe geht so nicht.
+            rc, out = self._ctl("--timeout", "20", "pair", mac, timeout=30, stdin=b"yes\n")
+            if rc != 0 or "Failed" in out:
+                raise Fehler("failed", "Koppeln fehlgeschlagen")
+            self._ctl("trust", mac)
+        rc, out = self._ctl("--timeout", "15", "connect", mac, timeout=25)
+        if rc != 0 or "Failed" in out:
+            raise Fehler("failed", "Verbinden fehlgeschlagen")
+        return self.status()
+
+    def trennen(self, adresse):
+        mac = pruefe_mac(adresse)
+        self._da()
+        self._ctl("disconnect", mac)
+        return self.status()
+
+    def entfernen(self, adresse):
+        mac = pruefe_mac(adresse)
+        self._da()
+        self._ctl("remove", mac)
+        return self.status()
+
+
 # --- Startbild (Plymouth) ---------------------------------------------------------
 class Startbild:
     """Übergabe Startbild -> Oberfläche ohne Flackern (wie GDM): Die Sitzung schaltet Plymouth vor Sway nur
@@ -307,11 +442,28 @@ class Zeit:
     def status(self):
         try:
             ziel = os.readlink(self.localtime)
+            teil = ziel.split("zoneinfo/", 1)
+            zone = teil[1] if len(teil) == 2 else "UTC"
         except OSError:
-            return {"zone": "UTC"}
-        teil = ziel.split("zoneinfo/", 1)
-        zone = teil[1] if len(teil) == 2 else "UTC"
-        return {"zone": "UTC" if zone in UTC_NAMEN else zone}
+            zone = "UTC"
+        return {"zone": "UTC" if zone in UTC_NAMEN else zone, "synchron": self.synchron()}
+
+    def synchron(self):
+        """Uhrzeit aus dem Netz übernommen (systemd-timesyncd, NTP)? None, wenn unbekannt."""
+        try:
+            code, aus = self.run(["timedatectl", "show", "--property=NTPSynchronized", "--value"], timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return {"yes": True, "no": False}.get(aus.strip()) if code == 0 else None
+
+    def synchronisieren(self):
+        """Einmal sofort die Uhrzeit aus dem Netz holen (z. B. gleich nach der WLAN-Verbindung in der Einrichtung):
+        NTP einschalten und timesyncd neu starten – er fragt dann sofort, statt auf seinen nächsten Versuch zu warten."""
+        self.run(["timedatectl", "set-ntp", "true"], timeout=10)
+        code, aus = self.run(["systemctl", "restart", "systemd-timesyncd.service"], timeout=15)
+        if code != 0:
+            raise Fehler("failed", "Zeitabgleich nicht gestartet: %s" % aus.strip()[:200])
+        return self.status()
 
     def zone(self, zone):
         zone = pruefe_zone(zone, self.zoneinfo)
@@ -323,13 +475,15 @@ class Zeit:
 
 # --- Befehle ----------------------------------------------------------------------
 class Dienst:
-    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None):
+    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None,
+                 bluetooth=None):
         self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
         self.wlan = wlan or Wlan()
         self.energie = energie or Energie()
         self.startbild = startbild or Startbild()
+        self.bluetooth = bluetooth or Bluetooth()
         self._lock = threading.Lock()
         a = lambda d, *k: tuple(d.get(x) for x in k)  # noqa: E731
         # Name -> (erlaubte Argumente, Funktion)
@@ -344,13 +498,20 @@ class Dienst:
             "energie.neustart": ((), lambda d: self.energie.neustart()),
             "energie.ausschalten": ((), lambda d: self.energie.ausschalten()),
             "zeit.zone": (("zone",), lambda d: self.zeit.zone(d.get("zone"))),
+            "zeit.synchronisieren": ((), lambda d: self.zeit.synchronisieren()),
             "startbild.ende": ((), lambda d: self.startbild.ende()),
+            "bluetooth.status": ((), lambda d: self.bluetooth.status()),
+            "bluetooth.schalten": (("an",), lambda d: self.bluetooth.schalten(d.get("an"))),
+            "bluetooth.suchen": ((), lambda d: self.bluetooth.suchen()),
+            "bluetooth.verbinden": (("adresse",), lambda d: self.bluetooth.verbinden(d.get("adresse"))),
+            "bluetooth.trennen": (("adresse",), lambda d: self.bluetooth.trennen(d.get("adresse"))),
+            "bluetooth.entfernen": (("adresse",), lambda d: self.bluetooth.entfernen(d.get("adresse"))),
         }
 
     def status(self):
         out = {}
         for name, teil in (("ton", self.ton), ("helligkeit", self.helligkeit), ("wlan", self.wlan),
-                           ("zeit", self.zeit)):
+                           ("zeit", self.zeit), ("bluetooth", self.bluetooth)):
             try:
                 out[name] = dict(teil.status(), verfuegbar=True)
             except Fehler as e:

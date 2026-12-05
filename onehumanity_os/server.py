@@ -43,6 +43,7 @@ STATIC = {
     "/shell.js": ("shell.js", "text/javascript; charset=utf-8"),
     "/shell.css": ("shell.css", "text/css; charset=utf-8"),
     "/bewegung.js": ("bewegung.js", "text/javascript; charset=utf-8"),
+    "/texte.js": ("texte.js", "text/javascript; charset=utf-8"),
     "/suche": ("suche.html", "text/html; charset=utf-8"),
     "/suche.js": ("suche.js", "text/javascript; charset=utf-8"),
     "/suche.css": ("suche.css", "text/css; charset=utf-8"),
@@ -73,8 +74,9 @@ DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.versch
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "suchmaschine.setzen",
-                                   "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen",
-                                   "leiste.setzen", "leiste.zuruecksetzen"])
+                                   "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen", "sprache.setzen",
+                                   "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
+                                   "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen"])
 
 
 class Roh:
@@ -127,6 +129,7 @@ class Api:
             ("GET", r(r"^/api/einstellungen$"), self.get_einstellungen),
             ("GET", r(r"^/api/einstellungen/wlan$"), self.get_wlan_netze),
             ("GET", r(r"^/api/einstellungen/zeitzonen$"), self.get_zeitzonen),
+            ("GET", r(r"^/api/einstellungen/bereich$"), self.get_einstellungen_bereich),
             ("GET", r(r"^/api/notizen$"), self.get_notizen),
             ("GET", r(r"^/api/notizen/inhalt$"), self.get_notiz),
         ]
@@ -136,7 +139,8 @@ class Api:
             "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts),
             "vorlage": (self.get_variablen,),
             "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
-            "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
+            "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen,
+                              self.get_einstellungen_bereich, self.run_command),
             "notizen": (self.get_notizen, self.get_notiz, self.run_command),
             "rechner": (),
         }
@@ -236,6 +240,14 @@ class Api:
 
     def get_einstellungen(self, _p, _q, _b):
         return 200, self._need_einstellungen().zustand()
+
+    def get_einstellungen_bereich(self, _p, query, _b):
+        """Long-Poll: zurück, sobald die Leiste einen Bereich der Einstellungen zeigen will (seit=-1: sofort)."""
+        try:
+            seit = int(query.get("seit", "-1"))
+        except ValueError:
+            raise bad_request("bad_since", "seit muss eine Zahl sein")
+        return 200, self._need_einstellungen().bereich_warten(seit, timeout=0 if seit < 0 else 25.0)
 
     def get_wlan_netze(self, _p, _q, _b):
         return 200, self._need_einstellungen().dienst("wlan.netze")

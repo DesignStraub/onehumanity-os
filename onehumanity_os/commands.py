@@ -288,28 +288,45 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             raise ApiError(501, "not_available", "Einstellungen nicht verfügbar")
         return einstellungen
 
-    def einstellungen_oeffnen(ausgabe=None):
+    from .einstellungen import BEREICHE
+
+    def einstellungen_oeffnen(ausgabe=None, bereich=None):
+        e = ein()
+        e.bereich_zeigen(bereich)
         offen = [t for t in core.tile_list() if t.get("art") == "einstellungen"]
         if offen:
             return core.focus_tile(offen[0]["id"])
-        ein()
         return core.open_tile(None, ausgabe, art="einstellungen")
     prozent = Param("prozent", "zahl", "Prozent (0–100)", min=0, max=100)
-    reg.register("einstellungen.oeffnen", "Öffnet die Einstellungs-Kachel (oder holt sie nach vorn).", [ausgabe],
+    reg.register("einstellungen.oeffnen", "Öffnet die Einstellungs-Kachel (oder holt sie nach vorn), auf Wunsch "
+                 "gleich in einem Bereich.",
+                 [ausgabe, Param("bereich", "wahl", "Bereich der Einstellungen", pflicht=False, werte=list(BEREICHE))],
                  einstellungen_oeffnen)
     reg.register("ton.setzen", "Setzt die Lautstärke.", [prozent],
-                 lambda prozent: ein().dienst("ton.setzen", {"prozent": prozent}))
+                 lambda prozent: ein().geraet("ton.setzen", {"prozent": prozent}))
     reg.register("ton.stumm", "Schaltet den Ton stumm oder wieder an.",
                  [Param("stumm", "wahl", "an = stumm, aus = Ton an", werte=["an", "aus"])],
-                 lambda stumm: ein().dienst("ton.stumm", {"stumm": stumm == "an"}))
+                 lambda stumm: ein().geraet("ton.stumm", {"stumm": stumm == "an"}))
+    adresse = Param("adresse", "text", "Bluetooth-Adresse AA:BB:CC:DD:EE:FF", max_len=17)
+    reg.register("bluetooth.schalten", "Schaltet Bluetooth ein oder aus.",
+                 [Param("an", "wahl", "an oder aus", werte=["an", "aus"])],
+                 lambda an: ein().geraet("bluetooth.schalten", {"an": an == "an"}))
+    reg.register("bluetooth.suchen", "Sucht einige Sekunden nach Bluetooth-Geräten in der Nähe.", [],
+                 lambda: ein().geraet("bluetooth.suchen"))
+    reg.register("bluetooth.verbinden", "Koppelt (falls nötig) und verbindet ein Bluetooth-Gerät.", [adresse],
+                 lambda adresse: ein().geraet("bluetooth.verbinden", {"adresse": adresse}))
+    reg.register("bluetooth.trennen", "Trennt ein verbundenes Bluetooth-Gerät.", [adresse],
+                 lambda adresse: ein().geraet("bluetooth.trennen", {"adresse": adresse}))
+    reg.register("bluetooth.entfernen", "Entfernt ein gekoppeltes Bluetooth-Gerät.", [adresse],
+                 lambda adresse: ein().geraet("bluetooth.entfernen", {"adresse": adresse}))
     reg.register("helligkeit.setzen", "Setzt die Bildschirmhelligkeit (mindestens 5 %).", [prozent],
                  lambda prozent: ein().dienst("helligkeit.setzen", {"prozent": prozent}))
     reg.register("wlan.verbinden", "Verbindet mit einem WLAN. Das Passwort geht nur als Datei an iwd.",
                  [Param("ssid", "text", "Name des Netzes", max_len=32),
                   Param("passwort", "text", "WLAN-Passwort (8–63 Zeichen); leer bei offenem Netz", pflicht=False,
                         max_len=63)],
-                 lambda ssid, passwort=None: ein().dienst("wlan.verbinden", {"ssid": ssid, "passwort": passwort}))
-    reg.register("wlan.trennen", "Trennt die WLAN-Verbindung.", [], lambda: ein().dienst("wlan.trennen"))
+                 lambda ssid, passwort=None: ein().geraet("wlan.verbinden", {"ssid": ssid, "passwort": passwort}))
+    reg.register("wlan.trennen", "Trennt die WLAN-Verbindung.", [], lambda: ein().geraet("wlan.trennen"))
     reg.register("energie.neustart", "Startet das Gerät neu.", [], lambda: ein().dienst("energie.neustart"))
     reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
     reg.register("suchmaschine.setzen", "Wählt die Suchmaschine für „Im Web suchen“.",
@@ -325,32 +342,39 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     from . import leiste as LEISTE
     an_aus = ["an", "aus"]
 
-    def leiste_setzen(farbe=None, form=None, elemente=None, datum=None, sekunden=None, animationen=None):
+    def leiste_setzen(farbe=None, form=None, elemente=None, datum=None, sekunden=None, animationen=None,
+                      prozent=None):
         if elemente is not None:
             try:
                 elemente = LEISTE.elemente_aus_text(elemente)
             except ValueError as e:
                 raise bad_params(str(e))
         schalter = {k: (v == "an") for k, v in (("datum", datum), ("sekunden", sekunden),
-                                                ("animationen", animationen)) if v is not None}
+                                                ("animationen", animationen), ("prozent", prozent))
+                    if v is not None}
         return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, elemente=elemente,
                                    **schalter)
     reg.register("leiste.setzen", "Stellt die Leiste unten ein: Farbe, Form, welche Elemente wo stehen, Uhr und "
-                 "Animationen. Nur angegebene Werte ändern sich.",
+                 "Animationen, Akku in Prozent. Nur angegebene Werte ändern sich.",
                  [Param("farbe", "text", farbe, pflicht=False, max_len=7),
                   Param("form", "wahl", "schwebend (rund, mittig) oder breit (volle Breite)", pflicht=False,
                         werte=[n for n, _t in LEISTE.FORMEN]),
                   Param("elemente", "text", "Reihenfolge und Ort, z. B. suche:links,uhr:rechts,energie:aus "
                         "(Orte: links, mitte, rechts, aus; Elemente: %s). Nicht genannte stehen an ihrem "
-                        "Standardort dahinter." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
+                        "Standardort." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
                   Param("datum", "wahl", "Datum neben der Uhr", pflicht=False, werte=an_aus),
                   Param("sekunden", "wahl", "Sekunden in der Uhr", pflicht=False, werte=an_aus),
                   Param("animationen", "wahl", "Ein- und Ausblenden in der Leiste animieren", pflicht=False,
+                        werte=an_aus),
+                  Param("prozent", "wahl", "Ladezustand des Akkus als Zahl neben dem Symbol", pflicht=False,
                         werte=an_aus)],
                  leiste_setzen)
     reg.register("leiste.zuruecksetzen", "Setzt die Leiste auf den Standard zurück.", [],
                  lambda: ein().leiste_zuruecksetzen())
-    from .einstellungen import TASTATUREN
+    from .einstellungen import SPRACHEN, TASTATUREN
+    reg.register("sprache.setzen", "Wählt die Sprache der Oberfläche.",
+                 [Param("sprache", "wahl", "Sprache (de, en)", werte=[n for n, _t in SPRACHEN])],
+                 lambda sprache: ein().sprache_setzen(sprache))
     reg.register("tastatur.setzen", "Wählt die Tastaturbelegung.",
                  [Param("layout", "wahl", "Belegung (xkb-Name)", werte=[n for n, _t in TASTATUREN])],
                  lambda layout: ein().tastatur_setzen(layout))

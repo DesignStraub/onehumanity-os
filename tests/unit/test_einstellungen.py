@@ -125,7 +125,8 @@ class Dienst(unittest.TestCase):
     def setUp(self):
         self.energie = Aufrufe({})
         self.d = E.Dienst(ton=E.Ton(run=Aufrufe({}), asound="/gibt/es/nicht"), helligkeit=E.Helligkeit("/gibt/es/nicht"),
-                          wlan=E.Wlan(iwctl="/gibt/es/nicht"), energie=E.Energie(run=self.energie))
+                          wlan=E.Wlan(iwctl="/gibt/es/nicht"), energie=E.Energie(run=self.energie),
+                          bluetooth=E.Bluetooth(run=Aufrufe({}), sysfs="/gibt/es/nicht"))
 
     def test_nur_feste_befehle(self):
         for anfrage in (None, [], {"befehl": "rm -rf /"}, {"befehl": "status", "x": 1},
@@ -138,11 +139,152 @@ class Dienst(unittest.TestCase):
         out = self.d.ausfuehren({"befehl": "status"})
         self.assertTrue(out["ok"])
         self.assertEqual({k: v["verfuegbar"] for k, v in out["ergebnis"].items()},
-                         {"ton": False, "helligkeit": False, "wlan": False, "zeit": True})
+                         {"ton": False, "helligkeit": False, "wlan": False, "zeit": True, "bluetooth": False})
 
     def test_energie_ruft_systemctl(self):
         self.assertTrue(self.d.ausfuehren({"befehl": "energie.neustart"})["ok"])
         self.assertEqual(self.energie.aufrufe, [["systemctl", "reboot"]])
+
+
+BT = "/usr/bin/bluetoothctl"
+BT_SHOW_AN = "Controller 00:1A:7D:DA:71:13 (public)\n\tName: geraet\n\tPowered: yes\n\tDiscoverable: no\n"
+BT_GEKOPPELT = ("Device AA:BB:CC:DD:EE:01 Kopfh\u00f6rer\n"
+                "\x1b[0;94mDevice AA:BB:CC:DD:EE:02 Maus\x1b[0m\n")
+
+
+class BluetoothTexte(unittest.TestCase):
+    def test_geraete_liste(self):
+        text = ("Device AA:BB:CC:DD:EE:01 Kopfh\u00f6rer\n"
+                "\x1b[1;39mDevice AA:BB:CC:DD:EE:02 Bo\x07se\tQC\x1b[0m\n"
+                "Device AA:BB:CC:DD:EE:03 AA-BB-CC-DD-EE-03\n"      # Name = Adresse: leer
+                "Device AA:BB:CC:DD:EE:01 doppelt\n"
+                "Device aa:bb:cc:dd:ee:04 klein\n"                  # bluetoothctl schreibt groß: nicht erkannt
+                "Controller 00:1A:7D:DA:71:13 geraet\n"
+                "Device AA:BB:CC:DD:EE:05 " + "x" * 100 + "\n")
+        self.assertEqual(E.geraete_liste(text), [
+            {"adresse": "AA:BB:CC:DD:EE:01", "name": "Kopfh\u00f6rer"},
+            {"adresse": "AA:BB:CC:DD:EE:02", "name": "BoseQC"},
+            {"adresse": "AA:BB:CC:DD:EE:03", "name": ""},
+            {"adresse": "AA:BB:CC:DD:EE:05", "name": "x" * 64}])
+        self.assertEqual(E.geraete_liste(None), [])
+
+    def test_schalter_und_adresse(self):
+        self.assertTrue(E.schalter_wert(BT_SHOW_AN, "Powered"))
+        self.assertFalse(E.schalter_wert("\tPowered: no\n", "Powered"))
+        self.assertIsNone(E.schalter_wert("", "Powered"))
+        self.assertEqual(E.pruefe_mac("aa:bb:cc:dd:ee:0f"), "AA:BB:CC:DD:EE:0F")
+        for bad in ("", "AA:BB:CC:DD:EE", "AA:BB:CC:DD:EE:GG", "AA-BB-CC-DD-EE-FF", "AA:BB:CC:DD:EE:FF; rm",
+                    None, 5, ["AA:BB:CC:DD:EE:FF"]):
+            with self.assertRaises(E.Fehler, msg=repr(bad)):
+                E.pruefe_mac(bad)
+
+
+class Bluetooth(unittest.TestCase):
+    """bluetoothctl mit Attrappe; Adapter und rfkill als Verzeichnisse im Temp-Ordner."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.sysfs = os.path.join(self.tmp, "bluetooth")
+        self.rfkill = os.path.join(self.tmp, "rfkill")
+        os.makedirs(os.path.join(self.sysfs, "hci0"))
+        for n, typ in (("rfkill0", "wlan"), ("rfkill1", "bluetooth")):
+            os.makedirs(os.path.join(self.rfkill, n))
+            for datei, wert in (("type", typ), ("soft", "1")):
+                with open(os.path.join(self.rfkill, n, datei), "w") as f:
+                    f.write(wert + "\n")
+        self.ctl = os.path.join(self.tmp, "bluetoothctl")
+        open(self.ctl, "w").close()
+        self.gekoppelt = BT_GEKOPPELT
+        self.run = Aufrufe({(self.ctl, "show"): (0, BT_SHOW_AN), (self.ctl, "devices"): self.devices,
+                            (self.ctl, "power"): (0, ""), (self.ctl, "--timeout"): (0, ""),
+                            (self.ctl, "trust"): (0, ""), (self.ctl, "disconnect"): (0, ""),
+                            (self.ctl, "remove"): (0, "")})
+        self.bt = E.Bluetooth(run=self.run, ctl=self.ctl, sysfs=self.sysfs, rfkill=self.rfkill)
+
+    def devices(self, args):
+        if args[2:] == ["Paired"]:
+            return 0, self.gekoppelt
+        if args[2:] == ["Connected"]:
+            return 0, "Device AA:BB:CC:DD:EE:02 Maus\n"
+        return 0, self.gekoppelt + "Device AA:BB:CC:DD:EE:09 Lautsprecher\n"
+
+    def soft(self, n):
+        with open(os.path.join(self.rfkill, n, "soft")) as f:
+            return f.read().strip()
+
+    def test_status(self):
+        self.assertEqual(self.bt.status(), {"an": True, "geraete": [
+            {"adresse": "AA:BB:CC:DD:EE:01", "name": "Kopfh\u00f6rer", "verbunden": False},
+            {"adresse": "AA:BB:CC:DD:EE:02", "name": "Maus", "verbunden": True}]})
+        self.run.antworten[(self.ctl, "show")] = (0, "\tPowered: no\n")
+        self.assertEqual(self.bt.status(), {"an": False, "geraete": []})
+
+    def test_ohne_adapter_oder_ohne_bluez(self):
+        os.rmdir(os.path.join(self.sysfs, "hci0"))
+        with self.assertRaises(E.Fehler) as cm:
+            self.bt.status()
+        self.assertEqual(cm.exception.code, "not_available")
+        os.mkdir(os.path.join(self.sysfs, "hci0"))
+        os.unlink(self.ctl)
+        with self.assertRaises(E.Fehler):
+            self.bt.schalten(True)
+        self.assertEqual(self.run.aufrufe, [])                               # nie aufgerufen
+
+    def test_einschalten_loest_nur_die_bluetooth_sperre(self):
+        self.bt.schalten(True)
+        self.assertIn([self.ctl, "power", "on"], self.run.aufrufe)
+        self.assertEqual((self.soft("rfkill0"), self.soft("rfkill1")), ("1", "0"))   # WLAN-Sperre bleibt
+        self.bt.schalten(False)
+        self.assertIn([self.ctl, "power", "off"], self.run.aufrufe)
+        for bad in ("an", 1, None):
+            with self.assertRaises(E.Fehler):
+                self.bt.schalten(bad)
+
+    def test_suchen_zeigt_nur_neue(self):
+        self.assertEqual(self.bt.suchen(), {"gefunden": [{"adresse": "AA:BB:CC:DD:EE:09", "name": "Lautsprecher"}]})
+        self.assertIn([self.ctl, "--timeout", "8", "scan", "on"], self.run.aufrufe)
+
+    def test_verbinden_koppelt_falls_noetig(self):
+        eingaben = []
+        echt = self.run
+
+        def run(args, timeout=10, stdin=None):
+            eingaben.append(stdin)
+            return echt(args, timeout)
+        self.bt.run = run
+        self.bt.verbinden("aa:bb:cc:dd:ee:09")
+        aufrufe = [a[1:] for a in self.run.aufrufe if a[1] != "devices" and a[1] != "show"]
+        self.assertEqual(aufrufe, [["--timeout", "20", "pair", "AA:BB:CC:DD:EE:09"], ["trust", "AA:BB:CC:DD:EE:09"],
+                                   ["--timeout", "15", "connect", "AA:BB:CC:DD:EE:09"]])
+        self.assertIn(b"yes\n", eingaben)                                  # Bestätigung, keine PIN
+        self.run.aufrufe.clear()
+        self.bt.verbinden("AA:BB:CC:DD:EE:01")                            # schon gekoppelt: nur verbinden
+        self.assertEqual([a[1:] for a in self.run.aufrufe if a[1] in ("--timeout", "trust")],
+                         [["--timeout", "15", "connect", "AA:BB:CC:DD:EE:01"]])
+
+    def test_fehler_beim_koppeln(self):
+        self.run.antworten[(self.ctl, "--timeout")] = (0, "Failed to pair: org.bluez.Error.AuthenticationFailed")
+        with self.assertRaises(E.Fehler) as cm:
+            self.bt.verbinden("AA:BB:CC:DD:EE:09")
+        self.assertEqual(cm.exception.code, "failed")
+
+    def test_trennen_entfernen_pruefen_die_adresse(self):
+        self.bt.trennen("AA:BB:CC:DD:EE:02")
+        self.bt.entfernen("AA:BB:CC:DD:EE:01")
+        self.assertIn([self.ctl, "disconnect", "AA:BB:CC:DD:EE:02"], self.run.aufrufe)
+        self.assertIn([self.ctl, "remove", "AA:BB:CC:DD:EE:01"], self.run.aufrufe)
+        n = len(self.run.aufrufe)
+        for bad in ("AA:BB:CC:DD:EE:02 --help", "-x", ""):
+            with self.assertRaises(E.Fehler):
+                self.bt.trennen(bad)
+        self.assertEqual(len(self.run.aufrufe), n)
+
+    def test_befehle_im_dienst(self):
+        d = E.Dienst(energie=E.Energie(run=Aufrufe({})), bluetooth=self.bt)
+        self.assertTrue(d.ausfuehren({"befehl": "bluetooth.status"})["ok"])
+        self.assertFalse(d.ausfuehren({"befehl": "bluetooth.verbinden", "args": {"adresse": "x"}})["ok"])
+        self.assertFalse(d.ausfuehren({"befehl": "bluetooth.schalten", "args": {"an": True, "x": 1}})["ok"])
 
 
 class Startbild(unittest.TestCase):
@@ -196,9 +338,20 @@ class Zeit(unittest.TestCase):
         self.z = E.Zeit(run=self.run, localtime=self.lt, zoneinfo=self.zi)
 
     def test_status_und_setzen(self):
-        self.assertEqual(self.z.status(), {"zone": "Europe/Berlin"})
+        self.assertEqual(self.z.status(), {"zone": "Europe/Berlin", "synchron": None})
+        self.run.aufrufe.clear()
         self.z.zone("UTC")
-        self.assertEqual(self.run.aufrufe, [["timedatectl", "set-timezone", "UTC"]])
+        self.assertEqual(self.run.aufrufe[0], ["timedatectl", "set-timezone", "UTC"])
+
+    def test_synchron_und_synchronisieren(self):
+        self.z.run = Aufrufe({("timedatectl", "show"): (0, "yes\n"), "timedatectl": (0, ""),
+                              "systemctl": (0, "")})
+        self.assertTrue(self.z.status()["synchron"])
+        self.z.synchronisieren()
+        self.assertIn(["timedatectl", "set-ntp", "true"], self.z.run.aufrufe)
+        self.assertIn(["systemctl", "restart", "systemd-timesyncd.service"], self.z.run.aufrufe)
+        self.z.run = Aufrufe({("timedatectl", "show"): (0, "no\n")})
+        self.assertIs(self.z.status()["synchron"], False)
 
     def test_nur_gueltige_zonen(self):
         for bad in ("../../etc/passwd", "Europe/../../x", "/etc/localtime", "Europe/Atlantis", "", None, 5,
@@ -215,7 +368,7 @@ class Zeit(unittest.TestCase):
         open(os.path.join(self.zi, "Etc/UTC"), "w").close()
         os.remove(self.lt)
         os.symlink("../usr/share/zoneinfo/Etc/UTC", self.lt)
-        self.assertEqual(self.z.status(), {"zone": "UTC"})
+        self.assertEqual(self.z.status()["zone"], "UTC")
         self.assertEqual(zeitzone_lokal(self.lt), "UTC")
         self.assertIn("UTC", zeitzonen(os.path.join(self.tmp, "fehlt.tab")))
         os.remove(self.lt)
@@ -333,7 +486,7 @@ class Darstellung(MitKern):
                     {"akzent": "url(x)"}, {"abstand": 7}, {"abstand": 13}, {}):
             with self.assertRaises(ApiError, msg=bad):
                 self.reg.call("darstellung.setzen", bad)
-        self.assertEqual(self.core.bg, "#e8e8ed")
+        self.assertEqual(self.core.bg, "#000000")      # Standard: Schwarz
 
     def test_tastatur(self):
         self.reg.call("tastatur.setzen", {"layout": "de"})
@@ -345,6 +498,41 @@ class Darstellung(MitKern):
         self.comp.keyboard = None
         Einstellungen(self.core, self.tmp).anwenden()
         self.assertEqual(self.comp.keyboard, "de")
+
+    def test_sprache(self):
+        self.core.extra_state["sprache"] = self.e.sprache_zustand
+        self.assertEqual(self.core.snapshot()["sprache"], "de")               # Standard: Deutsch
+        v = self.core.version
+        self.assertEqual(self.reg.call("sprache.setzen", {"sprache": "en"})["ergebnis"], {"sprache": "en"})
+        self.assertGreater(self.core.version, v)                             # Leiste und Seiten folgen sofort
+        self.assertEqual(self.core.snapshot()["sprache"], "en")
+        self.assertEqual(Einstellungen(self.core, self.tmp).sprache, "en")
+        for bad in ({"sprache": "fr"}, {"sprache": "EN"}, {}):
+            with self.assertRaises(ApiError, msg=repr(bad)):
+                self.reg.call("sprache.setzen", bad)
+        z = self.e.zustand()
+        self.assertEqual((z["sprache"], [x["name"] for x in z["sprachen"]]), ("en", ["de", "en"]))
+
+    def test_geraete_befehle_frischen_den_status_auf(self):
+        f = FalscherDienst(self.sock, lambda a: {"ok": True, "ergebnis": {}})
+        f.start()
+        self.addCleanup(f.s.close)
+        geweckt = []
+        self.e.geraete.aktualisieren = lambda: geweckt.append(1)
+        self.reg.call("bluetooth.schalten", {"an": "an"})
+        self.reg.call("bluetooth.verbinden", {"adresse": "AA:BB:CC:DD:EE:01"})
+        self.assertEqual([a["befehl"] for a in f.anfragen], ["bluetooth.schalten", "bluetooth.verbinden"])
+        self.assertEqual(f.anfragen[0]["args"], {"an": True})
+        self.assertEqual(len(geweckt), 2)
+        with self.assertRaises(ApiError):
+            self.reg.call("bluetooth.verbinden", {"adresse": "AA:BB:CC:DD:EE:01:02"})   # zu lang
+
+    def test_bereich_springen(self):
+        self.assertEqual(self.e.bereich_warten(-1, timeout=0), {"nr": 0, "bereich": None})
+        self.reg.call("einstellungen.oeffnen", {"bereich": "bluetooth"})
+        self.assertEqual(self.e.bereich_warten(0, timeout=0), {"nr": 1, "bereich": "bluetooth"})
+        with self.assertRaises(ApiError):
+            self.reg.call("einstellungen.oeffnen", {"bereich": "root"})
 
     def test_zeitzone_nur_aus_der_liste(self):
         tab = os.path.join(self.tmp, "zone1970.tab")

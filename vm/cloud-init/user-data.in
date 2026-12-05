@@ -44,6 +44,8 @@ packages:
   # F5 Einstellungs-Dienst: Lautstärke (amixer) und WLAN (iwd/iwctl)
   - alsa-utils
   - iwd
+  # Leiste und Einstellungen: Bluetooth (bluetoothctl/bluetoothd). bluetooth.service startet nur mit Adapter.
+  - bluez
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim

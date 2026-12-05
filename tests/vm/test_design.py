@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Design: Abstände zwischen Kacheln, heller Hintergrund, Schrift Inter. Als root in der VM (Profil dev)."""
+"""Design: Abstände zwischen Kacheln, Hintergrund in der eingestellten Farbe (Standard Schwarz), Schrift Inter.
+Als root in der VM (Profil dev)."""
 import os
 import sys
 import time
@@ -8,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (TEST, _pixels, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
                  start_probe_server, state, tiles, windows, wait_painted, wait_tile_rect, wait_until)
 
-BG = (0xe8, 0xe8, 0xed)
+STANDARD_BG = "#000000"          # = core.DESKTOP_BG
 COLUMNS = [(12, 12, 410, 724), (434, 12, 411, 724), (857, 12, 411, 724)]
 
 
@@ -22,6 +23,9 @@ def main():
     check("Schrift Inter installiert", os.path.exists("/usr/share/fonts/truetype/inter-vf/InterVariable.ttf"))
     restart_service()
     start_probe_server()
+    hg = state()["darstellung"]["bg"]
+    info("Hintergrund laut Zustand: %s (Standard %s)" % (hg, STANDARD_BG))
+    BG = tuple(int(hg[i:i + 2], 16) for i in (1, 3, 5))
     ctl("layout", "columns")
     ids = []
     for page in ("A", "B", "C"):
@@ -38,14 +42,15 @@ def main():
               ("zwischen Kacheln", (428, 400)), ("über der Leiste", (640, 744)))
     shot = {}
 
-    def alle_hell():
+    def alle_wie_hg():
         w, h, raw = _pixels()
         shot.update((n, pixel(w, raw, x, y)) for n, (x, y) in punkte + (("Leiste neben dem Dock", (1270, 780)),))
         return all(v == BG for v in shot.values())
-    wait_until(alle_hell, 10, 0.5)
+    wait_until(alle_wie_hg, 10, 0.5)
     for name, _ in punkte:
-        check("Hintergrund %s ist hell (#e8e8ed)" % name, shot[name] == BG, shot[name])
-    check("Leiste neben dem Dock hell", shot["Leiste neben dem Dock"] == BG, shot["Leiste neben dem Dock"])
+        check("Hintergrund %s in der eingestellten Farbe (%s)" % (name, hg), shot[name] == BG, shot[name])
+    check("Leiste neben dem Dock in der Hintergrundfarbe", shot["Leiste neben dem Dock"] == BG,
+          shot["Leiste neben dem Dock"])
     screenshot("design-1-spalten")
     for tid in list(tiles()):
         ctl("close", tid)

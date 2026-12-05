@@ -1,9 +1,23 @@
 :root {
-  /* Hell, ruhig, wenige Farben – angelehnt an macOS */
-  --bg: #e8e8ed;          /* Standard = DESKTOP_BG in core.py; zur Laufzeit aus state.darstellung (shell.js) */
-  --accent: #0071e3;
+  /* Standard des Systems: Schwarz und Weiß. Ruhig, wenige Farben. */
+  --bg: #000000;          /* = DESKTOP_BG in core.py; zur Laufzeit aus state.darstellung (shell.js) */
+  --accent: #ffffff;      /* = AKZENT in core.py */
   --h: 52px;              /* = BAR_HEIGHT in core.py */
-  /* Farben auf der Leiste: hell (Standard) oder – body.leiste-dunkel – für eine dunkle Leistenfarbe */
+  /* Farben auf der Leiste: Standard dunkel (Leiste schwarz); body.leiste-hell für eine helle Leistenfarbe */
+  --fg: #f5f5f7;
+  --dim: #98989d;
+  --warn: #ffb340;
+  --gefahr: #ff6961;
+  --hover: rgba(255, 255, 255, .10);
+  --flaeche: rgba(255, 255, 255, .08);
+  --aktiv: rgba(255, 255, 255, .18);
+  --aktiv-schatten: none;
+  --trenner: rgba(255, 255, 255, .16);
+  --rand: rgba(255, 255, 255, .16);
+  --leiste: #000000;      /* Farbe der Leiste (state.leiste.farbe, shell.js) */
+  --akzent-leiste: #ffffff; /* Akzent mit genug Abstand zur Leistenfarbe (shell.js, am body) */
+}
+body.leiste-hell {
   --fg: #1d1d1f;
   --dim: #6e6e73;
   --warn: #b25000;
@@ -14,19 +28,6 @@
   --aktiv-schatten: 0 1px 3px rgba(0, 0, 0, .12);
   --trenner: rgba(0, 0, 0, .12);
   --rand: rgba(0, 0, 0, .10);
-  --leiste: #fff;         /* Farbe der Leiste (state.leiste.farbe, shell.js) */
-}
-body.leiste-dunkel {
-  --fg: #f5f5f7;
-  --dim: #a1a1a6;
-  --warn: #ffb340;
-  --gefahr: #ff6961;
-  --hover: rgba(255, 255, 255, .10);
-  --flaeche: rgba(255, 255, 255, .08);
-  --aktiv: rgba(255, 255, 255, .20);
-  --aktiv-schatten: none;
-  --trenner: rgba(255, 255, 255, .16);
-  --rand: rgba(255, 255, 255, .14);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -43,13 +44,14 @@ body { display: flex; align-items: flex-start; justify-content: center; padding-
   position: relative; display: flex; align-items: center; gap: 6px;
   height: 38px; padding: 0 6px; max-width: calc(100% - 24px);
 }
-/* Fläche der Leiste als eigene Schicht: gleitet beim Umbau von der alten auf die neue Breite (bewegung.js) */
+/* Fläche der Leiste als eigene Schicht: gleitet beim Umbau von der alten auf die neue Breite (bewegung.js).
+   Feiner Rand, damit eine schwarze Leiste auf schwarzem Grund sichtbar bleibt. */
 #dock-hg {
-  position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 13px; background: #fff;
-  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .10), 0 6px 18px rgba(0, 0, 0, .10), 0 1px 3px rgba(0, 0, 0, .06);
+  position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 13px; background: var(--leiste);
+  box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .14);
 }
+body.dunkel #dock-hg { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
 #dock.leer #dock-hg { opacity: 0; }
-body.dunkel #dock-hg { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .2), 0 6px 18px rgba(0, 0, 0, .35); }
 .zone { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; }
 .zone.leer { display: none; }
 .trenner { position: relative; width: 1px; height: 20px; background: var(--trenner); flex: none; }
@@ -57,7 +59,7 @@ body.dunkel #dock-hg { box-shadow: 0 0 0 .5px rgba(255, 255, 255, .2), 0 6px 18p
 /* Form "breit": volle Breite, links am linken Rand, mitte in der Mitte, rechts am rechten Rand */
 body.breit { padding-top: 0; }
 body.breit #dock { width: 100%; max-width: none; height: var(--h); padding: 0 10px; gap: 12px; }
-body.breit #dock-hg { border-radius: 0; box-shadow: 0 -.5px 0 var(--rand); }
+body.breit #dock-hg { border-radius: 0; box-shadow: 0 -1px 0 var(--rand); }
 body.breit .trenner { display: none; }
 body.breit .zone.leer { display: flex; }
 body.breit #z-links { flex: 1 1 0; min-width: max-content; justify-content: flex-start; }
@@ -67,33 +69,30 @@ body.breit #z-rechts { flex: 1 1 0; min-width: max-content; justify-content: fle
 button {
   font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 8px;
   height: 28px; padding: 0 10px; cursor: pointer; white-space: nowrap;
-  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease;
 }
 button:hover { background: var(--hover); }
 button:disabled { opacity: .35; cursor: default; background: transparent; }
-button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
+button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
 .el { position: relative; flex: none; }
 .abbild { z-index: 1; }
 
-/* Symbol-Knöpfe (Einstellungen, Ein/Aus, Merken): Linien in Schriftfarbe */
+/* Symbole: Linien in Schriftfarbe, alle im selben 24er-Raster und gleicher Strichstärke */
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .symbol { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
 .symbol:hover { color: var(--fg); }
-.symbol svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.einst svg .zaehne { stroke-width: 2.6; stroke-linecap: butt; }
+.symbol svg { width: 18px; height: 18px; }
 
 /* Suche und Adresse der aktiven Kachel */
-.suche { min-width: 32px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.suche.mit-adresse { background: var(--flaeche); padding: 0 12px 0 11px; }
+.suche { min-width: 32px; padding: 0 9px; display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--dim); }
+.suche:hover { color: var(--fg); }
+.suche svg.ik { width: 16px; height: 16px; flex: none; stroke-width: 2; }
+.suche.mit-adresse { background: var(--flaeche); padding: 0 12px 0 10px; }
 .suche.mit-adresse:hover { background: var(--hover); }
 .adresse { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--fg); line-height: 16px; }
 .adresse:empty { display: none; }
 .adresse.unsicher { color: var(--warn); }
 .adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
-.lupe { flex: none; width: 12px; height: 12px; border: 2px solid var(--dim); border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
-.lupe::after {
-  content: ""; position: absolute; width: 2px; height: 5px; background: var(--dim);
-  right: -3px; bottom: -5px; transform: rotate(-45deg); border-radius: 1px;
-}
 
 /* Segment-Schalter: Aufteilungen und Desktops */
 .layouts, .desktops { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
@@ -106,27 +105,57 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .3
 .ikon { position: relative; display: block; width: 18px; height: 12px; margin: 0 auto; flex: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
-.layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--accent); }
+.layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
 /* Desktops: Symbol (belegte Felder voll, freie als Umriss) und Nummer */
 .desk { height: 24px; padding: 0 7px 0 6px; border-radius: 7px; color: var(--dim); display: flex; align-items: center; gap: 5px; }
 .desk .ikon { width: 16px; height: 11px; }
 .desk .ikon i.frei::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; opacity: .45; }
-.desk[aria-pressed="true"] .ikon i.voll::before { opacity: 1; background: var(--accent); }
+.desk[aria-pressed="true"] .ikon i.voll::before { opacity: 1; background: var(--akzent-leiste); }
 .desk .nr { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* Favoriten und Merken */
+/* Favoriten und Merken: Nummern schlicht in Schriftfarbe (Webseite gefüllt, Arbeitsraum als Umriss) */
 .favoriten { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
 .favs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .favs::-webkit-scrollbar { display: none; }
 .fav { display: flex; align-items: center; gap: 7px; max-width: 160px; flex: none; }
 .fav .nr {
-  flex: none; width: 18px; height: 18px; border-radius: 5px; background: #ff9f0a; color: #fff;
-  font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center;
+  flex: none; width: 18px; height: 18px; border-radius: 5px; background: var(--fg); color: var(--leiste);
+  font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
-.fav.raum .nr { background: #af52de; }
+.fav.raum .nr { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--fg); }
 .fav .t { overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
 .merken { width: 28px; flex: none; }
-.merken:not(:disabled):hover svg { fill: #ff9f0a; stroke: #ff9f0a; }
+.merken:not(:disabled):hover svg { fill: currentColor; }
+
+/* Gerätestatus: Netz, Bluetooth, Ton, Akku – in Schriftfarbe, Klick öffnet die Einstellungen */
+.stat { width: 30px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--fg); }
+.stat svg { width: 18px; height: 18px; }
+#netz svg { display: none; }
+#netz[data-art="wlan"] svg.wlan, #netz[data-art="lan"] svg.lan, #netz[data-art="keins"] svg.keins { display: block; }
+#netz .wlan .b0 { fill: currentColor; stroke: none; }
+#netz[data-staerke="1"] .wlan .b1, #netz[data-staerke="1"] .wlan .b2, #netz[data-staerke="1"] .wlan .b3,
+#netz[data-staerke="2"] .wlan .b2, #netz[data-staerke="2"] .wlan .b3,
+#netz[data-staerke="3"] .wlan .b3 { opacity: .3; }
+#netz[data-art="lan"][data-verbunden="0"] svg.lan { opacity: .45; }
+#netz[data-art="keins"] { color: var(--dim); }
+#netz .keins .dim { opacity: .4; }
+#bluetooth .punkt { display: none; fill: currentColor; stroke: none; }
+#bluetooth[data-verbunden="1"] .punkt { display: inline; }
+#bluetooth[data-an="0"] { color: var(--dim); }
+#bluetooth[data-an="0"] svg { opacity: .55; }
+#ton .aus { display: none; }
+#ton[data-stufe="0"] .w1, #ton[data-stufe="0"] .w2, #ton[data-stufe="1"] .w2 { display: none; }
+#ton[data-stumm="1"] .w1, #ton[data-stumm="1"] .w2 { display: none; }
+#ton[data-stumm="1"] .aus { display: inline; }
+#ton[data-stumm="1"] { color: var(--dim); }
+.akku { width: auto; gap: 4px; padding: 0 8px 0 6px; }
+.akku svg { width: 24px; height: 24px; stroke-width: 1.5; }
+.akku .fuellung { fill: currentColor; stroke: none; }
+.akku .blitz { display: none; stroke-width: 1.7; }
+.akku.laedt .blitz { display: inline; }
+.akku.laedt .fuellung { opacity: .35; }
+.akku.niedrig { color: var(--gefahr); }
+.akku-text { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; }
 
 /* Uhr: feste Ziffernbreite, damit nichts springt */
 .uhr { display: flex; align-items: baseline; gap: 7px; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default; }
@@ -138,12 +167,14 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .3
 .energie-menue {
   position: absolute; z-index: 2; top: -5px; bottom: -5px; right: calc(100% + 2px);
   display: flex; align-items: center; gap: 4px; padding: 0 5px; border-radius: 10px; background: var(--leiste);
-  box-shadow: -10px 0 12px -6px rgba(0, 0, 0, .18);
+  box-shadow: -10px 0 12px -6px rgba(0, 0, 0, .25);
 }
-.energie.nach-rechts .energie-menue { right: auto; left: calc(100% + 2px); box-shadow: 10px 0 12px -6px rgba(0, 0, 0, .18); }
+.energie.nach-rechts .energie-menue { right: auto; left: calc(100% + 2px); box-shadow: 10px 0 12px -6px rgba(0, 0, 0, .25); }
 body.breit .energie-menue { top: -12px; bottom: -12px; border-radius: 0; }
 .energie-menue button { background: var(--flaeche); }
 .energie-menue button:hover { background: var(--hover); }
+.energie-menue .sperren { display: flex; align-items: center; gap: 6px; padding: 0 11px 0 9px; }
+.energie-menue .sperren svg { width: 15px; height: 15px; }
 .energie-menue .ausschalten { color: var(--gefahr); }
 .energie-menue .ausschalten:hover { background: var(--gefahr); color: #fff; }
 .energie.offen .ein-aus { background: var(--flaeche); color: var(--gefahr); }
@@ -155,5 +186,5 @@ body.breit .energie-menue { top: -12px; bottom: -12px; border-radius: 0; }
 /* Sicherer Start (E3): Hinweis mit Knopf */
 .hinweis { display: flex; align-items: center; gap: 8px; padding-left: 4px; min-width: 0; flex: 0 1 auto; }
 .hinweis-text { color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; line-height: 16px; }
-.hinweis-laden { background: var(--accent); color: #fff; }
-.hinweis-laden:hover { background: var(--accent); filter: brightness(.92); }
+.hinweis-laden { background: var(--fg); color: var(--leiste); }
+.hinweis-laden:hover { background: var(--fg); opacity: .88; }

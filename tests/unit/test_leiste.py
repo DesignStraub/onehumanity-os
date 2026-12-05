@@ -19,18 +19,39 @@ class Rein(unittest.TestCase):
         w = L.wirksam()
         self.assertEqual([e["name"] for e in w["elemente"]], list(L.NAMEN))
         self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}, L.STANDARD_ORTE)
-        self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"]),
-                         ("#ffffff", "schwebend", True, False, True))
+        self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"], w["prozent"]),
+                         ("#000000", "schwebend", True, False, True, True))      # Standard: Schwarz
+        # Akku, Bluetooth, Ton, Netz rechts neben der Uhr; Anpassen links bei den Aufteilungen
+        rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "einstellungen", "energie"])
         self.assertEqual(L.wirksam({}), L.wirksam(None))
         self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
         for _t, f in L.FARBEN:
             self.assertRegex(f, L.FARBE_RE)
 
-    def test_fehlende_elemente_an_standardort_dahinter(self):
+    def test_fehlende_elemente_an_ihren_standardort(self):
         w = L.wirksam({"elemente": [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"}]})
-        self.assertEqual(w["elemente"][:3], [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"},
-                                             {"name": "suche", "ort": "links"}])
+        # suche vor energie (Nachfolger am selben Ort), desktops … hinter suche; rechts der Rest der Reihe nach
+        self.assertEqual(L.elemente_als_text(w["elemente"]),
+                         "suche:links,desktops:links,layouts:links,anpassen:links,energie:links,uhr:aus,"
+                         "favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
+
+    def test_neue_elemente_nach_einem_update(self):
+        # gespeichert mit einer früheren Version (ohne anpassen und Gerätesymbole)
+        alt = L.elemente_aus_text("suche:links,desktops:links,layouts:links,favoriten:mitte,uhr:rechts,"
+                                  "einstellungen:rechts,energie:rechts")
+        w = L.wirksam({"elemente": alt})
+        self.assertEqual(L.elemente_als_text(w["elemente"]),
+                         "suche:links,desktops:links,layouts:links,anpassen:links,favoriten:mitte,netz:rechts,"
+                         "bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,einstellungen:rechts,energie:rechts")
+        # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
+        w = L.wirksam({"elemente": [dict(e, ort="links") if e["name"] == "uhr" else e for e in alt]})
+        rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "einstellungen", "energie"])
+        # Elemente vom Nutzer ausgeblendet: bleiben aus
+        w = L.wirksam({"elemente": [{"name": "akku", "ort": "aus"}]})
+        self.assertIn({"name": "akku", "ort": "aus"}, w["elemente"])
 
     def test_wirksam_aendert_eingabe_nicht(self):
         g = {"elemente": [{"name": "uhr", "ort": "mitte"}], "farbe": "#000000"}
@@ -70,7 +91,7 @@ class Rein(unittest.TestCase):
         k = L.katalog()
         self.assertEqual([e["name"] for e in k["katalog"]], list(L.NAMEN))
         self.assertEqual(k["orte"], ["links", "mitte", "rechts", "aus"])
-        self.assertEqual(k["farben"][0], {"name": "#ffffff", "titel": "Weiß"})
+        self.assertEqual(k["farben"][:2], [{"name": "#000000", "titel": "Schwarz"}, {"name": "#ffffff", "titel": "Weiß"}])
 
 
 class Zeitzone(unittest.TestCase):
@@ -132,8 +153,9 @@ class MitEinstellungen(Base):
 
     def test_elemente(self):
         r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
-        self.assertEqual(r["elemente"][:3], [{"name": "energie", "ort": "links"}, {"name": "favoriten", "ort": "aus"},
-                                             {"name": "suche", "ort": "links"}])
+        self.assertTrue(L.elemente_als_text(r["elemente"]).startswith(
+            "suche:links,desktops:links,layouts:links,anpassen:links,energie:links,favoriten:aus,"))
+        self.assertIn({"name": "favoriten", "ort": "aus"}, r["elemente"])
         for bad in ({"elemente": "uhr:oben"}, {"elemente": "uhr"}, {"elemente": "uhr:links,uhr:aus"},
                     {"farbe": "rot"}, {"farbe": "#12345"}, {"form": "rund"}, {"datum": "ja"}, {}, {"x": 1}):
             with self.assertRaises(ApiError, msg=repr(bad)):

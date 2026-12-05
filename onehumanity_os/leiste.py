@@ -15,20 +15,27 @@ from __future__ import annotations
 import re
 
 FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
-# Elemente in Standard-Reihenfolge: (Name, Titel)
+# Elemente in Standard-Reihenfolge: (Name, Titel). Jedes ist optional (Ort "aus"); alles, was sie zeigen
+# oder auslösen, geht auch über die Suche und die Einstellungs-Kachel. Gerätesymbole (netz, bluetooth, ton,
+# akku) erscheinen nur, wenn es das Gerät gibt (geraete.py); ein Klick öffnet den passenden Bereich der
+# Einstellungen.
 ELEMENTE = [("suche", "Suche und Adresse"), ("desktops", "Desktops"), ("layouts", "Aufteilungen"),
-            ("favoriten", "Favoriten"), ("uhr", "Uhr"), ("einstellungen", "Einstellungen"),
-            ("energie", "Ein/Aus")]
+            ("anpassen", "Aufteilung anpassen"), ("favoriten", "Favoriten"), ("netz", "Netzwerk"),
+            ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
+            ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
-FARBEN = [("Weiß", "#ffffff"), ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"),
-          ("Himmel", "#e2ecf6"), ("Flieder", "#ece7f6"), ("Graphit", "#3a3a3c"), ("Nacht", "#1c1c1e")]
-STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "favoriten": "mitte",
+FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
+          ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
+STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "anpassen": "links",
+                 "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts", "akku": "rechts",
                  "uhr": "rechts", "einstellungen": "rechts", "energie": "rechts"}
-STANDARD = {"farbe": "#ffffff", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True}
-SCHALTER = ("datum", "sekunden", "animationen")
+# prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol
+STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
+            "prozent": True}
+SCHALTER = ("datum", "sekunden", "animationen", "prozent")
 SCHLUESSEL = tuple(STANDARD) + ("elemente",)
 MAX_TEXT = 300                  # Länge der Textform von "elemente" (onectl, Befehl leiste.setzen)
 
@@ -83,15 +90,38 @@ def pruefe(obj):
     return aus
 
 
+def _stelle(liste, name):
+    for i, e in enumerate(liste):
+        if e["name"] == name:
+            return i
+    return None
+
+
 def wirksam(gespeichert=None):
     """Vollständige Einstellung aus Standard und (geprüften) gespeicherten Werten. Elemente: gespeicherte
-    Reihenfolge, fehlende (z. B. in einer späteren Version neu hinzugekommene) an ihrem Standardort dahinter."""
+    Reihenfolge. Fehlende (z. B. in einer späteren Version neu hinzugekommene) kommen an ihren Standardort:
+    hinter ihren nächsten Vorgänger der Standard-Reihenfolge an diesem Ort, sonst vor den nächsten Nachfolger,
+    sonst ans Ende. So landen neue Gerätesymbole links neben der Uhr und nicht hinter Ein/Aus."""
     gespeichert = gespeichert or {}
     w = dict(STANDARD)
     w.update({k: v for k, v in gespeichert.items() if k != "elemente"})
     liste = [dict(e) for e in gespeichert.get("elemente", [])]
-    da = {e["name"] for e in liste}
-    liste += [{"name": n, "ort": STANDARD_ORTE[n]} for n in NAMEN if n not in da]
+    for i, n in enumerate(NAMEN):
+        if _stelle(liste, n) is not None:
+            continue
+        ort, pos = STANDARD_ORTE[n], None
+        for v in reversed(NAMEN[:i]):
+            j = _stelle(liste, v)
+            if j is not None and liste[j]["ort"] == ort:
+                pos = j + 1
+                break
+        if pos is None:
+            for v in NAMEN[i + 1:]:
+                j = _stelle(liste, v)
+                if j is not None and liste[j]["ort"] == ort:
+                    pos = j
+                    break
+        liste.insert(len(liste) if pos is None else pos, {"name": n, "ort": ort})
     w["elemente"] = liste
     return w
 

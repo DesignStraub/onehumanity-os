@@ -26,7 +26,9 @@ W, H = 1280, 800
 MITTE_Y = H - 26                # Mitte der Leiste (Fenster 52 px hoch) = Mitte der Form "breit"
 DOCK_Y = H - 52 + 4 + 19        # Mitte der Form "schwebend" (4 px Luft oben, 38 px hoch)
 WEISS = (255, 255, 255)
-STANDARD_BG = "#e8e8ed"
+GRAU_BG = "#e8e8ed"              # Hintergrund, falls eingestellt Weiß ist (die Leiste wird weiß gefunden)
+# Standard der Leiste ist Schwarz auf schwarzem Grund. Für die Pixelprüfungen färbt der Test sie weiß.
+ELEMENTE = 12
 
 
 def zeiger(art, x, y):
@@ -97,7 +99,7 @@ def einstellungen_token():
         with open("/proc/%s/cmdline" % pid, "rb") as f:
             for a in f.read().split(b"\0"):
                 if b"/einstellungen#token=" in a:
-                    return a.split(b"#token=", 1)[1].decode()
+                    return a.split(b"#token=", 1)[1].split(b"&", 1)[0].decode()
     return None
 
 
@@ -121,7 +123,7 @@ def main():
     ctl("befehl", "leiste.zuruecksetzen")
     bg_alt = state()["darstellung"]["bg"]
     if hex_rgb(bg_alt) == WEISS:                  # die Leiste wird über ihre weiße Fläche gefunden
-        ctl("befehl", "darstellung.setzen", "hintergrund=" + STANDARD_BG)
+        ctl("befehl", "darstellung.setzen", "hintergrund=" + GRAU_BG)
     try:
         pruefen()
     finally:
@@ -131,11 +133,20 @@ def main():
     finish()
 
 
+def weisse_leiste():
+    rc, r = ctl("befehl", "leiste.setzen", "farbe=#ffffff")
+    check("Leiste für die Pixelprüfung weiß", rc == 0 and wait_until(
+        lambda: (state().get("leiste") or {}).get("farbe") == "#ffffff", 5), r)
+    time.sleep(0.6)
+
+
 def pruefen():
     s = state()
     lei = s.get("leiste") or {}
-    check("Zustand: Leiste mit Standard (schwebend, 7 Elemente)",
-          lei.get("form") == "schwebend" and len(lei.get("elemente", [])) == 7, lei)
+    check("Zustand: Leiste mit Standard (schwarz, schwebend, %d Elemente)" % ELEMENTE,
+          lei.get("farbe") == "#000000" and lei.get("form") == "schwebend"
+          and len(lei.get("elemente", [])) == ELEMENTE, lei)
+    weisse_leiste()
     check("Zustand: Zeitzone für die Uhr", isinstance((s.get("uhr") or {}).get("zeitzone"), str), s.get("uhr"))
 
     # --- Desktops -------------------------------------------------------------
@@ -193,7 +204,9 @@ def pruefen():
     if rechts is not None:
         knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
         streifen = (rechts - 300, knopf - 16)
-        links_vorher = [p(x, DOCK_Y) for x in range(0, rechts - 300)]
+        # Das Menü (Sperren, Neu starten, Ausschalten) legt sich über die rechten ~330 px der Leiste
+        frei = rechts - 400
+        links_vorher = [p(x, DOCK_Y) for x in range(0, frei)]
         check("vorher kein rotes „Ausschalten“", rote_pixel(p, *streifen) == 0, rote_pixel(p, *streifen))
         zeiger("klick", knopf, DOCK_Y)
         time.sleep(0.7)
@@ -201,7 +214,7 @@ def pruefen():
         check("Ein/Aus: Menü mit „Ausschalten“ (rot) neben dem Knopf", rote_pixel(p2, *streifen) > 15,
               rote_pixel(p2, *streifen))
         check("Ein/Aus: links davon hat sich nichts verschoben",
-              [p2(x, DOCK_Y) for x in range(0, rechts - 300)] == links_vorher)
+              [p2(x, DOCK_Y) for x in range(0, frei)] == links_vorher)
         screenshot("g1-ein-aus")
         time.sleep(8.6)
         check("Ein/Aus: Menü schließt nach 8 s von selbst", rote_pixel(bild(), *streifen) == 0)
@@ -216,7 +229,8 @@ def pruefen():
           bild()(3, MITTE_Y))
     time.sleep(0.5)
     screenshot("g1-leiste-breit")
-    rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:aus,einstellungen:aus,energie:aus")
+    rc, r = ctl("befehl", "leiste.setzen",
+                "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,einstellungen:aus,energie:aus")
     check("Elemente ausblenden: rechts bleibt die Leiste leer", rc == 0 and wait_until(
         lambda: (lambda q: all(q(x, MITTE_Y) == dunkel for x in range(W - 240, W - 3)))(bild()), 5), r)
     rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:oben")
@@ -233,7 +247,7 @@ def pruefen():
     check("Such-Seite darf leiste.setzen nicht (403)", st == 403, (st, r))
     st, r = befehl_mit(tok, "leiste.zuruecksetzen", {})
     check("leiste.zuruecksetzen", st == 200 and r["ergebnis"]["form"] == "schwebend"
-          and len([e for e in r["ergebnis"]["elemente"] if e["ort"] != "aus"]) == 7, (st, r))
+          and len([e for e in r["ergebnis"]["elemente"] if e["ort"] != "aus"]) == ELEMENTE, (st, r))
     time.sleep(1.5)
     screenshot("g1-einstellungen-leiste")
 
@@ -241,7 +255,7 @@ def pruefen():
     for t in einstellungs_kacheln():
         ctl("close", t)
     wait_until(lambda: not einstellungs_kacheln(), 10)
-    time.sleep(0.8)
+    weisse_leiste()
     p = bild()
     links = next((x for x in range(0, W // 2) if p(x, DOCK_Y) == WEISS), None)
     check("linker Rand der Leiste gefunden", links is not None)
