@@ -225,10 +225,44 @@ class KachelStartTest(Basis):
                 p.start()
         self.assertEqual(gestartet, [])
 
-    def test_stop_toetet_die_ganze_cgroup(self):
+    def test_reste_in_der_cgroup_beendet_reap(self):
+        # killpg erreicht nicht, was außerhalb der Prozessgruppe läuft (WebKit über bwrap). Lebt nach dem Ende von
+        # cog noch etwas in der cgroup der Kachel, beendet _reap es nach der Frist mit cgroup.kill; erst danach wird
+        # das Profil gelöscht.
+        fristen = []
+
+        def leer_warten(gruppe, timeout, takt=0.05):
+            fristen.append(timeout)
+            return len(fristen) > 1                          # erst nach cgroup.kill leer
+
+        beim_entfernen = []
+        with mock.patch.object(KachelGruppe, "leer_warten", leer_warten), \
+                mock.patch.object(KachelGruppe, "toeten") as toeten:
+            _p, args, profil = self.starten("tile-t1", self.web, beim_entfernen=beim_entfernen)
+        toeten.assert_called_once_with()
+        self.assertEqual(fristen, [3.0, 2.0])
+        self.assertEqual(beim_entfernen, [True])
+        self.assertFalse(os.path.exists(args[5]))
+        self.assertFalse(os.path.exists(profil))
+
+    def test_stop_toetet_nach_dem_ende_nichts_sofort(self):
+        # Endet cog, kehrt stop() zurück: Die übrigen Prozesse der Kachel bekommen ihre Frist in _reap (WebKit
+        # schreibt noch fertig), statt gleich SIGKILL.
         p, _args, _profil = self.starten("tile-t1", self.web)
         p.proc = mock.Mock(pid=4242)
         p.proc.wait.return_value = 0
+        with mock.patch.object(tiles.os, "killpg") as killpg, mock.patch.object(KachelGruppe, "toeten") as toeten:
+            p.stop()
+            self.assertTrue(warte_bis(lambda: p.proc.wait.called))
+            time.sleep(0.1)
+        self.assertEqual(killpg.call_args_list, [mock.call(4242, tiles.signal.SIGTERM)])
+        toeten.assert_not_called()
+
+    def test_stop_cog_haengt_toetet_die_ganze_cgroup(self):
+        # cog lebt auch nach SIGKILL noch (hängt im Kernel): dann wenigstens alle übrigen Prozesse der Kachel
+        p, _args, _profil = self.starten("tile-t1", self.web)
+        p.proc = mock.Mock(pid=4242)
+        p.proc.wait.side_effect = subprocess.TimeoutExpired("cog", 0)
         with mock.patch.object(tiles.os, "killpg"), mock.patch.object(KachelGruppe, "toeten") as toeten:
             p.stop()
             self.assertTrue(warte_bis(lambda: toeten.called))

@@ -1,9 +1,16 @@
 """Webview-Prozesse (Kacheln und Shell): je ein eigener Prozess mit eigenem
 Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste.
 Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordner je Website), und eine
-installierte App hat ihren Datenordner auf der Platte (meine_apps: XDG_DATA_HOME = app-daten/<kennung>)."""
+installierte App hat ihren Datenordner auf der Platte (meine_apps: XDG_DATA_HOME = app-daten/<kennung>).
+
+Ende einer Kachel: cog startet eine eigene Prozessgruppe (start_new_session), in der auch die Kinder von WebKit
+laufen (Netz-Prozess, bwrap, Web-Prozess; in der VM geprüft). Sie enden erst einige Millisekunden nach cog und
+können so lange noch ins Profil schreiben. Deshalb wird das Profil erst gelöscht, wenn die ganze Gruppe weg ist,
+bei Web-Kacheln auch ihre cgroup (S2: erfasst auch Prozesse außerhalb der Gruppe); was dann noch bleibt, meldet
+das Log."""
 from __future__ import annotations
 
+import errno
 import logging
 import os
 import re
@@ -12,6 +19,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
@@ -25,6 +33,9 @@ log = logging.getLogger("onehumanity_os.tiles")
 WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
 CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
 MAX_LINE = 8192
+# Prozessgruppen nur für echte Kindprozesse: beim Import festgehalten, damit ein Ersatz für Popen (Unit-Tests) nie
+# dazu führt, dass eine fremde Prozessgruppe mit derselben Nummer ein Signal bekommt.
+_POPEN = subprocess.Popen
 
 # cog meldet jeden Ladeschritt auf stderr (core/cog-webkit-utils.c,
 # cog_handle_web_view_load_changed): "<URI> Loading..." beim Festschreiben der
@@ -53,7 +64,60 @@ def parse_load_line(line):
     return m.group(1) if m else None
 
 
+def gruppe_lebt(pgid):
+    """Gibt es in der Prozessgruppe noch einen Prozess (auch einen noch nicht abgeholten Zombie)?"""
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:      # es gibt sie, nur nicht mit unseren Rechten: zählt als belegt
+        return True
+
+
+def gruppe_warten(pgid, timeout, takt=0.01):
+    """Wartet höchstens timeout Sekunden, bis die Prozessgruppe leer ist. True = leer."""
+    ende = time.monotonic() + timeout
+    while gruppe_lebt(pgid):
+        if time.monotonic() >= ende:
+            return False
+        time.sleep(takt)
+    return True
+
+
+def ordner_loeschen(pfad, versuche=5, pause=0.05):
+    """Löscht einen Ordner samt Inhalt. Legt ein Prozess gerade noch etwas darin an (rmdir scheitert dann mit
+    ENOTEMPTY, rmtree übergeht das), wird es mit wachsender Pause wiederholt. True = der Ordner ist weg."""
+    for i in range(versuche):
+        shutil.rmtree(pfad, ignore_errors=True)
+        if not os.path.lexists(pfad):
+            return True
+        if i + 1 < versuche:
+            time.sleep(pause * (i + 1))
+    return False
+
+
+def _reste(pfad, grenze=1000):
+    """Was von einem nicht gelöschten Ordner übrig ist: Zahl der Einträge (höchstens grenze) und die Namen der ersten
+    Ebene. Im Profil sind das feste Namen (data, cache, tmp, …), also keine Website-Namen im Log."""
+    try:
+        oben = sorted(os.listdir(pfad))
+    except OSError:
+        return 0, []
+    n = 0
+    for _wurzel, ordner, dateien in os.walk(pfad):
+        n += len(ordner) + len(dateien)
+        if n >= grenze:
+            break
+    return n, oben
+
+
 class WebviewProcess:
+    # Nach dem Ende von cog: so lange dürfen seine Kinder (WebKit) von selbst enden (gemessen: 5–25 ms), dann
+    # SIGKILL an die Gruppe und noch einmal so lange warten. Erst danach wird das Profil gelöscht.
+    GRUPPE_FREI_S = 2.0
+    GRUPPE_KILL_S = 3.0
+
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
                  cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None):
         self.key = key
@@ -79,15 +143,21 @@ class WebviewProcess:
         self.on_exit = on_exit
         self.proc = None
         self.stopping = False
+        self._gruppe = None         # Prozessgruppe von cog (= seine PID), nur bei einem echten Kindprozess
+        self._profil_id = None      # (Gerät, Inode) des eigenen Profils: ein neuerer Prozess legt es neu an
+        self.fertig = threading.Event()   # Prozess samt Gruppe beendet, Profil gelöscht (oder gemeldet)
 
     @property
     def pid(self):
         return self.proc.pid if self.proc else None
 
     def start(self):
-        if os.path.exists(self.profile):
-            shutil.rmtree(self.profile)
+        # Ein altes Profil mit demselben Schlüssel weg (wiederholt, falls ein alter Prozess noch hineinschreibt)
+        if not ordner_loeschen(self.profile):
+            raise OSError(errno.ENOTEMPTY, "altes Profil lässt sich nicht löschen", self.profile)
         os.makedirs(self.profile, mode=0o700)
+        st = os.lstat(self.profile)
+        self._profil_id = (st.st_dev, st.st_ino)
         for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
         self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
@@ -143,6 +213,8 @@ class WebviewProcess:
             if self.gruppe is not None:
                 self.gruppe.entfernen(warten=0.0)
             raise
+        # start_new_session: cog führt eine eigene Prozessgruppe (Nummer = seine PID); seine Kinder erben sie
+        self._gruppe = self.proc.pid if isinstance(self.proc, _POPEN) else None
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
@@ -170,23 +242,59 @@ class WebviewProcess:
 
     def _reap(self):
         self.proc.wait()
-        if self.gruppe is not None:
-            # Erst wenn kein Prozess der Kachel mehr lebt (auch WebKit-Kinder in eigener Sitzung), ist das Profil frei
-            self.gruppe.entfernen()
-        shutil.rmtree(self.profile, ignore_errors=True)
-        self._cache_frei()
+        try:
+            # Erst wenn kein Prozess der Kachel mehr lebt, schreibt niemand mehr ins Profil oder in den Cache-Ordner:
+            # die Prozessgruppe von cog und bei Web-Kacheln ihre cgroup (S2; auch WebKit-Kinder in eigener Sitzung).
+            self._gruppe_beenden()
+            if self.gruppe is not None:
+                self.gruppe.entfernen()
+            self._profil_loeschen()
+            self._cache_frei()
+        except Exception:  # Aufräumen darf das Melden des Endes nie verhindern
+            log.exception("Kachel %s: Aufräumen nach dem Ende fehlgeschlagen", self.key)
+        finally:
+            self.fertig.set()
         if self.on_exit:
             self.on_exit(self)
 
+    def _gruppe_beenden(self):
+        """Nach dem Ende von cog: warten, bis auch seine Kinder weg sind; Reste mit SIGKILL beenden. True = leer."""
+        pgid = self._gruppe
+        if pgid is None or gruppe_warten(pgid, self.GRUPPE_FREI_S):
+            return True
+        log.warning("Kachel %s: Prozesse leben %.1f s nach dem Ende von cog weiter – SIGKILL an die Gruppe",
+                    self.key, self.GRUPPE_FREI_S)
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except OSError:
+            pass
+        if gruppe_warten(pgid, self.GRUPPE_KILL_S):
+            return True
+        log.warning("Kachel %s: Prozessgruppe %d auch nach SIGKILL nicht leer", self.key, pgid)
+        return False
+
+    def _profil_loeschen(self):
+        """Profil löschen, solange es noch das eigene ist: Ein neuer Prozess mit demselben Schlüssel legt es neu an,
+        dessen Profil bleibt. Was sich nicht löschen lässt, steht im Log. True = gelöscht (oder nicht mehr unseres)."""
+        try:
+            st = os.lstat(self.profile)
+        except FileNotFoundError:
+            return True
+        if (st.st_dev, st.st_ino) != self._profil_id:
+            return True
+        if ordner_loeschen(self.profile):
+            return True
+        n, oben = _reste(self.profile)
+        log.warning("Kachel %s: Profil %s nicht gelöscht – %d Einträge übrig (in: %s)", self.key, self.profile, n,
+                    ", ".join(oben) or "-")
+        return False
+
     def warten(self, timeout):
-        """Wartet höchstens timeout Sekunden auf das Ende des Prozesses. True = beendet."""
+        """Wartet höchstens timeout Sekunden, bis der Prozess samt seinen Kindern beendet und das Profil aufgeräumt
+        ist. True = fertig."""
         if self.proc is None:
             return True
-        try:
-            self.proc.wait(timeout)
-            return True
-        except subprocess.TimeoutExpired:
-            return False
+        return self.fertig.wait(timeout)
 
     def _cache_frei(self):
         if self.cache is not None and self.cache_dir:
@@ -205,10 +313,11 @@ class WebviewProcess:
             self.gruppe.drosseln(False)
 
     def stop(self, polite=0.0, grace=3.0):
-        """Beendet den Prozess samt Kindern. Nicht blockierend.
+        """Beendet den Prozess samt Kindern. Nicht blockierend (warten() wartet auf das Ende).
 
         polite: so lange auf selbstständiges Beenden warten (nach einer
         Schließ-Anfrage über den Compositor), dann SIGTERM, dann SIGKILL.
+        Kinder, die cog überleben, beendet _reap (erst nach einer Frist, damit WebKit fertig schreiben kann).
         """
         self.stopping = True
         self._auftauen()
@@ -227,14 +336,11 @@ class WebviewProcess:
                         return
                 try:
                     self.proc.wait(wait)
-                    break
+                    return
                 except subprocess.TimeoutExpired:
                     pass
-            # Übrig gebliebene Kindprozesse der Gruppe (falls vorhanden) beenden.
-            try:
-                os.killpg(pgid, signal.SIGKILL)
-            except OSError:
-                pass
+            # cog lebt auch nach SIGKILL noch (hängt im Kernel): wenigstens die übrigen Prozesse der Kachel beenden.
+            # Nach einem normalen Ende macht das _reap, erst nach einer Frist (WebKit schreibt noch fertig).
             if self.gruppe is not None:
                 self.gruppe.toeten()        # auch, was außerhalb der Prozessgruppe läuft (WebKit über bwrap)
 
