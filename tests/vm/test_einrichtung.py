@@ -2,8 +2,9 @@
 """Schritt 10: Einrichtung beim ersten Start. Als root in der VM (Profil dev), Headless-Sitzung, echte Tasten über
 wtype.
 
-Ablauf: Merker löschen und neu starten (Testschalter OHNE_LAN als Drop-in: der WLAN-Schritt erscheint auch hier,
-die VM hat kein WLAN-Gerät). Geprüft von außen (Sway-Baum, CLI, HTTP, Dateien, timedatectl):
+Ablauf: Merker und gewählte Tastatur löschen (wie beim ersten Start) und neu starten (Testschalter OHNE_LAN als
+Drop-in: der WLAN-Schritt erscheint auch hier, die VM hat kein WLAN-Gerät). Geprüft von außen (Sway-Baum, CLI, HTTP,
+Dateien, timedatectl):
 - Nur die Einrichtungs-Seite ist sichtbar (ganze Ausgabe, Fokus); Leiste und eine wiederhergestellte Kachel liegen
   im Scratchpad. Ihre Rolle liest nur den eigenen Zustand; andere Befehle 403, alle anderen Seiten und die CLI 423.
 - Uhrzeit ohne eigenen Schritt: Die Seite holt sie beim ersten Start einmal aus dem Netz (timesyncd).
@@ -25,8 +26,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, TEST, check, clear_zuletzt, ctl, finish, http, info,  # noqa: E402
-                 restart_service, screenshot, sh, shell_pids, shell_token, start_probe_server, state, swaymsg,
-                 tasten, tiles, wait_until, window_of_tile, windows)
+                 restart_service, screenshot, sh, shell_pids, shell_token, start_probe_server, state, stop_service,
+                 swaymsg, tasten, tiles, wait_until, window_of_tile, windows)
 
 MERKER = os.path.join(STATE_DIR, "einrichtung.json")
 EINST = os.path.join(STATE_DIR, "einstellungen.json")
@@ -148,6 +149,18 @@ def sync_stand():
     return os.stat(SYNCHRON).st_mtime if os.path.exists(SYNCHRON) else None
 
 
+def tastatur_weg():
+    """Wie beim ersten Start: keine Tastatur gewählt (Sway nimmt dann us). Dafür den Dienst anhalten; die Datei
+    schreibt one selbst (umask 077, atomar), root fasst sie nicht an."""
+    stop_service()
+    e = lesen(EINST)
+    if not e or "tastatur" not in e:
+        return
+    sh(["runuser", "-u", "one", "--", "python3", "-c",
+        "import json, os, sys; p = sys.argv[1]; e = json.load(open(p)); e.pop('tastatur', None); os.umask(0o077); "
+        "f = open(p + '.neu', 'w'); json.dump(e, f); f.close(); os.replace(p + '.neu', p)", EINST], check_rc=True)
+
+
 # --- Ablauf ------------------------------------------------------------------------------------------------
 def ablauf(alt):
     # 1. Eine Kachel offen, dann Merker weg und neu starten (die Kachel kommt aus zuletzt.json zurück)
@@ -158,6 +171,7 @@ def ablauf(alt):
                      10))
     dropin(True)
     merker_weg()
+    tastatur_weg()
     sync_vorher = sync_stand()
     restart_service(keep_state=True, wait_shell=False)
     pid = wait_until(einr_pid, 30)
@@ -338,6 +352,8 @@ def aufraeumen(alt):
         sh(["runuser", "-u", "one", "--", "sh", "-c",
             'umask 077; printf "%s" \'{"version": 1, "fertig": true}\' > "$1.neu" && mv -f "$1.neu" "$1"',
             "sh", MERKER])
+    if not alt["tastatur"]:
+        tastatur_weg()                                      # wie vorher: keine Tastatur gewählt
     clear_zuletzt()
     restart_service()
     e = lesen(EINST) or {}
