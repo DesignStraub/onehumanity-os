@@ -52,7 +52,7 @@ Voraussetzung: `brew install qemu` (die einzige Host-Installation).
 
 ```bash
 make test        # Unit-Tests, ohne VM
-make vm-show     # VM mit sichtbarem Fenster: Oberfläche startet auf tty1
+make vm-show     # VM sichtbar als Vollbild in Full HD (VM_VOLLBILD=off: im Fenster), Oberfläche auf tty1
 make vm-up       # dasselbe ohne Fenster
 make vm-test     # alle VM-Tests im Profil dev (M1–M7, E1–E5, F3–F6, G1, G2 …), Screenshots nach artifacts/
 make vm-test-user  # frische VM im Profil user (ohne SSH) bauen und von außen prüfen

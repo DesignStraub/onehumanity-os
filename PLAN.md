@@ -93,7 +93,7 @@ Jeder Meilenstein endet mit: Tests laufen lassen, kurze Meldung (geht / geht nic
 
 **M7 – Autostart, sichtbarer Start, Doku**
 - systemd-Unit startet Sway auf tty1 als `one` (mit `PAMName=login`, `TTYPath=/dev/tty1`) – ohne Display-Manager. Ergebnis M7: logind reichte (PAM-Sitzung). Seit E2 seatd ohne PAM, siehe `docs/packages.md`.
-- `make vm-show`: QEMU mit Fenster (cocoa) zum selbst Bedienen.
+- `make vm-show`: QEMU sichtbar (cocoa) zum selbst Bedienen; seit 5.12. als Vollbild in Full HD (`VM_VOLLBILD=off`: im Fenster).
 - Messungen: RAM nach Start (0 / 1 / 4 Kacheln), Paketanzahl, Startzeit bis Shell (`systemd-analyze` + Zeitstempel des ersten Shell-Aufrufs an die API).
 - `README.md`, `docs/security.md` (Angriffsflächen, offene Punkte).
 
@@ -345,7 +345,7 @@ Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Up
 | Web-Apps aus GitHub lokal installieren (App-Store) | ▶ in Arbeit (du hast „App-Store zuerst“ gewählt), Plan in Abschnitt 3c | – |
 | Nebenbei: Traceback beim Herunterfahren (System-Ebene und Sway enden zugleich) | ✅ behoben (cbb6a80) | 4 Unit-Tests |
 
-**Bekannt (nur im sichtbaren QEMU-Fenster):** Auf einem Retina-Mac meldet QEMU die Fenstergröße in Punkten statt in Pixeln. Die VM läuft im Fenster deshalb mit 640 × 400 statt 1280 × 800 (`/sys/class/drm/card0-Virtual-1/modes`: 640x400 bevorzugt). Ein Neustart im Fenster bleibt dann in der UEFI-Firmware hängen (edk2: `ASSERT GraphicsConsoleDxe … MaxColumns >= 80 && MaxRows >= 25`); Abhilfe: Fenster schließen und `make vm-show` neu. Ohne Fenster (alle Tests) läuft die VM mit 1280 × 800. Kein Fehler des Systems; Abhilfe in `vm/qemu-up.sh` offen.
+**Seit 5.12.:** `make vm-show` startet als Vollbild mit 1920 × 1080. Geprüft auf einem Full-HD-Bildschirm: bevorzugter Modus in der VM 1920x1080, Bildschirmfoto 1920 × 1080, Sitzung läuft. Auf einem Retina-Bildschirm bekäme die VM im Vollbild vermutlich die Bildschirmgröße in Punkten (ungetestet). Ohne Fenster (Tests) bleibt es bei 1280 × 800. **Bekannt (nur im sichtbaren QEMU-Fenster, vor dem 5.12.):** Auf einem Retina-Mac meldet QEMU die Fenstergröße in Punkten statt in Pixeln. Die VM läuft im Fenster deshalb mit 640 × 400 statt 1280 × 800 (`/sys/class/drm/card0-Virtual-1/modes`: 640x400 bevorzugt). Ein Neustart im Fenster bleibt dann in der UEFI-Firmware hängen (edk2: `ASSERT GraphicsConsoleDxe … MaxColumns >= 80 && MaxRows >= 25`); Abhilfe: Fenster schließen und `make vm-show` neu. Ohne Fenster (alle Tests) läuft die VM mit 1280 × 800. Kein Fehler des Systems; Abhilfe in `vm/qemu-up.sh` offen.
 
 ## 3f. Ergänzung Stromsparen (Auftrag: `docs/auftrag/stromsparen.md`)
 

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Startet die VM mit QEMU + HVF. Netz: nur User-NAT, SSH-Weiterleitung nur auf 127.0.0.1.
 #   DISPLAY_MODE=none  (Standard) – im Hintergrund, serielle Konsole in build/vm/serial.log
-#   DISPLAY_MODE=cocoa – sichtbares Fenster (für M7)
+#   DISPLAY_MODE=cocoa – sichtbar, als Vollbild in Full HD (VM_VOLLBILD=off: im Fenster;
+#                        VM_XRES/VM_YRES für einen anderen Bildschirm)
 set -euo pipefail
 
 OUT="${OUT:-build/vm}"
@@ -10,6 +11,16 @@ VM_MEM="${VM_MEM:-4096}"
 VM_CPUS="${VM_CPUS:-4}"
 DISK_SIZE="${DISK_SIZE:-8G}"
 DISPLAY_MODE="${DISPLAY_MODE:-none}"
+VM_VOLLBILD="${VM_VOLLBILD:-on}"
+
+# Auflösung: Ohne Fenster (alle Tests) 1280 × 800 – darauf beruhen Koordinaten und Bildschirmfotos der
+# VM-Tests. Sichtbar Full HD. Im Fenster übernimmt QEMU die Fenstergröße als Auflösung (auf Retina-Bildschirmen
+# in Punkten, siehe PLAN.md 3e); im Vollbild ist das der ganze Bildschirm, bei 1920 × 1080 also Full HD.
+if [ "$DISPLAY_MODE" = "cocoa" ]; then
+  GPU="virtio-gpu-pci,xres=${VM_XRES:-1920},yres=${VM_YRES:-1080}"
+else
+  GPU="virtio-gpu-pci,xres=1280,yres=800"
+fi
 
 QEMU_SHARE="$(brew --prefix qemu)/share/qemu"
 CODE_FD="${QEMU_SHARE}/edk2-aarch64-code.fd"
@@ -42,7 +53,7 @@ ARGS=(
   -device virtio-net-pci,netdev=n0
   -device virtio-rng-pci
   # Grafik und Eingabe auch ohne Fenster: so läuft die echte tty1-Sitzung (DRM) auch im Test.
-  -device virtio-gpu-pci,xres=1280,yres=800
+  -device "$GPU"
   -device qemu-xhci -device usb-kbd -device usb-tablet
   # F5: stumme Soundkarte (kein Ton auf dem Host), damit der Einstellungs-Dienst ALSA in der VM prüfen kann
   -audiodev none,id=snd0 -device intel-hda -device hda-output,audiodev=snd0
@@ -52,7 +63,7 @@ ARGS=(
 )
 
 if [ "$DISPLAY_MODE" = "cocoa" ]; then
-  ARGS+=(-display cocoa,zoom-to-fit=on -serial "file:${OUT}/serial.log" -monitor none)
+  ARGS+=(-display "cocoa,zoom-to-fit=on,full-screen=${VM_VOLLBILD}" -serial "file:${OUT}/serial.log" -monitor none)
   # Ausgabe in eine Datei: sonst hält QEMU die Pipe des Aufrufers (make, tail) offen.
   qemu-system-aarch64 "${ARGS[@]}" </dev/null >"${OUT}/qemu.log" 2>&1 &
   disown
