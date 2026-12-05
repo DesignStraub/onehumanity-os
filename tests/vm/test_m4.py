@@ -212,8 +212,13 @@ def main():
     check("Web-Inhalte laufen in bwrap", "bwrap" in out and "WPEWebProcess" in out)
     fstype = sh(["stat", "-f", "-c", "%T", RT + "/profiles"])[1].strip()
     check("Profile liegen auf tmpfs (%s)" % fstype, fstype == "tmpfs")
-    rc, out, _ = sh(["sh", "-c", "find /home/one -mindepth 1 -newer /var/tmp/onehumanity-os-m4-start -not -path '/home/one/.local/state/onehumanity-os*' 2>/dev/null | head -5"])
-    check("nichts im Home geschrieben (außer im Zustandsverzeichnis)", not out.strip(), out)
+    # Seit Schritt 6 schreibt nur noch der Browser-Cache der Web-Kacheln nach ~/.cache/onehumanity-os/web
+    # (je Website ein Ordner); alles andere im Home bleibt tabu.
+    rc, out, _ = sh(["sh", "-c", "find /home/one -mindepth 1 -newer /var/tmp/onehumanity-os-m4-start"
+                     " -not -path '/home/one/.local/state/onehumanity-os*' -not -path '/home/one/.cache/onehumanity-os/web/*'"
+                     " -not -path /home/one/.cache -not -path /home/one/.cache/onehumanity-os"
+                     " -not -path /home/one/.cache/onehumanity-os/web 2>/dev/null | head -5"])
+    check("nichts im Home geschrieben (außer Zustandsverzeichnis und Browser-Cache)", not out.strip(), out)
 
     # Fremde Fenster werden nicht geduldet
     sh(["systemd-run", "--quiet", "--uid=one", "--unit=onehumanity-os-fremd", "-p", "PrivateTmp=yes",
