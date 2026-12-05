@@ -348,10 +348,10 @@ def navigation_pruefen():
     for app, ziel, gesperrt in WEG:
         ctl("befehl", "app.oeffnen", app)
         zeile = wait_until(lambda: ladefehler(app, ziel), 20)
-        info("%s: %s" % (app, zeile.split("Page load error", 1)[1].lstrip(": ") if zeile else "kein Ladefehler"))
+        info("%s: %s" % (app, zeile.lstrip(": ").splitlines()[0] if zeile else "kein Ladefehler"))
         if gesperrt:
             check("%s: Navigation nach %s vom Inhaltsfilter gesperrt" % (app, ziel.split("?")[0]),
-                  zeile and "blocked by a content blocker" in zeile, zeile)
+                  zeile and "content blocker" in zeile, zeile)
         else:
             check("%s: Navigation zur Domain aus dem Manifest nicht gesperrt (Netzfehler ist hier egal)" % app,
                   zeile and "content blocker" not in zeile, zeile)
@@ -366,20 +366,34 @@ def navigation_pruefen():
         check("%s entfernt" % app, rc == 0 and wait_until(lambda: kachel(app) is None, 15), r)
 
 
-def ladefehler(app, ziel):
-    """Zeile „<ziel> Page load error: …“ aus dem Log der Kachel der App, sonst None. Nur ganze Zeilen: cog
-    schreibt eine Zeile manchmal in zwei Teilen, die halbe endete einmal mitten im Wort („The URL was bl“)."""
+def log_text(app):
+    """Ganzes Log der Kachel der App (alle Starts), sonst None."""
     t = kachel(app)
     if not t:
         return None
     d = os.path.join(RT, "logs")
-    for n in os.listdir(d):
+    text = ""
+    for n in sorted(os.listdir(d)):
         if n == "tile-%s.log" % t["id"] or n.startswith("tile-%s-" % t["id"]):
             with open(os.path.join(d, n), errors="replace") as f:
-                for z in f:
-                    if z.endswith("\n") and "<%s> Page load error" % ziel in z:
-                        return z.strip()
-    return None
+                text += f.read()
+    return text
+
+
+def ladefehler(app, ziel):
+    """Text nach „<ziel> Page load error“ im Log der Kachel der App (höchstens 600 Zeichen), sonst None.
+
+    Nicht nur die Zeile: cog schreibt eine Meldung über glibc in Stücken zu höchstens 128 Byte (in der VM
+    gemessen: fprintf auf das ungepufferte stderr), und die übrigen WebKit-Prozesse der Kachel schreiben in
+    dieselbe Pipe. Kommt einer dazwischen, endet die Zeile mitten im Wort (zweimal gesehen: „The URL was bl“,
+    Rest später im Log). Deshalb zählt der ganze Text danach, nachdem die übrigen Stücke Zeit hatten."""
+    marke = "<%s> Page load error" % ziel
+    text = log_text(app)
+    if not text or marke not in text:
+        return None
+    time.sleep(1.0)
+    text = log_text(app) or text
+    return text[text.index(marke) + len(marke):][:600]
 
 
 def spoof_pruefen(t, zweiter=False):
