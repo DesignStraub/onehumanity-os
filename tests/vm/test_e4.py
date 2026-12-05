@@ -9,13 +9,18 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, TEST, _pixels, check, ctl, finish, http, info, reports, restart_service,  # noqa: E402
-                 screenshot, sh, start_probe_server, state, tiles, wait_until, wayland_display, windows)
+                 screenshot, sh, start_probe_server, state, suche_window, tiles, wait_until, wayland_display,
+                 windows)
 
 VORLAGE_JSON = "/home/one/.local/state/onehumanity-os/vorlage.json"
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+    # wtype legt für jeden Aufruf eine neue virtuelle Tastatur an. Deren erste Taste ging in der VM gelegentlich
+    # verloren (5.12.: 3 von 13 Läufen – einmal das Enter, zweimal das "N" nach Strg+A). Deshalb vorweg eine
+    # harmlose Umschalttaste und eine kurze Pause. Echte Tastaturen betrifft das nicht (eine Tastatur, ein Keymap).
+    sh(["wtype", "-P", "Shift_L", "-p", "Shift_L", "-s", "150"] + list(args), user="one",
+       env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
 
 
 def vorlage_text():
@@ -154,6 +159,7 @@ def main():
     # Bearbeiten in der Suche: "vorlage bearbeiten" tippen, Enter, Text ersetzen, Strg+Enter speichert
     key("-P", "Super_L", "-p", "Super_L")
     check("Suche offen", wait_until(lambda: state().get("suche_offen"), 5))
+    check("Suche hat den Tastaturfokus (Sway)", wait_until(lambda: (suche_window() or {}).get("focused"), 5))
     time.sleep(0.6)
     key("vorlage bearbeiten")
     time.sleep(0.8)
@@ -174,7 +180,7 @@ def main():
         z = f.read()
     check("zuletzt.json enthält die Vorlage ohne Token", '"art": "vorlage"' in z and tok not in z)
     restart_service(keep_state=True)
-    check("nach Neustart wieder eine Vorlagen-Kachel (ggf. als Reiter)",
+    check("nach Neustart wieder eine Vorlagen-Kachel (ggf. auf einem weiteren Desktop)",
           wait_until(lambda: [t for t in tiles().values() if t.get("art") == "vorlage"], 15), tiles())
     check("neues Token nach Neustart", wait_until(vorlage_token, 10) not in (None, tok))
     restart_service()

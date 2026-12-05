@@ -22,7 +22,9 @@ WL = {"WAYLAND_DISPLAY": RT + "/wayland-1"}
 
 
 def key(*args):
-    sh(["wtype"] + list(args), user="one", env=WL, check_rc=True)
+    # Wie in test_e4: Die erste Taste einer neuen wtype-Tastatur ging gelegentlich verloren (5.12.: "ttp://…"
+    # statt "http://…"). Vorweg eine harmlose Umschalttaste und eine kurze Pause.
+    sh(["wtype", "-P", "Shift_L", "-p", "Shift_L", "-s", "150"] + list(args), user="one", env=WL, check_rc=True)
 
 
 def layout_of(output="HEADLESS-1"):
