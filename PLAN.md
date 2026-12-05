@@ -454,6 +454,20 @@ Meine Entscheidungen:
 
 Geprüft: `make test` 912 grün (Python 3.9 und 3.12), davon 33 Tests für den Starter. **Teil 2 fehlt noch:** `install.sh` und `deploy.sh` auf `versionen/` + `aktuell`, die Units, die Stabil-Marke aus dem Daemon über den Einstellungs-Dienst, der Befehl „zurück“ und die VM-Tests.
 
+**Stand 5.12. spät: U3 Teil 2a fertig** (9cac6e4, dazu cdbbb9f). Der Code liegt jetzt in `/usr/local/lib/onehumanity-os/versionen/<version>/`. Die Version steht in der neuen Datei `VERSION` (zurzeit `0.1.0`). Alle Units starten über den Verweis `aktuell`.
+- **`install.sh`:** Er entpackt nach `versionen/.neu-*` und schiebt eine gleichnamige alte Version beiseite. Dann setzt er den Verweis atomar (`mv -T`) und räumt den alten, flachen Ort weg. So ist auch die Dev-VM umgezogen.
+- **Starter:** Er liegt fest unter `starter.py`. Er läuft als eigene Unit `onehumanity-os-starter.service`, einmal je Gerätestart: vor allen Diensten, die Code aus `aktuell` starten, ohne Netz und ohne Capabilities. Außerdem ist er das erste `ExecStartPre=+` von Sitzung und Headless-Sitzung.
+- **Selbsttest:** neuer Punkt „OS-Version über den Verweis aktuell“.
+
+Geprüft:
+- `make test`: 918 grün (Python 3.9 und 3.12, auch aus einem sauberen Arbeitsbaum von cdbbb9f).
+- In der VM: Umzug und Neustart; der Starter meldet „Version 0.1.0 von außen gesetzt“; Sitzung und Einstellungs-Dienst laufen aus `versionen/0.1.0`; Selbsttest 16/16.
+- `make vm-test` (zweiter voller Lauf): 30 Skripte mit 973 Prüfungen, eine davon rot in `test_a6`. Danach aus einem sauberen Arbeitsbaum von cdbbb9f: Deploy, dann `test_a6`, `test_u1`, `test_u2` und `test_m7` (mit Neustart) grün, 86 Prüfungen.
+
+Zwei Fehler, beide nicht von U3:
+- **`test_a6`, „Manifest von 1.1.0 über raw“:** Die Prüfung wartete nicht auf die raw-Abfrage. Der Daemon macht sie erst nach der Antwort der API, im selben Hintergrund-Thread. Behoben in cdbbb9f (warten wie bei der API-Abfrage).
+- **`test_m4`, „Profil der Kachel ist gelöscht“:** Das scheiterte im ersten vollen Lauf einmal, in rund 30 Läufen davor nie. Fünf Wiederholungen waren grün, der zweite volle Lauf auch. Vermutlich ist es ein seltener Wettlauf: `tiles._reap` löscht das Profil mit `rmtree(ignore_errors=True)` direkt nach dem Ende von cog, während WebKit-Kindprozesse dort vielleicht noch schreiben. Nicht behoben.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
