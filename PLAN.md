@@ -334,7 +334,7 @@ Stand 5.12.: Erweiterung 2 (F1–F7) ist fertig. Vor dem ersten Schritt laufen `
 
 ## 3e. Wünsche vom 5.12. – Stand
 
-Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Upload-Ansicht (wartet auf deine Entscheidung) und App-Store (in Arbeit, Abschnitt 3c). Geprüft: `make test` 577 grün, `make vm-test` komplett grün (747 Prüfungen plus M1/M7, kein Traceback im Journal), `make vm-test-user` grün (frische VM im Profil user). Nichts gepusht.
+Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Upload-Ansicht (wartet auf deine Entscheidung); der App-Store ist inzwischen auch fertig (Abschnitt 3c). Geprüft: `make test` 577 grün, `make vm-test` komplett grün (747 Prüfungen plus M1/M7, kein Traceback im Journal), `make vm-test-user` grün (frische VM im Profil user). Nichts gepusht.
 
 | Wunsch | Stand | Geprüft |
 |---|---|---|
@@ -355,7 +355,7 @@ Stand 5.12. abends: alles aus den Nachrichten vom 5.12. ist umgesetzt, außer Up
 
 ## 3f. Ergänzung Stromsparen (Auftrag: `docs/auftrag/stromsparen.md`)
 
-Stand 5.12.: **Freigegeben am 5.12. („Ja, freigeben“), mit meinen Vorschlägen zu allen Fragen:** S0 wird mitgebaut; Ton (10 Pakete) kommt mit S3, Video und FFmpeg nur auf deinen Wunsch; die Zielhardware bleibt offen, bis du ein Gerät nennst (bis dahin bleibt alles Hardware-Abhängige als ungetestet markiert). **Umsetzung nach dem App-Store** (läuft in einer eigenen Sitzung), danach Erweiterung 3. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). „Arbeitsraum“ im Auftrag heißt hier: Desktop in der Leiste (`core.seite`).
+Stand 5.12.: **Freigegeben am 5.12. („Ja, freigeben“), mit meinen Vorschlägen zu allen Fragen:** S0 wird mitgebaut; Ton (10 Pakete) kommt mit S3, Video und FFmpeg nur auf deinen Wunsch; die Zielhardware bleibt offen, bis du ein Gerät nennst (bis dahin bleibt alles Hardware-Abhängige als ungetestet markiert). **Umsetzung nach dem App-Store** (fertig seit 5.12. abends), danach Erweiterung 3. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett (Voraussetzung laut Auftrag). „Arbeitsraum“ im Auftrag heißt hier: Desktop in der Leiste (`core.seite`).
 
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
@@ -411,7 +411,7 @@ Stand 5.12.: **Freigegeben am 5.12. („Ja, freigeben“), mit meinen Vorschläg
 
 ## 3g. Ergänzung Updater (Auftrag: `docs/auftrag/updater.md`)
 
-Stand 5.12.: **Freigegeben am 5.12. („ja freigeben“), mit meinen Vorschlägen zu allen 4 Fragen:** Releases aus `DesignStraub/onehumanity-os` (muss dafür öffentlich sein); Schlüssel mit minisign auf deinem Mac (die Host-Installation `brew install minisign` nenne ich in U4 noch einmal, bevor ich sie ausführe); eine schlanke Inbox wird mitgebaut; Reihenfolge App-Store → Stromsparen → Updater → Erweiterung 3. Die Voraussetzung „Erweiterung 2 inklusive App-Store fertig“ ist noch nicht erfüllt: Der App-Store läuft in einer eigenen Sitzung. Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett.
+Stand 5.12.: **Freigegeben am 5.12. („ja freigeben“), mit meinen Vorschlägen zu allen 4 Fragen:** Releases aus `DesignStraub/onehumanity-os` (muss dafür öffentlich sein); Schlüssel mit minisign auf deinem Mac (die Host-Installation `brew install minisign` nenne ich in U4 noch einmal, bevor ich sie ausführe); eine schlanke Inbox wird mitgebaut; Reihenfolge App-Store → Stromsparen → Updater → Erweiterung 3. Die Voraussetzung „Erweiterung 2 inklusive App-Store fertig“ ist seit 5.12. abends erfüllt (Abschnitt 3c). Vor dem ersten Schritt laufen `make test` und `make vm-test` komplett.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
@@ -462,6 +462,170 @@ Stand 5.12.: **Freigegeben am 5.12. („ja freigeben“), mit meinen Vorschläge
 2. **Ort des Signaturschlüssels:** Vorschlag: Schlüsselpaar mit minisign auf deinem Mac erzeugen. Der geheime Schlüssel ist mit Passwort geschützt (Standard bei minisign) und liegt außerhalb des Repos (z. B. `~/.minisign/onehumanity-os.key`), eine Sicherung offline (Passwort-Manager oder USB-Stick). Signiert wird nur auf deinem Mac. Dafür braucht der Mac `brew install minisign` – eine Host-Installation, nur mit deinem OK.
 3. **Inbox:** Soll ich eine schlanke Inbox (System-Kachel, nur Nachrichten des Systems) als Teil des Updaters bauen (Vorschlag)? Ohne sie stehen Changelog, Angebote und „Neustart empfohlen“ nur in Einstellungen › Updates.
 4. **Reihenfolge:** App-Store → Stromsparen → Updater → Erweiterung 3 (Vorschlag)? Der Updater braucht vom App-Store die App-Updates (A6) und die Host-Sperre (A4), vom Stromsparen die Ton-Erkennung, den Ton in Kacheln und das Netzteil. Erweiterung 3 wartet ohnehin noch auf die Farben.
+
+## 3h. Account-Manager – einmal entsperren, überall angemeldet (Auftrag: `docs/auftrag/account-manager.md`)
+
+Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das System nutzt cog (WPE WebKit). Unten stehen Aufwand, Messwerte und Folgen eines Wechsels auf Chromium, dazu eine Variante ohne Wechsel. **Gebaut ist nichts davon; ich warte auf deine Entscheidung (Frage 1).** Voraussetzung laut Auftrag ist außerdem der Updater (3g, freigegeben, noch nicht begonnen).
+
+**Geprüft (nicht geraten), 5.12.**
+- **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
+- **Was cog für diesen Auftrag fehlt:**
+  - WPE hat keinen Passwort-Manager.
+  - WebAuthn ist nicht eingebaut: In `libWPEWebKit-2.0.so` kommen weder `PublicKeyCredential` noch `WebAuthn` vor. Eine Testseite in der VM (sicherer Kontext) meldet in cog `PublicKeyCredential` und `navigator.credentials` als `undefined`, in Chromium `PublicKeyCredential` als `function`. Passkeys gehen mit cog also nicht.
+  - Dauerhafte Anmeldung ginge teilweise: `cog --cookie-jar=FORMAT:PATH` speichert Cookies auf der Platte. localStorage und IndexedDB liegen in `XDG_DATA_HOME`. Ein Profil darf aber nur ein Prozess zugleich nutzen, und heute hat jede Kachel ihren eigenen.
+- **Sperrbildschirm (H2) gibt es schon weitgehend** (`sperre.py`, S5):
+  - Geräte-Passwort mit PBKDF2-SHA256 (200 000 Runden) in `sperre.json` (0600).
+  - Wartezeit ab dem 6. Fehlversuch: 30 s, wachsend bis höchstens 5 min.
+  - Sperren über `sperre.sperren`, Super+L, automatisch nach 1–30 min und beim Start, wenn ein Passwort gesetzt ist.
+  - Passwort ändern in den Einstellungen. Die Sperr-Seite sieht den Hash nie.
+  - Abweichungen vom Auftrag:
+    - Der Daemon (Benutzer `one`) prüft selbst, kein privilegierter Helfer, kein PAM.
+    - Das Passwort ist in der Einrichtung freiwillig, auch im Profil user.
+    - Es ist eine Sperre der Oberfläche, kein `ext-session-lock` des Compositors.
+- **Verschlüsselung (H3):**
+  - Kernel 6.12 mit `CONFIG_FS_ENCRYPTION=y` (fscrypt). `dm_crypt` ist ein Modul, FUSE ist eingebaut.
+  - Dem Wurzel-Dateisystem (ext4) fehlt noch das Merkmal `encrypt`; nötig wäre `tune2fs -O encrypt`, einmal beim Einrichten des Images.
+  - Pakete in trixie: `fscrypt` 0.3.5, `gocryptfs` 2.5.1, `cryptsetup-bin` 2.7.5. Keins ist installiert.
+- **RAM-Messung** (5.12., VM mit 4 vCPU und 4 GiB):
+  - Aufbau: eigener Sway headless mit pixman wie die echte Sitzung, beide Engines ohne GPU, 1920×1080.
+  - Gemessen: PSS aller Prozesse der Engine, 25 s nach dem letzten Fenster; je Zeile die Zahl der Fenster im Sway-Baum mitgezählt.
+  - Seiten: drei eigene Testseiten (Text, Tabelle, Canvas-Animation) und sechs echte Websites (Wikipedia, debian.org, GitHub, tagesschau.de, OpenStreetMap, MDN).
+  - Ohne Session-Bus wie die echte Sitzung. Ein erster Lauf mit dem Bus der SSH-Sitzung war für cog ungültig: Jeder weitere cog gab dort an den ersten ab, es lief nur einer.
+  - Skript und Rohdaten: `artifacts/h1-ram.txt`. Chromium ist danach wieder entfernt (Paketliste wie vorher).
+
+| Fenster | cog, je Kachel ein Prozess (heute) | Chromium, ein Profil (Variante A) | Chromium, je Kachel ein Profil |
+|---|---|---|---|
+| 1 Testseite | 331 MiB (5 Prozesse) | 408 MiB (9) | 406 MiB (9) |
+| 3 Testseiten | 821 MiB (15) | 604 MiB (11) | 822 MiB (27) |
+| 6 Testseiten | 1520 MiB (30) | 963 MiB (14) | 1529 MiB (54) |
+| 6 echte Websites | 1552 MiB (33) | 833 MiB (15) | 1390 MiB (55) |
+
+- **Eine Kachel:** Chromium braucht etwa ein Viertel mehr (408 statt 331 MiB).
+- **Mehrere Kacheln:** Mit einem gemeinsamen Profil kostet jedes weitere Fenster etwa 85–110 MiB, bei cog etwa 240 MiB (je Kachel ein eigener WebKit mit eigenem Netzwerk-Prozess). Bei sechs echten Websites: 833 statt 1552 MiB, rund 720 MiB (46 %) weniger.
+- **Es spart das gemeinsame Profil, nicht die Engine:** Chromium mit je einem Profil pro Kachel liegt etwa gleichauf mit cog.
+- Die Absolutwerte liegen über denen aus F7 (dort 130–140 MiB je weiterer Kachel mit einfachen Testseiten). Aufbau und Seiten sind andere; zu vergleichen sind hier die Spalten untereinander.
+- **Schätzung fürs echte System (nicht gemessen):** Die System-Seiten bleiben auf cog, Chromium kommt mit seinem Grundbedarf dazu (erstes Fenster etwa 400 MiB). Mit echten Websites spart Variante A dann ab etwa drei Web-Kacheln RAM, bei sechs etwa 0,5 GB; mit einer oder zwei Web-Kacheln kostet sie mehr. Nachgemessen wird in H4.
+- **Fenster ↔ Kachel bei Chromium:** Alle Fenster eines Profils gehören zu einem Prozess (in der Messung drei Fenster, eine PID). Die Wayland-`app_id` bildet Chromium aus der Adresse (`chrome-127.0.0.1__text.html-Default`). Zwei Kacheln mit derselben Adresse sind für Sway also nicht zu unterscheiden. Der Daemon bräuchte dafür das DevTools-Protokoll (ungeprüft).
+
+**Was ein Wechsel auf Chromium bedeutet (Variante A)**
+- **Zwei Engines:** System-Kacheln und App-Store-Apps sollen laut Auftrag getrennt bleiben. Am einfachsten bleiben sie auf cog: `oneapp://` über `--dir-handler` und Inhaltsfilter über `--content-filter` gibt es in Chromium so nicht. Nur Web-Kacheln laufen dann in Chromium. Das kostet Platte und Pakete zusätzlich zu cog.
+- **Ein Browser-Prozess für alle Web-Kacheln:**
+  - Die Zuordnung Fenster → Kachel geht nicht mehr über die PID.
+  - Die heutige Adress-Quelle fällt weg: cog meldet Ladeschritte auf stderr, Chromium nicht. Nötig wäre das DevTools-Protokoll über `--remote-debugging-pipe` (eine Pipe zum Daemon, kein Netz-Port). Dann kann der Daemon technisch alles im Browser sehen. Er bleibt trotzdem ohne Passwort-API, wie der Auftrag es verlangt.
+- **Stromsparen (3f):** Einfrieren je Kachel mit `cgroup.freeze` geht mit einem gemeinsamen Browser nicht. Die Renderer-Prozesse lassen sich von außen keiner Kachel zuordnen. Es bliebe:
+  - Chromium drosselt verdeckte Fenster selbst.
+  - Einfrieren geht nur für alle Web-Kacheln zusammen, wenn keine sichtbar ist.
+  - S2–S4 aus 3f müssten dafür umgeplant werden.
+- **Popups:** Chromium öffnet echte neue Fenster, cog nicht. Die Popup-Regel aus Erweiterung 2 (Teilbereich 60/40, Reiter) müsste jetzt wirklich gebaut werden; heute schließt der Daemon zweite Fenster einer Kachel. Dafür werden möglich, was cog nicht kann (`docs/webview.md`):
+  - Anmelde-Popups mit `window.opener`
+  - Downloads nach „Eingang“
+  - Datei-Uploads
+- **Unverändert:** Netzsperre (der Netzwerk-Dienst von Chromium liegt in der web-cgroup) und Werbeblocker (DNS). Popups, Downloads und Passwort-Manager werden über feste Chromium-Richtlinien in `/etc/chromium/policies/managed/` eingestellt (root).
+- **Tests:** Alle VM-Tests mit Web-Kacheln setzen heute cog-Verhalten voraus und müssen angepasst werden.
+- **Aufwand:** H4 ist der größte Umbau seit der Webview-Wahl (M2): neue Kachel-Art, Zuordnung, Adress-Quelle, Popups, Richtlinien, Tests. Grob mehrere Tage Arbeit. Danach kommen H2, H3, H5 und H6 dazu, die viel kleiner sind.
+
+**Variante B: bei cog bleiben**
+- Dauerhafte Anmeldung je Website: Cookies (`--cookie-jar`) und Website-Daten je Website liegen im verschlüsselten Speicher. Das ist dasselbe Muster wie der Browser-Cache je Website heute.
+- Jede Kachel bleibt ein eigener Prozess: Abschottung, Einfrieren je Kachel und Zuordnung bleiben, wie sie sind.
+- Wie beim Browser-Cache: Ist dieselbe Website in zwei Kacheln offen, nutzt nur die erste das gespeicherte Profil; die zweite beginnt frisch (nicht angemeldet).
+- Es gibt keinen Passwort-Manager und keine Passkeys (Abschnitt 5 des Auftrags fällt weg). Man meldet sich je Website einmal an und bleibt angemeldet, solange die Website das Cookie gelten lässt.
+- RAM unverändert. Neu ist nur das Verschlüsselungs-Werkzeug. Aufwand: etwa H2, H3 und H6 ohne H4/H5.
+
+**Entscheidungen, die ich treffe, wenn du nichts anderes sagst**
+- **Verschlüsselung: fscrypt** (ext4-eigen, im Kernel).
+  - Keine feste Größe wie bei einem LUKS-Container.
+  - Kein FUSE: gocryptfs läuft als eigener Prozess im Userspace, und jeder Zugriff geht durch ihn (mehr CPU auf dem Pi).
+  - Passwort ändern packt nur den Schlüssel neu ein, ohne die Daten neu zu verschlüsseln.
+  - Bei Stromausfall gilt das Journal von ext4.
+  - Kaum RAM. AES nutzt die Krypto-Befehle des Pi 5 (Cortex-A76); für Geräte ohne sie kennt fscrypt Adiantum (die Kernel-Option prüfe ich in H3).
+  - Werkzeug: das Debian-Paket `fscrypt`. Kein eigener Krypto-Code, und `libpam-fscrypt` braucht es nicht.
+  - Entsperrt wird einmal beim Start mit dem Geräte-Passwort. Die Bildschirmsperre lässt den Speicher offen (die Kacheln laufen weiter), erst „Abmelden“ schließt ihn.
+- **H2-Lücken:**
+  - Im Profil user wird das Passwort in der Einrichtung Pflicht.
+  - Die Prüfung wandert in einen kleinen Root-Helfer (fester Befehl, Unix-Socket nur für `one`), damit der Hash nicht mehr im Daemon liegt.
+  - Ob `ext-session-lock` nötig ist, prüfe ich in H2.
+
+**Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
+- H1 ✅ (dieser Abschnitt) – wartet auf Frage 1.
+- H2: Lücken des Sperrbildschirms (siehe oben).
+- H3: fscrypt-Ordner `~/.local/state/onehumanity-os/profile/` mit `noexec,nosuid,nodev`. VM-Test: ungeöffnet unlesbar, nach Neustart ohne Entsperren unlesbar.
+- H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
+- H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
+- H6: Abmelden und Zurücksetzen, Doku.
+
+**Offene Fragen an dich**
+1. **Variante A (Chromium für Web-Kacheln) oder B (bei cog bleiben)?** Meine Empfehlung: **B jetzt, A später als eigene Entscheidung.** H2, H3 und H6 braucht A genauso, es geht also nichts verloren. A bringt Passwort-Manager und Passkeys und spart ab etwa drei Web-Kacheln RAM. Es ist aber der größte Umbau seit M2 und nimmt dem Stromsparen das Einfrieren je Kachel (3f, S2–S4). Wenn du A willst, entscheide bitte vor Stromsparen S2: Dort baue ich die cgroups je Kachel.
+2. **Reihenfolge:** Vorschlag: Stromsparen → Updater → Account-Manager → Sandbox-Runner → Erweiterung 3, sobald die Farben da sind. Account-Manager vor dem Sandbox-Runner, weil er das Kachel-Modell ändert.
+3. **Passwort im Profil user Pflicht:** Heute ist es in der Einrichtung freiwillig. Der Auftrag macht es zur Pflicht. Einverstanden? Mein Vorschlag: ja, im Profil dev bleibt es freiwillig.
+
+## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
+
+Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlt noch, umgesetzt wird also frühestens danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+
+**Geprüft (nicht geraten), 5.12.**
+- **Pakete in trixie:**
+  - `flatpak` 1.16.6: 26 neue Pakete ohne Empfehlungen (u. a. GnuPG, FUSE 3, OSTree, AppStream, Avahi-Bibliotheken).
+  - `xdg-desktop-portal` 1.20.3 und `xdg-desktop-portal-gtk` 1.15.3: zusammen mit `flatpak` 92 neue Pakete (vor allem GTK 3). In der VM installiert habe ich alle drei plus `xdg-desktop-portal-wlr` 0.7.1: 105 Pakete, 150 MB.
+  - Beim Entfernen bleiben Systemnutzer und -gruppe `_flatpak` übrig (in der VM gesehen, danach von Hand entfernt). Der Helfer muss sie beim Ausschalten mit entfernen.
+  - `bubblewrap` 0.12.0 und `xdg-dbus-proxy` 0.1.6 sind schon installiert (kommen mit der WebKit-Sandbox).
+  - Xwayland ist nicht installiert, X11-Programme laufen also ohnehin nicht.
+- **Dateidialog unter Sway:** Den Dateidialog (`org.freedesktop.impl.portal.FileChooser`) liefert nur `xdg-desktop-portal-gtk`. `xdg-desktop-portal-wlr` bietet nur Screenshot und ScreenCast und wird nicht gebraucht. Sway bringt `sway-portals.conf` mit (`default=wlr;gtk;`); für den Dateidialog greift damit GTK.
+- **Sitzung:** Die Oberfläche läuft als Systemdienst (`User=one`, ohne PAM-Sitzung). Es gibt also kein `systemd --user` und keinen Session-Bus für `one`. Portals brauchen einen Session-Bus. Den müsste der Daemon für die Sitzung starten (`dbus-daemon --session`, Paket schon da), und zwar nur, solange die Option an ist.
+- **Netz:**
+  - Der Einstellungs-Dienst hat bewusst kein IP-Netz (`RestrictAddressFamilies=AF_UNIX AF_NETLINK`). Downloads von Flathub brauchen daher einen eigenen kleinen Root-Helfer, mit Netz nur zu den Flathub-Hosts (nft-Set wie bei A4).
+  - Der Daemon erreicht heute nur GitHub (A4). Für die Suche kommt `flathub.org` dazu.
+- **Flathub-API (abgefragt 5.12.):**
+  - `POST https://flathub.org/api/v2/search` mit `{"query", "filters", "hits_per_page", "page"}` liefert eine Meilisearch-Antwort. Je Treffer u. a. `app_id`, `name`, `summary`, `arches` (`aarch64`, `x86_64`), `runtime`, `verification_verified`.
+  - `GET /api/v2/summary/{app_id}` liefert `download_size`, `installed_size`, `arches` und `metadata.permissions` (`sockets`, `devices`, `filesystems`, `shared`, `session-bus`). Das sind genau die Angaben für „angeforderte Rechte“ und „Wayland ja/nein“.
+  - Limits sind nicht dokumentiert, und die Antworten tragen keine Rate-Limit-Header. Der Daemon bekommt deshalb eine eigene Grenze wie bei GitHub und einen Zwischenspeicher.
+  - Beispiel Inkscape:
+    - aarch64 ✓, 99 MB Download, 310 MB installiert, dazu die GNOME-Laufzeit
+    - fordert `wayland` und `x11`, das ganze Host-Dateisystem und Netz
+- **Mounts:**
+  - noexec sind nur `~/.cache`, `~/Dateien` und `~/.local/state/onehumanity-os`. `/` (ext4) und `/tmp` (tmpfs) erlauben Ausführen.
+  - Flatpak systemweit liegt in `/var/lib/flatpak`, App-Daten liegen in `~/.var/app/<id>`. Beides ist nicht noexec.
+  - Vor dem Ausführen schützt bei Flatpak also die Sandbox (bubblewrap mit eigener Sicht auf die Dateisysteme), nicht `noexec`.
+  - Dateien aus dem Dialog reicht das Dokument-Portal über FUSE durch (`fuse3` kommt mit `flatpak`).
+- **Override-Syntax (flatpak 1.16.6, in der VM ausprobiert):**
+  - `flatpak override --system …` nimmt alle globalen Verbote an und schreibt sie nach `/var/lib/flatpak/overrides/global`:
+    - `shared=!network;!ipc;`
+    - `sockets=!x11;!pulseaudio;!session-bus;!system-bus;!fallback-x11;!ssh-auth;!pcsc;!cups;!gpg-agent;`
+    - `devices=dri;!all;`
+    - `filesystems=!home;!host-etc;!host-os;!host;`
+  - `--no-talk-name=org.freedesktop.*` nimmt flatpak an, `*` nicht („Invalid dbus name *“). Einen Riegel für alle D-Bus-Namen gibt es also nicht.
+- **Platz:** Die VM-Platte hat 7,7 GB, davon etwa 5,3 GB frei. Eine Laufzeit (Freedesktop oder GNOME) kostet nach meiner Schätzung 0,3–1 GB (nicht geprüft).
+
+**Entscheidungen** (gelten, wenn du nichts anderes sagst)
+- **Pakete erst beim Einschalten:** Das Image bleibt schlank. Beim Einschalten installiert der Helfer eine feste Paketliste mit apt (`flatpak`, `xdg-desktop-portal`, `xdg-desktop-portal-gtk`; nicht `-wlr`). Beim Ausschalten entfernt er sie wieder, samt Nutzer `_flatpak`, nachdem er nachgefragt hat, ob auch die Programme weg sollen. Die Begründung kommt in `docs/packages.md`.
+- **Helfer:** ein neuer Root-Dienst `onehumanity-os-programme.service`. Er kennt feste Befehle: installieren, entfernen, aktualisieren, Rechte setzen. Unix-Socket nur für `one`, Netz nur Flathub. Der Einstellungs-Dienst wird nicht erweitert, er bleibt ohne Netz. Solange die Option aus ist, startet der Dienst nicht (Unit maskiert), und der Daemon lehnt `programm.*` ab.
+- **Strenge Rechte:**
+  - Global: kein Host-Dateisystem, kein Home, kein Netz, kein X11, keine Geräte außer `dri`, kein voller Session- oder System-Bus. Die genaue Liste steht oben unter „Override-Syntax“.
+  - Je Programm: Beim Installieren entzieht der Helfer jede angeforderte `talk-name` einzeln, denn global geht das nicht ohne den Namen. Es bleiben nur die Portals.
+- **Netz je Programm:** `programm.netz_erlauben(id, an)` setzt ein Override je Programm, das globale Verbot bleibt.
+- **Ton:** Es gibt keinen Ton-Server, nur ALSA. Programme bleiben stumm, bis jemand PipeWire will (eigener Auftrag).
+- **Fenster:** Die Wayland-`app_id` ist die Flatpak-ID. Dialoge (Fenster mit Elternfenster) liegen im Teilbereich der Kachel. Die 60/40-Regel aus Erweiterung 2 ist heute nicht gebaut, weil cog nie zweite Fenster öffnet. Hier wird sie wirklich gebaut (S3/S4), und ein Account-Manager mit Chromium bräuchte sie auch.
+- **Grenzen je Programm:** eine eigene cgroup `programme/<id>` unter der Dienst-cgroup, wie bei den Kacheln (`Delegate=yes`, kein `systemd-run` nötig).
+  - Werte: `memory.high` 1,5 GiB, `memory.max` 2 GiB, `cpu.max` 3 von 4 Kernen, `pids.max` 512.
+  - Begründung für einen Pi 5 mit 8 GB: System mit 4 Kacheln etwa 1,2 GB. Zwei große Programme bleiben darunter, und ein Kern bleibt immer für Oberfläche und Eingabe frei.
+- **Einfrieren:** wie die Web-Kacheln in Stromsparen S3, also `cgroup.freeze` nach 30 s unsichtbar, mit denselben Ausnahmen.
+- **Updates:** über den Updater (3g) als App-Updates (`flatpak update --noninteractive` im Helfer, gebündelt, nach Bestätigung).
+- **Dateidialog auf „Eingang“:** Der Helfer legt für `one` GTK-Lesezeichen auf `~/Dateien` und `~/Dateien/Eingang` an. Ob sich der Startordner des Portal-Dialogs festlegen lässt, prüfe ich in S3.
+
+**Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
+- S1: Option in den Einstellungen (Standard aus, Erklärung, Bestätigung), Helfer, Befehle. Test: Option aus → Installation abgelehnt.
+- S2: globale Rechte. Sandbox-Tests mit einem kleinen Flathub-Programm im Profil dev:
+  - Es kann `~/Dateien` ohne Dialog nicht lesen.
+  - Ohne Zustimmung hat es kein Netz.
+  - Es gibt keinen X11-Socket.
+- S3: Session-Bus, Portals, Dateidialog im Teilbereich.
+- S4: Programmfenster als Kachel, Dialoge im Teilbereich, Favoriten, Arbeitsräume, Suche.
+- S5: Grenzen und Einfrieren.
+- S6: Bereich „Desktop-Programme“ in der Store-Kachel (nur bei Option an), Doku.
+- In der VM nicht realistisch testbar: GPU-Leistung (die VM hat keinen Render-Knoten, nur `card0`) und das Verhalten großer Programme auf dem Pi.
+
+**Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
+1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
+2. **Ton:** Programme bleiben vorerst stumm. Einverstanden?
 
 ## 4. Repo-Struktur (geplant)
 
