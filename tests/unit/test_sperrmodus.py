@@ -77,7 +77,7 @@ class Sperren(SperrBasis):
         self.assertEqual(self.comp.shown, {self.sperr_win: (0, 0, 1280, 800)})   # ganze Ausgabe, auch die Leiste
         self.assertEqual(self.comp.focused, self.sperr_win)
         self.assertTrue(self.core.snapshot()["gesperrt"])
-        self.assertEqual(self.core._ebene_bild()["ausgaben"]["OUT-1"], {"kacheln": [], "fokus": None, "felder": []})
+        self.assertEqual(self.core._ebene_bild()["ausgaben"]["OUT-1"], {"kacheln": [], "fokus": None, "felder": [], "plus": []})
 
     def test_entsperren_legt_alles_wieder_an(self):
         a, b = self.open("https://a.example/"), self.open("https://b.example/")

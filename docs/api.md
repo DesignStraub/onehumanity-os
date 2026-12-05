@@ -273,6 +273,8 @@ Was bei offener Suche geöffnet wird (Adresse, App, System-Kachel, Favorit ohne 
 - `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
 - `GET /api/state` enthält `suche_offen`.
 
+**Plus in freien Feldern:** Jedes freie Feld des sichtbaren Desktops – ohne Kachel jedes Feld des Layouts – zeigt die System-Ebene mit feinem Rand und einem Plus; darüber hebt sich das Feld wie eine Kachel (eigener Hand-Zeiger). Ein Klick öffnet die Suche über diesem Feld (ist es kleiner als 560 × 420 px, über der Fläche des Bildschirms), und was sie öffnet, kommt genau in dieses Feld – auch auf einem anderen Bildschirm als dem aktiven. Ist das Feld inzwischen belegt, gilt das nächste freie. Freie Felder gibt es nur, solange alle Kacheln auf einen Desktop passen. Kein Plus unter der offenen Suche (die Ebene liegt über allen Fenstern), beim Anpassen der Aufteilung, gesperrt und während der Einrichtung. Das ist kein Endpunkt und keine Rolle der System-API: Die Ebene meldet den Klick über ihre Pipe (`{"plus": {"ausgabe", "x", "y"}}`), und der Daemon öffnet die Suche nur, wenn dort nach seinem Zustand noch ein freies Feld liegt.
+
 ### Desktops (G)
 Weitere Desktops entstehen von selbst, wenn mehr Kacheln offen sind, als das Layout Felder hat (Regel oben bei `GET /api/state`). Es gibt keine leeren Desktops und nichts zu verwalten: Schließt man Kacheln, rücken die folgenden nach.
 - Befehle: `seite.weiter [ausgabe]`, `seite.zurueck [ausgabe]` (ringsum), `seite.zeigen nummer [ausgabe]` (1 = erster; gibt es den Desktop nicht: **400 `bad_page`**). Die erste Kachel des gezeigten Desktops bekommt den Fokus. `kachel.wechseln` ist der ältere Name für `seite.weiter`.

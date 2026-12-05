@@ -138,6 +138,8 @@ class Core(EventHandler):
         self.raum = None             # zuletzt geladener oder gespeicherter Arbeitsraum (Variable {arbeitsraum})
         self.suche = None            # SystemView, sobald gestartet
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
+        self._suche_lage = None      # Rechteck der offenen Suche (darunter zeichnet die Ebene kein Plus)
+        self._suche_ziel = None      # Suche über einem Plus geöffnet: (Ausgabe, Feld) – das Neue kommt dorthin
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
@@ -199,12 +201,13 @@ class Core(EventHandler):
                 "kacheln": [lokal(t.applied[0]) for t in mine],
                 "fokus": fokus,
                 "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
+                "plus": [lokal(r) for _feld, r in self._plus_felder(o.name)],
             }
             a = self.anpassen
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
             if self._vorhang_zu():
-                ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": []}
+                ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": [], "plus": []}
         return {"bg": self.bg, "akzent": self.akzent, "radius": ECKEN_RADIUS, "ausgaben": ausgaben,
                 "leerlauf": self.auto_sperre_s if self.sperre_url is not None else 0}
 
@@ -359,6 +362,30 @@ class Core(EventHandler):
             return feld                  # ein Desktop: Position = Feld (auch ein freies)
         return self._reihe(name)[positionen[feld]].slot
 
+    def _freie_felder(self, name):
+        """Freie Felder einer Ausgabe: [(Feld, Rect)]. Es gibt sie nur, wenn alle Kacheln auf einen Desktop passen;
+        ohne Kachel ist jedes Feld des Layouts frei."""
+        place, teile, _seite = self._plan(name)
+        if len(teile) != 1:
+            return []
+        belegt = set(p.slot for p in place.values())
+        felder = L.slot_rects(teile[0][0], self._area(self._get_output(name)), self.gap)
+        return [(i, r) for i, r in enumerate(felder) if i not in belegt]
+
+    def _plus_felder(self, name):
+        """Freie Felder, in denen die Ebene ein Plus zeichnet (ein Klick öffnet dort die Suche, plus_klick). Keins
+        hinter dem Vorhang, beim Anpassen der Aufteilung dieser Ausgabe oder unter der offenen Suche: die Ebene
+        liegt über allen Fenstern, auch über der Suche."""
+        a = self.anpassen
+        if self._vorhang_zu() or (a is not None and a["ausgabe"] == name):
+            return []
+        frei = self._freie_felder(name)
+        s = self._suche_lage if self._suche_offen() else None
+        if s is not None:
+            frei = [(i, r) for i, r in frei
+                    if r[0] >= s[0] + s[2] or s[0] >= r[0] + r[2] or r[1] >= s[1] + s[3] or s[1] >= r[1] + r[3]]
+        return frei
+
     def _setze(self, t, target, pos):
         """Kachel t an Position pos der Ausgabe target. Liegt dort eine andere Kachel, tauschen beide
         die Plätze (auch über Ausgaben hinweg). pos hinter dem Ende: anhängen. Rückgabe: getauschte Kachel."""
@@ -434,8 +461,14 @@ class Core(EventHandler):
     def _feld_aus_suche(self, name):
         """Öffnet die Suche etwas, bekommt die aktive Kachel (über der die Suche liegt) die neue Aufgabe: das Neue
         kommt in ihr Feld, sie selbst rückt ans Ende (wie bei Favoriten; nichts geht verloren). Ohne Suche oder
-        ohne aktive Kachel auf dieser Ausgabe: None (nächstes freies Feld wie bisher)."""
+        ohne aktive Kachel auf dieser Ausgabe: None (nächstes freies Feld wie bisher).
+        Über einem Plus geöffnet (plus_klick): genau dieses freie Feld; ist es inzwischen belegt, das nächste."""
         if not self._suche_offen():
+            return None
+        z = self._suche_ziel
+        if z is not None:
+            if z[0] == name and z[1] in [f for f, _r in self._freie_felder(name)]:
+                return z[1]
             return None
         t = self.tiles.get(self.focused_tile)
         if t is None or t.output != name:
@@ -518,6 +551,7 @@ class Core(EventHandler):
         self.suche = v
         v.win = None
         v.offen = False
+        self._suche_lage = self._suche_ziel = None
         # Transparenter Hintergrund: die Seite zeichnet abgedunkelte Fläche und runde Karte selbst.
         v.proc = self.make_process("suche", self.suche_url(), "#00000000", self._on_process_exit)
         v.proc.start()
@@ -543,6 +577,7 @@ class Core(EventHandler):
         if v is None or not v.offen:
             return False
         v.offen = False
+        self._suche_lage = self._suche_ziel = None
         self.suche_seq += 1  # auch Schließen weckt die Such-Seite (sie leert sich dann)
         if v.win is not None:
             self.comp.hide(v.win)
@@ -1144,6 +1179,8 @@ class Core(EventHandler):
                     raise bad_request("bad_url", str(e))
             if len(self.tiles) >= MAX_TILES:
                 raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
+            if output in (None, "", "focused") and self._suche_offen() and self._suche_ziel is not None:
+                output = self._suche_ziel[0]     # Suche über einem Plus: auf dessen Ausgabe
             name = self._resolve_output(output)
             self._ordnen(name)
             # Ohne Feld: hinten anhängen (füllt freie Felder, sonst entsteht ein weiterer Desktop).
@@ -1531,12 +1568,36 @@ class Core(EventHandler):
             rect = self._suche_rect()
             if rect is None:
                 raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
-            self.comp.show(v.win, rect)
-            self.comp.focus(v.win)
-            v.offen = True
-            self.suche_seq += 1
-            self._bump()
-            return {"offen": True, "rect": list(rect)}
+            return self._suche_zeigen(rect)
+
+    def _suche_zeigen(self, rect, ziel=None):
+        v = self.suche
+        if v is None or v.win is None:
+            raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")
+        self.comp.show(v.win, rect)
+        self.comp.focus(v.win)
+        v.offen = True
+        self._suche_lage = tuple(rect)
+        self._suche_ziel = ziel
+        self.suche_seq += 1
+        self._bump()
+        return {"offen": True, "rect": list(rect)}
+
+    def plus_klick(self, ausgabe, x, y):
+        """Klick der Ebene auf ein Plus (Punkt in Ausgabe-Koordinaten): Suche über diesem freien Feld öffnen, bei
+        einem kleinen Feld über der Fläche der Ausgabe. Was sie öffnet, kommt in dieses Feld (_feld_aus_suche).
+        Liegt dort kein Plus mehr (das Bild der Ebene war veraltet), passiert nichts."""
+        with self.lock:
+            self._nicht_gesperrt()
+            o = self._get_output(ausgabe)
+            gx, gy = o.x + x, o.y + y
+            for feld, r in self._plus_felder(ausgabe):
+                if r.x <= gx < r.x + r.w and r.y <= gy < r.y + r.h:
+                    gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
+                    res = self._suche_zeigen(r if gross else self._area(o), (ausgabe, feld))
+                    res["feld"] = feld
+                    return res
+            return {"offen": self._suche_offen(), "feld": None}
 
     def close_search(self):
         with self.lock:

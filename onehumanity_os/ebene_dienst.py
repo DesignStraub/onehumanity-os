@@ -100,6 +100,8 @@ class EbeneDienst:
                 self._ablegen(msg["abgelegt"])
             elif isinstance(msg.get("teilung"), dict):
                 self._teilung(msg["teilung"])
+            elif isinstance(msg.get("plus"), dict):
+                self._plus(msg["plus"])
             elif "abbruch" in msg:
                 log.info("Ziehen abgebrochen: %s", str(msg["abbruch"])[:80])
             elif msg.get("leerlauf") is True:
@@ -166,6 +168,18 @@ class EbeneDienst:
             log.info("Teilung %d auf %d: %s", nr, pos, "veraltet" if r.get("veraltet") else r.get("lage"))
         except ApiError as e:
             log.info("Teilung nicht verschoben: %s", e.message)
+
+    def _plus(self, p):
+        """Klick auf ein Plus (freies Feld, Punkt in Ausgabe-Koordinaten): Suche über dem Feld öffnen. Ob dort noch
+        ein Plus liegt, prüft der Kern."""
+        try:
+            ausgabe, x, y = p.get("ausgabe"), p.get("x"), p.get("y")
+            if not isinstance(ausgabe, str) or not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y)):
+                return
+            r = self.core.plus_klick(ausgabe, x, y)
+            log.info("Plus %s %d,%d: Feld %s", ausgabe, x, y, r.get("feld"))
+        except ApiError as e:
+            log.info("Plus: Suche nicht geöffnet: %s", e.message)
 
 
 def cwd_of_package():

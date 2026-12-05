@@ -13,6 +13,10 @@ Umriss und an jeder Teilung einen Griff. Nur die Griff-Streifen fangen die Maus 
 andere bleibt bedienbar. Beim Ziehen rastet der Griff auf den erlaubten Stufen ein; beim Loslassen meldet die
 Ebene die Stufe. Den Entwurf ändert nur der Daemon – danach kommt ein neues Bild.
 
+Freie Felder ("plus" im Bild, auch der ganze leere Bildschirm): feiner Rand und in der Mitte ein Plus. Nur diese
+Felder fangen die Maus; darüber hebt sich das Feld wie eine Kachel (eigener Hand-Zeiger, kein Cursor-Thema
+nötig), ein Klick (Drücken und Loslassen im selben Feld) wird gemeldet – der Daemon öffnet dort die Suche.
+
 Außerdem misst sie den Leerlauf für das automatische Sperren (ext-idle-notify-v1): "leerlauf" im Bild ist die
 Zeit in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}.
 
@@ -20,7 +24,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
   Daemon -> Ebene (stdin):
     {"bild": {"bg": "#rrggbb", "akzent": "#rrggbb", "radius": r,
               "ausgaben": {NAME: {"kacheln": [[x,y,w,h],...], "fokus": [x,y,w,h]|null,
-                                  "felder": [[x,y,w,h],...],
+                                  "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
@@ -30,6 +34,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
     {"bereit": true}
     {"abgelegt": {"von": [AUSGABE, x, y], "nach": [AUSGABE, x, y]}}
     {"teilung": {"ausgabe": AUSGABE, "nr": i, "pos": EINHEIT, "stand": N}}   Griff losgelassen
+    {"plus": {"ausgabe": AUSGABE, "x": x, "y": y}}                            Klick auf ein Plus
     {"abbruch": GRUND}
     {"leerlauf": true}            so lange keine Eingabe wie eingestellt
     {"leerlauf_fehlt": true}      der Compositor bietet ext-idle-notify-v1 nicht an
@@ -64,6 +69,38 @@ WARTE_ZEIT = 1.0     # so lange bleibt die neue Lage nach dem Loslassen stehen, 
 ZEIGER_GROESSE = 24
 Griff = namedtuple("Griff", "nr achse linie von bis stufen")
 VOLL = ((0, 0, 1 << 15, 1 << 15),)
+
+# Plus in freien Feldern (Maße und Deckkraft wie die Kacheln und die Leiste)
+MAX_PLUS = 64
+KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % größer
+PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
+PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
+HELL_AB = 128        # ab dieser Helligkeit gilt der Hintergrund als hell (wie die Leiste, shell.js)
+# Hand-Zeiger über einem Plus: "#" schwarz, "." weiß, sonst durchsichtig; Spitze des Zeigefingers = Hotspot
+HAND = (
+    "     ##         ",
+    "    #..#        ",
+    "    #..#        ",
+    "    #..#        ",
+    "    #..#        ",
+    "    #..###      ",
+    "    #..#..###   ",
+    "    #..#..#..## ",
+    "    #..#..#..#.#",
+    " ## #..#..#..#.#",
+    "#..##..#..#..#.#",
+    "#...#..........#",
+    " #.............#",
+    "  #............#",
+    "   #...........#",
+    "   #..........# ",
+    "    #.........# ",
+    "    #........#  ",
+    "     #.......#  ",
+    "     #########  ",
+)
+ZEIGER_PUNKT = {"x": (ZEIGER_GROESSE // 2, ZEIGER_GROESSE // 2), "y": (ZEIGER_GROESSE // 2, ZEIGER_GROESSE // 2),
+                "hand": (5, 0)}
 
 # wl_seat / wl_pointer
 SEAT_GET_POINTER = 0
@@ -224,16 +261,129 @@ class Leinwand:
                     self._setze(px, py, pixel(rgb, alpha * a))
             self._zeile(x + r + 1, x + w - r - 1, py, voll)
 
+    def formen(self, teile, rgb, alpha):
+        """Kleine Form aus abgerundeten Rechtecken [(rect, radius), ...] (auch Kreise, auch halbe Pixel) einmal über
+        das Vorhandene legen: je Pixel zählt die größte Deckung, Überschneidungen werden nicht doppelt so dicht.
+        Pixelweise – nur für kleine Formen (Kreis, Plus)."""
+        x0 = int(min(r[0] for r, _ in teile)) - 1
+        y0 = int(min(r[1] for r, _ in teile)) - 1
+        x1 = int(max(r[0] + r[2] for r, _ in teile)) + 2
+        y1 = int(max(r[1] + r[3] for r, _ in teile)) + 2
+        cache = {}
+        for py in range(y0, y1):
+            for px in range(x0, x1):
+                a = max(deckung(abstand_rund(px + 0.5, py + 0.5, r, rad)) for r, rad in teile)
+                if a <= 0.0:
+                    continue
+                k = int(a * 64 + 0.5)
+                p = cache.get(k)
+                if p is None:
+                    p = cache[k] = pixel(rgb, alpha * k / 64.0)
+                self._mischen(px, py, p)
 
-def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None):
+    def zeilen(self, x, y, n, zeilen):
+        """Fertige Pixelzeilen (je n Pixel) mit der linken oberen Ecke bei (x, y) schreiben, am Rand abgeschnitten."""
+        x0, x1 = max(0, x), min(self.w, x + n)
+        if x1 <= x0:
+            return
+        for j, z in enumerate(zeilen):
+            py = y + j
+            if 0 <= py < self.h:
+                i = self.off + (py * self.w + x0) * 4
+                self.buf[i:i + (x1 - x0) * 4] = z[(x0 - x) * 4:(x1 - x) * 4]
+
+
+_KREISE = {}
+
+
+def _kreis_mit_plus(d, grund, vorne, a_kreis, a_plus, a_feld):
+    """Kreis (Durchmesser d) mit Plus als fertige Zeilen über der Tönung a_feld des Feldes: (Seitenlänge, Zeilen).
+    Pixelweise berechnet, aber nur einmal je Aussehen (gemerkt) – beim Darüberfahren wird nur noch kopiert.
+    Gerade Seitenlänge: die Mitte liegt auf einer Pixelkante, die Balken bleiben scharf."""
+    key = (d, grund, vorne, a_kreis, a_plus, a_feld)
+    s = _KREISE.get(key)
+    if s is None:
+        n = 2 * (int(d / 2.0) + 2)
+        c = n // 2
+        lw = Leinwand(bytearray(n * n * 4), n, n)
+        if a_feld:
+            for py in range(n):
+                lw._zeile(0, n, py, pixel(grund, a_feld))
+        lw.formen([((c - d / 2.0, c - d / 2.0, d, d), d / 2.0)], grund, a_kreis)
+        arm, r = PLUS_ARM, PLUS_DICKE / 2.0
+        lw.formen([((c - arm, c - r, 2 * arm, PLUS_DICKE), r), ((c - r, c - arm, PLUS_DICKE, 2 * arm), r)],
+                  vorne, a_plus)
+        s = (n, [bytes(lw.buf[j * n * 4:(j + 1) * n * 4]) for j in range(n)])
+        if len(_KREISE) >= 32:
+            _KREISE.clear()
+        _KREISE[key] = s
+    return s
+
+
+def hell(rgb):
+    """Gilt die Farbe als hell? Wahrgenommene Helligkeit wie helligkeit() in shell.js, Grenze wie bei der Leiste."""
+    r, g, b = rgb
+    return 0.299 * r + 0.587 * g + 0.114 * b >= HELL_AB
+
+
+def plus_von(a):
+    """Plus-Felder einer Ausgabe aus dem Bild – geprüft (Rechtecke aus ganzen Zahlen); ungültig: keine."""
+    roh = a.get("plus") if isinstance(a, dict) else None
+    if not isinstance(roh, list) or len(roh) > MAX_PLUS:
+        return []
+    try:
+        return [_rect(v) for v in roh]
+    except ValueError:
+        return []
+
+
+def plus_bei(felder, x, y):
+    """Index des Plus-Feldes, in dem (x, y) liegt, sonst None."""
+    for i, (fx, fy, fw, fh) in enumerate(felder):
+        if fx <= x < fx + fw and fy <= y < fy + fh:
+            return i
+    return None
+
+
+def eingabe_rects(a):
+    """Eingabe-Region einer Ausgabe außerhalb des Alt+Ziehens: Griff-Streifen und Plus-Felder (meist: keine)."""
+    return tuple(griff_rect(g) for g in griffe_von(a)) + tuple(plus_von(a))
+
+
+def _plus(lw, f, radius, hell_bg, zustand=None):
+    """Freies Feld: feiner Rand, in der Mitte ein Kreis mit Plus. zustand "hover": das Feld hebt sich wie eine
+    Kachel, "druck": etwas mehr. Auf hellem Hintergrund schwarz getönt, sonst weiß."""
+    x, y, w, h = f
+    if hell_bg:
+        grund, vorne, a_flaeche, a_kreis = (0, 0, 0), (29, 29, 31), (0.04, 0.06), (0.06, 0.12)
+    else:
+        grund, vorne, a_flaeche, a_kreis = (255, 255, 255), (245, 245, 247), (0.045, 0.08), (0.08, 0.16)
+    an = zustand is not None
+    a_feld = a_flaeche[zustand == "druck"] if an else 0.0
+    if an:
+        lw.flaeche(f, radius, grund, a_feld)
+    lw.ring(f, radius, -1.0, 1.0, grund, 0.22 if an else 0.10)
+    d = min(KREIS * (1.06 if an else 1.0), w - 16, h - 16)
+    if d < 24:
+        return                           # sehr kleines Feld: nur der Rand
+    n, zeilen = _kreis_mit_plus(d, grund, vorne, a_kreis[an], 1.0 if an else 0.5, a_feld)
+    lw.zeilen(x + w // 2 - n // 2, y + h // 2 - n // 2, n, zeilen)
+
+
+def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
     """Malt den Zustand einer Ausgabe. Beim Ziehen: ziel = Feld unter dem Zeiger,
     quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst).
-    Aufteilung anpassen: zug = (nr, pixel) – Griff nr wird gerade dorthin gezogen; hover = nr unter dem Zeiger."""
+    Aufteilung anpassen: zug = (nr, pixel) – Griff nr wird gerade dorthin gezogen; hover = nr unter dem Zeiger.
+    Freie Felder: plus = (i, "hover"|"druck") für das Plus-Feld unter dem Zeiger; ohne_plus beim Alt+Ziehen."""
     bg = farbe(bild.get("bg", "#000000"))
     akzent = farbe(bild.get("akzent", "#ffffff"))
     radius = float(bild.get("radius", 10))
     a = bild.get("ausgaben", {}).get(ausgabe) or {}
     lw.leeren()
+    if not ohne_plus and ziel is None and quelle is None:
+        hb = hell(bg)
+        for i, f in enumerate(plus_von(a)):
+            _plus(lw, f, radius, hb, plus[1] if plus is not None and plus[0] == i else None)
     for k in a.get("kacheln", []):
         lw.ecken(_rect(k), radius, bg)
     if ziel is not None or quelle is not None:
@@ -353,6 +503,17 @@ def zeiger_bild(achse, n=ZEIGER_GROESSE):
     return bytes(out)
 
 
+def zeiger_hand(n=ZEIGER_GROESSE):
+    """Hand als Mauszeiger über einem Plus (ARGB8888, vormultipliziert) aus HAND; Hotspot ZEIGER_PUNKT["hand"]."""
+    farben = {"#": b"\x00\x00\x00\xff", ".": b"\xff\xff\xff\xff"}
+    out = bytearray()
+    for j in range(n):
+        zeile = HAND[j] if j < len(HAND) else ""
+        for i in range(n):
+            out += farben.get(zeile[i] if i < len(zeile) else " ", b"\x00\x00\x00\x00")
+    return bytes(out)
+
+
 def _rect(v):
     if not (isinstance(v, list) and len(v) == 4 and all(isinstance(n, int) and not isinstance(n, bool) for n in v)):
         raise ValueError("Rechteck muss [x, y, w, h] aus ganzen Zahlen sein")
@@ -403,11 +564,12 @@ class Flaeche:
         self.ziel = None
         self.quelle = None
         self.hover = None      # Griff unter dem Zeiger (Aufteilung anpassen)
+        self.plus = None       # Plus-Feld unter dem Zeiger: (i, "hover"|"druck")
         self.warte = None      # nach dem Loslassen: {"nr", "px", "stand", "bis"} bis das neue Bild kommt
         self.closed = False
 
     def set_input(self, rects):
-        """Eingabe-Region: leer (Klicks gehen durch), VOLL (Alt+Ziehen) oder die Griff-Streifen."""
+        """Eingabe-Region: leer (Klicks gehen durch), VOLL (Alt+Ziehen) oder Griff-Streifen und Plus-Felder."""
         c = self.e.c
         region = c.new_id()
         c.send(self.e.compositor, W.COMPOSITOR_CREATE_REGION, W.enc_uint(region))
@@ -475,7 +637,7 @@ class Flaeche:
         else:
             zug = None
         try:
-            zeichne(lw, self.e.bild, self.out.name, self.ziel, self.quelle, zug, self.hover)
+            zeichne(lw, self.e.bild, self.out.name, self.ziel, self.quelle, zug, self.hover, self.plus, self.e.fangen)
         except ValueError as ex:
             self.e.melde({"abbruch": "ungültiges Bild: %s" % ex})
             lw.leeren()
@@ -504,8 +666,9 @@ class Ebene:
         self.zeiger = None   # (flaeche, x, y)
         self.zug = None      # Griff wird gezogen: {"flaeche", "griff", "u", "px", "start", "stand"}
         self.enter_serial = None
-        self.zeiger_achse = None
-        self.zeiger_flaechen = None   # eigener Doppelpfeil je Achse (wl_surface), beim ersten Griff angelegt
+        self.zeiger_art = None        # gesetztes Zeigerbild: "x", "y" (Doppelpfeil) oder "hand"
+        self.zeiger_flaechen = None   # eigene Zeigerbilder (wl_surface je Art), beim ersten Bedarf angelegt
+        self.plus_druck = None        # linke Taste über einem Plus gedrückt: (Fläche, Rechteck des Feldes)
         self._zeiger_mm = None
         try:
             self.idle = self.c.bind("ext_idle_notifier_v1", 1)
@@ -573,16 +736,18 @@ class Ebene:
             sys.stderr.write("ebene: zeiger op=%d fangen=%s\n" % (op, self.fangen))
         if op == EV_PTR_ENTER:
             self.enter_serial = r.uint()
-            self.zeiger_achse = None          # neuer Eintritt: Zeigerbild neu setzen
+            self.zeiger_art = None            # neuer Eintritt: Zeigerbild neu setzen
             f = self._flaeche_von_surface(r.uint())
             x, y = r.int() / 256.0, r.int() / 256.0
             if f is not None:
                 self._zeiger(f, x, y)
         elif op == EV_PTR_LEAVE:
             if not self.fangen and self.zug is None:
+                self.zeiger = None            # der Zeiger ist woanders (ein neues Bild hebt kein Feld mehr hervor)
+                self.plus_druck = None
                 for f in self.flaechen.values():
-                    if f.hover is not None:
-                        f.hover = None
+                    if f.hover is not None or f.plus is not None:
+                        f.hover = f.plus = None
                         f.dirty = True
                         self.pending = True
         elif op == EV_PTR_MOTION:
@@ -650,14 +815,56 @@ class Ebene:
             self.pending = True
         if g is not None:
             self._zeigerbild(g.achse)
+        self._plus_zeiger(f, x, y)
+
+    # --- Plus in freien Feldern ------------------------------------------------------------------
+    def _plus(self, name):
+        return plus_von((self.bild.get("ausgaben") or {}).get(name) or {})
+
+    def _plus_zustand(self, f, x, y):
+        """(i, "hover"|"druck") für das Plus-Feld unter (x, y) auf Fläche f, sonst None. Gedrückt zählt nur im Feld,
+        in dem die Taste gedrückt wurde."""
+        felder = self._plus(f.out.name)
+        i = plus_bei(felder, x, y)
+        if i is None:
+            return None
+        d = self.plus_druck
+        return (i, "druck" if d is not None and d[0] is f and d[1] == felder[i] else "hover")
+
+    def _plus_zeiger(self, f, x, y):
+        neu = self._plus_zustand(f, x, y)
+        for g in self.flaechen.values():
+            z = neu if g is f else None
+            if g.plus != z:
+                g.plus = z
+                g.dirty = True
+                self.pending = True
+        if neu is not None:
+            self._zeigerbild("hand")
+
+    def _plus_taste(self, f, x, y, gedrueckt):
+        """Linke Taste über einem Plus: Drücken merken; Loslassen im selben Feld ist ein Klick (melden)."""
+        felder = self._plus(f.out.name)
+        i = plus_bei(felder, x, y)
+        if gedrueckt:
+            self.plus_druck = (f, felder[i]) if i is not None else None
+        else:
+            d, self.plus_druck = self.plus_druck, None
+            if d is not None and d[0] is f and i is not None and felder[i] == d[1]:
+                self.melde({"plus": {"ausgabe": f.out.name, "x": int(x), "y": int(y)}})
+        self._plus_zeiger(f, x, y)
 
     def _griff_taste(self, button, state):
         if button != W.BTN_LEFT or self.zeiger is None:
             return
         f, x, y = self.zeiger
+        if state == 0 and self.zug is None:
+            self._plus_taste(f, x, y, False)
+            return
         if state == 1 and self.zug is None:
             g = griff_bei(self._griffe(f.out.name), x, y)
             if g is None:
+                self._plus_taste(f, x, y, True)
                 return
             u, px = min(g.stufen, key=lambda st: abs(st[1] - g.linie))
             self.zug = {"flaeche": f, "griff": g, "u": u, "px": px, "start": u, "stand": self._stand(f.out.name)}
@@ -675,31 +882,33 @@ class Ebene:
             zf.dirty = True
             self.pending = True
 
-    def _zeigerbild(self, achse):
-        """Doppelpfeil über einem Griff (wl_pointer.set_cursor mit dem Serial des letzten Eintritts)."""
-        if achse == self.zeiger_achse or self.pointer is None or self.enter_serial is None:
+    def _zeigerbild(self, art):
+        """Eigenes Zeigerbild: Doppelpfeil ("x"/"y") über einem Griff, Hand über einem Plus
+        (wl_pointer.set_cursor mit dem Serial des letzten Eintritts; kein Cursor-Thema nötig)."""
+        if art == self.zeiger_art or self.pointer is None or self.enter_serial is None:
             return
         if self.zeiger_flaechen is None:
             self._zeiger_anlegen()
+        hx, hy = ZEIGER_PUNKT[art]
         self.c.send(self.pointer, POINTER_SET_CURSOR, W.enc_uint(self.enter_serial)
-                    + W.enc_uint(self.zeiger_flaechen[achse]) + W.enc_int(ZEIGER_GROESSE // 2)
-                    + W.enc_int(ZEIGER_GROESSE // 2))
-        self.zeiger_achse = achse
+                    + W.enc_uint(self.zeiger_flaechen[art]) + W.enc_int(hx) + W.enc_int(hy))
+        self.zeiger_art = art
 
     def _zeiger_anlegen(self):
         c, n = self.c, ZEIGER_GROESSE
         size = n * n * 4
+        bilder = (("x", zeiger_bild("x", n)), ("y", zeiger_bild("y", n)), ("hand", zeiger_hand(n)))
         fd = os.memfd_create("onehumanity-zeiger", os.MFD_CLOEXEC)
         try:
-            os.ftruncate(fd, size * 2)
-            self._zeiger_mm = mmap.mmap(fd, size * 2)
+            os.ftruncate(fd, size * len(bilder))
+            self._zeiger_mm = mmap.mmap(fd, size * len(bilder))
             pool = c.new_id()
-            c.send(self.shm, W.SHM_CREATE_POOL, W.enc_uint(pool) + W.enc_int(size * 2), fds=[fd])
+            c.send(self.shm, W.SHM_CREATE_POOL, W.enc_uint(pool) + W.enc_int(size * len(bilder)), fds=[fd])
         finally:
             os.close(fd)
         self.zeiger_flaechen = {}
-        for k, achse in enumerate(("x", "y")):
-            self._zeiger_mm[k * size:(k + 1) * size] = zeiger_bild(achse, n)
+        for k, (art, bild) in enumerate(bilder):
+            self._zeiger_mm[k * size:(k + 1) * size] = bild
             bid = c.new_id()
             c.send(pool, W.POOL_CREATE_BUFFER, W.enc_uint(bid) + W.enc_int(k * size) + W.enc_int(n) + W.enc_int(n)
                    + W.enc_int(n * 4) + W.enc_uint(W.SHM_FORMAT_ARGB8888))
@@ -708,12 +917,12 @@ class Ebene:
             c.send(sid, W.SURFACE_ATTACH, W.enc_uint(bid) + W.enc_int(0) + W.enc_int(0))
             c.send(sid, W.SURFACE_DAMAGE_BUFFER, W.enc_int(0) + W.enc_int(0) + W.enc_int(n) + W.enc_int(n))
             c.send(sid, W.SURFACE_COMMIT)
-            self.zeiger_flaechen[achse] = sid
+            self.zeiger_flaechen[art] = sid
 
     def _regionen(self):
-        """Eingabe-Region je Fläche: VOLL beim Alt+Ziehen, sonst die Griff-Streifen (meist: keine)."""
+        """Eingabe-Region je Fläche: VOLL beim Alt+Ziehen, sonst Griff-Streifen und Plus-Felder (eingabe_rects)."""
         for f in self.flaechen.values():
-            want = VOLL if self.fangen else tuple(griff_rect(g) for g in self._griffe(f.out.name))
+            want = VOLL if self.fangen else eingabe_rects((self.bild.get("ausgaben") or {}).get(f.out.name) or {})
             if want != f.region:
                 f.region = want
                 f.set_input(want)
@@ -721,13 +930,19 @@ class Ebene:
 
     def _neues_bild(self):
         """Neues Bild: Lage nach dem Loslassen aufgeben, sobald der Daemon geantwortet hat; ein Ziehen abbrechen,
-        wenn sich der Entwurf inzwischen anders geändert hat oder das Anpassen endete."""
+        wenn sich der Entwurf inzwischen anders geändert hat oder das Anpassen endete. Das hervorgehobene Plus-Feld
+        neu bestimmen (Felder kommen und gehen, z. B. liegt nach dem Klick die Suche darüber)."""
         for f in self.flaechen.values():
             st = self._stand(f.out.name)
             if f.warte is not None and (st is None or st != f.warte["stand"]):
                 f.warte = None
             if f.hover is not None and st is None:
                 f.hover = None
+            p = self.zeiger
+            f.plus = self._plus_zustand(f, p[1], p[2]) if p is not None and p[0] is f and not self.fangen else None
+        d = self.plus_druck
+        if d is not None and d[1] not in self._plus(d[0].out.name):
+            self.plus_druck = None
         z = self.zug
         if z is not None and self._stand(z["flaeche"].out.name) != z["stand"]:
             self.zug = None
@@ -745,6 +960,11 @@ class Ebene:
         self.von = None
         self.zeiger = None
         self.zug = None
+        self.plus_druck = None
+        for f in self.flaechen.values():     # beim Ziehen kein Plus (zeichne ohne_plus)
+            f.plus = None
+            f.dirty = True
+        self.pending = True
         self._regionen()
         self.c.roundtrip()
         self.melde({"bereit": True})

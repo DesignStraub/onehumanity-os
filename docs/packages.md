@@ -57,6 +57,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Einrichtung beim ersten Start (Schritt 10): kein neues Paket.** Die Seite ist eine Webview wie die Sperr-Seite. Die Uhrzeit holt das schon installierte `systemd-timesyncd` (im Image), die Zeitzonen kommen aus `tzdata`, das WLAN aus `iwd` (seit F5). `install.sh` schreibt den Merker im Profil dev mit `runuser` aus `util-linux` (essenziell, im Image). In der VM geprüft: `systemd-timesyncd` 257.13-1~deb13u1, `tzdata` 2026f-0+deb13u1, `util-linux` 2.41.5-0+deb13u1.
 
+**Plus in freien Feldern: kein neues Paket.** Rand, Kreis, Plus und den Hand-Zeiger zeichnet die System-Ebene selbst (`ebene.py`, `wl_pointer.set_cursor` mit eigenem Bild); in der VM ist kein Cursor-Thema installiert, und es braucht keins.
+
 **Aufteilung anpassen (Schritt 9): kein neues Paket.** Griffe, Umrisse und den Doppelpfeil-Zeiger zeichnet die eigene System-Ebene (`ebene.py`, Standardbibliothek); den Zeiger setzt sie über `wl_pointer.set_cursor` mit einem eigenen kleinen Bild – kein Cursor-Thema, kein Zusatzprogramm.
 
 **App-Store (A1–A7): kein neues Paket.** Laden von GitHub mit `http.client` und `ssl` aus der Standardbibliothek (`github.py`), Prüfen und Entpacken mit `zipfile`, `zlib`, `hashlib` und `xml.parsers.expat` (`apppaket.py`). Installierte Apps laufen in `cog` über dessen eigenes URL-Schema (`--dir-handler`) – kein App-Server; den Inhaltsfilter (`--content-filter`) übersetzt WPE WebKit selbst. Die Netzsperre des Daemons (A4) nutzt ein zweites Mal `dnsmasq-base` (siehe oben). In der VM geprüft: `cog` 0.18.5-1+b1, `libwpewebkit-2.0-1` 2.48.3-1.

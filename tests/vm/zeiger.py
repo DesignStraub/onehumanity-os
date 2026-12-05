@@ -5,7 +5,10 @@
                                   linke Taste bei (X1,Y1) drücken, nach (X2,Y2) ziehen, (warten,) loslassen
   zeiger.py klick X Y BREITE HOEHE
   zeiger.py rechtsklick X Y BREITE HOEHE
-  zeiger.py bewegen X Y BREITE HOEHE    nur hinbewegen (z. B. damit kein Element mehr "hover" hat)
+  zeiger.py bewegen X Y BREITE HOEHE [HALTEN_MS]
+                                  nur hinbewegen (z. B. damit kein Element mehr "hover" hat); mit HALTEN_MS
+                                  bleibt das Gerät so lange da – ohne Zeigegerät gilt der Zeiger als weg
+                                  (Sway meldet "leave"), Hover endet dann sofort
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -82,6 +85,8 @@ def main(argv):
         time.sleep(0.05)
         move(x, y, w, h)
         c.roundtrip()
+        if len(argv) > 5:
+            time.sleep(int(argv[5]) / 1000.0)
     else:
         print(__doc__)
         return 2

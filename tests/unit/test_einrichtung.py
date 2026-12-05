@@ -273,7 +273,7 @@ class ErsterStart(VorhangBasis):
         self.assertIn(self.leiste_win, self.comp.hidden)
         self.assertIn(self.sperr_win, self.comp.hidden)
         self.assertTrue(self.core.snapshot()["einrichtung"])
-        self.assertEqual(self.core._ebene_bild()["ausgaben"]["OUT-1"], {"kacheln": [], "fokus": None, "felder": []})
+        self.assertEqual(self.core._ebene_bild()["ausgaben"]["OUT-1"], {"kacheln": [], "fokus": None, "felder": [], "plus": []})
 
     def test_kacheln_bleiben_verdeckt(self):
         a = self.open("https://a.example/")

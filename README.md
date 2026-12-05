@@ -27,7 +27,7 @@ tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Man
         └─ onehumanity_os (Python 3, nur Standardbibliothek)
              ├─ Sway (Compositor; nur compositor_sway.py spricht mit Sway)
              ├─ System-Ebene (ebene.py, Wayland-Client: runde Ecken,
-             │   Fokusrahmen, Alt+Ziehen; nur stdin/stdout zum Daemon)
+             │   Fokusrahmen, Alt+Ziehen, Plus; nur stdin/stdout zum Daemon)
              ├─ Shell-Webview (cog/WPE) ──HTTP 127.0.0.1:7777 + Token──┐
              ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil,  │
              │   in cgroup "web": kein Loopback, kein privates Netz)   │
@@ -66,7 +66,8 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 
 ### Bedienen (im QEMU-Fenster)
 
-- Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel öffnet sich im nächsten freien Feld. Escape schließt die Suche.
+- Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel öffnet sich im Feld der aktiven Kachel (die rückt ans Ende), ohne aktive Kachel im nächsten freien Feld. Escape schließt die Suche.
+- Freie Felder – ohne Kachel der ganze Bildschirm – zeigen ein Plus: Klick darauf öffnet die Suche, und was sie öffnet, kommt in dieses Feld.
 - Unten in der Leiste: Suche (mit der Adresse der aktiven Kachel), Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus. Die Leiste bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel). Ein/Aus zeigt „Sperren“, „Neu starten“ und „Ausschalten“ als kleine Pille neben dem Dock (verdeckt nichts).
 - Apps: Suche öffnen – ohne Suchtext zeigt sie alle Apps; oder z. B. „tabelle“ tippen.
 - Vorlagen-Kachel: in der Suche „vorlage“ tippen. „Vorlage als Kachel öffnen“ zeigt Text mit Systemvariablen ({zeit}, {datum}, {akku}, {netz}, {arbeitsraum}, {layout}, {kacheln_anzahl}), „Vorlage bearbeiten“ ändert den Text.
