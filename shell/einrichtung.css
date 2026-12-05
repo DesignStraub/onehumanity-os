@@ -15,7 +15,8 @@ input { -webkit-user-select: text; user-select: text; }
   transition: opacity .3s ease;
 }
 #karte.laedt { opacity: 0; }
-@media (max-height: 560px) { #karte { padding-top: 22px; padding-bottom: 18px; } }
+/* Die offene Tastaturliste braucht auf niedrigen Bildschirmen den Platz des Herzens */
+@media (max-height: 640px) { .schritt:has(#tastaturen:not([hidden])) .herz { display: none; } }
 
 /* Fortschritt: Punkte, der aktuelle als Pille */
 #punkte { display: flex; justify-content: center; gap: 7px; margin: 0 0 26px; padding: 0; list-style: none; }
@@ -155,3 +156,35 @@ kbd {
 .fuss { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 22px; }
 .fuss button { height: 40px; min-width: 116px; border-radius: 12px; font-size: 14px; }
 .fuss .unsichtbar { visibility: hidden; }
+
+/* Kleine Bildschirme bis 560 px Höhe (z. B. das QEMU-Fenster auf einem Retina-Mac: 640 × 400): alles enger, damit
+   jeder Schritt ohne Rollen in die Karte passt; die Karte füllt dann fast den ganzen Bildschirm. Bei offener
+   Zeitzonen-Suche weichen Uhr und Datum. */
+@media (max-height: 560px) {
+  #karte { min-height: calc(100vh - 16px); max-height: calc(100vh - 16px); padding: 16px 28px 14px; border-radius: 18px; }
+  #punkte { margin-bottom: 12px; }
+  .schritt h1 { font-size: 22px; }
+  .unter { margin-top: 4px; font-size: 13px; }
+  .herz { width: 32px; height: 32px; margin: 0 0 10px; }
+  .optionen { margin-top: 14px; }
+  .optionen button { height: 44px; border-radius: 12px; font-size: 15px; }
+  .optionen.klein-optionen { margin-top: 8px; gap: 5px; }
+  .optionen.klein-optionen button { height: 28px; font-size: 12px; }
+  .tastatur-zeile { margin-top: 10px; }
+  .netze { margin-top: 10px; max-height: 132px; }
+  .uhr { margin-top: 12px; font-size: 44px; }
+  .datum { margin-top: 6px; font-size: 14px; }
+  .zone-zeile { margin-top: 12px; padding: 8px 12px; }
+  .zonen { max-height: 112px; }
+  .pw-felder { margin-top: 14px; gap: 8px; }
+  .pw-felder input { height: 38px; }
+  .stile { margin-top: 14px; gap: 10px; }
+  .stil { padding: 8px 8px 10px; gap: 8px; }
+  .bild { padding-top: 42%; }
+  .kuerzel { margin-top: 12px; gap: 6px; }
+  .kuerzel + .leise { margin-top: 10px; }
+  .status { margin-top: 8px; }
+  .fuss { margin-top: 10px; }
+  .fuss button { height: 36px; }
+  .schritt:has(#zone-wahl:not([hidden])) .uhr, .schritt:has(#zone-wahl:not([hidden])) .datum { display: none; }
+}
