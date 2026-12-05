@@ -547,6 +547,15 @@ class Darstellung(MitKern):
             self.reg.call("zeitzone.setzen", {"zone": "Mars/Olympus"})
         self.assertEqual(len(f.anfragen), 1)
 
+    def test_zeit_synchronisieren(self):
+        f = FalscherDienst(self.sock, lambda a: {"ok": True, "ergebnis": {"zone": "UTC", "synchron": False}})
+        f.start()
+        self.addCleanup(f.s.close)
+        self.assertEqual(self.reg.call("zeit.synchronisieren", {})["ergebnis"], {"zone": "UTC", "synchron": False})
+        self.assertEqual([(a["befehl"], a["args"]) for a in f.anfragen], [("zeit.synchronisieren", {})])
+        from onehumanity_os.server import EINSTELLUNGEN_BEFEHLE
+        self.assertIn("zeit.synchronisieren", EINSTELLUNGEN_BEFEHLE)
+
     def test_kaputte_datei(self):
         for inhalt in ('{"abstand": 13}', '{"hintergrund": "javascript:"}', '{"tastatur": "de", "x": 1}', "[]"):
             with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:

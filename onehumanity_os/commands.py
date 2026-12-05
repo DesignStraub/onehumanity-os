@@ -378,6 +378,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("tastatur.setzen", "Wählt die Tastaturbelegung.",
                  [Param("layout", "wahl", "Belegung (xkb-Name)", werte=[n for n, _t in TASTATUREN])],
                  lambda layout: ein().tastatur_setzen(layout))
+    reg.register("zeit.synchronisieren", "Holt die Uhrzeit sofort aus dem Netz (NTP über systemd-timesyncd).", [],
+                 lambda: ein().dienst("zeit.synchronisieren"))
     reg.register("zeitzone.setzen", "Setzt die Zeitzone des Systems (z. B. Europe/Berlin).",
                  [Param("zone", "text", "Name der Zeitzone aus tzdata", max_len=64)],
                  lambda zone: ein().zeitzone_setzen(zone))

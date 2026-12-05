@@ -39,8 +39,8 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
     ("Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", "seite.zurueck", {}),
-    ("Einstellungen öffnen", "einstellungen ton lautstärke helligkeit wlan netz energie neustart ausschalten "
-     "suchmaschine leiste dock uhr farbe hintergrund darstellung tastatur zeitzone", "einstellungen.oeffnen", {}),
+    # Allgemein; die einzelnen Bereiche (WLAN, Ton, …) haben unten eigene Einträge mit ihren Stichwörtern
+    ("Einstellungen öffnen", "einstellungen settings system optionen konfiguration", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
     ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
@@ -48,6 +48,21 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     # Nur in der Such-Seite: Layout-Editor (Raster 12 × 12)
     ("Neues Layout entwerfen", "layout editor raster eigenes neu entwerfen aufteilung", "layout.bearbeiten", {}),
 ]
+# Jeder Bereich der Einstellungen direkt aus der Suche (Namen wie einstellungen.BEREICHE; Test prüft das)
+EINSTELLUNGS_BEREICHE = [
+    ("Netzwerk und WLAN", "wlan wifi netz netzwerk lan kabel internet verbindung", "netz"),
+    ("Bluetooth", "bluetooth kopfhörer kopfhoerer lautsprecher maus koppeln", "bluetooth"),
+    ("Ton", "ton lautstärke lautstaerke stumm sound audio", "ton"),
+    ("Darstellung", "darstellung hintergrund farbe fokus rahmen abstand helligkeit", "darstellung"),
+    ("Leiste", "leiste dock uhr datum symbole elemente akku prozent", "leiste"),
+    ("Sperrbildschirm", "sperrbildschirm sperren passwort hintergrundbild lock", "sperre"),
+    ("Energie und Akku", "energie akku batterie neustart ausschalten", "energie"),
+    ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
+    ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),
+    ("Über dieses Gerät", "info system version speicher kernel updates gerät", "info"),
+]
+SYSTEM += [("Einstellungen: " + titel, "einstellungen " + stichwoerter, "einstellungen.oeffnen", {"bereich": bereich})
+           for titel, stichwoerter, bereich in EINSTELLUNGS_BEREICHE]
 
 
 DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "video": "Video", "archiv": "Archiv",

@@ -1,15 +1,170 @@
 "use strict";
-// Einstellungs-Kachel (F5). Eigenes Token (Rolle "einstellungen"): Zustand lesen und nur die Befehle aus
-// server.EINSTELLUNGEN_BEFEHLE (ton.*, helligkeit.setzen, wlan.*, energie.*, suchmaschine.setzen,
-// darstellung.setzen, tastatur.setzen, zeitzone.setzen, leiste.*). Die Kachel spricht nur mit dem Daemon;
-// der Daemon gibt Systemänderungen an den root-Dienst weiter. Alles mit textContent, nie als HTML.
+// Einstellungen. Eigenes Token (Rolle "einstellungen"): Zustand lesen und nur die Befehle aus
+// server.EINSTELLUNGEN_BEFEHLE. Die Seite spricht nur mit dem Daemon; der Daemon gibt Systemänderungen an den
+// root-Dienst weiter. Alles mit textContent, nie als HTML. Texte Deutsch/Englisch über texte.js.
+// Aufbau: Seitenleiste mit Bereichen (Filter), rechts genau ein Bereich. Die Leiste springt mit
+// einstellungen.oeffnen(bereich) hierher (Long-Poll GET /api/einstellungen/bereich).
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   history.replaceState(null, "", "/einstellungen");   // Token aus der Adresse entfernen
   const $ = (id) => document.getElementById(id);
+  const T = window.Texte.t;
+
+  window.Texte.dazu({
+    "einst.bereiche": "Bereiche", "einst.suchen": "Suchen", "einst.kein_treffer": "Nichts gefunden",
+    "bereich.netz": "Netzwerk", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Ton",
+    "bereich.darstellung": "Darstellung", "bereich.leiste": "Leiste", "bereich.sperre": "Sperrbildschirm",
+    "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Suche",
+    "bereich.info": "Über dieses Gerät",
+    "netz.text": "Verbindung über Kabel (LAN) oder WLAN", "netz.verbindung": "Verbindung", "netz.wlan": "WLAN",
+    "netz.trennen": "Trennen", "netz.suchen": "Netze suchen", "netz.passwort": "WLAN-Passwort",
+    "netz.verbinden": "Verbinden", "netz.lan": "Über Kabel verbunden ({g})", "netz.wlan_an": "Über WLAN verbunden ({g})",
+    "netz.lan_ohne": "Kabel steckt, aber keine Verbindung", "netz.keins": "Nicht verbunden",
+    "netz.verbunden_mit": "Verbunden mit {ssid}", "netz.nicht_verbunden": "Nicht verbunden",
+    "netz.kein_wlan": "Kein WLAN in diesem Gerät", "netz.sucht": "Suche …", "netz.offen": "offen",
+    "netz.geschuetzt": "geschützt", "netz.keine_netze": "Keine Netze gefunden", "st.lan": "LAN", "st.wlan": "WLAN",
+    "st.aus": "Aus", "st.an": "An",
+    "bt.text": "Kopfhörer, Lautsprecher, Mäuse und Tastaturen", "bt.meine": "Meine Geräte",
+    "bt.keine": "Noch keine Geräte gekoppelt", "bt.naehe": "Geräte in der Nähe", "bt.suchen": "Suchen",
+    "bt.suchen_text": "Gerät in den Kopplungsmodus bringen und „Suchen“ wählen",
+    "bt.kein_adapter": "Kein Bluetooth in diesem Gerät", "bt.an": "An – sichtbar für gekoppelte Geräte",
+    "bt.aus": "Aus", "bt.verbunden": "Verbunden", "bt.getrennt": "Nicht verbunden", "bt.verbinden": "Verbinden",
+    "bt.trennen": "Trennen", "bt.entfernen": "Entfernen", "bt.wirklich": "Wirklich entfernen?",
+    "bt.sucht": "Suche …", "bt.nichts": "Keine neuen Geräte gefunden", "bt.unbenannt": "Unbenanntes Gerät",
+    "bt.verbunden_mit": "Verbunden mit {name}",
+    "ton.text": "Lautstärke der Lautsprecher und Kopfhörer", "ton.lautstaerke": "Lautstärke", "ton.an": "Ton an",
+    "ton.stumm": "Stumm", "ton.keine_karte": "Keine Soundkarte in diesem Gerät",
+    "darst.text": "Hintergrund zwischen den Kacheln, Fokusrahmen und Abstände", "darst.helligkeit": "Helligkeit",
+    "darst.hintergrund": "Hintergrund", "darst.eigene_farbe": "Eigene Farbe als #rrggbb",
+    "darst.akzent": "Fokusrahmen", "darst.akzent_text": "Rahmen um die aktive Kachel", "darst.abstand": "Abstand",
+    "darst.ohne": "Ohne", "darst.kein_licht": "Nur auf Geräten mit regelbarer Beleuchtung",
+    "leiste.text": "Farbe, Form und was die Leiste unten zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
+    "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
+    "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
+    "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
+    "leiste.elemente_text": "Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.",
+    "leiste.links_hin": "{name} weiter nach links", "leiste.rechts_hin": "{name} weiter nach rechts",
+    "leiste.ort": "Ort: {name}",
+    "leiste.el.suche": "Suche und Adresse", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Aufteilungen",
+    "leiste.el.anpassen": "Aufteilung anpassen", "leiste.el.favoriten": "Favoriten", "leiste.el.netz": "Netzwerk",
+    "leiste.el.bluetooth": "Bluetooth", "leiste.el.ton": "Lautstärke", "leiste.el.akku": "Akku", "leiste.el.uhr": "Uhr",
+    "leiste.el.einstellungen": "Einstellungen", "leiste.el.energie": "Ein/Aus",
+    "ort.links": "Links", "ort.mitte": "Mitte", "ort.rechts": "Rechts", "ort.aus": "Aus",
+    "form.schwebend": "Schwebend", "form.breit": "Volle Breite",
+    "sperre.text": "Schützt die offenen Kacheln, wenn du nicht am Gerät bist", "sperre.jetzt": "Jetzt sperren",
+    "sperre.sperren": "Sperren",
+    "energie.text": "Offene Kacheln kommen nach dem Start wieder", "energie.akku": "Akku",
+    "energie.neustart": "Neu starten", "energie.aus": "Ausschalten", "energie.wirklich_neu": "Wirklich neu starten?",
+    "energie.wirklich_aus": "Wirklich ausschalten?", "energie.laedt": "Lädt", "energie.voll": "Voll geladen",
+    "energie.netzteil": "Am Netzteil", "energie.entlaedt": "Läuft mit Akku", "energie.niedrig": "Bald aufladen",
+    "sprache.text": "Sprache, Tastatur, Zeitzone und Uhrzeit", "sprache.sprache": "Sprache",
+    "sprache.tastatur": "Tastatur", "sprache.zeitzone": "Zeitzone", "sprache.uhrzeit": "Uhrzeit aus dem Netz",
+    "sprache.abgleichen": "Jetzt abgleichen", "sprache.synchron": "Automatisch – mit dem Netz abgeglichen",
+    "sprache.nicht_synchron": "Automatisch – noch nicht abgeglichen", "sprache.unbekannt": "Unbekannt",
+    "sprache.gleicht_ab": "Uhrzeit wird abgeglichen …", "sprache.standard_tastatur": "Standard (Englisch, USA)",
+    "suche.text": "Für „Im Web suchen“ in der Suche (Super antippen)", "suche.maschine": "Suchmaschine",
+    "info.system": "System", "info.geraet": "Gerät", "info.prozessor": "Prozessor", "info.kerne": "{n} Kerne",
+    "info.speicher": "Arbeitsspeicher", "info.platte": "Speicherplatz", "info.frei": "{a} frei von {b}",
+    "info.kernel": "Kernel", "info.laufzeit": "Läuft seit", "info.updates": "Updates",
+    "info.auto": "Sicherheitsupdates automatisch", "info.auto_aus": "Automatische Updates aus",
+    "info.zuletzt": "zuletzt {d}",
+    "dienst.fehlt": "{meldung} – Ton, Helligkeit, WLAN, Bluetooth, Zeit und Energie gehen gerade nicht.",
+    "dienst.nicht_erreichbar": "Einstellungs-Dienst nicht erreichbar", "verbindung": "Verbindung: {fehler}",
+  }, {
+    "einst.bereiche": "Sections", "einst.suchen": "Search", "einst.kein_treffer": "Nothing found",
+    "bereich.netz": "Network", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Sound",
+    "bereich.darstellung": "Appearance", "bereich.leiste": "Bar", "bereich.sperre": "Lock screen",
+    "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Search",
+    "bereich.info": "About this device",
+    "netz.text": "Connection via cable (Ethernet) or Wi-Fi", "netz.verbindung": "Connection", "netz.wlan": "Wi-Fi",
+    "netz.trennen": "Disconnect", "netz.suchen": "Find networks", "netz.passwort": "Wi-Fi password",
+    "netz.verbinden": "Connect", "netz.lan": "Connected via cable ({g})", "netz.wlan_an": "Connected via Wi-Fi ({g})",
+    "netz.lan_ohne": "Cable plugged in, but not connected", "netz.keins": "Not connected",
+    "netz.verbunden_mit": "Connected to {ssid}", "netz.nicht_verbunden": "Not connected",
+    "netz.kein_wlan": "No Wi-Fi in this device", "netz.sucht": "Searching …", "netz.offen": "open",
+    "netz.geschuetzt": "secured", "netz.keine_netze": "No networks found", "st.lan": "Ethernet", "st.wlan": "Wi-Fi",
+    "st.aus": "Off", "st.an": "On",
+    "bt.text": "Headphones, speakers, mice and keyboards", "bt.meine": "My devices",
+    "bt.keine": "No devices paired yet", "bt.naehe": "Nearby devices", "bt.suchen": "Search",
+    "bt.suchen_text": "Put the device into pairing mode and choose “Search”",
+    "bt.kein_adapter": "No Bluetooth in this device", "bt.an": "On – visible to paired devices",
+    "bt.aus": "Off", "bt.verbunden": "Connected", "bt.getrennt": "Not connected", "bt.verbinden": "Connect",
+    "bt.trennen": "Disconnect", "bt.entfernen": "Remove", "bt.wirklich": "Really remove?",
+    "bt.sucht": "Searching …", "bt.nichts": "No new devices found", "bt.unbenannt": "Unnamed device",
+    "bt.verbunden_mit": "Connected to {name}",
+    "ton.text": "Volume of speakers and headphones", "ton.lautstaerke": "Volume", "ton.an": "Sound on",
+    "ton.stumm": "Muted", "ton.keine_karte": "No sound card in this device",
+    "darst.text": "Background between the tiles, focus ring and gaps", "darst.helligkeit": "Brightness",
+    "darst.hintergrund": "Background", "darst.eigene_farbe": "Custom colour as #rrggbb",
+    "darst.akzent": "Focus ring", "darst.akzent_text": "Ring around the active tile", "darst.abstand": "Gap",
+    "darst.ohne": "None", "darst.kein_licht": "Only on devices with adjustable backlight",
+    "leiste.text": "Colour, shape and what the bar at the bottom shows", "leiste.farbe": "Colour",
+    "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
+    "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
+    "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
+    "leiste.zurueckgesetzt": "Bar reset",
+    "leiste.elemente_text": "Choose a place; ‹ › moves within the place. Everything stays reachable through search.",
+    "leiste.links_hin": "Move {name} left", "leiste.rechts_hin": "Move {name} right", "leiste.ort": "Place: {name}",
+    "leiste.el.suche": "Search and address", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
+    "leiste.el.anpassen": "Adjust layout", "leiste.el.favoriten": "Favourites", "leiste.el.netz": "Network",
+    "leiste.el.bluetooth": "Bluetooth", "leiste.el.ton": "Volume", "leiste.el.akku": "Battery", "leiste.el.uhr": "Clock",
+    "leiste.el.einstellungen": "Settings", "leiste.el.energie": "Power",
+    "ort.links": "Left", "ort.mitte": "Centre", "ort.rechts": "Right", "ort.aus": "Off",
+    "form.schwebend": "Floating", "form.breit": "Full width",
+    "sperre.text": "Protects your open tiles while you are away", "sperre.jetzt": "Lock now", "sperre.sperren": "Lock",
+    "energie.text": "Open tiles come back after a restart", "energie.akku": "Battery",
+    "energie.neustart": "Restart", "energie.aus": "Shut down", "energie.wirklich_neu": "Really restart?",
+    "energie.wirklich_aus": "Really shut down?", "energie.laedt": "Charging", "energie.voll": "Fully charged",
+    "energie.netzteil": "Plugged in", "energie.entlaedt": "On battery", "energie.niedrig": "Charge soon",
+    "sprache.text": "Language, keyboard, time zone and time", "sprache.sprache": "Language",
+    "sprache.tastatur": "Keyboard", "sprache.zeitzone": "Time zone", "sprache.uhrzeit": "Time from the network",
+    "sprache.abgleichen": "Sync now", "sprache.synchron": "Automatic – synced with the network",
+    "sprache.nicht_synchron": "Automatic – not synced yet", "sprache.unbekannt": "Unknown",
+    "sprache.gleicht_ab": "Syncing the time …", "sprache.standard_tastatur": "Default (English, US)",
+    "suche.text": "For “Search the web” in search (tap Super)", "suche.maschine": "Search engine",
+    "info.system": "System", "info.geraet": "Device", "info.prozessor": "Processor", "info.kerne": "{n} cores",
+    "info.speicher": "Memory", "info.platte": "Storage", "info.frei": "{a} free of {b}",
+    "info.kernel": "Kernel", "info.laufzeit": "Running for", "info.updates": "Updates",
+    "info.auto": "Security updates automatic", "info.auto_aus": "Automatic updates off",
+    "info.zuletzt": "last {d}",
+    "dienst.fehlt": "{meldung} – sound, brightness, Wi-Fi, Bluetooth, time and power are unavailable right now.",
+    "dienst.nicht_erreichbar": "Settings service unreachable", "verbindung": "Connection: {fehler}",
+    // Namen aus dem Daemon (Farben, Tastaturen) – auf Deutsch geliefert
+    "farbe.Schwarz": "Black", "farbe.Weiß": "White", "farbe.Graphit": "Graphite", "farbe.Grau": "Grey",
+    "farbe.Schiefer": "Slate", "farbe.Nebel": "Mist", "farbe.Sand": "Sand", "farbe.Salbei": "Sage",
+    "farbe.Himmel": "Sky", "farbe.Flieder": "Lilac", "farbe.Blau": "Blue", "farbe.Lila": "Purple",
+    "farbe.Rosa": "Pink", "farbe.Rot": "Red", "farbe.Orange": "Orange", "farbe.Grün": "Green",
+    "tastatur.de": "German", "tastatur.ch": "German (Switzerland)", "tastatur.at": "German (Austria)",
+    "tastatur.us": "English (US)", "tastatur.gb": "English (UK)", "tastatur.fr": "French", "tastatur.es": "Spanish",
+    "tastatur.it": "Italian", "tastatur.nl": "Dutch", "tastatur.pl": "Polish", "tastatur.tr": "Turkish",
+  });
+  window.Texte.anwenden(document);
+
+  // Übersetzung mit Rückfall auf den gelieferten Namen (Farben, Tastaturen kommen auf Deutsch vom Daemon)
+  function name(schluessel, sonst) {
+    const t = T(schluessel);
+    return t === schluessel ? sonst : t;
+  }
+
+  // Suchwörter je Bereich (beide Sprachen), zusätzlich zum Titel
+  const STICHWORTE = {
+    netz: "wlan wifi wi-fi lan ethernet kabel cable internet netz network verbindung connection",
+    bluetooth: "bluetooth kopfhörer headphones maus mouse lautsprecher speaker tastatur keyboard koppeln pair",
+    ton: "ton lautstärke stumm sound volume mute audio",
+    darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit background colour color accent focus gap brightness",
+    leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
+    sperre: "sperren sperrbildschirm passwort hintergrundbild bild lock password wallpaper image",
+    energie: "energie akku batterie neustart ausschalten power battery restart shut down",
+    sprache: "sprache tastatur zeitzone uhrzeit zeit region language keyboard timezone time",
+    suche: "suche suchmaschine search engine duckduckgo google",
+    info: "info system gerät speicher kernel version updates about device memory storage",
+  };
+  const BEREICHE = Object.keys(STICHWORTE);
+
   let zustand = null;
+  let aktiv = null;
   let wlanWahl = null;      // gewähltes Netz {ssid, sicherheit}
-  let ziehend = { ton: false, hell: false };
+  const ziehend = { ton: false, hell: false };
 
   function el(tag, props, kinder) {
     const e = document.createElement(tag);
@@ -20,12 +175,13 @@
   async function api(method, pfad, body) {
     const h = { "X-OneHumanity-Token": token };
     if (body !== undefined) h["Content-Type"] = "application/json";
-    const r = await fetch(pfad, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
+    const r = await fetch(pfad, { method, headers: h, cache: "no-store",
+      body: body === undefined ? undefined : JSON.stringify(body) });
     const d = await r.json();
     if (!r.ok) throw new Error((d.error && d.error.message) || "HTTP " + r.status);
     return d;
   }
-  const befehl = (name, args) => api("POST", "/api/befehle/" + name, args || {});
+  const befehl = (n, args) => api("POST", "/api/befehle/" + n, args || {});
 
   let meldTimer = 0;
   function melden(text) {
@@ -36,19 +192,86 @@
     meldTimer = setTimeout(() => m.classList.remove("sichtbar"), 3200);
   }
   async function tun(f, ok) {
-    try { await f(); if (ok) melden(ok); await laden(); } catch (e) { melden(e.message); }
+    try {
+      const r = await f();
+      if (ok) melden(typeof ok === "function" ? ok(r) : ok);
+      await laden();
+      return r;
+    } catch (e) {
+      melden(e.message);
+      return null;
+    }
   }
 
-  function karte(id, g, info) {
-    const an = !!(g && g.verfuegbar);
-    $(id).classList.toggle("aus", !an);
-    return an ? info : (g && g.meldung) || "Nicht verfügbar";
+  // --- Navigation ------------------------------------------------------------------
+  function zeigeBereich(n, fokus) {
+    if (BEREICHE.indexOf(n) < 0) n = BEREICHE[0];
+    aktiv = n;
+    document.querySelectorAll(".bereich").forEach((s) => { s.hidden = s.dataset.bereich !== n; });
+    document.querySelectorAll("#bereiche button").forEach((b) => {
+      if (b.dataset.bereich === n) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    $("inhalt").scrollTop = 0;
+    if (fokus) {
+      const h = $("b-" + n).querySelector("h1");
+      if (h) { h.tabIndex = -1; h.focus(); }
+    }
+  }
+  document.querySelectorAll("#bereiche button").forEach((b) => {
+    b.addEventListener("click", () => zeigeBereich(b.dataset.bereich));
+  });
+
+  // Filter: Titel und Stichworte; Enter öffnet den ersten Treffer
+  function filtern() {
+    const q = $("filter").value.trim().toLowerCase();
+    let treffer = [];
+    document.querySelectorAll("#bereiche li").forEach((li) => {
+      const b = li.querySelector("button");
+      const text = (T("bereich." + b.dataset.bereich) + " " + STICHWORTE[b.dataset.bereich]).toLowerCase();
+      const ja = !q || q.split(/\s+/).every((w) => text.indexOf(w) >= 0);
+      li.classList.toggle("versteckt", !ja);
+      if (ja) treffer.push(b.dataset.bereich);
+    });
+    $("kein-treffer").hidden = treffer.length > 0;
+    if (q && treffer.length && treffer.indexOf(aktiv) < 0) zeigeBereich(treffer[0]);
+    return treffer;
+  }
+  $("filter").addEventListener("input", filtern);
+  $("filter").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const t = filtern();
+      if (t.length) zeigeBereich(t[0], true);
+    } else if (e.key === "Escape") {
+      $("filter").value = "";
+      filtern();
+    }
+  });
+
+  // Sprung aus der Leiste (Klick auf ein Symbol): Long-Poll. Antwort {nr, bereich}; nach 25 s ohne neuen Sprung
+  // kommt dieselbe nr zurück – dann nichts tun (sonst spränge die Seite in den alten Bereich zurück).
+  async function bereichSchleife() {
+    let seit = -1;
+    for (;;) {
+      try {
+        const r = await api("GET", "/api/einstellungen/bereich?seit=" + seit);
+        if (seit < 0 || r.nr > seit) {
+          if (r.bereich) zeigeBereich(r.bereich);
+          else if (seit < 0) zeigeBereich(aktiv || BEREICHE[0]);
+        }
+        seit = r.nr;
+      } catch (e) {
+        if (!aktiv) zeigeBereich(BEREICHE[0]);
+        await new Promise((ok) => setTimeout(ok, 2000));
+      }
+    }
   }
 
+  // --- Bausteine -----------------------------------------------------------------------
   // Liste von Knöpfen (Farben, Segmente) nur neu bauen, wenn sich die Auswahlmöglichkeiten ändern
-  const gebaut = {};
-  function knopfgruppe(id, eintraege, aktiv, bauen, klick) {
-    const box = $(id), key = JSON.stringify(eintraege);
+  let gebaut = {};
+  function knopfgruppe(id, eintraege, aktivWert, bauen, klick) {
+    const box = $(id), key = JSON.stringify([eintraege, window.Texte.sprache()]);
     if (gebaut[id] !== key) {
       gebaut[id] = key;
       box.replaceChildren();
@@ -61,7 +284,7 @@
         box.appendChild(b);
       });
     }
-    box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wert === String(aktiv))));
+    box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.wert === String(aktivWert))));
   }
   function farbknopf(e) {
     const b = el("button", { title: e.titel });
@@ -70,227 +293,170 @@
     return b;
   }
   const textknopf = (e) => el("button", {}, [e.titel]);
-  function auswahl(id, eintraege, aktiv) {
-    const s = $(id), key = JSON.stringify(eintraege);
+  function auswahl(id, eintraege, aktivWert) {
+    const s = $(id), key = JSON.stringify([eintraege, window.Texte.sprache()]);
     if (gebaut[id] !== key) {
       gebaut[id] = key;
       s.replaceChildren(...eintraege.map((e) => el("option", { value: e.wert }, [e.titel])));
     }
-    if (document.activeElement !== s) s.value = aktiv;
+    if (document.activeElement !== s) s.value = aktivWert;
   }
-  const FARBE = /^#[0-9a-fA-F]{6}$/;
-  function setzeDarstellung(args, text) {
-    tun(() => befehl("darstellung.setzen", args), text);
+  function schalter(id, an, verfuegbar) {
+    $(id).setAttribute("aria-checked", String(!!an));
+    $(id).disabled = verfuegbar === false;
   }
-
-  function renderDarstellung(z) {
-    const d = z.darstellung;
-    knopfgruppe("hintergruende", d.hintergruende.map((x) => ({ wert: x.name, titel: x.titel })), d.hintergrund,
-      farbknopf, (e) => setzeDarstellung({ hintergrund: e.wert }, "Hintergrund: " + e.titel));
-    knopfgruppe("akzente", d.akzente.map((x) => ({ wert: x.name, titel: x.titel })), d.akzent,
-      farbknopf, (e) => setzeDarstellung({ akzent: e.wert }, "Akzent: " + e.titel));
-    knopfgruppe("abstaende", d.abstaende.map((a) => ({ wert: a, titel: a ? a + " px" : "Ohne" })), d.abstand,
-      textknopf, (e) => setzeDarstellung({ abstand: e.wert }));
-    if (document.activeElement !== $("hex")) $("hex").value = d.hintergrund;
-    $("hex-vorschau").style.background = d.hintergrund;
-    document.documentElement.style.setProperty("--accent", d.akzent);
+  function verfuegbar(gruppe, g) {
+    const an = !!(g && g.verfuegbar);
+    $(gruppe).classList.toggle("aus", !an);
+    return an;
   }
 
-  // --- Leiste -----------------------------------------------------------------
-  const ORT_TITEL = { links: "Links", mitte: "Mitte", rechts: "Rechts", aus: "Aus" };
-  const ORT_RANG = { links: 0, mitte: 1, rechts: 2, aus: 3 };
-  let fokusNach = null;        // nach dem Neuaufbau der Elementliste: {name, knopf}
-  const setzeLeiste = (args, text) => tun(() => befehl("leiste.setzen", args), text);
-
-  // Anzeige: nach Ort (links, mitte, rechts, aus), innerhalb des Ortes in Listenreihenfolge
-  function geordnet(liste) {
-    return liste.map((e, i) => ({ e: e, i: i }))
-      .sort((a, b) => ORT_RANG[a.e.ort] - ORT_RANG[b.e.ort] || a.i - b.i).map((x) => x.e);
-  }
-  // Mit dem vorigen/nächsten Element am selben Ort tauschen
-  function tausche(liste, name, schritt) {
-    const neu = liste.map((x) => ({ name: x.name, ort: x.ort }));
-    const i = neu.findIndex((x) => x.name === name);
-    let j = i + schritt;
-    while (j >= 0 && j < neu.length && neu[j].ort !== neu[i].ort) j += schritt;
-    if (i < 0 || j < 0 || j >= neu.length) return null;
-    const t = neu[i];
-    neu[i] = neu[j];
-    neu[j] = t;
-    return neu;
-  }
-  function sendeElemente(liste, fokus) {
-    if (!liste) return;
-    fokusNach = fokus;
-    setzeLeiste({ elemente: liste.map((e) => e.name + ":" + e.ort).join(",") });
+  // --- Netzwerk --------------------------------------------------------------------
+  function renderNetz(z) {
+    const n = (z.geraete_status || {}).netz || {};
+    const verbunden = !!n.verbunden;
+    $("netz-status").textContent = n.art === "lan" ? (verbunden ? T("netz.lan", { g: n.geraet }) : T("netz.lan_ohne"))
+      : n.art === "wlan" ? T("netz.wlan_an", { g: n.geraet }) : T("netz.keins");
+    $("netz-punkt").classList.toggle("an", verbunden);
+    $("st-netz").textContent = verbunden ? T(n.art === "wlan" ? "st.wlan" : "st.lan") : T("st.aus");
+    const w = (z.geraete || {}).wlan || {};
+    const da = verfuegbar("g-wlan", w);
+    $("wlan-info").textContent = !da ? T("netz.kein_wlan")
+      : w.verbunden ? T("netz.verbunden_mit", { ssid: w.verbunden }) : T("netz.nicht_verbunden");
+    $("wlan-trennen").hidden = !(da && w.verbunden);
+    $("wlan-suchen").disabled = !da;
   }
 
-  function renderElemente(l) {
-    const titel = {};
-    l.katalog.forEach((k) => { titel[k.name] = k.titel; });
-    const reihe = geordnet(l.elemente);
-    const key = JSON.stringify(reihe);
-    const ul = $("leiste-elemente");
-    if (gebaut.elemente !== key) {
-      gebaut.elemente = key;
+  $("wlan-suchen").addEventListener("click", async () => {
+    const b = $("wlan-suchen");
+    b.disabled = true;
+    b.textContent = T("netz.sucht");
+    try {
+      const r = await api("GET", "/api/einstellungen/wlan");
+      const ul = $("wlan-netze");
       ul.replaceChildren();
-      reihe.forEach((e) => {
-        const amOrt = reihe.filter((x) => x.ort === e.ort);
-        const pos = amOrt.indexOf(e);
-        const seg = el("div", { className: "segmente klein" });
-        seg.setAttribute("role", "radiogroup");
-        seg.setAttribute("aria-label", "Ort: " + titel[e.name]);
-        l.orte.forEach((ort) => {
-          const b = el("button", { type: "button" }, [ORT_TITEL[ort] || ort]);
-          b.setAttribute("role", "radio");
-          b.setAttribute("aria-checked", String(ort === e.ort));
-          b.dataset.ort = ort;
-          // Neuer Ort: ans Ende dieses Ortes
-          b.addEventListener("click", () => {
-            if (ort !== e.ort) {
-              sendeElemente(l.elemente.filter((x) => x.name !== e.name).concat([{ name: e.name, ort: ort }]),
-                { name: e.name, knopf: '[data-ort="' + ort + '"]' });
-            }
-          });
-          seg.appendChild(b);
-        });
-        const nachLinks = el("button", { type: "button", className: "pfeil", title: "Weiter nach links" }, ["‹"]);
-        nachLinks.setAttribute("aria-label", titel[e.name] + " weiter nach links");
-        nachLinks.dataset.knopf = "links";
-        nachLinks.disabled = e.ort === "aus" || pos <= 0;
-        nachLinks.addEventListener("click", () => sendeElemente(tausche(l.elemente, e.name, -1),
-          { name: e.name, knopf: '[data-knopf="links"]' }));
-        const nachRechts = el("button", { type: "button", className: "pfeil", title: "Weiter nach rechts" }, ["›"]);
-        nachRechts.setAttribute("aria-label", titel[e.name] + " weiter nach rechts");
-        nachRechts.dataset.knopf = "rechts";
-        nachRechts.disabled = e.ort === "aus" || pos >= amOrt.length - 1;
-        nachRechts.addEventListener("click", () => sendeElemente(tausche(l.elemente, e.name, 1),
-          { name: e.name, knopf: '[data-knopf="rechts"]' }));
-        const li = el("li", { className: "element" + (e.ort === "aus" ? " versteckt" : "") },
-          [el("span", { className: "n" }, [titel[e.name] || e.name]), seg, nachLinks, nachRechts]);
-        li.dataset.name = e.name;
+      r.netze.forEach((n) => {
+        const balken = el("span", { className: "balken" }, [1, 2, 3, 4].map((i) => el("i", { className: i <= n.staerke ? "an" : "" })));
+        const li = el("li", { className: "klickbar", tabIndex: 0 }, [el("span", { className: "n" }, [n.ssid]),
+          el("span", { className: "s" }, [n.sicherheit === "open" ? T("netz.offen") : T("netz.geschuetzt")]), balken]);
+        const waehlen = () => {
+          wlanWahl = n;
+          ul.querySelectorAll("li").forEach((x) => x.setAttribute("aria-selected", String(x === li)));
+          $("wlan-form").hidden = false;
+          $("wlan-pw").hidden = n.sicherheit === "open";
+          if (n.sicherheit !== "open") $("wlan-pw").focus();
+        };
+        li.addEventListener("click", waehlen);
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); waehlen(); } });
         ul.appendChild(li);
       });
-    }
-    // Tastaturfokus zurück auf den bedienten Knopf (die Liste wurde neu gebaut)
-    if (fokusNach) {
-      const li = Array.from(ul.children).find((x) => x.dataset.name === fokusNach.name);
-      let b = li && li.querySelector(fokusNach.knopf);
-      if (b && b.disabled) b = li.querySelector(".pfeil:not(:disabled)") || li.querySelector('[aria-checked="true"]');
-      if (b) b.focus();
-      fokusNach = null;
-    }
-  }
-
-  function renderLeiste(z) {
-    const l = z.leiste;
-    if (!l) return;
-    knopfgruppe("leiste-farben", l.farben.map((x) => ({ wert: x.name, titel: x.titel })), l.farbe,
-      farbknopf, (e) => setzeLeiste({ farbe: e.wert }, "Leiste: " + e.titel));
-    knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: x.titel })), l.form,
-      textknopf, (e) => setzeLeiste({ form: e.wert }, "Leiste: " + e.titel));
-    ["datum", "sekunden", "animationen"].forEach((k) => $("leiste-" + k).setAttribute("aria-checked", String(!!l[k])));
-    if (document.activeElement !== $("leiste-hex")) $("leiste-hex").value = l.farbe;
-    $("leiste-hex-vorschau").style.background = l.farbe;
-    renderElemente(l);
-  }
-
-  let zonenGeladen = false;
-  async function zonenLaden() {
-    if (zonenGeladen) return;
-    zonenGeladen = true;
-    try {
-      const r = await api("GET", "/api/einstellungen/zeitzonen");
-      // Anzeige: "Europe/Berlin" -> "Europe / Berlin" (Unterstriche als Leerzeichen)
-      auswahl("zeitzone", r.zonen.map((n) => ({ wert: n, titel: n.replace(/_/g, " ").replace(/\//g, " / ") })), aktuelleZone);
+      if (!r.netze.length) melden(T("netz.keine_netze"));
     } catch (e) {
-      zonenGeladen = false;
+      melden(e.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = T("netz.suchen");
     }
-  }
-  let aktuelleZone = "UTC";
-  function renderRegion(z) {
-    const t = z.tastaturen.map((x) => ({ wert: x.name, titel: x.titel }));
-    if (!z.tastatur) t.unshift({ wert: "", titel: "Standard (Englisch, USA)" });
-    auswahl("tastatur", t, z.tastatur || "");
-    const zeit = (z.geraete || {}).zeit || {};
-    aktuelleZone = zeit.zone || "UTC";
-    if (gebaut.zeitzone && document.activeElement !== $("zeitzone")) $("zeitzone").value = aktuelleZone;
-    $("zeitzone").disabled = !zeit.verfuegbar;
-    zonenLaden();
-  }
+  });
+  $("wlan-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!wlanWahl) return;
+    const args = { ssid: wlanWahl.ssid };
+    if (wlanWahl.sicherheit !== "open") args.passwort = $("wlan-pw").value;
+    $("wlan-pw").value = "";     // Passwort nicht im Feld stehen lassen
+    const ssid = wlanWahl.ssid;
+    tun(() => befehl("wlan.verbinden", args), T("netz.verbunden_mit", { ssid: ssid }));
+  });
+  $("wlan-trennen").addEventListener("click", () => tun(() => befehl("wlan.trennen")));
 
-  function groesse(b) {
-    if (b == null) return "–";
-    const gb = b / 1073741824;
-    return gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1).replace(".", ",") + " GB" : Math.round(b / 1048576) + " MB";
-  }
-  function dauer(s) {
-    if (s == null) return "–";
-    const t = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-    return (t ? t + " T " : "") + (t || h ? h + " h " : "") + m + " min";
-  }
-  function renderInfo(z) {
-    const i = z.system || {};
-    const sp = i.speicher || {}, pl = i.platte || {}, up = i.updates || {};
-    const zeilen = [
-      ["System", i.name + (i.basis ? " · " + i.basis : "")],
-      ["Gerät", i.geraet || "–"],
-      ["Prozessor", (i.cpus || "?") + " Kerne · " + (i.architektur || "")],
-      ["Arbeitsspeicher", groesse(sp.frei) + " frei von " + groesse(sp.gesamt)],
-      ["Speicherplatz", groesse(pl.frei) + " frei von " + groesse(pl.gesamt)],
-      ["Kernel", i.kernel || "–"],
-      ["Läuft seit", dauer(i.laufzeit)],
-      ["Updates", (up.automatisch ? "Sicherheitsupdates automatisch" : "Automatische Updates aus") +
-        (up.zuletzt ? " · zuletzt " + new Date(up.zuletzt * 1000).toLocaleDateString("de-DE") : "")],
-    ];
-    const dl = $("info");
-    dl.replaceChildren();
-    zeilen.forEach(([k, v]) => { dl.appendChild(el("dt", {}, [k])); dl.appendChild(el("dd", {}, [v])); });
-    $("info-kurz").textContent = i.basis || "";
-  }
-
-  function render() {
-    const z = zustand, g = z.geraete || {};
-    renderDarstellung(z);
-    renderLeiste(z);
-    renderRegion(z);
-    renderInfo(z);
-    $("dienst-hinweis").hidden = z.dienst;
-    $("dienst-hinweis").textContent = z.dienst ? "" : (z.dienst_meldung || "Einstellungs-Dienst nicht erreichbar") +
-      " – Ton, Helligkeit, WLAN, Zeitzone und Energie gehen gerade nicht.";
-    // Ton
-    const t = g.ton || {};
-    $("ton-info").textContent = karte("k-ton", t, t.stumm ? "Stumm" : t.lautstaerke + " %");
-    $("ton-stumm").setAttribute("aria-checked", String(!!t.verfuegbar && !t.stumm));
-    if (t.verfuegbar && !ziehend.ton) $("ton-regler").value = t.lautstaerke;
-    // Helligkeit
-    const h = g.helligkeit || {};
-    $("hell-info").textContent = karte("k-hell", h, h.prozent + " %");
-    if (h.verfuegbar && !ziehend.hell) $("hell-regler").value = h.prozent;
-    // WLAN
-    const w = g.wlan || {};
-    $("wlan-info").textContent = karte("k-wlan", w, w.verbunden ? "Verbunden mit " + w.verbunden : "Nicht verbunden");
-    // Suchmaschine
-    const s = $("suchmaschinen");
-    s.replaceChildren();
-    z.suchmaschinen.forEach((m) => {
-      const b = el("button", { type: "button" }, [m.titel]);
-      b.setAttribute("role", "radio");
-      b.setAttribute("aria-checked", String(m.name === z.suchmaschine));
-      b.addEventListener("click", () => tun(() => befehl("suchmaschine.setzen", { name: m.name }), "Suchmaschine: " + m.titel));
-      s.appendChild(b);
+  // --- Bluetooth (auf echter Hardware ungetestet) ------------------------------------
+  // Gefährliches mit zwei Klicks: erst Rückfrage (rot), nach 4 s wieder zurück. Texte erst beim Klick holen
+  // (Sprache kann wechseln); feste Knöpfe haben data-t, dynamische behalten ihren Text.
+  function zweiSchritte(b, frageSchluessel, aktion) {
+    let scharf = 0;
+    const text = b.textContent;
+    const zurueck = () => {
+      scharf = 0;
+      b.textContent = b.dataset.t ? T(b.dataset.t) : text;
+      b.classList.remove("bestaetigen");
+    };
+    b.addEventListener("click", () => {
+      if (scharf) {
+        clearTimeout(scharf);
+        zurueck();
+        aktion();
+        return;
+      }
+      b.textContent = T(frageSchluessel);
+      b.classList.add("bestaetigen");
+      scharf = setTimeout(zurueck, 4000);
     });
   }
-
-  async function laden() {
-    try {
-      zustand = await api("GET", "/api/einstellungen");
-      render();
-    } catch (e) {
-      melden("Verbindung: " + e.message);
-    }
+  function renderBluetooth(z) {
+    const b = (z.geraete || {}).bluetooth || {};
+    const da = !!b.verfuegbar;
+    schalter("bt-schalter", da && b.an, da);
+    $("bt-info").textContent = !da ? T("bt.kein_adapter") : b.an ? T("bt.an") : T("bt.aus");
+    $("st-bluetooth").textContent = !da ? "" : b.an ? T("st.an") : T("st.aus");
+    $("bt-mehr").hidden = !da || !b.an;
+    const liste = b.geraete || [];
+    const key = JSON.stringify([liste, window.Texte.sprache()]);
+    if (gebaut.bt === key) return;
+    gebaut.bt = key;
+    const ul = $("bt-geraete");
+    ul.replaceChildren();
+    liste.forEach((d) => {
+      const verbinden = el("button", { type: "button", className: "klein" }, [d.verbunden ? T("bt.trennen") : T("bt.verbinden")]);
+      verbinden.addEventListener("click", () => tun(() => befehl(d.verbunden ? "bluetooth.trennen" : "bluetooth.verbinden",
+        { adresse: d.adresse }), d.verbunden ? null : T("bt.verbunden_mit", { name: d.name || d.adresse })));
+      const weg = el("button", { type: "button", className: "klein leer" }, [T("bt.entfernen")]);
+      zweiSchritte(weg, "bt.wirklich", () => tun(() => befehl("bluetooth.entfernen", { adresse: d.adresse })));
+      ul.appendChild(el("li", {}, [el("span", { className: "n", title: d.adresse }, [d.name || T("bt.unbenannt")]),
+        el("span", { className: "s" }, [d.verbunden ? T("bt.verbunden") : T("bt.getrennt")]), verbinden, weg]));
+    });
+    $("bt-keine").hidden = liste.length > 0;
   }
+  $("bt-schalter").addEventListener("click", () => {
+    const an = $("bt-schalter").getAttribute("aria-checked") === "true";
+    tun(() => befehl("bluetooth.schalten", { an: an ? "aus" : "an" }));
+  });
+  $("bt-suchen").addEventListener("click", async () => {
+    const b = $("bt-suchen");
+    b.disabled = true;
+    b.textContent = T("bt.sucht");
+    try {
+      const r = (await befehl("bluetooth.suchen")).ergebnis || {};
+      const ul = $("bt-gefunden");
+      ul.replaceChildren();
+      (r.gefunden || []).forEach((d) => {
+        const k = el("button", { type: "button", className: "klein haupt" }, [T("bt.verbinden")]);
+        k.addEventListener("click", () => {
+          k.disabled = true;
+          tun(() => befehl("bluetooth.verbinden", { adresse: d.adresse }),
+            T("bt.verbunden_mit", { name: d.name || d.adresse })).then(() => { ul.replaceChildren(); $("bt-gefunden-leer").hidden = false; });
+        });
+        ul.appendChild(el("li", {}, [el("span", { className: "n", title: d.adresse }, [d.name || T("bt.unbenannt")]), k]));
+      });
+      $("bt-gefunden-leer").hidden = (r.gefunden || []).length > 0;
+      if (!(r.gefunden || []).length) melden(T("bt.nichts"));
+    } catch (e) {
+      melden(e.message);
+    } finally {
+      b.disabled = false;
+      b.textContent = T("bt.suchen");
+    }
+  });
 
+  // --- Ton ------------------------------------------------------------------------------
+  function renderTon(z) {
+    const t = (z.geraete || {}).ton || {};
+    const da = verfuegbar("g-ton", t);
+    $("ton-info").textContent = !da ? T("ton.keine_karte") : t.stumm ? T("ton.stumm") : t.lautstaerke + " %";
+    schalter("ton-stumm", da && !t.stumm, da);
+    $("ton-regler").disabled = !da;
+    if (da && !ziehend.ton) $("ton-regler").value = t.lautstaerke;
+    $("st-ton").textContent = !da ? "" : t.stumm ? T("ton.stumm") : t.lautstaerke + " %";
+  }
   // Regler: während des Ziehens nur gedrosselt senden, am Ende sicher
   function regler(id, art, befehlName) {
     const r = $(id);
@@ -314,6 +480,34 @@
     tun(() => befehl("ton.stumm", { stumm: an ? "an" : "aus" }));
   });
 
+  // --- Darstellung ---------------------------------------------------------------------
+  const FARBE = /^#[0-9a-fA-F]{6}$/;
+  const setzeDarstellung = (args, text) => tun(() => befehl("darstellung.setzen", args), text);
+  function renderDarstellung(z) {
+    const d = z.darstellung;
+    const h = (z.geraete || {}).helligkeit || {};
+    const hellDa = !!h.verfuegbar;
+    $("g-hell").hidden = !hellDa;                 // ohne regelbare Beleuchtung (VM, Desktop) gar nicht zeigen
+    if (hellDa) {
+      $("hell-info").textContent = h.prozent + " %";
+      if (!ziehend.hell) $("hell-regler").value = h.prozent;
+    }
+    const farben = (liste) => liste.map((x) => ({ wert: x.name, titel: name("farbe." + x.titel, x.titel) }));
+    knopfgruppe("hintergruende", farben(d.hintergruende), d.hintergrund, farbknopf,
+      (e) => setzeDarstellung({ hintergrund: e.wert }, T("darst.hintergrund") + ": " + e.titel));
+    knopfgruppe("akzente", farben(d.akzente), d.akzent, farbknopf,
+      (e) => setzeDarstellung({ akzent: e.wert }, T("darst.akzent") + ": " + e.titel));
+    knopfgruppe("abstaende", d.abstaende.map((a) => ({ wert: a, titel: a ? a + " px" : T("darst.ohne") })), d.abstand,
+      textknopf, (e) => setzeDarstellung({ abstand: e.wert }));
+    if (document.activeElement !== $("hex")) $("hex").value = d.hintergrund;
+    $("hex-vorschau").style.background = d.hintergrund;
+    // Vorschau: Hintergrund, Fokusrahmen, Leiste, Abstand (halb so groß wie echt)
+    const v = $("vorschau");
+    v.style.background = d.hintergrund;
+    v.style.setProperty("--vorschau-akzent", d.akzent);
+    v.style.setProperty("--vorschau-leiste", (z.leiste || {}).farbe || "#000000");
+    v.style.setProperty("--abstand", Math.max(0, d.abstand / 2) + "px");
+  }
   // Eigene Farbe (Hintergrund, Leiste): Enter übernimmt, ungültige Eingabe wird rot markiert
   function hexFeld(prefix, aktuell, setzen) {
     const form = $(prefix + "-form"), feld = $(prefix), vorschau = $(prefix + "-vorschau");
@@ -332,85 +526,276 @@
     });
     feld.addEventListener("blur", () => { if (zustand) feld.value = aktuell(); });
   }
-  hexFeld("hex", () => zustand.darstellung.hintergrund, (v) => setzeDarstellung({ hintergrund: v }, "Hintergrund: " + v));
-  hexFeld("leiste-hex", () => zustand.leiste.farbe, (v) => setzeLeiste({ farbe: v }, "Leiste: " + v));
-  ["datum", "sekunden", "animationen"].forEach((k) => {
+  hexFeld("hex", () => zustand.darstellung.hintergrund, (v) => setzeDarstellung({ hintergrund: v }, T("darst.hintergrund") + ": " + v));
+
+  // --- Leiste ----------------------------------------------------------------------------
+  const ORT_RANG = { links: 0, mitte: 1, rechts: 2, aus: 3 };
+  let fokusNach = null;        // nach dem Neuaufbau der Elementliste: {name, knopf}
+  const setzeLeiste = (args, text) => tun(() => befehl("leiste.setzen", args), text);
+  const SCHALTER_LEISTE = ["datum", "sekunden", "prozent", "animationen"];
+
+  // Anzeige: nach Ort (links, mitte, rechts, aus), innerhalb des Ortes in Listenreihenfolge
+  function geordnet(liste) {
+    return liste.map((e, i) => ({ e: e, i: i }))
+      .sort((a, b) => ORT_RANG[a.e.ort] - ORT_RANG[b.e.ort] || a.i - b.i).map((x) => x.e);
+  }
+  // Mit dem vorigen/nächsten Element am selben Ort tauschen
+  function tausche(liste, n, schritt) {
+    const neu = liste.map((x) => ({ name: x.name, ort: x.ort }));
+    const i = neu.findIndex((x) => x.name === n);
+    let j = i + schritt;
+    while (j >= 0 && j < neu.length && neu[j].ort !== neu[i].ort) j += schritt;
+    if (i < 0 || j < 0 || j >= neu.length) return null;
+    const t = neu[i];
+    neu[i] = neu[j];
+    neu[j] = t;
+    return neu;
+  }
+  function sendeElemente(liste, fokus) {
+    if (!liste) return;
+    fokusNach = fokus;
+    setzeLeiste({ elemente: liste.map((e) => e.name + ":" + e.ort).join(",") });
+  }
+  function renderElemente(l) {
+    const titel = (n) => name("leiste.el." + n, n);
+    const reihe = geordnet(l.elemente);
+    const key = JSON.stringify([reihe, window.Texte.sprache()]);
+    const ul = $("leiste-elemente");
+    if (gebaut.elemente !== key) {
+      gebaut.elemente = key;
+      ul.replaceChildren();
+      reihe.forEach((e) => {
+        const amOrt = reihe.filter((x) => x.ort === e.ort);
+        const pos = amOrt.indexOf(e);
+        const seg = el("div", { className: "segmente klein" });
+        seg.setAttribute("role", "radiogroup");
+        seg.setAttribute("aria-label", T("leiste.ort", { name: titel(e.name) }));
+        l.orte.forEach((ort) => {
+          const b = el("button", { type: "button" }, [T("ort." + ort)]);
+          b.setAttribute("role", "radio");
+          b.setAttribute("aria-checked", String(ort === e.ort));
+          b.dataset.ort = ort;
+          // Neuer Ort: ans Ende dieses Ortes
+          b.addEventListener("click", () => {
+            if (ort !== e.ort) {
+              sendeElemente(l.elemente.filter((x) => x.name !== e.name).concat([{ name: e.name, ort: ort }]),
+                { name: e.name, knopf: '[data-ort="' + ort + '"]' });
+            }
+          });
+          seg.appendChild(b);
+        });
+        const pfeil = (zeichen, richtung, schritt, aus) => {
+          const b = el("button", { type: "button", className: "pfeil" }, [zeichen]);
+          b.setAttribute("aria-label", T(richtung === "links" ? "leiste.links_hin" : "leiste.rechts_hin", { name: titel(e.name) }));
+          b.title = b.getAttribute("aria-label");
+          b.dataset.knopf = richtung;
+          b.disabled = aus;
+          b.addEventListener("click", () => sendeElemente(tausche(l.elemente, e.name, schritt),
+            { name: e.name, knopf: '[data-knopf="' + richtung + '"]' }));
+          return b;
+        };
+        // Ort und Pfeile bleiben zusammen (brechen in schmalen Kacheln gemeinsam in die nächste Zeile um)
+        const steuerung = el("div", { className: "steuerung" }, [seg,
+          pfeil("‹", "links", -1, e.ort === "aus" || pos <= 0),
+          pfeil("›", "rechts", 1, e.ort === "aus" || pos >= amOrt.length - 1)]);
+        const li = el("li", { className: e.ort === "aus" ? "versteckt" : "" },
+          [el("span", { className: "n" }, [titel(e.name)]), steuerung]);
+        li.dataset.name = e.name;
+        ul.appendChild(li);
+      });
+    }
+    // Tastaturfokus zurück auf den bedienten Knopf (die Liste wurde neu gebaut)
+    if (fokusNach) {
+      const li = Array.from(ul.children).find((x) => x.dataset.name === fokusNach.name);
+      let b = li && li.querySelector(fokusNach.knopf);
+      if (b && b.disabled) b = li.querySelector(".pfeil:not(:disabled)") || li.querySelector('[aria-checked="true"]');
+      if (b) b.focus();
+      fokusNach = null;
+    }
+  }
+  function renderLeiste(z) {
+    const l = z.leiste;
+    if (!l) return;
+    knopfgruppe("leiste-farben", l.farben.map((x) => ({ wert: x.name, titel: name("farbe." + x.titel, x.titel) })),
+      l.farbe, farbknopf, (e) => setzeLeiste({ farbe: e.wert }, T("bereich.leiste") + ": " + e.titel));
+    knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: name("form." + x.name, x.titel) })), l.form,
+      textknopf, (e) => setzeLeiste({ form: e.wert }, T("bereich.leiste") + ": " + e.titel));
+    SCHALTER_LEISTE.forEach((k) => schalter("leiste-" + k, l[k]));
+    if (document.activeElement !== $("leiste-hex")) $("leiste-hex").value = l.farbe;
+    $("leiste-hex-vorschau").style.background = l.farbe;
+    renderElemente(l);
+  }
+  hexFeld("leiste-hex", () => zustand.leiste.farbe, (v) => setzeLeiste({ farbe: v }, T("bereich.leiste") + ": " + v));
+  SCHALTER_LEISTE.forEach((k) => {
     $("leiste-" + k).addEventListener("click", () => {
       const an = $("leiste-" + k).getAttribute("aria-checked") === "true";
       setzeLeiste({ [k]: an ? "aus" : "an" });
     });
   });
-  $("leiste-zurueck").addEventListener("click", () => tun(() => befehl("leiste.zuruecksetzen"), "Leiste zurückgesetzt"));
+  $("leiste-zurueck").addEventListener("click", () => tun(() => befehl("leiste.zuruecksetzen"), T("leiste.zurueckgesetzt")));
+
+  // --- Sperrbildschirm --------------------------------------------------------------------
+  $("sperre-jetzt").addEventListener("click", () => tun(() => befehl("sperre.sperren")));
+
+  // --- Energie -------------------------------------------------------------------------
+  function renderEnergie(z) {
+    const a = (z.geraete_status || {}).akku || {};
+    $("g-akku").hidden = !a.verfuegbar;
+    $("st-energie").textContent = a.verfuegbar ? a.prozent + " %" : "";
+    if (!a.verfuegbar) return;
+    const niedrig = a.prozent <= 15 && !a.laedt && !a.netzteil;
+    $("akku-zahl").textContent = a.prozent + " %";
+    $("akku-info").textContent = a.voll ? T("energie.voll") : a.laedt ? T("energie.laedt")
+      : niedrig ? T("energie.niedrig") : a.netzteil ? T("energie.netzteil") : T("energie.entlaedt");
+    $("akku-balken").style.width = Math.max(2, Math.min(100, a.prozent)) + "%";
+    $("g-akku").classList.toggle("niedrig", niedrig);
+    $("g-akku").classList.toggle("laedt", !!a.laedt);
+  }
+  $("energie-sperren").addEventListener("click", () => tun(() => befehl("sperre.sperren")));
+  zweiSchritte($("neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
+  zweiSchritte($("ausschalten"), "energie.wirklich_aus", () => tun(() => befehl("energie.ausschalten")));
+
+  // --- Sprache & Region ---------------------------------------------------------------------
+  // Zeitzonen (tzdata) einmal laden; die gerade eingestellte kommt dazu, falls sie nicht in der Liste steht
+  let zonen = null, zonenLaedt = false;
+  async function zonenLaden() {
+    if (zonen || zonenLaedt) return;
+    zonenLaedt = true;
+    try {
+      zonen = (await api("GET", "/api/einstellungen/zeitzonen")).zonen;
+      if (zustand) renderSprache(zustand);
+    } catch (e) {
+      /* beim nächsten Laden noch einmal */
+    } finally {
+      zonenLaedt = false;
+    }
+  }
+  // "America/Argentina/Buenos_Aires" -> "America / Argentina / Buenos Aires"
+  const zonenTitel = (n) => n.replace(/_/g, " ").replace(/\//g, " / ");
+  function renderSprache(z) {
+    knopfgruppe("sprachen", (z.sprachen || []).map((x) => ({ wert: x.name, titel: x.titel })), z.sprache, textknopf,
+      (e) => tun(() => befehl("sprache.setzen", { sprache: e.wert }), e.titel));
+    $("st-sprache").textContent = ((z.sprachen || []).find((x) => x.name === z.sprache) || {}).titel || "";
+    const t = z.tastaturen.map((x) => ({ wert: x.name, titel: name("tastatur." + x.name, x.titel) }));
+    if (!z.tastatur) t.unshift({ wert: "", titel: T("sprache.standard_tastatur") });
+    auswahl("tastatur", t, z.tastatur || "");
+    const zeit = (z.geraete || {}).zeit || {};
+    const zone = zeit.zone || "UTC";
+    if (zonen) {
+      const liste = zonen.indexOf(zone) >= 0 ? zonen : [zone].concat(zonen);
+      auswahl("zeitzone", liste.map((n) => ({ wert: n, titel: zonenTitel(n) })), zone);
+    } else {
+      zonenLaden();
+    }
+    $("zeitzone").disabled = !zeit.verfuegbar;
+    $("zeit-sync").disabled = !zeit.verfuegbar;
+    $("zeit-info").textContent = zeit.synchron === true ? T("sprache.synchron")
+      : zeit.synchron === false ? T("sprache.nicht_synchron") : T("sprache.unbekannt");
+  }
   $("tastatur").addEventListener("change", () => {
     const v = $("tastatur").value;
-    if (v) tun(() => befehl("tastatur.setzen", { layout: v }), "Tastatur: " + $("tastatur").selectedOptions[0].textContent);
+    if (v) tun(() => befehl("tastatur.setzen", { layout: v }), T("sprache.tastatur") + ": " + $("tastatur").selectedOptions[0].textContent);
   });
   $("zeitzone").addEventListener("change", () => {
     const v = $("zeitzone").value;
-    tun(() => befehl("zeitzone.setzen", { zone: v }), "Zeitzone: " + v);
+    tun(() => befehl("zeitzone.setzen", { zone: v }), T("sprache.zeitzone") + ": " + v.replace(/_/g, " "));
+  });
+  $("zeit-sync").addEventListener("click", () => {
+    melden(T("sprache.gleicht_ab"));
+    tun(() => befehl("zeit.synchronisieren"));
+    setTimeout(laden, 4000);                     // timesyncd braucht einen Moment
   });
 
-  // WLAN
-  $("wlan-suchen").addEventListener("click", async () => {
-    const b = $("wlan-suchen");
-    b.disabled = true;
-    b.textContent = "Suche …";
-    try {
-      const r = await api("GET", "/api/einstellungen/wlan");
-      const ul = $("wlan-netze");
-      ul.replaceChildren();
-      r.netze.forEach((n) => {
-        const li = el("li", {}, [el("span", { className: "n" }, [n.ssid]),
-          el("span", { className: "s" }, [(n.sicherheit === "open" ? "offen" : "geschützt") + " · " + "●".repeat(n.staerke)])]);
-        li.addEventListener("click", () => {
-          wlanWahl = n;
-          ul.querySelectorAll("li").forEach((x) => x.setAttribute("aria-selected", String(x === li)));
-          $("wlan-form").hidden = false;
-          $("wlan-pw").hidden = n.sicherheit === "open";
-          if (n.sicherheit !== "open") $("wlan-pw").focus();
-        });
-        ul.appendChild(li);
-      });
-      if (!r.netze.length) melden("Keine Netze gefunden");
-    } catch (e) {
-      melden(e.message);
-    } finally {
-      b.disabled = false;
-      b.textContent = "Netze suchen";
-    }
-  });
-  $("wlan-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    if (!wlanWahl) return;
-    const pw = $("wlan-pw").value;
-    const args = { ssid: wlanWahl.ssid };
-    if (wlanWahl.sicherheit !== "open") args.passwort = pw;
-    $("wlan-pw").value = "";     // Passwort nicht im Feld stehen lassen
-    tun(() => befehl("wlan.verbinden", args), "Verbunden mit " + wlanWahl.ssid);
-  });
-
-  // Energie: zweiter Klick innerhalb von 4 s bestätigt
-  function zweiSchritte(id, text, frage, befehlName) {
-    const b = $(id);
-    let scharf = 0;
-    b.addEventListener("click", () => {
-      if (scharf) {
-        clearTimeout(scharf);
-        scharf = 0;
-        b.textContent = text;
-        b.classList.remove("bestaetigen");
-        tun(() => befehl(befehlName));
-        return;
-      }
-      b.textContent = frage;
-      b.classList.add("bestaetigen");
-      scharf = setTimeout(() => { scharf = 0; b.textContent = text; b.classList.remove("bestaetigen"); }, 4000);
+  // --- Suche ------------------------------------------------------------------------------
+  function renderSuche(z) {
+    const key = JSON.stringify([z.suchmaschinen, z.suchmaschine]);
+    if (gebaut.suche === key) return;
+    gebaut.suche = key;
+    const ul = $("suchmaschinen");
+    ul.replaceChildren();
+    z.suchmaschinen.forEach((m) => {
+      const haken = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      haken.setAttribute("viewBox", "0 0 24 24");
+      haken.setAttribute("class", "haken");
+      const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      p.setAttribute("d", "M5 12.5l4.5 4.5L19 7.5");
+      haken.appendChild(p);
+      const li = el("li", { tabIndex: 0 }, [el("span", { className: "n" }, [m.titel]), haken]);
+      li.setAttribute("role", "radio");
+      li.setAttribute("aria-checked", String(m.name === z.suchmaschine));
+      const waehlen = () => tun(() => befehl("suchmaschine.setzen", { name: m.name }), T("suche.maschine") + ": " + m.titel);
+      li.addEventListener("click", waehlen);
+      li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); waehlen(); } });
+      ul.appendChild(li);
     });
   }
-  zweiSchritte("neustart", "Neu starten", "Wirklich neu starten?", "energie.neustart");
-  zweiSchritte("ausschalten", "Ausschalten", "Wirklich ausschalten?", "energie.ausschalten");
+
+  // --- Über dieses Gerät ---------------------------------------------------------------------
+  function groesse(b) {
+    if (b == null) return "–";
+    const gb = b / 1073741824;
+    const s = gb >= 1 ? gb.toFixed(gb >= 10 ? 0 : 1) + " GB" : Math.round(b / 1048576) + " MB";
+    return window.Texte.sprache() === "de" ? s.replace(".", ",") : s;
+  }
+  function dauer(s) {
+    if (s == null) return "–";
+    const t = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    const d = window.Texte.sprache() === "de" ? "T" : "d";
+    return (t ? t + " " + d + " " : "") + (t || h ? h + " h " : "") + m + " min";
+  }
+  function renderInfo(z) {
+    const i = z.system || {};
+    const sp = i.speicher || {}, pl = i.platte || {}, up = i.updates || {};
+    const zeilen = [
+      [T("info.system"), i.basis || "–"],
+      [T("info.geraet"), i.geraet || "–"],
+      [T("info.prozessor"), T("info.kerne", { n: i.cpus || "?" }) + " · " + (i.architektur || "")],
+      [T("info.speicher"), T("info.frei", { a: groesse(sp.frei), b: groesse(sp.gesamt) })],
+      [T("info.platte"), T("info.frei", { a: groesse(pl.frei), b: groesse(pl.gesamt) })],
+      [T("info.kernel"), i.kernel || "–"],
+      [T("info.laufzeit"), dauer(i.laufzeit)],
+      [T("info.updates"), (up.automatisch ? T("info.auto") : T("info.auto_aus")) +
+        (up.zuletzt ? " · " + T("info.zuletzt", { d: new Date(up.zuletzt * 1000).toLocaleDateString(window.Texte.locale()) }) : "")],
+    ];
+    const dl = $("info");
+    dl.replaceChildren();
+    zeilen.forEach(([k, v]) => { dl.appendChild(el("dt", {}, [k])); dl.appendChild(el("dd", {}, [v])); });
+    $("info-kurz").textContent = i.basis || "";
+  }
+
+  // --- Ganze Seite -------------------------------------------------------------------------
+  function render() {
+    const z = zustand;
+    // Sprache gewechselt (hier oder anderswo): feste Texte neu, Listen neu bauen
+    if (window.Texte.setzen(z.sprache || "de")) {
+      window.Texte.anwenden(document);
+      gebaut = {};
+      filtern();
+    }
+    $("dienst-hinweis").hidden = z.dienst;
+    $("dienst-hinweis").textContent = z.dienst ? "" : T("dienst.fehlt", { meldung: z.dienst_meldung || T("dienst.nicht_erreichbar") });
+    renderNetz(z);
+    renderBluetooth(z);
+    renderTon(z);
+    renderDarstellung(z);
+    renderLeiste(z);
+    renderEnergie(z);
+    renderSprache(z);
+    renderSuche(z);
+    renderInfo(z);
+  }
+
+  async function laden() {
+    try {
+      zustand = await api("GET", "/api/einstellungen");
+      render();
+    } catch (e) {
+      melden(T("verbindung", { fehler: e.message }));
+    }
+  }
 
   laden();
-  // Gerätewerte können sich außerhalb ändern (Tasten am Gerät): alle 10 s nachsehen, nur wenn sichtbar
+  bereichSchleife();
+  // Gerätewerte können sich außerhalb ändern (Tasten am Gerät, Leiste): alle 10 s nachsehen, nur wenn sichtbar
   setInterval(() => { if (!document.hidden) laden(); }, 10000);
 })();

@@ -44,6 +44,8 @@ STATIC = {
     "/shell.css": ("shell.css", "text/css; charset=utf-8"),
     "/bewegung.js": ("bewegung.js", "text/javascript; charset=utf-8"),
     "/texte.js": ("texte.js", "text/javascript; charset=utf-8"),
+    "/basis.css": ("basis.css", "text/css; charset=utf-8"),
+    "/herz.svg": ("herz.svg", "image/svg+xml"),
     "/suche": ("suche.html", "text/html; charset=utf-8"),
     "/suche.js": ("suche.js", "text/javascript; charset=utf-8"),
     "/suche.css": ("suche.css", "text/css; charset=utf-8"),
@@ -74,7 +76,7 @@ DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.versch
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "suchmaschine.setzen",
-                                   "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen", "sprache.setzen",
+                                   "darstellung.setzen", "tastatur.setzen", "zeitzone.setzen", "sprache.setzen", "zeit.synchronisieren",
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
                                    "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen"])
 
@@ -431,8 +433,11 @@ class _Handler(BaseHTTPRequestHandler):
         if method != "GET" or path not in STATIC:
             return self._send_error(404, "not_found", "Unbekannter Pfad")
         fname, ctype = STATIC[path]
-        with open(os.path.join(self.server.shell_dir, fname), "rb") as f:
-            data = f.read()
+        try:
+            with open(os.path.join(self.server.shell_dir, fname), "rb") as f:
+                data = f.read()
+        except OSError:                   # z. B. herz.svg fehlt, wenn die Shell direkt aus dem Repo läuft
+            return self._send_error(404, "not_found", "Datei fehlt")
         self._send(200, data, ctype, CSP_SEITE.get(path, CSP))
 
     def _reject(self, status, code, message):

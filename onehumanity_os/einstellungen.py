@@ -44,8 +44,7 @@ SPRACHEN = [("de", "Deutsch"), ("en", "English")]
 STANDARD_SPRACHE = "de"
 SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache")
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
-BEREICHE = ("netz", "bluetooth", "ton", "bildschirm", "energie", "darstellung", "leiste", "sperre", "sprache",
-            "suche", "info")
+BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
 MAX_DATEI = 16384               # einstellungen.json (heute < 1 KB)
 _ZONE_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$")

@@ -42,6 +42,16 @@ class Vorschlaege(unittest.TestCase):
         v = S.vorschlaege("viertel", QUELLEN)
         self.assertEqual(befehle(v)[0], ("layout.setzen", {"name": "quarters"}))
 
+    def test_einstellungsbereiche_direkt(self):
+        from onehumanity_os.einstellungen import BEREICHE
+        # jeder Bereich der Einstellungen genau einmal, mit dem Namen, den einstellungen.oeffnen annimmt
+        self.assertEqual([b for _t, _s, b in S.EINSTELLUNGS_BEREICHE], list(BEREICHE))
+        for anfrage, bereich in (("wlan", "netz"), ("bluetooth", "bluetooth"), ("lautstärke", "ton"),
+                                 ("sperr", "sperre"), ("zeitzone", "sprache"), ("akku", "energie")):
+            v = S.vorschlaege(anfrage, QUELLEN)
+            self.assertEqual(befehle(v)[0], ("einstellungen.oeffnen", {"bereich": bereich}), anfrage)
+        self.assertNotIn("einstellungen.oeffnen", [x["befehl"] for x in S.vorschlaege("", QUELLEN)])
+
     def test_raum_laden_nur_mit_eingabe(self):
         self.assertNotIn("raum", [x["art"] for x in S.vorschlaege("", QUELLEN)])
         self.assertIn(("raum.laden", {"name": "freizeit"}), befehle(S.vorschlaege("frei", QUELLEN)))

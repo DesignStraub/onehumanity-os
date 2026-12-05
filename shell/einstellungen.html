@@ -3,131 +3,168 @@
 <head>
 <meta charset="utf-8">
 <title>Einstellungen</title>
+<link rel="stylesheet" href="/basis.css">
 <link rel="stylesheet" href="/einstellungen.css">
+<script src="/texte.js" defer></script>
 <script src="/einstellungen.js" defer></script>
 </head>
 <body>
-<main id="seite">
-  <h1>Einstellungen</h1>
-  <div id="dienst-hinweis" class="hinweis" hidden></div>
-  <section class="karte" id="k-ton">
-    <div class="zeile">
-      <span class="sym ton" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Ton</div><div class="d" id="ton-info"></div></div>
-      <button id="ton-stumm" type="button" class="schalter" role="switch" aria-checked="false" aria-label="Ton an"><span></span></button>
-    </div>
-    <input id="ton-regler" type="range" min="0" max="100" step="1" aria-label="Lautstärke">
-  </section>
-  <section class="karte" id="k-hell">
-    <div class="zeile">
-      <span class="sym hell" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Helligkeit</div><div class="d" id="hell-info"></div></div>
-    </div>
-    <input id="hell-regler" type="range" min="5" max="100" step="1" aria-label="Helligkeit">
-  </section>
-  <section class="karte" id="k-wlan">
-    <div class="zeile">
-      <span class="sym wlan" aria-hidden="true"></span>
-      <div class="titel"><div class="t">WLAN</div><div class="d" id="wlan-info"></div></div>
-      <button id="wlan-suchen" type="button">Netze suchen</button>
-    </div>
-    <ul id="wlan-netze"></ul>
-    <form id="wlan-form" hidden>
-      <input id="wlan-pw" type="password" autocomplete="off" placeholder="Passwort" aria-label="WLAN-Passwort" minlength="8" maxlength="63">
-      <button type="submit" class="haupt">Verbinden</button>
-    </form>
-  </section>
-  <section class="karte" id="k-darstellung">
-    <div class="zeile">
-      <span class="sym darstellung" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Darstellung</div><div class="d">Hintergrund, Akzentfarbe und Abstände</div></div>
-    </div>
-    <div class="feld">
-      <div class="name">Hintergrund</div>
-      <div class="wert">
-        <div id="hintergruende" class="farben" role="radiogroup" aria-label="Hintergrund"></div>
-        <form id="hex-form" class="hex"><span id="hex-vorschau" class="vorschau" aria-hidden="true"></span><input id="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Eigene Farbe als #rrggbb" placeholder="#rrggbb"></form>
+<!-- Einstellungen: Seitenleiste mit Bereichen, rechts genau ein Bereich. Texte über texte.js (data-t …).
+     Ein Klick auf ein Symbol der Leiste springt in den passenden Bereich (GET /api/einstellungen/bereich). -->
+<div id="app">
+  <nav id="seitenleiste" data-t-label="einst.bereiche">
+    <div class="filter"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg><input id="filter" type="search" autocomplete="off" spellcheck="false" data-t-placeholder="einst.suchen" data-t-label="einst.suchen"></div>
+    <ul id="bereiche">
+      <li><button type="button" data-bereich="netz"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.8 9.3a13.2 13.2 0 0 1 18.4 0M5.7 12.3a9 9 0 0 1 12.6 0M8.6 15.2a4.8 4.8 0 0 1 6.8 0"/><circle class="voll" cx="12" cy="18.6" r="1.2"/></svg></span><span class="n" data-t="bereich.netz">Netzwerk</span><span class="st" id="st-netz"></span></button></li>
+      <li><button type="button" data-bereich="bluetooth"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7.2l10 9.6-5 4.7V2.5l5 4.7-10 9.6"/></svg></span><span class="n" data-t="bereich.bluetooth">Bluetooth</span><span class="st" id="st-bluetooth"></span></button></li>
+      <li><button type="button" data-bereich="ton"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.4h3.4L12 5.6v12.8l-4.6-3.8H4z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6M18.1 6.6a7.8 7.8 0 0 1 0 10.8"/></svg></span><span class="n" data-t="bereich.ton">Ton</span><span class="st" id="st-ton"></span></button></li>
+      <li><button type="button" data-bereich="darstellung"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path class="voll" d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></span><span class="n" data-t="bereich.darstellung">Darstellung</span><span class="st"></span></button></li>
+      <li><button type="button" data-bereich="leiste"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M7.5 15.5h9"/></svg></span><span class="n" data-t="bereich.leiste">Leiste</span><span class="st"></span></button></li>
+      <li><button type="button" data-bereich="sperre"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg></span><span class="n" data-t="bereich.sperre">Sperrbildschirm</span><span class="st" id="st-sperre"></span></button></li>
+      <li><button type="button" data-bereich="energie"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></span><span class="n" data-t="bereich.energie">Energie</span><span class="st" id="st-energie"></span></button></li>
+      <li><button type="button" data-bereich="sprache"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.7 5.2 3.7 8.5s-1.2 6.1-3.7 8.5c-2.5-2.4-3.7-5.2-3.7-8.5s1.2-6.1 3.7-8.5z"/></svg></span><span class="n" data-t="bereich.sprache">Sprache &amp; Region</span><span class="st" id="st-sprache"></span></button></li>
+      <li><button type="button" data-bereich="suche"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.2"/><path d="M15.2 15.2L20 20"/></svg></span><span class="n" data-t="bereich.suche">Suche</span><span class="st"></span></button></li>
+      <li><button type="button" data-bereich="info"><span class="ik"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.6v.2"/></svg></span><span class="n" data-t="bereich.info">Über dieses Gerät</span><span class="st"></span></button></li>
+    </ul>
+    <p id="kein-treffer" class="leer-hinweis" data-t="einst.kein_treffer" hidden>Nichts gefunden</p>
+  </nav>
+
+  <main id="inhalt">
+    <div id="dienst-hinweis" class="hinweis" role="alert" hidden></div>
+
+    <!-- Netzwerk -->
+    <section class="bereich" id="b-netz" data-bereich="netz" hidden>
+      <header><h1 data-t="bereich.netz">Netzwerk</h1><p data-t="netz.text">Verbindung über Kabel (LAN) oder WLAN</p></header>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="netz.verbindung">Verbindung</div><div class="d" id="netz-status"></div></div><span class="punkt" id="netz-punkt"></span></div>
       </div>
-    </div>
-    <div class="feld">
-      <div class="name">Akzent</div>
-      <div class="wert"><div id="akzente" class="farben" role="radiogroup" aria-label="Akzentfarbe"></div></div>
-    </div>
-    <div class="feld">
-      <div class="name">Abstand</div>
-      <div class="wert"><div id="abstaende" class="segmente" role="radiogroup" aria-label="Abstand zwischen den Kacheln"></div></div>
-    </div>
-  </section>
-  <section class="karte" id="k-leiste">
-    <div class="zeile">
-      <span class="sym leiste" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Leiste</div><div class="d">Farbe, Form und was die Leiste unten zeigt</div></div>
-      <button id="leiste-zurueck" type="button">Zurücksetzen</button>
-    </div>
-    <div class="feld">
-      <div class="name">Farbe</div>
-      <div class="wert">
-        <div id="leiste-farben" class="farben" role="radiogroup" aria-label="Farbe der Leiste"></div>
-        <form id="leiste-hex-form" class="hex"><span id="leiste-hex-vorschau" class="vorschau" aria-hidden="true"></span><input id="leiste-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Eigene Farbe der Leiste als #rrggbb" placeholder="#rrggbb"></form>
+      <h2 data-t="netz.wlan">WLAN</h2>
+      <div class="gruppe" id="g-wlan">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="netz.wlan">WLAN</div><div class="d" id="wlan-info"></div></div>
+          <button id="wlan-trennen" type="button" class="klein" data-t="netz.trennen" hidden>Trennen</button>
+          <button id="wlan-suchen" type="button" class="klein" data-t="netz.suchen">Netze suchen</button></div>
+        <ul id="wlan-netze" class="liste"></ul>
+        <form id="wlan-form" class="zeile form" hidden>
+          <input id="wlan-pw" type="password" autocomplete="off" data-t-placeholder="netz.passwort" data-t-label="netz.passwort" minlength="8" maxlength="63">
+          <button type="submit" class="haupt klein" data-t="netz.verbinden">Verbinden</button>
+        </form>
       </div>
-    </div>
-    <div class="feld">
-      <div class="name">Form</div>
-      <div class="wert"><div id="leiste-formen" class="segmente" role="radiogroup" aria-label="Form der Leiste"></div></div>
-    </div>
-    <div class="feld">
-      <div class="name">Uhr</div>
-      <div class="wert">
-        <label class="schalter-zeile"><button id="leiste-datum" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Datum</label>
-        <label class="schalter-zeile"><button id="leiste-sekunden" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Sekunden</label>
+    </section>
+
+    <!-- Bluetooth (auf echter Hardware ungetestet: die VM hat keinen Adapter) -->
+    <section class="bereich" id="b-bluetooth" data-bereich="bluetooth" hidden>
+      <header><h1 data-t="bereich.bluetooth">Bluetooth</h1><p data-t="bt.text">Kopfhörer, Lautsprecher, Mäuse und Tastaturen</p></header>
+      <div class="gruppe" id="g-bt">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="bereich.bluetooth">Bluetooth</div><div class="d" id="bt-info"></div></div>
+          <button id="bt-schalter" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="bereich.bluetooth"><span></span></button></div>
       </div>
-    </div>
-    <div class="feld">
-      <div class="name">Bewegung</div>
-      <div class="wert"><label class="schalter-zeile"><button id="leiste-animationen" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Ein- und Ausblenden animieren</label></div>
-    </div>
-    <div class="elemente-kopf">Elemente – Ort und Reihenfolge (‹ › verschiebt innerhalb des Ortes)</div>
-    <ul id="leiste-elemente" class="elemente" aria-label="Elemente der Leiste"></ul>
-  </section>
-  <section class="karte" id="k-region">
-    <div class="zeile">
-      <span class="sym region" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Sprache &amp; Region</div><div class="d" id="region-info">Tastatur und Zeitzone</div></div>
-    </div>
-    <div class="feld">
-      <div class="name">Tastatur</div>
-      <div class="wert"><span class="sel"><select id="tastatur" aria-label="Tastaturbelegung"></select></span></div>
-    </div>
-    <div class="feld">
-      <div class="name">Zeitzone</div>
-      <div class="wert"><span class="sel"><select id="zeitzone" aria-label="Zeitzone"></select></span></div>
-    </div>
-  </section>
-  <section class="karte" id="k-suche">
-    <div class="zeile">
-      <span class="sym such" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Suchmaschine</div><div class="d">für „Im Web suchen“ in der Suche</div></div>
-    </div>
-    <div id="suchmaschinen" class="segmente" role="radiogroup" aria-label="Suchmaschine"></div>
-  </section>
-  <section class="karte" id="k-info">
-    <div class="zeile">
-      <span class="sym info" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Über dieses Gerät</div><div class="d" id="info-kurz"></div></div>
-    </div>
-    <dl id="info"></dl>
-  </section>
-  <section class="karte" id="k-energie">
-    <div class="zeile">
-      <span class="sym energie" aria-hidden="true"></span>
-      <div class="titel"><div class="t">Energie</div><div class="d">Offene Kacheln kommen nach dem Start wieder</div></div>
-    </div>
-    <div class="knoepfe">
-      <button id="neustart" type="button">Neu starten</button>
-      <button id="ausschalten" type="button" class="gefahr">Ausschalten</button>
-    </div>
-  </section>
-</main>
+      <div id="bt-mehr">
+        <h2 data-t="bt.meine">Meine Geräte</h2>
+        <div class="gruppe"><ul id="bt-geraete" class="liste"></ul><p class="leer-hinweis" id="bt-keine" data-t="bt.keine">Noch keine Geräte gekoppelt</p></div>
+        <h2 class="mit-knopf"><span data-t="bt.naehe">Geräte in der Nähe</span><button id="bt-suchen" type="button" class="klein" data-t="bt.suchen">Suchen</button></h2>
+        <div class="gruppe"><ul id="bt-gefunden" class="liste"></ul><p class="leer-hinweis" id="bt-gefunden-leer" data-t="bt.suchen_text">Gerät in den Kopplungsmodus bringen und „Suchen“ wählen</p></div>
+      </div>
+    </section>
+
+    <!-- Ton -->
+    <section class="bereich" id="b-ton" data-bereich="ton" hidden>
+      <header><h1 data-t="bereich.ton">Ton</h1><p data-t="ton.text">Lautstärke der Lautsprecher und Kopfhörer</p></header>
+      <div class="gruppe" id="g-ton">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="ton.lautstaerke">Lautstärke</div><div class="d" id="ton-info"></div></div></div>
+        <div class="zeile regler-zeile"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.4h3.4L12 5.6v12.8l-4.6-3.8H4z"/></svg><input id="ton-regler" type="range" min="0" max="100" step="1" data-t-label="ton.lautstaerke"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.4h3.4L12 5.6v12.8l-4.6-3.8H4z"/><path d="M15.4 9.2a4 4 0 0 1 0 5.6M18.1 6.6a7.8 7.8 0 0 1 0 10.8"/></svg></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="ton.an">Ton an</div></div>
+          <button id="ton-stumm" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="ton.an"><span></span></button></div>
+      </div>
+    </section>
+
+    <!-- Darstellung -->
+    <section class="bereich" id="b-darstellung" data-bereich="darstellung" hidden>
+      <header><h1 data-t="bereich.darstellung">Darstellung</h1><p data-t="darst.text">Hintergrund zwischen den Kacheln, Fokusrahmen und Abstände</p></header>
+      <div class="vorschau-desktop" id="vorschau" aria-hidden="true"><i></i><i class="aktiv"></i><b></b></div>
+      <div class="gruppe" id="g-hell">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="darst.helligkeit">Helligkeit</div><div class="d" id="hell-info"></div></div></div>
+        <div class="zeile regler-zeile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/></svg><input id="hell-regler" type="range" min="5" max="100" step="1" data-t-label="darst.helligkeit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg></div>
+      </div>
+      <div class="gruppe">
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.hintergrund">Hintergrund</div></div>
+          <div class="z-wert"><div id="hintergruende" class="farben" role="radiogroup" data-t-label="darst.hintergrund"></div>
+            <form id="hex-form" class="hex"><span id="hex-vorschau" class="hex-punkt" aria-hidden="true"></span><input id="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" data-t-label="darst.eigene_farbe" placeholder="#rrggbb"></form></div></div>
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.akzent">Fokusrahmen</div><div class="d" data-t="darst.akzent_text">Rahmen um die aktive Kachel</div></div>
+          <div class="z-wert"><div id="akzente" class="farben" role="radiogroup" data-t-label="darst.akzent"></div></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="darst.abstand">Abstand</div></div>
+          <div id="abstaende" class="segmente" role="radiogroup" data-t-label="darst.abstand"></div></div>
+      </div>
+    </section>
+
+    <!-- Leiste -->
+    <section class="bereich" id="b-leiste" data-bereich="leiste" hidden>
+      <header><h1 data-t="bereich.leiste">Leiste</h1><p data-t="leiste.text">Farbe, Form und was die Leiste unten zeigt</p></header>
+      <div class="gruppe">
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="leiste.farbe">Farbe</div></div>
+          <div class="z-wert"><div id="leiste-farben" class="farben" role="radiogroup" data-t-label="leiste.farbe"></div>
+            <form id="leiste-hex-form" class="hex"><span id="leiste-hex-vorschau" class="hex-punkt" aria-hidden="true"></span><input id="leiste-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" data-t-label="darst.eigene_farbe" placeholder="#rrggbb"></form></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.form">Form</div></div>
+          <div id="leiste-formen" class="segmente" role="radiogroup" data-t-label="leiste.form"></div></div>
+      </div>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.datum">Datum neben der Uhr</div></div><button id="leiste-datum" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.datum"><span></span></button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.sekunden">Sekunden</div></div><button id="leiste-sekunden" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.sekunden"><span></span></button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.prozent">Akku in Prozent</div><div class="d" data-t="leiste.prozent_text">nur auf Geräten mit Akku</div></div><button id="leiste-prozent" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.prozent"><span></span></button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.animationen">Ein- und Ausblenden animieren</div></div><button id="leiste-animationen" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.animationen"><span></span></button></div>
+      </div>
+      <h2 class="mit-knopf"><span data-t="leiste.elemente">Elemente</span><button id="leiste-zurueck" type="button" class="klein leer" data-t="leiste.zurueck">Zurücksetzen</button></h2>
+      <p class="hilfe" data-t="leiste.elemente_text">Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.</p>
+      <div class="gruppe"><ul id="leiste-elemente" class="liste elemente" data-t-label="leiste.elemente"></ul></div>
+    </section>
+
+    <!-- Sperrbildschirm (Schritt 5) -->
+    <section class="bereich" id="b-sperre" data-bereich="sperre" hidden>
+      <header><h1 data-t="bereich.sperre">Sperrbildschirm</h1><p data-t="sperre.text">Schützt die offenen Kacheln, wenn du nicht am Gerät bist</p></header>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.jetzt">Jetzt sperren</div><div class="d">Super+L</div></div><button id="sperre-jetzt" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
+      </div>
+    </section>
+
+    <!-- Energie -->
+    <section class="bereich" id="b-energie" data-bereich="energie" hidden>
+      <header><h1 data-t="bereich.energie">Energie</h1><p data-t="energie.text">Offene Kacheln kommen nach dem Start wieder</p></header>
+      <div class="gruppe akku-karte" id="g-akku" hidden>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.akku">Akku</div><div class="d" id="akku-info"></div></div><div class="akku-zahl" id="akku-zahl"></div></div>
+        <div class="akku-balken" aria-hidden="true"><i id="akku-balken"></i></div>
+      </div>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.sperren">Sperren</div><div class="d">Super+L</div></div><button id="energie-sperren" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.neustart">Neu starten</div></div><button id="neustart" type="button" class="klein" data-t="energie.neustart">Neu starten</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.aus">Ausschalten</div></div><button id="ausschalten" type="button" class="klein gefahr" data-t="energie.aus">Ausschalten</button></div>
+      </div>
+    </section>
+
+    <!-- Sprache & Region -->
+    <section class="bereich" id="b-sprache" data-bereich="sprache" hidden>
+      <header><h1 data-t="bereich.sprache">Sprache &amp; Region</h1><p data-t="sprache.text">Sprache, Tastatur, Zeitzone und Uhrzeit</p></header>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.sprache">Sprache</div></div><div id="sprachen" class="segmente" role="radiogroup" data-t-label="sprache.sprache"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.tastatur">Tastatur</div></div><span class="sel"><select id="tastatur" data-t-label="sprache.tastatur"></select></span></div>
+      </div>
+      <div class="gruppe">
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.zeitzone">Zeitzone</div></div><span class="sel breit"><select id="zeitzone" data-t-label="sprache.zeitzone"></select></span></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.uhrzeit">Uhrzeit aus dem Netz</div><div class="d" id="zeit-info"></div></div><button id="zeit-sync" type="button" class="klein" data-t="sprache.abgleichen">Jetzt abgleichen</button></div>
+      </div>
+    </section>
+
+    <!-- Suche -->
+    <section class="bereich" id="b-suche" data-bereich="suche" hidden>
+      <header><h1 data-t="bereich.suche">Suche</h1><p data-t="suche.text">Für „Im Web suchen“ in der Suche (Super antippen)</p></header>
+      <div class="gruppe"><ul id="suchmaschinen" class="liste wahl-liste" role="radiogroup" data-t-label="suche.maschine"></ul></div>
+    </section>
+
+    <!-- Über dieses Gerät -->
+    <section class="bereich" id="b-info" data-bereich="info" hidden>
+      <header class="info-kopf"><div class="logo" aria-hidden="true"></div><h1>One Humanity OS</h1><p id="info-kurz"></p></header>
+      <div class="gruppe"><dl id="info"></dl></div>
+    </section>
+  </main>
+</div>
 <div id="meldung" role="status"></div>
 </body>
 </html>

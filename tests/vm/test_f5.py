@@ -2,7 +2,8 @@
 """F5: Einstellungs-Dienst und Einstellungs-Kachel. Als root in der VM (Profil dev).
 
 Geprüft: Dienst als root, Socket nur für one (Rechte + Peer-UID), Ton über die QEMU-HDA-Karte,
-Suchmaschine, Kachel mit eigenem Token. Nicht geprüft (keine Hardware in der VM): Helligkeit, WLAN;
+Suchmaschine, Sprache, Zeitabgleich, Kachel mit eigenem Token, Sprung in einen Bereich (Seitenleiste) und
+echter Klick auf "Ton an". Nicht geprüft (keine Hardware in der VM): Helligkeit, WLAN, Bluetooth;
 Energie wird nicht ausgelöst (würde die VM neu starten) – nur per Unit-Test.
 """
 import json
@@ -14,7 +15,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
+from lib import (_pixels, check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
                  start_probe_server, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -109,20 +110,47 @@ def main():
     st, o = api("POST", "/api/befehle/suchmaschine.setzen", tok, {"name": "startpage"})
     check("Suchmaschine wählbar", st == 200 and api("GET", "/api/einstellungen", tok)[1]["suchmaschine"] == "startpage")
     api("POST", "/api/befehle/suchmaschine.setzen", tok, {"name": "duckduckgo"})
+    vorher_sprache = z["sprache"]
+    st, o = api("POST", "/api/befehle/sprache.setzen", tok, {"sprache": "en"})
+    check("Sprache wählbar (Englisch)", st == 200 and api("GET", "/api/einstellungen", tok)[1]["sprache"] == "en", o)
+    api("POST", "/api/befehle/sprache.setzen", tok, {"sprache": "de"})
+    st, o = api("POST", "/api/befehle/zeit.synchronisieren", tok, {})
+    check("Zeitabgleich startet (timesyncd neu)", st == 200 and "synchron" in o.get("ergebnis", {}), o)
+    for pfad, art in (("/basis.css", "text/css"), ("/herz.svg", "image/svg+xml")):
+        st, kopf, _ = http("GET", pfad)
+        check("%s ausgeliefert (%s)" % (pfad, art), st == 200 and kopf.get("Content-Type", "").startswith(art),
+              (st, kopf.get("Content-Type")))
 
-    # Echter Klick auf den Ton-Schalter (oben rechts in der ersten Karte)
+    # Sprung in einen Bereich (wie ein Klick auf das Ton-Symbol der Leiste), dann echter Klick auf "Ton an".
+    # Lage aus einstellungen.css: Seitenleiste 256 px (Einträge 40 px, ab 56 px), Inhalt höchstens 640 px
+    # breit mittig mit 28 px Rand; im Bereich Ton liegt der Schalter 217 px unter der Oberkante der Kachel.
+    ctl("befehl", "einstellungen.oeffnen", "bereich=ton")
     time.sleep(1.5)
     screenshot("f5-1-einstellungen")
     t = [t for t in tiles().values() if t.get("art") == "einstellungen"][0]["rect"]
-    breite = min(640, t["w"])
-    x_schalter = t["x"] + (t["w"] - breite) // 2 + breite - 18 - 16 - 22
+    w, _h, raw = _pixels()
+
+    def hell(x, y):
+        i = (y * w + x) * 3
+        return min(raw[i:i + 3]) > 200
+
+    def symbol(i):          # Fläche des Symbols in der Seitenleiste (links oben, neben der Glyphe)
+        return t["x"] + 30 - 9, t["y"] + 56 + 40 * i + 19 - 9
+
+    check("Sprung in den Bereich Ton: Symbol in der Seitenleiste gewählt (weiß), Netzwerk nicht",
+          hell(*symbol(2)) and not hell(*symbol(0)), (symbol(2), symbol(0)))
+    inhalt = t["w"] - 256 - 56
+    breite = min(640, inhalt)
+    rechts = t["x"] + 256 + 28 + (inhalt - breite) // 2 + breite
+    x_schalter, y_schalter = rechts - 14 - 23, t["y"] + 217
     vorher = lautstaerke()[1]
-    klick(x_schalter, t["y"] + 106)
+    klick(x_schalter, y_schalter)
     nachher = wait_until(lambda: lautstaerke()[1] != vorher and lautstaerke()[1], 5)
-    check("Klick auf den Schalter schaltet stumm", vorher == "on" and nachher == "off", (vorher, lautstaerke()))
+    check("Klick auf \"Ton an\" schaltet stumm", vorher == "on" and nachher == "off", (vorher, lautstaerke()))
     screenshot("f5-2-stumm")
-    klick(x_schalter, t["y"] + 106)
+    klick(x_schalter, y_schalter)
     check("zweiter Klick: Ton wieder an", wait_until(lambda: lautstaerke()[1] == "on", 5), lautstaerke())
+    api("POST", "/api/befehle/sprache.setzen", tok, {"sprache": vorher_sprache})
     rc, out, _ = sh(["journalctl", "-u", "onehumanity-os-einstellungen", "-n", "50", "-o", "cat", "--no-pager"])
     check("Journal des Dienstes ohne Werte (nur Befehl und Ergebnis)", "prozent" not in out and "70" not in out)
     info("Helligkeit/WLAN/Energie: in der VM nicht prüfbar (keine Hardware bzw. würde neu starten)")

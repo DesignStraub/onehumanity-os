@@ -18,6 +18,8 @@ TESTS=/usr/local/lib/onehumanity-os-tests
 install -d -o root -g root -m 0755 "$LIB"
 rm -rf "$LIB/onehumanity_os" "$LIB/shell"
 cp -r "$SRC/onehumanity_os" "$SRC/shell" "$LIB/"
+# Weltherz auch für die Seiten des Daemons (Über dieses Gerät, Sperrbildschirm, Einrichtung)
+install -o root -g root -m 0644 "$SRC/startbild/herz.svg" "$LIB/shell/herz.svg"
 install -o root -g root -m 0755 "$SRC/bin/onectl" /usr/local/bin/onectl
 install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
 chown -R root:root "$LIB"
