@@ -21,6 +21,9 @@ log = logging.getLogger("onehumanity_os.ebene")
 
 
 class EbeneDienst:
+    # So lange wartet der Lese-Thread nach einem Fehler beim Rückfall, ob die Sitzung gerade endet
+    ENDE_WARTEN_S = 2.0
+
     def __init__(self, core, comp, env, cwd):
         self.core = core
         self.comp = comp
@@ -105,10 +108,17 @@ class EbeneDienst:
                 log.warning("Automatisch sperren geht nicht: Sway bietet ext-idle-notify-v1 nicht an")
         code = p.wait()
         # Sway beendet (Sitzungsende): die Ebene endet mit, kein Rückfall, kein Neustart
-        if self._stopping or self.core.shutting_down or not self.comp.running():
+        if self._sitzung_endet(0):
             return
         log.warning("System-Ebene beendet (Code %s)", code)
-        self.core.set_ebene(None)
+        try:
+            self.core.set_ebene(None)
+        except Exception as e:  # der Thread darf nicht mit Traceback sterben
+            # Beim Sitzungsende beendet systemd Ebene und Sway zugleich: Sway ist oft schon weg, bevor der Daemon
+            # es merkt, und der Rückfall auf Sways Rahmen scheitert. Endet die Sitzung, ist nichts mehr zu tun.
+            if self._sitzung_endet(self.ENDE_WARTEN_S):
+                return
+            log.error("Rahmen nach dem Ende der System-Ebene nicht gesetzt: %s", e)
         now = time.monotonic()
         self._restarts = [r for r in self._restarts if now - r < 60] + [now]
         if len(self._restarts) > 3:
@@ -119,6 +129,15 @@ class EbeneDienst:
             self.start()
         except OSError as e:
             log.error("System-Ebene nicht gestartet: %s", e)
+
+    def _sitzung_endet(self, warten, takt=0.05):
+        """Endet die Sitzung (gestoppt, Herunterfahren gemeldet oder Sway weg)? Wartet höchstens warten Sekunden."""
+        ende = time.monotonic() + warten
+        while not (self._stopping or self.core.shutting_down or not self.comp.running()):
+            if time.monotonic() >= ende:
+                return False
+            time.sleep(takt)
+        return True
 
     def _ablegen(self, a):
         try:

@@ -183,5 +183,80 @@ class KernMitEbene(Base):
         self.assertFalse(self.core.drop_tile("OUT-1", 100, 100, "OUT-1", 900, 100)["moved"])
 
 
+class _Proc:
+    """Beendete Ebene: keine Meldungen mehr, Code -15 (SIGTERM wie beim Sitzungsende)."""
+    stdout = ()
+
+    def wait(self):
+        return -15
+
+
+class _Kern:
+    def __init__(self, fehler=None):
+        self.shutting_down = False
+        self.fehler = fehler
+        self.aufrufe = []
+
+    def set_ebene(self, e):
+        self.aufrufe.append(e)
+        if self.fehler is not None:
+            raise self.fehler
+
+
+class _Sway:
+    def __init__(self):
+        self.laeuft = True
+
+    def running(self):
+        return self.laeuft
+
+
+class EndeDerEbene(unittest.TestCase):
+    """Lese-Thread nach dem Ende der Ebene: Rückfall auf Sways Rahmen, Neustart – beim Sitzungsende ohne
+    Traceback, auch wenn Sway im selben Moment weggeht (Wettlauf beim Herunterfahren)."""
+
+    def dienst(self, kern, sway):
+        from onehumanity_os.ebene_dienst import EbeneDienst
+        d = EbeneDienst(kern, sway, {}, "/")
+        d.ENDE_WARTEN_S = 0.3
+        d.gestartet = 0
+
+        def start():
+            d.gestartet += 1
+        d.start = start
+        return d
+
+    def test_absturz_rahmen_und_neustart(self):
+        kern, sway = _Kern(), _Sway()
+        d = self.dienst(kern, sway)
+        d._lesen(_Proc())
+        self.assertEqual((kern.aufrufe, d.gestartet), ([None], 1))
+
+    def test_sitzungsende_vorher_gemeldet(self):
+        kern, sway = _Kern(), _Sway()
+        kern.shutting_down = True
+        d = self.dienst(kern, sway)
+        d._lesen(_Proc())
+        self.assertEqual((kern.aufrufe, d.gestartet), ([], 0))
+
+    def test_sway_geht_im_selben_moment_weg(self):
+        import threading
+        kern, sway = _Kern(BrokenPipeError(32, "Broken pipe")), _Sway()
+        d = self.dienst(kern, sway)
+        threading.Timer(0.1, lambda: setattr(sway, "laeuft", False)).start()
+        with self.assertLogs("onehumanity_os.ebene", "INFO") as cm:
+            d._lesen(_Proc())                                        # kein Traceback, kein Neustart
+        self.assertEqual((kern.aufrufe, d.gestartet), ([None], 0))
+        self.assertFalse([r for r in cm.records if r.levelname == "ERROR"])
+
+    def test_fehler_ohne_sitzungsende_wird_gemeldet_und_neu_gestartet(self):
+        kern, sway = _Kern(OSError(5, "E/A-Fehler")), _Sway()
+        d = self.dienst(kern, sway)
+        with self.assertLogs("onehumanity_os.ebene", "ERROR") as cm:
+            d._lesen(_Proc())
+        self.assertIn("Rahmen nach dem Ende der System-Ebene nicht gesetzt", cm.output[0])
+        self.assertEqual(d.gestartet, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
