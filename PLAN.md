@@ -555,6 +555,12 @@ Weiter mit U4. Dafür brauche ich `brew install minisign` auf dem Host, erst nac
 
 Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das System nutzt cog (WPE WebKit). Unten stehen Aufwand, Messwerte und Folgen eines Wechsels auf Chromium, dazu eine Variante ohne Wechsel. **Gebaut ist nichts davon; ich warte auf deine Entscheidung (Frage 1).** Voraussetzung laut Auftrag ist außerdem der Updater (3g, freigegeben, noch nicht begonnen).
 
+**Stand 5.12. spät: entschieden – Variante B, wir bleiben bei cog.** Frage 1 hast du mit B beantwortet. Die Fragen 2 und 3 lässt du mich selbst entscheiden, also gelten meine Vorschläge:
+- Reihenfolge: Stromsparen, Updater, Account-Manager, Sandbox-Runner, dann Erweiterung 3, sobald die Farben da sind.
+- Das Passwort wird im Profil user Pflicht, im Profil dev bleibt es freiwillig.
+- H4 und H5 (nur Variante A) entfallen. Passwort-Manager und Passkeys bleiben eine spätere, eigene Entscheidung.
+- Damit ist Stromsparen S2 frei (eine cgroup je Kachel).
+
 **Geprüft (nicht geraten), 5.12.**
 - **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
 - **Was cog für diesen Auftrag fehlt:**
@@ -634,14 +640,14 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
   - Ob `ext-session-lock` nötig ist, prüfe ich in H2.
 
 **Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
-- H1 ✅ (dieser Abschnitt) – wartet auf Frage 1.
+- H1 ✅ (dieser Abschnitt) – entschieden am 5.12.: Variante B.
 - H2: Lücken des Sperrbildschirms (siehe oben).
 - H3: fscrypt-Ordner `~/.local/state/onehumanity-os/profile/` mit `noexec,nosuid,nodev`. VM-Test: ungeöffnet unlesbar, nach Neustart ohne Entsperren unlesbar.
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
 - H6: Abmelden und Zurücksetzen, Doku.
 
-**Offene Fragen an dich**
+**Offene Fragen an dich** (beantwortet am 5.12.: 1 = B; 2 und 3 nach meinen Vorschlägen)
 1. **Variante A (Chromium für Web-Kacheln) oder B (bei cog bleiben)?** Meine Empfehlung: **B jetzt, A später als eigene Entscheidung.** H2, H3 und H6 braucht A genauso, es geht also nichts verloren. A bringt Passwort-Manager und Passkeys und spart ab etwa drei Web-Kacheln RAM. Es ist aber der größte Umbau seit M2 und nimmt dem Stromsparen das Einfrieren je Kachel (3f, S2–S4). Wenn du A willst, entscheide bitte vor Stromsparen S2: Dort baue ich die cgroups je Kachel.
 2. **Reihenfolge:** Vorschlag: Stromsparen → Updater → Account-Manager → Sandbox-Runner → Erweiterung 3, sobald die Farben da sind. Account-Manager vor dem Sandbox-Runner, weil er das Kachel-Modell ändert.
 3. **Passwort im Profil user Pflicht:** Heute ist es in der Einrichtung freiwillig. Der Auftrag macht es zur Pflicht. Einverstanden? Mein Vorschlag: ja, im Profil dev bleibt es freiwillig.
