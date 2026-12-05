@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""G1: Desktops und die Leiste unten (selbst eine Webview). Als root in der VM (Profil dev).
+
+Desktops: mehr Kacheln als Felder ergibt weitere Desktops, ein Rest, der nicht aufgeht, je einen
+Einzel-Desktop; sichtbar ist immer der Desktop der aktiven Kachel, nie liegen zwei sichtbare Fenster
+übereinander; Super+Tab / Super+Shift+Tab (und Strg+Alt) wechseln den Desktop.
+Einstellungen (Rolle einstellungen): Hintergrund zwischen den Kacheln, Abstand, Akzent (Fokusrahmen), Tastatur,
+Zeitzone über den root-Dienst; danach wieder wie vorher.
+Leiste: Einstellung und Zeitzone im Zustand; leiste.setzen nur mit der Einstellungs-Rolle (nicht der Suche);
+Form "breit" färbt die volle Breite in der gewählten Farbe; Ein/Aus öffnet sich neben dem Knopf, ohne dass
+sich etwas verschiebt, und schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die Einstellungen.
+"Neu starten" und "Ausschalten" werden nie gedrückt.
+"""
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import (TEST, _pixels, check, ctl, finish, http, restart_service, screenshot, sh,  # noqa: E402
+                 start_probe_server, state, suche_token, tiles, visible_overlaps, wait_until, wayland_display,
+                 window_of_tile, windows)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+W, H = 1280, 800
+MITTE_Y = H - 26                # Mitte der Leiste (Fenster 52 px hoch) = Mitte der Form "breit"
+DOCK_Y = H - 52 + 4 + 19        # Mitte der Form "schwebend" (4 px Luft oben, 38 px hoch)
+WEISS = (255, 255, 255)
+STANDARD_BG = "#e8e8ed"
+
+
+def zeiger(art, x, y):
+    sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(),
+        "python3", os.path.join(HERE, "zeiger.py"), art, str(x), str(y), str(W), str(H)], check_rc=True)
+
+
+def taste(*args):
+    sh(["wtype"] + list(args), user="one", env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
+
+
+def desktops():
+    o = state()["outputs"][0]
+    return o["seite"], [s["kacheln"] for s in o["seiten"]], [s["layout"] for s in o["seiten"]]
+
+
+def sichtbar():
+    return sorted(t for t, v in tiles().items() if v["visible"] and v["output"] == "HEADLESS-1")
+
+
+def fenster(tid, t):
+    """Fenster einer Kachel; System-Kacheln (URL im Zustand nur "art:") über ihre Seite /ART#token=."""
+    if t["art"] == "web":
+        return window_of_tile(tid)
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/%s#token=" % t["art"]])
+    pids = {int(p) for p in out.split()}
+    return next((w for w in windows() if w["pid"] in pids), None)
+
+
+def fenster_wie_zustand():
+    """Jede sichtbare Kachel liegt genau dort, wo der Zustand sagt; jede andere im Scratchpad."""
+    for tid, t in tiles().items():
+        w = fenster(tid, t)
+        if w is None or t["visible"] == w["scratch"]:
+            return False
+        if t["visible"] and w["rect"] != tuple(t["rect"][k] for k in "xywh"):
+            return False
+    return True
+
+
+def bild():
+    w, _h, raw = _pixels()
+    return lambda x, y: tuple(raw[(y * w + x) * 3:(y * w + x) * 3 + 3])
+
+
+def hex_rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def nah(a, b, tol):
+    return all(abs(x - y) <= tol for x, y in zip(a, b))
+
+
+def rote_pixel(p, x0, x1):
+    """Rote Schrift ("Ausschalten", #d70015) in einem Streifen der Leiste."""
+    n = 0
+    for x in range(max(0, x0), min(W, x1)):
+        for y in range(DOCK_Y - 8, DOCK_Y + 8):
+            r, g, b = p(x, y)
+            if r > 170 and g < 90 and b < 90:
+                n += 1
+    return n
+
+
+def einstellungen_token():
+    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/einstellungen#token="])
+    for pid in out.split()[:1]:
+        with open("/proc/%s/cmdline" % pid, "rb") as f:
+            for a in f.read().split(b"\0"):
+                if b"/einstellungen#token=" in a:
+                    return a.split(b"#token=", 1)[1].decode()
+    return None
+
+
+def befehl_mit(token, name, body):
+    st, _, raw = http("POST", "/api/befehle/" + name,
+                      {"X-OneHumanity-Token": token, "Content-Type": "application/json"}, json.dumps(body).encode())
+    try:
+        return st, json.loads(raw or b"{}")
+    except ValueError:
+        return st, raw
+
+
+def einstellungs_kacheln():
+    return [t for t, v in tiles().items() if v["art"] == "einstellungen"]
+
+
+def main():
+    print("G1 – Desktops und Leiste")
+    start_probe_server()
+    restart_service()
+    ctl("befehl", "leiste.zuruecksetzen")
+    bg_alt = state()["darstellung"]["bg"]
+    if hex_rgb(bg_alt) == WEISS:                  # die Leiste wird über ihre weiße Fläche gefunden
+        ctl("befehl", "darstellung.setzen", "hintergrund=" + STANDARD_BG)
+    try:
+        pruefen()
+    finally:
+        ctl("befehl", "leiste.zuruecksetzen")
+        if hex_rgb(bg_alt) == WEISS:
+            ctl("befehl", "darstellung.setzen", "hintergrund=" + bg_alt)
+    finish()
+
+
+def pruefen():
+    s = state()
+    lei = s.get("leiste") or {}
+    check("Zustand: Leiste mit Standard (schwebend, 7 Elemente)",
+          lei.get("form") == "schwebend" and len(lei.get("elemente", [])) == 7, lei)
+    check("Zustand: Zeitzone für die Uhr", isinstance((s.get("uhr") or {}).get("zeitzone"), str), s.get("uhr"))
+
+    # --- Desktops -------------------------------------------------------------
+    ctl("layout", "halves")
+    a, b, c = [ctl("open", TEST + "/%s.html" % n)[1]["id"] for n in "ABC"]
+    check("Hälften mit 3 Kacheln: Desktops [A B] [C], der Rest als Einzel-Desktop",
+          wait_until(lambda: desktops()[1:] == ([[a, b], [c]], ["halves", "full"]), 10), desktops())
+    check("sichtbar: Desktop 2 mit der zuletzt geöffneten Kachel C",
+          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [c], 10), (desktops(), sichtbar()))
+    check("Fenster wie der Zustand (A und B im Scratchpad)", wait_until(fenster_wie_zustand, 15), tiles())
+    check("keine sichtbaren Fenster übereinander", not visible_overlaps(), visible_overlaps())
+    time.sleep(1.0)
+    screenshot("g1-desktop-2")
+
+    taste("-M", "logo", "-k", "Tab", "-m", "logo")
+    check("Super+Tab: nächster Desktop (nach dem letzten der erste)",
+          wait_until(lambda: desktops()[0] == 0 and sichtbar() == sorted([a, b]), 5), desktops())
+    check("  Fokus auf der ersten Kachel des Desktops", state()["focused_tile"] == a, state()["focused_tile"])
+    check("  Fenster wie der Zustand", wait_until(fenster_wie_zustand, 10), tiles())
+    taste("-M", "logo", "-M", "shift", "-k", "Tab", "-m", "shift", "-m", "logo")
+    check("Super+Shift+Tab: voriger Desktop (vor dem ersten der letzte)",
+          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [c], 5), desktops())
+    taste("-M", "ctrl", "-M", "alt", "-k", "Tab", "-m", "alt", "-m", "ctrl")
+    check("Strg+Alt+Tab: nächster Desktop", wait_until(lambda: desktops()[0] == 0, 5), desktops())
+    taste("-M", "ctrl", "-M", "alt", "-M", "shift", "-k", "Tab", "-m", "shift", "-m", "alt", "-m", "ctrl")
+    check("Strg+Alt+Shift+Tab: voriger Desktop", wait_until(lambda: desktops()[0] == 1, 5), desktops())
+    rc, r = ctl("befehl", "seite.zeigen", "nummer=1")
+    check("seite.zeigen nummer=1", rc == 0 and wait_until(lambda: desktops()[0] == 0, 5), r)
+    rc, r = ctl("befehl", "seite.zeigen", "nummer=3")
+    check("seite.zeigen mit einer Nummer, die es nicht gibt, wird abgelehnt", rc != 0, r)
+
+    # Beispiel aus dem Auftrag: 4 Kacheln, Layout mit 3 Feldern -> [A B C] [D]
+    d = ctl("open", TEST + "/D.html")[1]["id"]
+    ctl("layout", "columns")
+    check("Spalten mit 4 Kacheln: [A B C] [D]",
+          wait_until(lambda: desktops()[1:] == ([[a, b, c], [d]], ["columns", "full"]), 10), desktops())
+    check("  die aktive Kachel D bleibt sichtbar", wait_until(lambda: sichtbar() == [d], 10), sichtbar())
+    check("  Fenster wie der Zustand", wait_until(fenster_wie_zustand, 15), tiles())
+    ctl("close", d)
+    check("aktive Kachel schließen: ein Desktop [A B C], Fokus auf C, alle drei sichtbar",
+          wait_until(lambda: desktops()[1] == [[a, b, c]] and state()["focused_tile"] == c
+                     and sichtbar() == sorted([a, b, c]), 10), (desktops(), state()["focused_tile"], sichtbar()))
+    check("  keine sichtbaren Fenster übereinander", not visible_overlaps(), visible_overlaps())
+    ctl("layout", "halves")                       # [A B] [C]: Desktops erscheinen in der Leiste
+    wait_until(lambda: len(desktops()[1]) == 2, 5)
+    time.sleep(1.0)
+    screenshot("g1-leiste")
+
+    # --- Leiste: Ein/Aus (Form schwebend) --------------------------------------
+    bg = hex_rgb(state()["darstellung"]["bg"])
+    p = bild()
+    check("Form schwebend: Leiste nicht über die volle Breite", p(3, DOCK_Y) == bg, p(3, DOCK_Y))
+    rechts = next((x for x in range(W - 1, W // 2, -1) if p(x, DOCK_Y) == WEISS), None)
+    check("Leiste gefunden (weiße Fläche rechts)", rechts is not None)
+    if rechts is not None:
+        knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
+        streifen = (rechts - 300, knopf - 16)
+        links_vorher = [p(x, DOCK_Y) for x in range(0, rechts - 300)]
+        check("vorher kein rotes „Ausschalten“", rote_pixel(p, *streifen) == 0, rote_pixel(p, *streifen))
+        zeiger("klick", knopf, DOCK_Y)
+        time.sleep(0.7)
+        p2 = bild()
+        check("Ein/Aus: Menü mit „Ausschalten“ (rot) neben dem Knopf", rote_pixel(p2, *streifen) > 15,
+              rote_pixel(p2, *streifen))
+        check("Ein/Aus: links davon hat sich nichts verschoben",
+              [p2(x, DOCK_Y) for x in range(0, rechts - 300)] == links_vorher)
+        screenshot("g1-ein-aus")
+        time.sleep(8.6)
+        check("Ein/Aus: Menü schließt nach 8 s von selbst", rote_pixel(bild(), *streifen) == 0)
+        check("  (nichts ausgelöst: Daemon läuft, Kacheln da)", len(tiles()) == 3, tiles())
+
+    # --- Leiste: Form, Farbe, Elemente ---------------------------------------------
+    dunkel = (0x1c, 0x1c, 0x1e)
+    rc, r = ctl("befehl", "leiste.setzen", "form=breit", "farbe=#1c1c1e")
+    check("leiste.setzen form=breit farbe=#1c1c1e", rc == 0, r)
+    check("Form breit: volle Breite in der gewählten Farbe",
+          wait_until(lambda: (lambda q: q(3, MITTE_Y) == dunkel and q(W - 3, MITTE_Y) == dunkel)(bild()), 5),
+          bild()(3, MITTE_Y))
+    time.sleep(0.5)
+    screenshot("g1-leiste-breit")
+    rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:aus,einstellungen:aus,energie:aus")
+    check("Elemente ausblenden: rechts bleibt die Leiste leer", rc == 0 and wait_until(
+        lambda: (lambda q: all(q(x, MITTE_Y) == dunkel for x in range(W - 240, W - 3)))(bild()), 5), r)
+    rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:oben")
+    check("ungültiger Ort wird abgelehnt", rc != 0, r)
+
+    # --- Rollen -------------------------------------------------------------------
+    ctl("befehl", "einstellungen.oeffnen")
+    tok = wait_until(einstellungen_token, 15)
+    st, r = befehl_mit(tok, "leiste.setzen", {"form": "schwebend"})
+    check("Einstellungs-Kachel darf leiste.setzen", st == 200 and r["ergebnis"]["form"] == "schwebend", (st, r))
+    st, r = befehl_mit(tok, "leiste.setzen", {"farbe": "rot"})
+    check("ungültige Farbe: 400", st == 400, (st, r))
+    st, r = befehl_mit(suche_token(), "leiste.setzen", {"form": "breit"})
+    check("Such-Seite darf leiste.setzen nicht (403)", st == 403, (st, r))
+    st, r = befehl_mit(tok, "leiste.zuruecksetzen", {})
+    check("leiste.zuruecksetzen", st == 200 and r["ergebnis"]["form"] == "schwebend"
+          and len([e for e in r["ergebnis"]["elemente"] if e["ort"] != "aus"]) == 7, (st, r))
+    time.sleep(1.5)
+    screenshot("g1-einstellungen-leiste")
+
+    # --- Rechtsklick auf die Leiste: Einstellungen ------------------------------------
+    for t in einstellungs_kacheln():
+        ctl("close", t)
+    wait_until(lambda: not einstellungs_kacheln(), 10)
+    time.sleep(0.8)
+    p = bild()
+    links = next((x for x in range(0, W // 2) if p(x, DOCK_Y) == WEISS), None)
+    check("linker Rand der Leiste gefunden", links is not None)
+    if links is not None:
+        zeiger("rechtsklick", links + 2, DOCK_Y)
+        check("Rechtsklick auf die Leiste öffnet die Einstellungen", wait_until(einstellungs_kacheln, 10), tiles())
+    einstellungen_pruefen()
+
+
+def einstellungen_pruefen():
+    """Darstellung, Tastatur und Zeitzone über die Einstellungs-Rolle; danach wieder wie vorher."""
+    if not einstellungs_kacheln():
+        ctl("befehl", "einstellungen.oeffnen")
+    tok = wait_until(einstellungen_token, 15)
+    vorher = state()
+    d_alt, zone_alt = vorher["darstellung"], vorher["uhr"]["zeitzone"]
+    nacht = (0x1c, 0x1c, 0x1e)
+    try:
+        st, r = befehl_mit(suche_token(), "darstellung.setzen", {"abstand": 4})
+        check("Such-Seite darf die Darstellung nicht ändern (403)", st == 403, (st, r))
+        st, r = befehl_mit(tok, "darstellung.setzen", {"hintergrund": "#1c1c1e"})
+        check("Einstellungen: Hintergrund zwischen den Kacheln setzen", st == 200, (st, r))
+        check("  dunkel im Abstand zwischen den Kacheln und um die schwebende Leiste",
+              wait_until(lambda: (lambda q: q(5, 400) == nacht and q(3, DOCK_Y) == nacht)(bild()), 5),
+              (bild()(5, 400), bild()(3, DOCK_Y)))
+        time.sleep(0.5)
+        screenshot("g1-hintergrund-dunkel")
+        st, r = befehl_mit(tok, "darstellung.setzen", {"abstand": 0})
+        check("Abstand 0: Kacheln liegen ohne Rand nebeneinander", st == 200 and wait_until(
+            lambda: sorted(t["rect"]["x"] for t in tiles().values() if t["visible"]) == [0, 640]
+            and fenster_wie_zustand(), 10), tiles())
+        befehl_mit(tok, "darstellung.setzen", {"abstand": 12})
+        st, r = befehl_mit(tok, "darstellung.setzen", {"akzent": "#e0457b"})
+
+        def ring():
+            t = tiles()[state()["focused_tile"]]["rect"]
+            return bild()(t["x"] - 3, t["y"] + 300)
+        check("Akzent: Fokusrahmen in der neuen Farbe (Rosa)", st == 200 and wait_until(
+            lambda: fenster_wie_zustand() and nah(ring(), (0xe0, 0x45, 0x7b), 40), 10), ring())
+        st, r = befehl_mit(tok, "tastatur.setzen", {"layout": "us"})
+        check("Tastatur: Sway nimmt die Belegung an (headless ohne echte Tastatur: nur der Befehl)",
+              st == 200, (st, r))
+        neu = "America/New_York" if zone_alt != "America/New_York" else "Europe/Berlin"
+        st, r = befehl_mit(tok, "zeitzone.setzen", {"zone": neu})
+        check("Zeitzone über den Einstellungs-Dienst gesetzt (%s)" % neu,
+              st == 200 and os.readlink("/etc/localtime").endswith("/" + neu), (st, r))
+        check("  die Leiste bekommt die neue Zone (state.uhr)",
+              wait_until(lambda: state()["uhr"]["zeitzone"] == neu, 5), state().get("uhr"))
+        st, r = befehl_mit(tok, "zeitzone.setzen", {"zone": "Mars/Olympus"})
+        check("  unbekannte Zone abgelehnt (400)", st == 400, (st, r))
+        time.sleep(1.0)
+        screenshot("g1-zeitzone")
+    finally:
+        befehl_mit(tok, "darstellung.setzen", {"hintergrund": d_alt["bg"], "akzent": d_alt["akzent"],
+                                              "abstand": d_alt["abstand"]})
+        if zone_alt:
+            befehl_mit(tok, "zeitzone.setzen", {"zone": zone_alt})
+    check("Darstellung und Zeitzone wieder wie vorher",
+          state()["darstellung"] == d_alt and os.readlink("/etc/localtime").endswith("/" + zone_alt),
+          (state()["darstellung"], d_alt))
+
+
+if __name__ == "__main__":
+    main()

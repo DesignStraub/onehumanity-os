@@ -4,17 +4,39 @@
 <meta charset="utf-8">
 <title>One Humanity OS</title>
 <link rel="stylesheet" href="/shell.css">
+<script src="/bewegung.js" defer></script>
 <script src="/shell.js" defer></script>
 </head>
 <body>
-<nav id="dock" aria-label="Leiste">
-  <button id="suche" type="button" title="Suchen (Super antippen oder Super+Leertaste)" aria-label="Suchen"><span class="lupe" aria-hidden="true"></span><span id="adresse"></span></button>
-  <span class="trenner" aria-hidden="true"></span>
-  <div id="layouts" role="group" aria-label="Aufteilung"></div>
-  <span class="trenner" aria-hidden="true"></span>
-  <div id="favs" role="group" aria-label="Favoriten"></div>
-  <div id="hinweis" role="alert" hidden><span id="hinweis-text"></span><button id="hinweis-laden" type="button">Letzten Zustand trotzdem laden</button></div>
-  <div id="msg" role="status"></div>
+<!-- Leiste: drei Orte (links, mitte, rechts). Welches Element wo steht, bestimmt die Einstellung
+     (state.leiste); nicht gezeigte Elemente warten im Vorrat. -->
+<nav id="dock" aria-label="Leiste" title="Rechtsklick: Einstellungen">
+  <div id="dock-hg" aria-hidden="true"></div>
+  <div id="z-links" class="zone"></div>
+  <span id="t1" class="trenner" aria-hidden="true" hidden></span>
+  <div id="z-mitte" class="zone"></div>
+  <span id="t2" class="trenner" aria-hidden="true" hidden></span>
+  <div id="z-rechts" class="zone"></div>
 </nav>
+<div id="vorrat" hidden>
+  <div id="hinweis" class="el hinweis" role="alert" hidden><span id="hinweis-text" class="hinweis-text"></span><button id="hinweis-laden" class="hinweis-laden" type="button">Letzten Zustand trotzdem laden</button></div>
+  <button id="suche" class="el suche" type="button" title="Suchen (Super antippen oder Super+Leertaste)" aria-label="Suchen"><span class="lupe" aria-hidden="true"></span><span id="adresse" class="adresse"></span></button>
+  <div id="desktops" class="el desktops" role="group" aria-label="Desktops (Super+Tab)" hidden></div>
+  <div id="layouts" class="el layouts" role="group" aria-label="Aufteilung"></div>
+  <div id="favoriten" class="el favoriten">
+    <div id="favs" class="favs" role="group" aria-label="Favoriten"></div>
+    <button id="merken" class="merken symbol" type="button" title="Aktive Kachel als Favorit merken (Super+M)" aria-label="Aktive Kachel als Favorit merken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z"/></svg></button>
+  </div>
+  <div id="uhr" class="el uhr"><span id="uhr-zeit" class="uhr-zeit"></span><span id="uhr-datum" class="uhr-datum"></span></div>
+  <button id="einst" class="el einst symbol" type="button" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.4"/><circle cx="12" cy="12" r="2.4"/><path class="zaehne" d="M12 2.6v3M12 18.4v3M2.6 12h3M18.4 12h3M5.35 5.35l2.1 2.1M16.55 16.55l2.1 2.1M5.35 18.65l2.1-2.1M16.55 7.45l2.1-2.1"/></svg></button>
+  <div id="energie" class="el energie">
+    <div id="energie-menue" class="energie-menue" role="group" aria-label="Ein/Aus" hidden>
+      <button id="neustart" class="neustart" type="button">Neu starten</button>
+      <button id="ausschalten" class="ausschalten" type="button">Ausschalten</button>
+    </div>
+    <button id="ein-aus" class="ein-aus symbol" type="button" title="Ein/Aus" aria-label="Ein/Aus" aria-expanded="false" aria-controls="energie-menue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></button>
+  </div>
+  <div id="msg" class="el msg" role="status" hidden></div>
+</div>
 </body>
 </html>

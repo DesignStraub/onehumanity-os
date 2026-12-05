@@ -37,12 +37,85 @@
       <button type="submit" class="haupt">Verbinden</button>
     </form>
   </section>
+  <section class="karte" id="k-darstellung">
+    <div class="zeile">
+      <span class="sym darstellung" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Darstellung</div><div class="d">Hintergrund, Akzentfarbe und Abstände</div></div>
+    </div>
+    <div class="feld">
+      <div class="name">Hintergrund</div>
+      <div class="wert">
+        <div id="hintergruende" class="farben" role="radiogroup" aria-label="Hintergrund"></div>
+        <form id="hex-form" class="hex"><span id="hex-vorschau" class="vorschau" aria-hidden="true"></span><input id="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Eigene Farbe als #rrggbb" placeholder="#rrggbb"></form>
+      </div>
+    </div>
+    <div class="feld">
+      <div class="name">Akzent</div>
+      <div class="wert"><div id="akzente" class="farben" role="radiogroup" aria-label="Akzentfarbe"></div></div>
+    </div>
+    <div class="feld">
+      <div class="name">Abstand</div>
+      <div class="wert"><div id="abstaende" class="segmente" role="radiogroup" aria-label="Abstand zwischen den Kacheln"></div></div>
+    </div>
+  </section>
+  <section class="karte" id="k-leiste">
+    <div class="zeile">
+      <span class="sym leiste" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Leiste</div><div class="d">Farbe, Form und was die Leiste unten zeigt</div></div>
+      <button id="leiste-zurueck" type="button">Zurücksetzen</button>
+    </div>
+    <div class="feld">
+      <div class="name">Farbe</div>
+      <div class="wert">
+        <div id="leiste-farben" class="farben" role="radiogroup" aria-label="Farbe der Leiste"></div>
+        <form id="leiste-hex-form" class="hex"><span id="leiste-hex-vorschau" class="vorschau" aria-hidden="true"></span><input id="leiste-hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" aria-label="Eigene Farbe der Leiste als #rrggbb" placeholder="#rrggbb"></form>
+      </div>
+    </div>
+    <div class="feld">
+      <div class="name">Form</div>
+      <div class="wert"><div id="leiste-formen" class="segmente" role="radiogroup" aria-label="Form der Leiste"></div></div>
+    </div>
+    <div class="feld">
+      <div class="name">Uhr</div>
+      <div class="wert">
+        <label class="schalter-zeile"><button id="leiste-datum" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Datum</label>
+        <label class="schalter-zeile"><button id="leiste-sekunden" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Sekunden</label>
+      </div>
+    </div>
+    <div class="feld">
+      <div class="name">Bewegung</div>
+      <div class="wert"><label class="schalter-zeile"><button id="leiste-animationen" type="button" class="schalter" role="switch" aria-checked="false"><span></span></button>Ein- und Ausblenden animieren</label></div>
+    </div>
+    <div class="elemente-kopf">Elemente – Ort und Reihenfolge (‹ › verschiebt innerhalb des Ortes)</div>
+    <ul id="leiste-elemente" class="elemente" aria-label="Elemente der Leiste"></ul>
+  </section>
+  <section class="karte" id="k-region">
+    <div class="zeile">
+      <span class="sym region" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Sprache &amp; Region</div><div class="d" id="region-info">Tastatur und Zeitzone</div></div>
+    </div>
+    <div class="feld">
+      <div class="name">Tastatur</div>
+      <div class="wert"><span class="sel"><select id="tastatur" aria-label="Tastaturbelegung"></select></span></div>
+    </div>
+    <div class="feld">
+      <div class="name">Zeitzone</div>
+      <div class="wert"><span class="sel"><select id="zeitzone" aria-label="Zeitzone"></select></span></div>
+    </div>
+  </section>
   <section class="karte" id="k-suche">
     <div class="zeile">
       <span class="sym such" aria-hidden="true"></span>
       <div class="titel"><div class="t">Suchmaschine</div><div class="d">für „Im Web suchen“ in der Suche</div></div>
     </div>
     <div id="suchmaschinen" class="segmente" role="radiogroup" aria-label="Suchmaschine"></div>
+  </section>
+  <section class="karte" id="k-info">
+    <div class="zeile">
+      <span class="sym info" aria-hidden="true"></span>
+      <div class="titel"><div class="t">Über dieses Gerät</div><div class="d" id="info-kurz"></div></div>
+    </div>
+    <dl id="info"></dl>
   </section>
   <section class="karte" id="k-energie">
     <div class="zeile">

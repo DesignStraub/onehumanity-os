@@ -256,9 +256,48 @@ class Energie:
         return {"ok": True}
 
 
+_ZONE_RE = re.compile(r"^(UTC|[A-Z][A-Za-z_]+(/[A-Za-z0-9_+-]+){1,2})$")
+# Andere Namen für UTC (Debians Cloud-Image verlinkt /etc/localtime auf Etc/UTC). Angezeigt und gewählt wird
+# immer "UTC" – die Liste der Zeitzonen kennt nur diesen Namen. Der Daemon nutzt dieselbe Liste.
+UTC_NAMEN = ("Etc/UTC", "Etc/Universal", "Etc/Zulu", "Etc/UCT", "Universal", "Zulu", "UCT")
+
+
+def pruefe_zone(zone, zoneinfo="/usr/share/zoneinfo"):
+    """Nur Namen wie Europe/Berlin oder UTC, die als Datei unter zoneinfo liegen (kein .., kein Pfad)."""
+    if not isinstance(zone, str) or len(zone) > 64 or not _ZONE_RE.match(zone):
+        raise Fehler("bad_params", "ungültige Zeitzone")
+    if not os.path.isfile(os.path.join(zoneinfo, zone)):
+        raise Fehler("bad_params", "unbekannte Zeitzone")
+    return zone
+
+
+class Zeit:
+    """Zeitzone über timedatectl (systemd-timedated schreibt /etc/localtime). Uhrzeit selbst: NTP (timesyncd)."""
+
+    def __init__(self, run=_run, localtime="/etc/localtime", zoneinfo="/usr/share/zoneinfo"):
+        self.run, self.localtime, self.zoneinfo = run, localtime, zoneinfo
+
+    def status(self):
+        try:
+            ziel = os.readlink(self.localtime)
+        except OSError:
+            return {"zone": "UTC"}
+        teil = ziel.split("zoneinfo/", 1)
+        zone = teil[1] if len(teil) == 2 else "UTC"
+        return {"zone": "UTC" if zone in UTC_NAMEN else zone}
+
+    def zone(self, zone):
+        zone = pruefe_zone(zone, self.zoneinfo)
+        code, aus = self.run(["timedatectl", "set-timezone", zone])
+        if code != 0:
+            raise Fehler("failed", "Zeitzone nicht gesetzt: %s" % aus.strip()[:200])
+        return self.status()
+
+
 # --- Befehle ----------------------------------------------------------------------
 class Dienst:
-    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None):
+    def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None):
+        self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
         self.wlan = wlan or Wlan()
@@ -276,11 +315,13 @@ class Dienst:
             "wlan.trennen": ((), lambda d: self.wlan.trennen()),
             "energie.neustart": ((), lambda d: self.energie.neustart()),
             "energie.ausschalten": ((), lambda d: self.energie.ausschalten()),
+            "zeit.zone": (("zone",), lambda d: self.zeit.zone(d.get("zone"))),
         }
 
     def status(self):
         out = {}
-        for name, teil in (("ton", self.ton), ("helligkeit", self.helligkeit), ("wlan", self.wlan)):
+        for name, teil in (("ton", self.ton), ("helligkeit", self.helligkeit), ("wlan", self.wlan),
+                           ("zeit", self.zeit)):
             try:
                 out[name] = dict(teil.status(), verfuegbar=True)
             except Fehler as e:

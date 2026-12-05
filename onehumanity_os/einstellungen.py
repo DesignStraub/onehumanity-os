@@ -3,33 +3,155 @@
 - Systemänderungen (Ton, Helligkeit, WLAN, Energie) gibt der Daemon an den Einstellungs-Dienst weiter
   (einstellungen_dienst.py, root, Unix-Socket). Nur der Daemon spricht mit ihm; die Einstellungs-Kachel
   spricht nur mit dem Daemon.
-- Eigene Einstellungen ohne root (Suchmaschine) liegen in einstellungen.json im Zustandsverzeichnis.
+- Eigene Einstellungen ohne root (Suchmaschine, Darstellung, Tastatur, Leiste) liegen in
+  einstellungen.json im Zustandsverzeichnis. Die Zeitzone setzt der root-Dienst (timedatectl).
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import socket
 import threading
+import time
 
+from . import leiste as LEISTE
 from . import suche
 from .core import ApiError
+from .einstellungen_dienst import UTC_NAMEN
 
 DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 _CODES = {"not_available": 409, "bad_params": 400, "unknown_command": 400, "bad_request": 400,
           "bad_peer": 403, "too_large": 400, "failed": 502}
 
 
+FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
+# Vorschläge in der Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
+HINTERGRUENDE = [("Nebel", "#e8e8ed"), ("Sand", "#ebe5da"), ("Salbei", "#dce4da"), ("Himmel", "#d9e3ee"),
+                 ("Flieder", "#e3def0"), ("Rosé", "#f0dfe2"), ("Schiefer", "#596170"), ("Nacht", "#1c1c1e")]
+AKZENTE = [("Blau", "#0071e3"), ("Lila", "#8944ab"), ("Rosa", "#e0457b"), ("Rot", "#d70015"),
+           ("Orange", "#f56300"), ("Grün", "#1f9d55"), ("Graphit", "#6e6e73")]
+ABSTAENDE = (0, 4, 8, 12, 16, 24)
+# xkb-Namen (in Debian unter /usr/share/X11/xkb/symbols, in der VM geprüft)
+TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (Österreich)"),
+              ("us", "Englisch (USA)"), ("gb", "Englisch (UK)"), ("fr", "Französisch"), ("es", "Spanisch"),
+              ("it", "Italienisch"), ("nl", "Niederländisch"), ("pl", "Polnisch"), ("tr", "Türkisch")]
+SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste")
+ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
+MAX_DATEI = 16384               # einstellungen.json (heute < 1 KB)
+_ZONE_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$")
+
+
+def pruefe(obj):
+    """Werte aus einstellungen.json oder einem Befehl prüfen. Rückgabe: geprüftes dict; wirft ValueError."""
+    if not isinstance(obj, dict) or set(obj) - set(SCHLUESSEL):
+        raise ValueError("unbekannte Schlüssel")
+    if "suchmaschine" in obj and obj["suchmaschine"] not in suche.SUCHMASCHINEN:
+        raise ValueError("unbekannte Suchmaschine")
+    for k in ("hintergrund", "akzent"):
+        if k in obj and not (isinstance(obj[k], str) and FARBE_RE.match(obj[k])):
+            raise ValueError("%s: Farbe #rrggbb erwartet" % k)
+    if "abstand" in obj and obj["abstand"] not in ABSTAENDE:
+        raise ValueError("abstand: einer von %s" % (ABSTAENDE,))
+    if "tastatur" in obj and obj["tastatur"] not in dict(TASTATUREN):
+        raise ValueError("unbekannte Tastaturbelegung")
+    if "abstand" in obj and isinstance(obj["abstand"], bool):
+        raise ValueError("abstand: Zahl erwartet")
+    aus = dict(obj)
+    if "leiste" in obj:
+        aus["leiste"] = LEISTE.pruefe(obj["leiste"])
+    return aus
+
+
+def zeitzone_lokal(pfad="/etc/localtime"):
+    """Zeitzone des Systems aus dem Ziel von /etc/localtime (timedatectl setzt diesen Link), ohne root.
+    Für die Uhr der Leiste: Die Webview liest die Zone nur beim Start, die Leiste formatiert deshalb
+    selbst mit dieser Zone (Intl.DateTimeFormat timeZone). None, wenn unbekannt."""
+    try:
+        ziel = os.readlink(pfad)
+    except OSError:
+        return None
+    i = ziel.find("zoneinfo/")
+    if i < 0:
+        return None
+    zone = ziel[i + len("zoneinfo/"):]
+    if zone in UTC_NAMEN:
+        return "UTC"                 # derselbe Name wie in der Liste (zeitzonen) und beim Dienst
+    return zone if _ZONE_NAME_RE.match(zone) and ".." not in zone else None
+
+
+def zeitzonen(pfad=ZONE_TAB):
+    """Zeitzonen aus tzdata (zone1970.tab, Spalte 3) plus UTC, sortiert."""
+    zonen = {"UTC"}
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            for zeile in f:
+                if zeile.startswith("#"):
+                    continue
+                teile = zeile.rstrip("\n").split("\t")
+                if len(teile) >= 3:
+                    zonen.add(teile[2])
+    except OSError:
+        pass
+    return sorted(zonen)
+
+
+def _lies(pfad, n=4096):
+    try:
+        with open(pfad, "rb") as f:
+            return f.read(n).decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def system_info(heim=None):
+    """Nur lesend, ohne root: Name, Debian, Kernel, Gerät, Speicher, Laufzeit, Updates."""
+    os_rel = dict(l.split("=", 1) for l in _lies("/etc/os-release").splitlines() if "=" in l)
+    mem = {}
+    for l in _lies("/proc/meminfo").splitlines():
+        teile = l.split()
+        if len(teile) >= 2 and teile[1].isdigit():
+            mem[teile[0].rstrip(":")] = int(teile[1]) * 1024
+    geraet = (_lies("/proc/device-tree/model") or _lies("/sys/class/dmi/id/product_name")).strip("\x00\n ")
+    try:
+        st = os.statvfs(heim or os.path.expanduser("~"))
+        platte = {"frei": st.f_bavail * st.f_frsize, "gesamt": st.f_blocks * st.f_frsize}
+    except OSError:
+        platte = None
+    try:
+        laufzeit = int(float(_lies("/proc/uptime").split()[0]))
+    except (IndexError, ValueError):
+        laufzeit = None
+    stamp = None
+    for p in ("/var/lib/apt/periodic/upgrade-stamp", "/var/lib/apt/periodic/update-success-stamp"):
+        try:
+            stamp = max(stamp or 0, int(os.stat(p).st_mtime))
+        except OSError:
+            pass
+    auto = "Unattended-Upgrade \"1\"" in _lies("/etc/apt/apt.conf.d/20auto-upgrades")
+    u = os.uname()
+    return {"name": "One Humanity OS", "basis": os_rel.get("PRETTY_NAME", "").strip('"') or None,
+            "kernel": u.release, "architektur": u.machine, "geraet": geraet or None,
+            "cpus": os.cpu_count(), "speicher": {"gesamt": mem.get("MemTotal"), "frei": mem.get("MemAvailable")},
+            "platte": platte, "laufzeit": laufzeit,
+            "updates": {"automatisch": auto, "zuletzt": stamp}}
+
+
 class Einstellungen:
-    def __init__(self, core, state_dir, socket_pfad=DIENST_SOCKET, timeout=35.0):
+    def __init__(self, core, state_dir, socket_pfad=DIENST_SOCKET, timeout=35.0, zone_tab=ZONE_TAB):
         self.core = core
         self.pfad = os.path.join(state_dir, "einstellungen.json")
         self.socket_pfad = socket_pfad
         self.timeout = timeout
+        self.zone_tab = zone_tab
         self._lock = threading.Lock()
-        self.suchmaschine = suche.STANDARD_SUCHMASCHINE
+        self.werte = {}              # nur gesetzte Werte; fehlende = Standard
         self.fehler = None
         self._laden()
+
+    @property
+    def suchmaschine(self):
+        return self.werte.get("suchmaschine", suche.STANDARD_SUCHMASCHINE)
 
     def _laden(self):
         try:
@@ -40,33 +162,116 @@ class Einstellungen:
             self.fehler = "einstellungen.json nicht lesbar: %s" % e.strerror
             return
         with os.fdopen(fd, "rb") as f:
-            raw = f.read(4096)
+            raw = f.read(MAX_DATEI + 1)
+        if len(raw) > MAX_DATEI:
+            self.fehler = "einstellungen.json ungültig – größer als %d Bytes" % MAX_DATEI
+            return
         try:
-            obj = json.loads(raw.decode("utf-8"))
-            if not isinstance(obj, dict) or set(obj) - {"suchmaschine"}:
-                raise ValueError("unbekannte Schlüssel")
-            if obj.get("suchmaschine", self.suchmaschine) not in suche.SUCHMASCHINEN:
-                raise ValueError("unbekannte Suchmaschine")
-            self.suchmaschine = obj.get("suchmaschine", self.suchmaschine)
+            self.werte = pruefe(json.loads(raw.decode("utf-8")))
         except (ValueError, UnicodeDecodeError) as e:
             self.fehler = "einstellungen.json ungültig – %s" % e
 
     def _schreiben(self):
-        data = json.dumps({"suchmaschine": self.suchmaschine}).encode("utf-8")
+        data = json.dumps(self.werte, sort_keys=True).encode("utf-8")
         tmp = self.pfad + ".tmp"
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         os.replace(tmp, self.pfad)
 
+    def _setzen(self, neu):
+        try:
+            pruefe(neu)
+        except ValueError as e:
+            raise ApiError(400, "bad_params", str(e))
+        with self._lock:
+            self.werte.update(neu)
+            self._schreiben()
+
+    def anwenden(self):
+        """Beim Start: gespeicherte Darstellung und Tastatur an Core und Compositor geben.
+        (Skalierung gibt es bewusst nicht: cog/WPE, Shell und Ebene folgen einem Sway-"scale" nicht –
+        in der VM geprüft, siehe docs/webview.md.)"""
+        w = self.werte
+        if any(k in w for k in ("hintergrund", "akzent", "abstand")):
+            self.core.set_darstellung(w.get("hintergrund"), w.get("akzent"), w.get("abstand"))
+        if "tastatur" in w:
+            self.core.comp.set_keyboard(w["tastatur"])
+
     def suchmaschine_setzen(self, name):
         if name not in suche.SUCHMASCHINEN:
             raise ApiError(400, "bad_params", "unbekannte Suchmaschine")
-        with self._lock:
-            self.suchmaschine = name
-            self._schreiben()
+        self._setzen({"suchmaschine": name})
         self.core.notify()
         return {"suchmaschine": name}
+
+    def darstellung_setzen(self, hintergrund=None, akzent=None, abstand=None):
+        neu = {k: v for k, v in (("hintergrund", hintergrund), ("akzent", akzent), ("abstand", abstand))
+               if v is not None}
+        if not neu:
+            raise ApiError(400, "bad_params", "hintergrund, akzent oder abstand angeben")
+        if "hintergrund" in neu or "akzent" in neu:
+            for k in ("hintergrund", "akzent"):
+                if k in neu:
+                    neu[k] = neu[k].lower()
+        try:
+            pruefe(neu)
+            self.core.set_darstellung(neu.get("hintergrund"), neu.get("akzent"), neu.get("abstand"))
+        except ValueError as e:
+            raise ApiError(400, "bad_params", str(e))
+        self._setzen(neu)
+        return self.darstellung()
+
+    def darstellung(self):
+        return {"hintergrund": self.core.bg, "akzent": self.core.akzent, "abstand": self.core.gap}
+
+    # --- Leiste ------------------------------------------------------------------
+    def leiste(self):
+        """Wirksame Einstellung der Leiste (Standard + gespeicherte Werte); Teil von GET /api/state."""
+        return LEISTE.wirksam(self.werte.get("leiste"))
+
+    def uhr(self):
+        """Für die Uhr der Leiste (Teil von GET /api/state)."""
+        return {"zeitzone": zeitzone_lokal()}
+
+    def leiste_setzen(self, **teile):
+        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen.
+        Gespeichert werden nur die geänderten Schlüssel; der Rest bleibt Standard."""
+        teile = {k: v for k, v in teile.items() if v is not None}
+        if not teile:
+            raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, elemente, datum, "
+                                              "sekunden, animationen)")
+        with self._lock:
+            neu = dict(self.werte.get("leiste", {}))
+            neu.update(teile)
+            try:
+                neu = LEISTE.pruefe(neu)
+            except ValueError as e:
+                raise ApiError(400, "bad_params", str(e))
+            self.werte["leiste"] = neu
+            self._schreiben()
+        self.core.notify()
+        return self.leiste()
+
+    def leiste_zuruecksetzen(self):
+        with self._lock:
+            if self.werte.pop("leiste", None) is not None:
+                self._schreiben()
+        self.core.notify()
+        return self.leiste()
+
+    def tastatur_setzen(self, layout):
+        self._setzen({"tastatur": layout})
+        self.core.comp.set_keyboard(layout)
+        return {"tastatur": layout}
+
+    def zeitzone_setzen(self, zone):
+        if zone not in zeitzonen(self.zone_tab):
+            raise ApiError(400, "bad_params", "unbekannte Zeitzone")
+        erg = self.dienst("zeit.zone", {"zone": zone})
+        time.tzset()                 # eigene Uhr (Variablen {zeit}, {datum}) sofort in der neuen Zone
+        self.core.notify()
+        return erg
 
     # --- Einstellungs-Dienst --------------------------------------------------
     def dienst(self, befehl, args=None):
@@ -103,6 +308,13 @@ class Einstellungen:
             erreichbar = True
         except ApiError as e:
             geraete, erreichbar = {}, e.message
+        liste = lambda paare: [{"name": n, "titel": t} for n, t in paare]  # noqa: E731
+        farben = lambda paare: [{"name": f, "titel": t} for t, f in paare]  # noqa: E731
         return {"dienst": erreichbar is True, "dienst_meldung": None if erreichbar is True else erreichbar,
                 "geraete": geraete, "suchmaschine": self.suchmaschine,
-                "suchmaschinen": [{"name": k, "titel": v[0]} for k, v in suche.SUCHMASCHINEN.items()]}
+                "suchmaschinen": [{"name": k, "titel": v[0]} for k, v in suche.SUCHMASCHINEN.items()],
+                "darstellung": dict(self.darstellung(), hintergruende=farben(HINTERGRUENDE), akzente=farben(AKZENTE),
+                                    abstaende=list(ABSTAENDE)),
+                "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
+                "leiste": dict(self.leiste(), **LEISTE.katalog()),
+                "system": system_info()}

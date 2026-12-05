@@ -4,6 +4,7 @@
   zeiger.py ziehen X1 Y1 X2 Y2 BREITE HOEHE [HALTEN_MS]
                                   linke Taste bei (X1,Y1) drücken, nach (X2,Y2) ziehen, (warten,) loslassen
   zeiger.py klick X Y BREITE HOEHE
+  zeiger.py rechtsklick X Y BREITE HOEHE
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -15,6 +16,8 @@ import time
 
 sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity-os"))
 from onehumanity_os import wayland as W  # noqa: E402
+
+BTN_RIGHT = 0x111               # linux/input-event-codes.h
 
 
 def main(argv):
@@ -31,8 +34,10 @@ def main(argv):
         c.send(vp, W.VP_MOTION_ABSOLUTE, W.enc_uint(ms()) + W.enc_uint(x) + W.enc_uint(y) + W.enc_uint(w) + W.enc_uint(h))
         c.send(vp, W.VP_FRAME)
 
+    taste = BTN_RIGHT if argv and argv[0] == "rechtsklick" else W.BTN_LEFT
+
     def button(pressed):
-        c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(W.BTN_LEFT) + W.enc_uint(1 if pressed else 0))
+        c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(taste) + W.enc_uint(1 if pressed else 0))
         c.send(vp, W.VP_FRAME)
 
     cmd = argv[0]
@@ -56,7 +61,7 @@ def main(argv):
         time.sleep(0.1 + (int(argv[7]) / 1000.0 if len(argv) > 7 else 0))
         button(False)
         c.roundtrip()
-    elif cmd == "klick":
+    elif cmd in ("klick", "rechtsklick"):
         x, y, w, h = map(int, argv[1:5])
         move(x - 4, y - 4, w, h)      # Bewegung über der Fläche vor dem Druck (siehe "ziehen")
         c.roundtrip()

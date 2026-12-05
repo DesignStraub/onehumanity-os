@@ -1,0 +1,189 @@
+"""Leiste unten: Katalog, Prüfung, wirksame Einstellung, Befehl leiste.setzen, Rollen, Zeitzone der Uhr."""
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+from onehumanity_os import commands
+from onehumanity_os import leiste as L
+from onehumanity_os.core import ApiError
+from onehumanity_os.einstellungen import Einstellungen, zeitzone_lokal
+from onehumanity_os.server import EINSTELLUNGEN_BEFEHLE, Api
+from onehumanity_os import suche
+from tests.unit.test_core import Base
+
+
+class Rein(unittest.TestCase):
+    def test_standard(self):
+        w = L.wirksam()
+        self.assertEqual([e["name"] for e in w["elemente"]], list(L.NAMEN))
+        self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}, L.STANDARD_ORTE)
+        self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"]),
+                         ("#ffffff", "schwebend", True, False, True))
+        self.assertEqual(L.wirksam({}), L.wirksam(None))
+        self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
+        for _t, f in L.FARBEN:
+            self.assertRegex(f, L.FARBE_RE)
+
+    def test_fehlende_elemente_an_standardort_dahinter(self):
+        w = L.wirksam({"elemente": [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"}]})
+        self.assertEqual(w["elemente"][:3], [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"},
+                                             {"name": "suche", "ort": "links"}])
+        self.assertEqual(len(w["elemente"]), len(L.NAMEN))
+
+    def test_wirksam_aendert_eingabe_nicht(self):
+        g = {"elemente": [{"name": "uhr", "ort": "mitte"}], "farbe": "#000000"}
+        kopie = json.loads(json.dumps(g))
+        w = L.wirksam(g)
+        w["elemente"][0]["ort"] = "links"
+        self.assertEqual(g, kopie)
+
+    def test_pruefe(self):
+        ok = {"farbe": "#1c1c1e", "form": "breit", "datum": False, "sekunden": True, "animationen": False,
+              "elemente": [{"name": "uhr", "ort": "links"}]}
+        self.assertEqual(L.pruefe(ok), ok)
+        self.assertEqual(L.pruefe({}), {})
+        schlecht = [
+            [], "x", {"farbe": "#FFFFFF"}, {"farbe": "rot"}, {"farbe": None}, {"form": "rund"}, {"form": ["breit"]},
+            {"datum": "an"}, {"sekunden": 1}, {"animationen": None}, {"unbekannt": 1}, {"elemente": {}},
+            {"elemente": [{"name": "uhr"}]}, {"elemente": [{"name": "uhr", "ort": "oben"}]},
+            {"elemente": [{"name": "uhr", "ort": "links", "x": 1}]},
+            {"elemente": [{"name": "terminal", "ort": "links"}]}, {"elemente": [{"name": ["uhr"], "ort": "links"}]},
+            {"elemente": [{"name": "uhr", "ort": "links"}, {"name": "uhr", "ort": "rechts"}]},
+            {"elemente": [{"name": n, "ort": "links"} for n in L.NAMEN] + [{"name": "uhr", "ort": "aus"}]},
+        ]
+        for s in schlecht:
+            with self.assertRaises(ValueError, msg=repr(s)):
+                L.pruefe(s)
+
+    def test_textform(self):
+        liste = L.elemente_aus_text(" suche:links, uhr : rechts ,energie:aus,")
+        self.assertEqual(liste, [{"name": "suche", "ort": "links"}, {"name": "uhr", "ort": "rechts"},
+                                 {"name": "energie", "ort": "aus"}])
+        self.assertEqual(L.elemente_als_text(liste), "suche:links,uhr:rechts,energie:aus")
+        for bad in ("", ",", "uhr", "uhr:oben", "uhr:links,uhr:rechts", "x:links", "a" * 301, None):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                L.elemente_aus_text(bad)
+
+    def test_katalog(self):
+        k = L.katalog()
+        self.assertEqual([e["name"] for e in k["katalog"]], list(L.NAMEN))
+        self.assertEqual(k["orte"], ["links", "mitte", "rechts", "aus"])
+        self.assertEqual(k["farben"][0], {"name": "#ffffff", "titel": "Weiß"})
+
+
+class Zeitzone(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def link(self, ziel):
+        p = os.path.join(self.tmp, "localtime")
+        if os.path.lexists(p):
+            os.unlink(p)
+        os.symlink(ziel, p)
+        return p
+
+    def test_aus_dem_link(self):
+        self.assertEqual(zeitzone_lokal(self.link("/usr/share/zoneinfo/Europe/Berlin")), "Europe/Berlin")
+        # Etc/UTC (Debians Cloud-Image) heißt wie in der Liste der Zeitzonen "UTC"
+        self.assertEqual(zeitzone_lokal(self.link("../usr/share/zoneinfo/Etc/UTC")), "UTC")
+        self.assertEqual(zeitzone_lokal(self.link("/usr/share/zoneinfo/America/Argentina/Buenos_Aires")),
+                         "America/Argentina/Buenos_Aires")
+        for ziel in ("/usr/share/zoneinfo/../../etc/passwd", "/etc/irgendwas", "/usr/share/zoneinfo/",
+                     "/usr/share/zoneinfo/Europe/Ber lin", "/usr/share/zoneinfo/a/b/c/d"):
+            self.assertIsNone(zeitzone_lokal(self.link(ziel)), ziel)
+        self.assertIsNone(zeitzone_lokal(os.path.join(self.tmp, "fehlt")))
+        datei = os.path.join(self.tmp, "datei")
+        open(datei, "w").close()
+        self.assertIsNone(zeitzone_lokal(datei))           # kein Link
+
+
+class MitEinstellungen(Base):
+    def setUp(self):
+        Base.setUp(self)
+        self.tmp = tempfile.mkdtemp(dir="/tmp")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.e = Einstellungen(self.core, self.tmp, socket_pfad=os.path.join(self.tmp, "d.sock"), timeout=1)
+        self.core.extra_state["leiste"] = self.e.leiste
+        self.core.extra_state["uhr"] = self.e.uhr
+        self.reg = commands.build(self.core, None, None, einstellungen=self.e)
+
+    def gespeichert(self):
+        with open(os.path.join(self.tmp, "einstellungen.json")) as f:
+            return json.load(f)
+
+    def test_setzen_speichert_nur_geaenderte_schluessel(self):
+        v = self.core.version
+        r = self.reg.call("leiste.setzen", {"farbe": "#1C1C1E", "datum": "aus", "sekunden": "an"})["ergebnis"]
+        self.assertEqual((r["farbe"], r["datum"], r["sekunden"], r["form"]), ("#1c1c1e", False, True, "schwebend"))
+        self.assertGreater(self.core.version, v)               # Leiste erfährt es sofort (Long-Poll)
+        self.assertEqual(self.gespeichert()["leiste"], {"farbe": "#1c1c1e", "datum": False, "sekunden": True})
+        self.reg.call("leiste.setzen", {"form": "breit"})       # Teiländerung: Rest bleibt
+        self.assertEqual(self.gespeichert()["leiste"]["farbe"], "#1c1c1e")
+        snap = self.core.snapshot()
+        self.assertEqual((snap["leiste"]["form"], snap["leiste"]["farbe"]), ("breit", "#1c1c1e"))
+        self.assertIn("zeitzone", snap["uhr"])
+        # Neu laden (Neustart des Daemons): gleiche Einstellung
+        e2 = Einstellungen(self.core, self.tmp)
+        self.assertIsNone(e2.fehler)
+        self.assertEqual(e2.leiste(), self.e.leiste())
+
+    def test_elemente(self):
+        r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
+        self.assertEqual(r["elemente"][:3], [{"name": "energie", "ort": "links"}, {"name": "favoriten", "ort": "aus"},
+                                             {"name": "suche", "ort": "links"}])
+        for bad in ({"elemente": "uhr:oben"}, {"elemente": "uhr"}, {"elemente": "uhr:links,uhr:aus"},
+                    {"farbe": "rot"}, {"farbe": "#12345"}, {"form": "rund"}, {"datum": "ja"}, {}, {"x": 1}):
+            with self.assertRaises(ApiError, msg=repr(bad)):
+                self.reg.call("leiste.setzen", bad)
+        self.assertEqual(self.gespeichert()["leiste"]["elemente"][0], {"name": "energie", "ort": "links"})
+
+    def test_zuruecksetzen(self):
+        self.reg.call("leiste.setzen", {"form": "breit"})
+        v = self.core.version
+        self.assertEqual(self.reg.call("leiste.zuruecksetzen")["ergebnis"], L.wirksam())
+        self.assertNotIn("leiste", self.gespeichert())
+        self.assertGreater(self.core.version, v)
+        self.reg.call("leiste.zuruecksetzen")                  # zweimal: kein Fehler
+
+    def test_kaputte_leiste_in_der_datei(self):
+        for inhalt in ({"leiste": {"form": "rund"}}, {"leiste": {"elemente": [{"name": "x", "ort": "links"}]}},
+                       {"leiste": []}):
+            with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
+                json.dump(inhalt, f)
+            e = Einstellungen(self.core, self.tmp)
+            self.assertIn("ungültig", e.fehler)
+            self.assertEqual(e.leiste(), L.wirksam())          # Standard statt halber Einstellung
+
+    def test_zu_grosse_datei(self):
+        with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
+            f.write(" " * 20000 + "{}")
+        self.assertIn("größer", Einstellungen(self.core, self.tmp).fehler)
+
+    def test_zustand_fuer_die_kachel(self):
+        z = self.e.zustand()["leiste"]
+        self.assertEqual(z["form"], "schwebend")
+        self.assertEqual([k["name"] for k in z["katalog"]], list(L.NAMEN))
+        self.assertTrue(z["farben"] and z["formen"] and z["orte"])
+
+    def test_rollen(self):
+        self.assertIn("leiste.setzen", EINSTELLUNGEN_BEFEHLE)
+        self.assertIn("leiste.zuruecksetzen", EINSTELLUNGEN_BEFEHLE)
+        self.assertNotIn("leiste.setzen", suche.BEFEHLE)       # die Such-Seite darf die Leiste nicht umbauen
+        api = Api(self.core, None, self.reg, einstellungen=self.e)
+        st, _ = api.handle("POST", "/api/befehle/leiste.setzen", {}, {"form": "breit"}, role="suche")
+        self.assertEqual(st, 403)
+        st, _ = api.handle("POST", "/api/befehle/leiste.setzen", {}, {"form": "breit"}, role="notizen")
+        self.assertEqual(st, 403)
+        st, d = api.handle("POST", "/api/befehle/leiste.setzen", {}, {"form": "breit"}, role="einstellungen")
+        self.assertEqual((st, d["ergebnis"]["form"]), (200, "breit"))
+        st, d = api.handle("GET", "/api/state", {}, None, role="shell")
+        self.assertEqual((st, d["leiste"]["form"]), (200, "breit"))
+        st, _ = api.handle("GET", "/api/state", {}, None, role="einstellungen")
+        self.assertEqual(st, 403)                              # Zustand liest nur die Shell
+
+
+if __name__ == "__main__":
+    unittest.main()

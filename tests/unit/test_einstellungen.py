@@ -138,11 +138,57 @@ class Dienst(unittest.TestCase):
         out = self.d.ausfuehren({"befehl": "status"})
         self.assertTrue(out["ok"])
         self.assertEqual({k: v["verfuegbar"] for k, v in out["ergebnis"].items()},
-                         {"ton": False, "helligkeit": False, "wlan": False})
+                         {"ton": False, "helligkeit": False, "wlan": False, "zeit": True})
 
     def test_energie_ruft_systemctl(self):
         self.assertTrue(self.d.ausfuehren({"befehl": "energie.neustart"})["ok"])
         self.assertEqual(self.energie.aufrufe, [["systemctl", "reboot"]])
+
+
+class Zeit(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.zi = os.path.join(self.tmp, "zoneinfo")
+        os.makedirs(os.path.join(self.zi, "Europe"))
+        for z in ("Europe/Berlin", "UTC"):
+            open(os.path.join(self.zi, z), "w").close()
+        self.lt = os.path.join(self.tmp, "localtime")
+        os.symlink(os.path.join(self.zi, "Europe/Berlin"), self.lt)
+        self.run = Aufrufe({"timedatectl": (0, "")})
+        self.z = E.Zeit(run=self.run, localtime=self.lt, zoneinfo=self.zi)
+
+    def test_status_und_setzen(self):
+        self.assertEqual(self.z.status(), {"zone": "Europe/Berlin"})
+        self.z.zone("UTC")
+        self.assertEqual(self.run.aufrufe, [["timedatectl", "set-timezone", "UTC"]])
+
+    def test_nur_gueltige_zonen(self):
+        for bad in ("../../etc/passwd", "Europe/../../x", "/etc/localtime", "Europe/Atlantis", "", None, 5,
+                    "Europe/Berlin; reboot", "europe/berlin"):
+            with self.assertRaises(E.Fehler, msg=bad):
+                self.z.zone(bad)
+        self.assertEqual(self.run.aufrufe, [])
+
+    def test_etc_utc_heisst_utc(self):
+        """Debians Cloud-Image verlinkt Etc/UTC: Dienst und Daemon melden beide "UTC" – den Namen aus der
+        Liste. Sonst ließe sich die Zone nach einem Wechsel nicht mehr zurückstellen."""
+        from onehumanity_os.einstellungen import zeitzone_lokal, zeitzonen
+        os.makedirs(os.path.join(self.zi, "Etc"))
+        open(os.path.join(self.zi, "Etc/UTC"), "w").close()
+        os.remove(self.lt)
+        os.symlink("../usr/share/zoneinfo/Etc/UTC", self.lt)
+        self.assertEqual(self.z.status(), {"zone": "UTC"})
+        self.assertEqual(zeitzone_lokal(self.lt), "UTC")
+        self.assertIn("UTC", zeitzonen(os.path.join(self.tmp, "fehlt.tab")))
+        os.remove(self.lt)
+        os.symlink("../usr/share/zoneinfo/Europe/Berlin", self.lt)
+        self.assertEqual(zeitzone_lokal(self.lt), "Europe/Berlin")
+
+    def test_fehler_von_timedatectl(self):
+        self.z.run = Aufrufe({"timedatectl": (1, "Failed to set time zone")})
+        with self.assertRaises(E.Fehler):
+            self.z.zone("UTC")
 
 
 class FalscherDienst(threading.Thread):
@@ -225,6 +271,64 @@ class MitKern(Base):
         self.assertEqual([x.art for x in t], ["einstellungen"])
         self.assertEqual([p.key for p in self.procs if p.key.startswith("sys-einstellungen-")],
                          ["sys-einstellungen-" + t[0].id])
+
+
+class Darstellung(MitKern):
+    def test_hintergrund_akzent_abstand_live(self):
+        self.open("https://a.example/")
+        vorher = dict(self.comp.shown)
+        self.reg.call("darstellung.setzen", {"hintergrund": "#1C1C1E", "akzent": "#8944ab", "abstand": 24})
+        self.assertEqual((self.core.bg, self.core.akzent, self.core.gap), ("#1c1c1e", "#8944ab", 24))
+        self.assertEqual(self.comp.appearance, ("#1c1c1e", "#8944ab"))
+        self.assertNotEqual(vorher, self.comp.shown)            # Kacheln neu gelegt (größerer Abstand)
+        snap = self.core.snapshot()
+        self.assertEqual(snap["darstellung"], {"bg": "#1c1c1e", "akzent": "#8944ab", "abstand": 24})
+        self.assertEqual(self.core._ebene_bild()["bg"], "#1c1c1e")
+        # gespeichert und beim nächsten Start angewendet
+        e2 = Einstellungen(self.core, self.tmp)
+        self.assertEqual(e2.werte["hintergrund"], "#1c1c1e")
+        self.core.set_darstellung("#e8e8ed", "#0071e3", 12)
+        e2.anwenden()
+        self.assertEqual((self.core.bg, self.core.gap), ("#1c1c1e", 24))
+
+    def test_ungueltige_werte(self):
+        for bad in ({"hintergrund": "red"}, {"hintergrund": "#12345"}, {"hintergrund": "#1234567"},
+                    {"akzent": "url(x)"}, {"abstand": 7}, {"abstand": 13}, {}):
+            with self.assertRaises(ApiError, msg=bad):
+                self.reg.call("darstellung.setzen", bad)
+        self.assertEqual(self.core.bg, "#e8e8ed")
+
+    def test_tastatur(self):
+        self.reg.call("tastatur.setzen", {"layout": "de"})
+        self.assertEqual(self.comp.keyboard, "de")
+        for bad in ({"layout": "xx; exec rm"}, {"layout": "DE"}, {}):
+            with self.assertRaises(ApiError):
+                self.reg.call("tastatur.setzen", bad)
+        self.assertEqual(Einstellungen(self.core, self.tmp).werte, {"tastatur": "de"})
+        self.comp.keyboard = None
+        Einstellungen(self.core, self.tmp).anwenden()
+        self.assertEqual(self.comp.keyboard, "de")
+
+    def test_zeitzone_nur_aus_der_liste(self):
+        tab = os.path.join(self.tmp, "zone1970.tab")
+        with open(tab, "w") as f:
+            f.write("# Kommentar\nDE\t+5230+01322\tEurope/Berlin\n")
+        self.e.zone_tab = tab
+        f = FalscherDienst(self.sock, lambda a: {"ok": True, "ergebnis": {"zone": a["args"]["zone"]}})
+        f.start()
+        self.addCleanup(f.s.close)
+        self.assertEqual(self.reg.call("zeitzone.setzen", {"zone": "Europe/Berlin"})["ergebnis"], {"zone": "Europe/Berlin"})
+        with self.assertRaises(ApiError):
+            self.reg.call("zeitzone.setzen", {"zone": "Mars/Olympus"})
+        self.assertEqual(len(f.anfragen), 1)
+
+    def test_kaputte_datei(self):
+        for inhalt in ('{"abstand": 13}', '{"hintergrund": "javascript:"}', '{"tastatur": "de", "x": 1}', "[]"):
+            with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
+                f.write(inhalt)
+            e = Einstellungen(self.core, self.tmp)
+            self.assertEqual(e.werte, {}, inhalt)
+            self.assertIn("ungültig", e.fehler)
 
 
 @unittest.skipUnless(sys.platform.startswith("linux"), "SO_PEERCRED nur unter Linux")
