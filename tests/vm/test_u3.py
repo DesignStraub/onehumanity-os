@@ -275,9 +275,12 @@ def sauberes_ende(v):
     check("Neustart der Sitzung: Daemon meldet „sauber“, der Start zählt nicht (weiter Start 1, Marke verbraucht)",
           z.get("probe") == {"version": T4, "starts": 1} and lies("sauber") is None
           and "update.sauber: ok" in journal(EINST, seit), (z, journal(EINST, seit)[-300:]))
-    # Herunterfahren: systemd hält die Sitzung vor dem Einstellungs-Dienst an (After=), der Daemon erreicht ihn noch
+    # Herunterfahren: systemd hält die Sitzung vor dem Einstellungs-Dienst an (After=), der Daemon erreicht ihn noch.
+    # systemctl stellt je Unit einen eigenen Auftrag ein, und die Reihenfolge gilt nur zwischen Aufträgen, die zugleich
+    # anstehen (beim Herunterfahren alle, über shutdown.target). Deshalb die Sitzung zuerst: Der Auftrag für den Dienst
+    # wartet dann auf ihr Ende. Umgekehrt lief er schon, bevor es den zweiten gab (in der VM gesehen).
     wait_until(lambda: shell_anfragen(seit) >= 2, 30)
-    sh(["systemctl", "stop", EINST, SERVICE + ".service"])
+    sh(["systemctl", "stop", SERVICE + ".service", EINST])
     check("Anhalten zusammen mit dem Einstellungs-Dienst (wie beim Herunterfahren): Marke „sauber“ für %s" % T4,
           lies("sauber") == T4 + "\n", (lies("sauber"), journal(EINST, seit)[-300:]))
     sh(["systemctl", "reset-failed", EINST])        # wie in geraetestart: keine Startsperre
