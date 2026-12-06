@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Startet die VM mit QEMU + HVF. Netz: nur User-NAT, SSH-Weiterleitung nur auf 127.0.0.1.
 #   DISPLAY_MODE=none  (Standard) – im Hintergrund, serielle Konsole in build/vm/serial.log
-#   DISPLAY_MODE=cocoa – sichtbar, als Vollbild in Full HD (VM_VOLLBILD=off: im Fenster;
+#   DISPLAY_MODE=cocoa – sichtbar, als Vollbild (VM_VOLLBILD=off: im Fenster; der Gast übernimmt die Größe des
+#                        Bildschirms, auf einem 4K-Bildschirm also 3840 × 2160, siehe PLAN.md 3k;
 #                        VM_XRES/VM_YRES für einen anderen Bildschirm)
 set -euo pipefail
 
