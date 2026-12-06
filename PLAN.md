@@ -662,7 +662,7 @@ Geprüft nach der Durchsicht:
 - Er lädt Paket und Signatur in den Download-Ordner (Rechte `0644`, SHA-256 verglichen) und ruft `update.installieren` mit 300 s Wartezeit. Danach räumt er immer auf. Wartet die Version schon, lädt er nichts.
 - Dafür: `github.py` lädt die Release-Liste (`releases`, wahlweise `frisch`) und beliebige Dateien eines Releases (`datei_laden`). `Einstellungen.dienst` nimmt eine eigene Wartezeit. Sitzung und Headless dürfen in den Download-Ordner schreiben. App-Store und OS-Updates teilen sich einen GitHub-Client (ein Limit je Gerät). Der Testserver der VM kennt jetzt OS-Releases.
 - **Selbst entschieden:** Die Merkposten aus der Durchsicht sind damit erledigt. „Wartet schon“ und eine verlorene Antwort des Dienstes zählen als Erfolg, wenn der Dienst die Version danach als wartend nennt. Der Befehl wartet, bis alles fertig ist (wie `app.installieren`).
-- **Merkposten:** Ein Paket, das der Dienst ablehnt (Signatur, Kanal), lädt der Daemon sonst bei jeder Prüfung neu: SHA-256 merken (U5b). Ein echtes Paket über ein langsames Netz kann länger brauchen als die 30 s von `onectl`; die Einstellungs-Kachel muss das abwarten können (U5c).
+- **Merkposten:** Ein Paket, das der Dienst ablehnt (Signatur, Kanal), lädt der Daemon sonst bei jeder Prüfung neu: SHA-256 merken (erledigt in U5b, als Paar mit der Signatur). Ein echtes Paket über ein langsames Netz kann länger brauchen als die 30 s von `onectl`; die Einstellungs-Kachel muss das abwarten können (U5c).
 
 Geprüft: `make test` 1141 grün (Python 3.9 und 3.12), davon 39 neu in `test_osupdate.py`. VM: `test_u5.py` 15/15 gegen den Testserver:
 - Ohne Release und mit nur einer älteren Version: aktuell, nichts geladen.
@@ -670,6 +670,27 @@ Geprüft: `make test` 1141 grün (Python 3.9 und 3.12), davon 39 neu in `test_os
 - Gültig, daneben eine höhere Vorabversion, die im Kanal Stabil liegen bleibt: geladen, geprüft, nach `eingang/` entpackt, Download-Ordner leer. Ein zweites `update.pruefen` lädt nichts. Nach dem Gerätestart ist die Version aktiv, danach meldet `update.pruefen` „aktuell“.
 
 Weiter grün: `test_a3.py` 26/26 und `test_a6.py` 21/21 (geänderter GitHub-Client), `test_u3.py` 23/23, `test_u4.py` 19/19, `test_m7.sh` 15/15.
+
+**Stand 6.12. früh: U5b fertig (Zeitplan, Kanal, Verlauf, Akku-Regel).** Neuer Befehl `update.kanal`; `update.verlauf` beantwortet jetzt der Daemon:
+- **Zeitplan:** erste Prüfung 5 Minuten nach dem Start, dann alle 6 Stunden; nach einem GitHub-Limit dessen Wartezeit (60 s bis 6 h). Fehler zeigen keinen Hinweis, sie stehen nur im Verlauf (derselbe Fehler hintereinander: ein Eintrag mit Zähler) und im Journal.
+- **Akku:** Im Akkubetrieb unter 30 % meldet die Prüfung „verschoben“ und lädt nichts (Regel aus U1, `apt_bedingung.darf_laden`). Die Abfrage selbst läuft (wenige KB).
+- **Kanal:** `update.kanal` stabil oder vorschau, Vorschau nur im Profil dev.
+- **Verlauf:** `update.verlauf` mischt die Wechsel des Starters mit den Einträgen des Daemons (geladen mit Changelog, abgelehnt, Fehler), nach Zeit sortiert. Dazu kommen Kanal, letzte Prüfung und Ergebnis. Antwortet der Einstellungs-Dienst nicht, kommt der Teil des Daemons trotzdem, mit `dienst_fehler`.
+- **Zustand** in `os-update.json` (`0600`, atomar, beim Laden geprüft). Ist sie kaputt, ein Verweis oder ein Ordner, beginnt der Daemon leer und startet trotzdem.
+- **Abgelehnte Pakete** (die letzten 10) lädt der Daemon nicht noch einmal. Nach einem Wechsel des Kanals zählt alles neu.
+- **Signatur zuerst:** Der Daemon lädt zuerst die kleine Signatur und liest ihren signierten Kommentar (ungeprüft, nur ein Vorfilter). Nennt er eine andere Version als das Release (altes Paket unter neuem Tag) oder im Kanal Stabil eine Vorschau, lädt er das Paket gar nicht und merkt sich das Paar. Sonst hätte ein falsch veröffentlichtes Release jedes Gerät alle 6 Stunden bis zu 16 MB laden lassen, und nach 12 Tagen hätten die Einträge „abgelehnt“ den ganzen Verlauf verdrängt.
+- **Im VM-Test gefunden:** Zuerst merkte sich der Daemon nur die SHA-256 des Pakets. `ospaket.bauen` baut reproduzierbar, also war das richtig signierte Paket Byte für Byte dasselbe wie das abgelehnte mit der fremden Signatur. Der Daemon hätte es nie geladen (9 von 24 Prüfungen rot). Jetzt zählt das Paar aus Paket und Signatur. Das gilt auch für echte Releases: Wer nach einer falschen Signatur nur die Signatur ersetzt, baut kein neues Paket.
+- **Selbst entschieden:** Nach „verschoben“ schaut der Daemon nach 30 Minuten wieder, nicht erst nach 6 Stunden; sonst lädt ein eingestecktes Gerät erst Stunden später. Die Merkliste speichert Paare. Die Signatur kommt zuerst und wird vorgeprüft. Scheitert das Speichern des Zustands, läuft die Prüfung trotzdem (nur ein Eintrag im Log).
+- **Merkposten für U5c:** `update.pruefen` kann über ein langsames Netz länger als 30 s brauchen; die Einstellungs-Kachel muss das abwarten können.
+
+Geprüft: `make test` 1186 grün (Python 3.9 und 3.12). VM: `test_u5.py` 27/27 gegen den Testserver (mit echtem minisign):
+- Zeitplan im Journal. Ohne Neues „aktuell“; `update.verlauf` nennt Kanal und letzte Prüfung.
+- Falsche Prüfsumme: Eintrag „fehler“. Fremder Schlüssel: Eintrag „abgelehnt“; beim nächsten Mal nicht noch einmal geladen.
+- Gültig signiert, aber der Kommentar passt nicht (alte Version unter neuem Tag; Vorschau ohne Markierung als Vorabversion): nur die Signatur geladen, abgelehnt, nichts entpackt.
+- Akku bei 20 %: verschoben, nichts geladen. Am Netzteil geladen (dasselbe Paket wie das abgelehnte, jetzt mit der richtigen Signatur), Eintrag „geladen“ mit Changelog, kein zweiter Download, nach dem Gerätestart aktiv.
+- Kanal Vorschau lädt die Vorabversion; der Verlauf zeigt den Wechsel und die Einträge nach Zeit.
+
+Weiter grün: `test_u3.py` 23/23, `test_u4.py` 19/19, `test_m7.sh` 15/15. Nur mit Unit-Tests geprüft: 30 Minuten nach „verschoben“ (der VM-Test ruft `update.pruefen` direkt auf) und ein Ordner statt `os-update.json`.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
