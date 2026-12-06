@@ -3,6 +3,7 @@ Rechten, nie im Akkubetrieb unter 30 %, nie bei offener App), „Alle installier
 Befehle und Rollen."""
 import json
 import os
+import socket
 import stat
 import threading
 import time
@@ -11,6 +12,7 @@ from unittest import mock
 
 from onehumanity_os import appupdates as AU
 from onehumanity_os import commands
+from onehumanity_os import github as G
 from onehumanity_os import inbox as I
 from onehumanity_os import server
 from onehumanity_os import store as S
@@ -246,6 +248,22 @@ class AlleInstallieren(AppUpdatesTest):
         self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.extra), (429, "rate_limited",
                                                                                        {"warten": 300}))
         self.assertFalse(self.au._lauf.locked())
+
+    def test_kein_netz(self):
+        self.installiert("1.0.0")
+        s = socket.socket()
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        s.close()                                                       # Port frei: Verbindung abgelehnt
+        store = S.Store(G.GitHub("http://127.0.0.1:%d" % port), self.apps, self.store.laden_dir,
+                        uhr=lambda: self.jetzt[0])
+        au = AU.AppUpdates(store, self.apps, inbox=self.inbox, zustand_pfad=self.pfad)
+        with mock.patch.object(S.log, "warning"), self.assertRaises(ApiError) as cm:
+            au.alle_installieren()
+        self.assertEqual((cm.exception.status, cm.exception.code), (502, "github_unreachable"))
+        self.assertIn("GitHub nicht erreichbar", cm.exception.message)
+        self.assertEqual(self.versionen(), {KENNUNG: "1.0.0"})
+        self.assertFalse(au._lauf.locked())
 
 
 class Befehle(Base):
