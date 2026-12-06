@@ -862,7 +862,7 @@ Weiter (deine Priorität vom 6.12. abends): zuerst die zwei Punkte zur Suche aus
 - **App-Updates** (A6 im App-Store-Plan): Prüfung beim Öffnen des Stores und täglich, Angebot im Store.
 
 **Entscheidungen** (Vorschläge, freigegeben am 5.12.)
-- **Sicherheit und Debian-Punkt-Updates: `unattended-upgrades` bleibt** – Debians Werkzeug, schon installiert, kein neues Paket. Eine eigene Datei `/etc/apt/apt.conf.d/52onehumanity-os` (Debians Datei bleibt unverändert) erlaubt nur `trixie-security`, `trixie` und `trixie-updates` (stabile Korrekturen, z. B. Zeitzonen); forky und backports nie. Kein automatischer Neustart. Timer-Drop-ins: 5 min nach dem Start, danach alle 6 h (`APT::Periodic::* "always"` kann `apt.systemd.daily`). Die Webview-Engine (WPE WebKit) kommt aus trixie und bekommt so ihre Sicherheitsupdates; cog selbst bleibt fest auf 0.18.5 aus forky (Pin wegen des Klickfehlers) und bekommt keine (Grenze).
+- **Sicherheit und Debian-Punkt-Updates: `unattended-upgrades` bleibt** – Debians Werkzeug, schon installiert, kein neues Paket. Eine eigene Datei `/etc/apt/apt.conf.d/52onehumanity-os` (Debians Datei bleibt unverändert) erlaubt nur `trixie-security`, `trixie` und `trixie-updates` (stabile Korrekturen, z. B. Zeitzonen); forky und backports nie. Kein automatischer Neustart. Timer-Drop-ins: 5 min nach dem Start, danach alle 6 h (`APT::Periodic::* "always"` kann `apt.systemd.daily`). Die Webview-Engine (WPE WebKit) kommt aus trixie und bekommt so ihre Sicherheitsupdates (**Korrektur 6.12.: stimmt nicht – `wpewebkit` hat in Debian 13 keine Sicherheitsunterstützung, siehe 3k**); cog selbst bleibt fest auf 0.18.5 aus forky (Pin wegen des Klickfehlers) und bekommt keine (Grenze).
 - **Sitzung schützen:** Eine kleine `/usr/sbin/policy-rc.d` verbietet im laufenden Betrieb Neustarts von `seatd.service` und unseren `onehumanity-os-*`-Diensten. Das Paket wird trotzdem installiert; die neue Version wirkt nach dem nächsten Neustart, wie im Auftrag. Andere Dienste (z. B. `iwd`) starten weiter neu, das ist nur eine kurze Unterbrechung.
 - **„Neustart nötig“** = `/run/reboot-required` existiert, oder `dpkg.log` zeigt seit dem Start installierte Pakete, oder eine OS-Version wartet. Ob ein Paket aus `trixie-security` kam, sieht der Einstellungs-Dienst an der Herkunft der installierten Version (`apt-cache policy`). Wartet ein Sicherheitsupdate länger als 7 Tage: Dauerhinweis „Neustart empfohlen“ in der Inbox.
 - **Eigener OS-Code als A/B:** `/usr/local/lib/onehumanity-os/versionen/<version>/` und der Verweis `aktuell` – dieser Ort statt `/opt`, damit Units, Pfade und Tests bleiben. Es bleiben höchstens die aktive, die vorherige und eine wartende Version.
@@ -1127,6 +1127,63 @@ Stand 6.12. nachmittags: **Plan freigegeben am 6.12. („Ja, freigeben“), mit 
 **Fragen an dich** (beantwortet am 6.12.: beide Vorschläge angenommen)
 1. **Option aus – darf der Daemon Flathub trotzdem fragen?** Der Hinweis „weitere Treffer als Desktop-Programm“ setzt voraus, dass der Daemon Flathub auch bei ausgeschalteter Option fragt; Flathub sähe dann jeden Suchtext. Vorschlag (a): so wie im Auftrag. Nur der Suchtext geht an Flathub, wie heute an GitHub, und der Hinweis erscheint nur, wenn es wirklich Treffer gibt. Alternative (b): Bei ausgeschalteter Option fragt der Daemon Flathub nie. Der Hinweis zeigt dann nur, dass es Desktop-Programme gibt, ohne Zahl, und zwar nur, wenn GitHub nichts findet.
 2. **S6 ersetzen?** Statt des eigenen Bereichs aus 3i S6 kommt gleich der gemeinsame Store (G1–G5). Einverstanden?
+
+## 3k. Befunde aus deinem Test in 4K und Datei-Upload (6.12. abends)
+
+Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle größeren Themen gestellt.
+
+**1. Symbole überdecken in der Suche den Text – behoben** (Branch `suche-fehler`, 6fba4e4). Ursache: Die Knöpfe im Apps-Raster hatten die Klasse `app`, und jede Trefferzeile trägt ihre Art als Klasse. Treffer der Art App (z. B. Wikipedia) erbten deshalb die Spalten-Stile der Knöpfe: Symbol oben, Text darunter. Die Knöpfe heißen jetzt `rasterapp`. Ein Unit-Test prüft, dass keine Trefferart ohne `.v` als Klasse in `suche.css` vorkommt; ohne den Fix schlägt er fehl. In der 4K-VM vorher und nachher fotografiert. Den VM-Test `test_suche` habe ich mit diesem Stand noch nicht laufen lassen.
+
+**2. Die Suche führte nach Enter beim nächsten Öffnen von selbst etwas aus.** Das behebt die Sitzung „test_suche“ auf `claude/changes`. Ursache: Mit echter Tastatur geht das Loslassen von Enter an die Kachel, und cog wiederholt die Taste in der versteckten Suche. In meiner 4K-VM mit main nachgestellt: Nach einem gehaltenen Enter sprang das nächste Öffnen von selbst auf einen anderen Desktop. Mit ihrem Stand passiert das nicht mehr.
+
+**3. Was die Suche öffnet, landet nie im aktuellen Fenster.** Das ist die Regel vom 5.12.: Das Neue nimmt das Feld der aktiven Kachel, die alte Kachel rückt ans Ende. In der Aufteilung „Voll“ entsteht dabei jedes Mal ein neuer Desktop. In der VM nachgestellt: Rechner öffnen, Excalidraw rückt auf Desktop 3. Zusammen mit Punkt 2 sah das aus, als öffneten sich ständig Fenster von selbst. **Frage an dich:** ersetzen oder so lassen (siehe unten).
+
+**4. Ruckeln (gefühlt 10 Bilder pro Sekunde).** Gemessen mit einer Testseite, die jedes Bild neu zeichnet, während die Test-VM daneben lief: **3840 × 2160: 12,9 Bilder/s, 1920 × 1080: 47,9 Bilder/s.** Die Seite belegte 3,2 bzw. 2,9 der 4 Kerne der VM. Ursache: Das QEMU aus Homebrew kann der VM keine 3D-Grafik geben (es gibt nur `virtio-gpu-pci`, kein `virtio-gpu-gl`). Webseiten rechnet deshalb die CPU, und Sway setzt mit pixman ebenfalls in Software zusammen. 4K hat viermal so viele Pixel wie Full HD.
+- Zum Testen am 4K-Bildschirm nehme ich deshalb Full HD im Vollbild. macOS zieht das Bild auf die doppelte Größe; Leiste und Texte haben dann die richtige Größe, sind aber etwas weicher.
+- **Befund für echte Geräte:** `WLR_RENDERER=pixman` steht fest in `onehumanity-os-session.service`. Auf einem Gerät mit GPU sollte Sway den GPU-Renderer nehmen; sonst bleibt auch dort alles in Software. Ungetestet, weil die VM keine GPU hat. Das gehört zur Frage nach dem Zielgerät.
+
+### Datei-Upload über die Dateien-Kachel – Plan, wartet auf dein OK
+
+**Wunsch** (deine Nachricht vom 6.12.): Datei-Upload in allen Web-Kacheln über unsere Dateien-Kachel. Die Auswahl liegt ganz über der Kachel; nach dem Bestätigen ist die Kachel wieder normal da, und die Seite hat die Dateien.
+
+**Geprüft am 6.12. in der VM, nicht geraten**
+- cog 0.18.5 behandelt die Dateiauswahl gar nicht: Weder cog noch seine Module kennen `run-file-chooser`. WPE WebKit 2.48.3 öffnet dann nichts und nutzt auch keinen System-Dialog (kein FileChooser-Portal in der Bibliothek). Die Schnittstelle selbst gibt es (`webkit_file_chooser_request_select_files`), ebenso `webkit_web_context_add_path_to_sandbox`.
+- **Sicherheitslücke, wichtiger als der Upload:** WPE WebKit bekommt in Debian 13 keine Sicherheitsupdates. `debian-security-support` (Stand 2026-01-04) führt `wpewebkit` als „non-supported … generally unsupported from bookworm onwards“.
+  - In trixie liegt weiter 2.48.3. WebKitGTK (dieselbe Engine) ist über trixie-security schon bei 2.54.3.
+  - Die Annahme in 3g, die Engine bekomme über trixie ihre Sicherheitsupdates, stimmt also nicht.
+  - Ein neueres WPE aus forky zöge glibc 2.43 und 37 weitere Pakete aus Testing nach. Das scheidet aus.
+- WebKitGTK 6.0 mit Python (`python3-gi`, `gir1.2-webkit-6.0`, `gir1.2-gtk-4.0`): 86 neue Pakete, alle aus trixie bzw. trixie-security. Nichts zu kompilieren.
+- cog selbst bauen: Die Quelle von 0.18.5 gibt es nur in forky (deb-src ist nur für trixie eingetragen). Möglich wäre es, aber dann ist cog ein eigenes Paket statt eines Debian-Pakets, und die Engine bliebe ohne Sicherheitsupdates.
+
+**Vorschlag A: eigener Kachel-Starter mit WebKitGTK statt cog**
+- Ein kleines Python-Programm mit GTK 4 und WebKitGTK 6.0 (über PyGObject) ersetzt cog, wie heute ein Prozess je Kachel. Der Daemon bleibt bei der Standardbibliothek, der Starter ist ein eigener Prozess. Die Sandbox der Engine bleibt an.
+- **Gewinne:**
+  - Sicherheitsupdates der Engine über Debian.
+  - Upload über die Dateien-Kachel.
+  - Downloads nach „Eingang“ werden möglich (F6).
+  - Die Adresse kommt als Signal statt aus cogs Ausgabe, auch bei `pushState`. Damit entfallen die zerrissenen Zeilen.
+  - Berechtigungen „none“ werden per Signal verweigert.
+  - Skalierung für 4K kommt vermutlich über GTK (ungeprüft).
+- **Ablauf beim Upload:**
+  - Die Seite fordert Dateien an, der Starter meldet das dem Daemon.
+  - Der Daemon legt die Dateien-Seite im Modus „Auswählen“ genau über die Kachel, wie die Suche.
+  - Beim Bestätigen kopiert er die gewählten Dateien in einen Upload-Ordner der Kachel (tmpfs, nur dieser Ordner ist für die Sandbox lesbar) und gibt die Pfade an den Starter. Abbrechen bricht auch die Anfrage der Seite ab.
+  - Nur Dateien aus `~/Dateien`, Pfad-Prüfung wie in F6.
+- **Kosten:** großer Umbau. Alle Kacheln und System-Seiten nutzen heute cog, und viele Tests werten cogs Ausgabe aus. RAM und Bildrate muss ich erst messen.
+
+**Alternative C: cog behalten und patchen.** Etwa 100 Zeilen C in cog reichen die Dateiauswahl an den Daemon weiter, dazu ein eigenes cog-Paket. Das ist kleiner, aber ein eigener Build, und die Engine bliebe ohne Sicherheitsupdates.
+
+**Schritte für A** (jeder mit Tests, eigenem Commit und Meldung)
+- **K1 – Probe in einer Wegwerf-VM:** Der Starter zeigt eine Seite unter Sway. Eine Upload-Testseite (Formular und FileReader) bekommt eine gewählte Datei. Ich messe RAM und Bildrate gegen cog und prüfe, ob die Sandbox die kopierte Datei lesen kann. **Danach halte ich an und berichte.**
+- **K2 – Starter für Web-Kacheln:** Adresse, Berechtigungen, Profil auf tmpfs, Cache je Website, Popups, Web-cgroup mit Netzsperre.
+- **K3 – Dateiauswahl:** Modus „Auswählen“ der Dateien-Seite, Überlagerung über die Kachel, Kopie in den Upload-Ordner. Tests auch mit bösartigen Pfaden.
+- **K4 – App-Kacheln und System-Seiten:** zuerst `oneapp://` mit CSP und Inhaltsfilter, dann die System-Seiten. Am Ende fällt cog weg.
+- **K5 – Downloads nach „Eingang“:** optional, als eigener Schritt.
+- **K6 – Abschluss:** Doku, alle Tests.
+
+**Fragen an dich**
+1. Upload und Engine: A (Vorschlag) oder C?
+2. Öffnen aus der Suche: Soll das Neue die aktive Kachel ersetzen (die alte schließt sich wie ein Browser-Tab) oder bleibt die Regel vom 5.12.? Ersetzen ist schlank, aber was eine Seite nur im Browser-Speicher hatte (z. B. eine Excalidraw-Zeichnung), ist dann weg.
 
 ## 4. Repo-Struktur (geplant)
 
