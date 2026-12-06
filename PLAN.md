@@ -911,6 +911,20 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 - H4 und H5 (nur Variante A) entfallen. Passwort-Manager und Passkeys bleiben eine spätere, eigene Entscheidung.
 - Damit ist Stromsparen S2 frei (eine cgroup je Kachel).
 
+**Stand 6.12. abends: H2 gebaut, in der VM noch nicht geprüft** (Branch `h2`, noch nicht auf main; die VM war belegt).
+- **Passwort beim Einstellungs-Dienst (root):** Hash und Fehlversuche liegen in `/var/lib/onehumanity-os/konto/passwort.json` (Ordner `0700` über `StateDirectory`, Datei `0600`). Neue feste Befehle: `konto.stand`, `konto.pruefen`, `konto.setzen`, `konto.entfernen` (nur dev), `konto.uebernehmen`. Der Daemon reicht Passwörter nur durch und speichert nichts. Ein Passwort aus `sperre.json` zieht beim Start um. Antwortet der Dienst nicht, bleibt das Gerät gesperrt.
+- **Profil user:** Das Passwort ist Pflicht. Die Einrichtung zeigt kein „Überspringen“, Abschließen geht erst mit Passwort (409 `password_required`), Entfernen gibt 409. Auch mit Merker beginnt die Sitzung mit der Einrichtung, solange kein Passwort gesetzt ist.
+- **Einstellungen › Konto:** Passwort setzen, ändern und (nur dev) entfernen. Der Sperrbildschirm behält Jetzt sperren, automatisch sperren und den Hintergrund. Fehler stehen jeweils im passenden Bereich.
+- **`system.sperren`:** wirkt wie `sperre.sperren` (Super+L) und geht auch gesperrt und während der Einrichtung.
+- **Entschieden:**
+  - Kein `ext-session-lock`: cog kann keine Sperrfläche sein (`docs/security.md` Punkte 19 und 32).
+  - Kein PAM: Das Passwort gehört zum Gerät, nicht zu einem Linux-Konto. Das ist eine Abweichung vom „z. B. über PAM“ des Auftrags; der privilegierte Helfer ist der vorhandene Einstellungs-Dienst.
+  - Kein neues Paket.
+- **Bekannte Grenze:** Nach einer Rückkehr zu einer Version vor H2 gibt es kein Passwort (`docs/security.md` Punkt 32 a). Heute läuft kein Gerät im Feld; vor der ersten Auslieferung braucht der Rücksprung eine Sperre für solche Ziele.
+- **Tests:**
+  - Unit-Tests: 1438 grün auf Python 3.9 und 3.12.
+  - VM: `tests/vm/test_h2.py` ist neu (root-Datei, `one` liest nichts, kein Hash in API, Dateien oder Journal, Wartezeit nach Neustart des Dienstes, Umzug, Profil user per Drop-in, zwei Bilder). S5 und S10 prüfen jetzt die root-Datei. **Noch nicht gelaufen.**
+
 **Geprüft (nicht geraten), 5.12.**
 - **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
 - **Was cog für diesen Auftrag fehlt:**
@@ -991,7 +1005,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 **Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
 - H1 ✅ (dieser Abschnitt) – entschieden am 5.12.: Variante B.
-- H2: Lücken des Sperrbildschirms (siehe oben).
+- H2: Lücken des Sperrbildschirms (siehe oben) – gebaut am 6.12., VM-Test steht aus.
 - H3: fscrypt-Ordner `~/.local/state/onehumanity-os/profile/` mit `noexec,nosuid,nodev`. VM-Test: ungeöffnet unlesbar, nach Neustart ohne Entsperren unlesbar.
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.

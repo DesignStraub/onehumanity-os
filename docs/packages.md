@@ -53,6 +53,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Sperrbildschirm (S5): kein neues Paket.** Die Sperr-Seite ist eine Webview wie die Leiste, das Passwort prüft `hashlib` aus der Standardbibliothek, und den Leerlauf für das automatische Sperren meldet Sway über `ext-idle-notify-v1` an die eigene System-Ebene (`ebene.py`) – kein `swayidle`, kein `swaylock`.
 
+**Account-Manager H2 (Passwort beim Einstellungs-Dienst, Pflicht im Profil user, Konto): kein neues Paket.** Hash und Prüfung mit `hashlib`, `secrets` und `hmac` aus der Standardbibliothek im vorhandenen Einstellungs-Dienst; den Ordner legt systemd an (`StateDirectory`). Kein PAM, kein `swaylock`.
+
 **Browser-Cache (Schritt 6): kein neues Paket.** Der Daemon gibt einer Web-Kachel nur ein anderes `XDG_CACHE_HOME` (Ordner je Website auf der Platte); Zählen und Aufräumen mit `os`/`shutil`. `~/.cache` ist dafür statt tmpfs ein Bind-Mount auf der Platte (`noexec,nosuid,nodev`).
 
 **Einrichtung beim ersten Start (Schritt 10): kein neues Paket.** Die Seite ist eine Webview wie die Sperr-Seite. Die Uhrzeit holt das schon installierte `systemd-timesyncd` (im Image), die Zeitzonen kommen aus `tzdata`, das WLAN aus `iwd` (seit F5). `install.sh` schreibt den Merker im Profil dev mit `runuser` aus `util-linux` (essenziell, im Image). In der VM geprüft: `systemd-timesyncd` 257.13-1~deb13u1, `tzdata` 2026f-0+deb13u1, `util-linux` 2.41.5-0+deb13u1.

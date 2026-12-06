@@ -18,7 +18,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 
 ## Architekturregel (verbindlich)
 - Shell und Apps sprechen nur mit der System-API des Daemons. Nur der Daemon spricht mit Sway oder Linux.
-- Was root braucht (Ton, Helligkeit, WLAN, Energie), macht nur der Einstellungs-Dienst (`einstellungen_dienst.py`): feste Befehle, Unix-Socket, nur der Daemon (UID `one`) darf verbinden.
+- Was root braucht (Ton, Helligkeit, WLAN, Energie, Passwort des Geräts), macht nur der Einstellungs-Dienst (`einstellungen_dienst.py`): feste Befehle, Unix-Socket, nur der Daemon (UID `one`) darf verbinden.
 - System-Kacheln (Vorlage, Dateien, Einstellungen, Notizen, Rechner, App-Store, Inbox) sind Seiten des Daemons mit eigenem Token und eigener Rolle; sie liegen nicht in der Web-cgroup.
 - Stromsparen: Jede Web- und App-Kachel hat ihre eigene cgroup `web/tile-<id>.<n>` (`cgroups.py`), alles andere liegt in `kern`. Nur der Daemon friert ein (`cgroup.freeze`) und drosselt (`cpu.max`, `einfrieren.py`). Nie betroffen: die Kachel mit Fokus (nie gedrosselt), Kacheln mit Ton, Mikrofon oder Kamera und alles in `kern` (Leiste, Suche, Einstellungen, Dialoge, Hinweise, System-Kacheln). Die Entscheidungen sind reine Funktionen mit Unit-Tests.
 - Sämtlicher Sway-Code liegt in `compositor_sway.py` hinter einer kleinen Schnittstelle.
@@ -39,6 +39,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Kein `shell=True`. Prozess-Argumente immer als Liste. Eingaben nie in Shell-Befehle einsetzen.
 - Jede Kachel ist ein eigener Prozess mit eigenem Profil auf tmpfs (Ausnahmen: der Browser-Cache einer Web-Kachel, je Website ein Ordner auf der Platte, und die Daten einer installierten App, je App ein Ordner; siehe `docs/security.md`). Browser-Sandbox bleibt an (nie `--no-sandbox`).
 - Seiten bekommen keine Berechtigungen (Kamera, Mikrofon, Standort, Benachrichtigungen): cog startet immer mit `--set-permissions=none` (dafür gibt es einen Test).
+- Passwort des Geräts (Account-Manager H2): Hash und Fehlversuche nur beim Einstellungs-Dienst (`/var/lib/onehumanity-os/konto/`, root `0700`/`0600`, `passwort.py`: PBKDF2 aus `hashlib`, kein eigener Krypto-Code). Daemon, Seiten und Kacheln sehen nie Hash oder Salz; der Daemon reicht Passwörter nur durch. Im Profil user Pflicht (Einrichtung, kein Entfernen); antwortet der Dienst nicht, bleibt das Gerät gesperrt.
 - Arbeitsraum-JSON vor dem Laden gegen das Schema prüfen; ungültige Dateien mit klarer Meldung ablehnen.
 - App-Pakete: nur das angezeigte Release (Tag und SHA-256 aus GitHubs `digest`), nur nach Bestätigung; sicher entpacken (`apppaket.py`, Tests für bösartige Archive sind Pflicht). CSP und Inhaltsfilter aus dem Manifest. Daten von GitHub sind nicht vertrauenswürdig: prüfen, nur als Text zeigen, keine READMEs. Testschalter nur im Profil dev.
 - Gesammelte App-Updates (`appupdates.py`): ohne Einzelbestätigung nur Updates ohne neue Rechte (gleiche Domains, kein neues WebAssembly, `apppaket.rechte_geaendert`); der Store prüft das beim Installieren noch einmal. Automatik (Standard aus) nie im Akkubetrieb unter 30 % und nie, solange die App eine offene Kachel hat.
