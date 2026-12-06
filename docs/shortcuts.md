@@ -11,11 +11,16 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
 | Super+Shift+→ / ← | Strg+Alt+Shift+→ / ← | `kachel.verschieben` andere-ausgabe |
+| Alt+Tab / Alt+Shift+Tab | – | `kachel.fokus` weiter / zurueck (Fokus auf das nächste / vorige Fenster: Felder der Reihe nach, über Desktops und Bildschirme, ringsum) |
+| Super+N | Strg+Alt+N | `suche.neues_fenster` (weiteres Fenster in diese Ansicht: Suche öffnen; was sie öffnet, kommt ins freie Feld, sonst bekommt die Ansicht ein Feld mehr) |
+| Super+F | Strg+Alt+F | `kachel.allein` (aktives Fenster allein zeigen; noch einmal: vorige Aufteilung) |
+| Super+E | Strg+Alt+E | `dateien.oeffnen` |
+| Super+I | Strg+Alt+I | `einstellungen.oeffnen` |
 | Super+Tab | Strg+Alt+Tab | `seite.weiter` (nächster Desktop, nach dem letzten der erste) |
 | Super+Shift+Tab | Strg+Alt+Shift+Tab | `seite.zurueck` (voriger Desktop) |
 | Super antippen (allein) | Strg+Alt+Leertaste | `suche.umschalten` (zentrale Suche) |
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
-| Suche (offen) | – | ↑/↓ wählen. **Enter** führt den Vorschlag aus: Was er öffnet, ersetzt die aktive Kachel (die alte schließt wie ein Browser-Tab). **Shift+Enter** oder Shift+Klick: ins nächste freie Feld, die aktive Kachel bleibt (`suche.ins_freie_feld`). Escape schließt. |
+| Suche (offen) | – | ↑/↓ wählen. **Enter** führt den Vorschlag aus: Was er öffnet, ersetzt die aktive Kachel (die alte schließt wie ein Browser-Tab). **Shift+Enter** oder Shift+Klick: als neues Fenster in die Ansicht, die aktive Kachel bleibt (`suche.ins_freie_feld`): ins nächste freie Feld, ist keins frei, wächst das Layout um ein Feld (Voll → Hälften → Spalten → Viertel), danach ein weiterer Desktop. Escape schließt. |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste) |
 | Super+L | Strg+Alt+L | `sperre.sperren` (Bildschirm sperren) |
@@ -39,6 +44,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 - **Super+R** passt die Aufteilung an ("Ränder", "resize"; Schritt 9). Ersatz Strg+Alt+R. Beide waren frei; in Sway-Standardkonfigurationen ist Mod+R der Größen-Modus – hier dasselbe Bild.
 - **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
 - **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
+- **Fenster der Ansicht (6.12.):** Super+N (neues Fenster), Super+F (allein), Super+E (Dateien, wie unter Windows), Super+I (Einstellungen, wie unter Windows) und ihre Strg+Alt-Ersatzkürzel waren frei. **Alt+Tab** wechselt den Fokus wie gewohnt; Webseiten bekommen Alt+Tab damit nicht mehr (Browser nutzen es nicht). Einen Strg+Alt-Ersatz gibt es nicht, denn Strg+Alt+Tab wechselt schon den Desktop. Ob Alt+Tab im QEMU-Fenster auf macOS ankommt (Wahltaste), ist nicht eigens geprüft; in der VM-Prüfung kommt es über wtype.
 - Kein Kürzel startet ein Terminal oder ein beliebiges Programm.
 - **Suche (F4):** `bindsym --release Super_L` löst in Sway 1.10 nur aus, wenn zwischen Drücken und Loslassen keine andere Taste kam – in der VM mit `wtype` geprüft (Super allein: ja; Super gehalten + 1: nein). Dazu Super+Leertaste (wie Cmd+Leertaste) und Strg+Alt+Leertaste. **Tab allein wird nicht belegt** (Formulare und Barrierefreiheit brauchen Tab); Super+Tab wechselt den Desktop. Da Sway die Taste abfängt, kann keine Webseite die Suche öffnen oder vortäuschen.
 

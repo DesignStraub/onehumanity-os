@@ -61,6 +61,10 @@ STANDARD = {
     "quarters": [(0, 0, 6, 6), (6, 0, 6, 6), (0, 6, 6, 6), (6, 6, 6, 6)],
 }
 LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…5)
+# Ein Fenster mehr in derselben Ansicht (Super+N, Shift+Enter in der Suche): das nächstgrößere Standard-Layout.
+# Die vorhandenen Kacheln behalten ihre Felder 0..n-1, das neue Feld ist das letzte. Viertel ist das größte;
+# eigene Layouts wachsen nicht (dann kommt das Neue wie immer auf einen weiteren Desktop).
+GROESSER = {"full": "halves", "halves": "columns", "thirds": "columns", "columns": "quarters"}
 
 _eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
 _entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
@@ -245,6 +249,14 @@ def _check_area(area, raster=RASTER):
 
 def slot_count(layout):
     return len(felder(layout))
+
+
+def groesser(layout):
+    """Layout mit einem Feld mehr (GROESSER) oder None."""
+    neu = GROESSER.get(layout)
+    if neu is not None and slot_count(neu) != slot_count(layout) + 1:
+        raise AssertionError("GROESSER: %s -> %s ist nicht ein Feld mehr" % (layout, neu))
+    return neu
 
 
 def _check_gap(gap, area, raster=RASTER):

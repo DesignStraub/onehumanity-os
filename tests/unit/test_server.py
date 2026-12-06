@@ -79,7 +79,7 @@ class Rollen(Base):
 
     def test_zustand_ohne_warten(self):
         st, out = self.req("GET", "/api/suche/zustand", SUCHE)
-        self.assertEqual((st, out), (200, {"seq": 0, "offen": False}))
+        self.assertEqual((st, out), (200, {"seq": 0, "offen": False, "frei": False}))
 
     def test_zu_lange_anfrage(self):
         self.assertEqual(self.req("GET", "/api/suche?q=" + "a" * 300, SUCHE)[0], 400)

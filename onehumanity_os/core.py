@@ -157,6 +157,7 @@ class Core(EventHandler):
         self._suche_lage = None      # Rechteck der offenen Suche (darunter zeichnet die Ebene kein Plus)
         self._suche_ziel = None      # Suche über einem Plus geöffnet: (Ausgabe, Feld) – das Neue kommt dorthin
         self._suche_frei = False     # Shift+Enter: das Nächste aus der Suche ins nächste freie Feld (gilt einmal)
+        self._vor_allein = {}        # Ausgabe -> Layout vor "kachel.allein" (Super+F schaltet zurück)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
@@ -507,7 +508,8 @@ class Core(EventHandler):
         Das Neue kommt in deren Feld und ersetzt sie, sie wird geschlossen wie ein Browser-Tab (entschieden am
         6.12.). Nach Shift+Enter (suche_ins_freie_feld) bleibt sie, und das Neue kommt ins nächste freie Feld.
         Über einem Plus geöffnet (plus_klick): genau dieses freie Feld; ist es inzwischen belegt, das nächste.
-        Ohne Suche oder ohne aktive Kachel auf dieser Ausgabe: (None, None), also das nächste freie Feld."""
+        Ohne Suche oder ohne aktive Kachel auf dieser Ausgabe: (None, None), also das nächste freie Feld.
+        Ist bei Shift+Enter (oder Super+N, neues_fenster) kein Feld frei, wächst die Ansicht um eins (_wachsen)."""
         if not self._suche_offen():
             return None, None
         frei, self._suche_frei = self._suche_frei, False
@@ -516,10 +518,27 @@ class Core(EventHandler):
             if z[0] == name and z[1] in [f for f, _r in self._freie_felder(name)]:
                 return z[1], None
             return None, None
+        if frei:
+            self._wachsen(name)
+            return None, None
         t = self.tiles.get(self.focused_tile)
-        if frei or t is None or t.output != name:
+        if t is None or t.output != name:
             return None, None
         return self._eff(t), t
+
+    def _wachsen(self, name):
+        """Ein Fenster mehr in derselben Ansicht: Ist auf der Ausgabe kein Feld frei und passen alle Kacheln auf
+        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel, L.groesser); das
+        neue Feld ist das letzte. Sonst (eigenes Layout, Viertel voll, schon mehrere Desktops, Anpassen läuft)
+        bleibt alles, und das Neue kommt wie immer auf einen weiteren Desktop."""
+        a = self.anpassen
+        if (a is not None and a["ausgabe"] == name) or self._freie_felder(name):
+            return
+        _place, teile, _seite = self._plan(name)
+        neu = L.groesser(self.layouts[name])
+        if len(teile) == 1 and neu is not None:
+            self.layouts[name] = neu
+            self._vor_allein.pop(name, None)
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
@@ -1569,13 +1588,15 @@ class Core(EventHandler):
             self._bump()
             return {"output": name, "seite": neu + 1, "seiten": len(teile)}
 
-    def set_layout(self, output, layout):
+    def set_layout(self, output, layout, _allein=False):
         with self.lock:
             name = self._resolve_output(output)
             if not L.bekannt(layout):
                 raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.namen()))
             if self.anpassen is not None and self.anpassen["ausgabe"] == name:
                 self._anpassen_ende(anwenden=False)      # anderes Layout gewählt: Entwurf verwerfen
+            if not _allein:
+                self._vor_allein.pop(name, None)         # selbst gewählt: Super+F schaltet nicht mehr zurück
             self.layouts[name] = layout
             ft = self.tiles.get(self.focused_tile)
             if ft is not None and ft.output == name:
@@ -1609,6 +1630,43 @@ class Core(EventHandler):
                 self._apply_all()
                 self._bump()
             return betroffen
+
+    def fokus_wechseln(self, schritt=1):
+        """Alt+Tab: Fokus auf die nächste (schritt 1) oder vorige (-1) Kachel, ringsum. Reihenfolge: Bildschirme
+        nacheinander, darin die Felder der Desktops nacheinander. Der Desktop der neuen Kachel wird sichtbar."""
+        with self.lock:
+            reihe = []
+            for name in self._output_names():
+                self._ordnen(name)
+                reihe += self._reihe(name)
+            if not reihe:
+                raise ApiError(409, "no_tile", "Keine Kachel offen")
+            ids = [t.id for t in reihe]
+            i = ids.index(self.focused_tile) if self.focused_tile in ids else (-1 if schritt > 0 else 0)
+            t = reihe[(i + schritt) % len(reihe)]
+            self._focus(t)
+            self._bump()
+            return {"focused": t.id, "output": t.output, "slot": self._eff(t)}
+
+    def allein(self):
+        """Super+F: die aktive Kachel allein zeigen (Layout Voll); noch einmal: die vorige Aufteilung zurück.
+        Wer dazwischen selbst ein Layout wählt, bekommt beim nächsten Mal wieder "allein"."""
+        with self.lock:
+            t = self.tiles.get(self.focused_tile)
+            if t is None:
+                raise ApiError(409, "no_tile", "Keine aktive Kachel")
+            name = t.output
+            vorher = self._vor_allein.pop(name, None)
+            if self.layouts[name] == "full":
+                if vorher is None or not L.bekannt(vorher):
+                    return {"output": name, "layout": "full", "allein": True}
+                res = self.set_layout(name, vorher, _allein=True)
+                res["allein"] = False
+                return res
+            self._vor_allein[name] = self.layouts[name]
+            res = self.set_layout(name, "full", _allein=True)
+            res["allein"] = True
+            return res
 
     def move_tile(self, tid, output=None, slot=None, direction=None):
         with self.lock:
@@ -1869,6 +1927,14 @@ class Core(EventHandler):
         with self.lock:
             return {"offen": False, "geschlossen": self._close_suche()}
 
+    def neues_fenster(self):
+        """Super+N: Suche öffnen; was sie dann öffnet, kommt als weiteres Fenster in die Ansicht – ins nächste freie
+        Feld, ist keins frei, wächst die Aufteilung um eins (_wachsen). Wie Shift+Enter, nur schon beim Öffnen."""
+        with self.lock:
+            res = {"offen": True} if self._suche_offen() else self.open_search()
+            self._suche_frei = True
+            return dict(res, frei=True)
+
     def suche_ins_freie_feld(self):
         """Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste freie Feld (ohne freies Feld
         auf einen weiteren Desktop); die aktive Kachel bleibt. Gilt einmal und nur, solange die Suche offen ist."""
@@ -1893,7 +1959,8 @@ class Core(EventHandler):
                 if left <= 0:
                     break
                 self.cond.wait(left)
-            return {"seq": self.suche_seq, "offen": bool(self.suche and self.suche.offen)}
+            offen = bool(self.suche and self.suche.offen)
+            return {"seq": self.suche_seq, "offen": offen, "frei": offen and self._suche_frei}
 
     # --- Sperrbildschirm ------------------------------------------------------
     def _nicht_gesperrt(self):

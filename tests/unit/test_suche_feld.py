@@ -137,13 +137,85 @@ class SucheFeld(Base):
         self.assertEqual(self.core.focused_tile, n)
         self.assertEqual(self.comp.closed, [])
 
-    def test_shift_ohne_freies_feld_weiterer_desktop(self):
+    def test_shift_ohne_freies_feld_waechst_die_ansicht(self):
+        # [A B] voll: die Ansicht bekommt ein Feld dazu (Hälften -> Spalten), N kommt ins neue, letzte Feld
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(a)
         n = self.aus_der_suche("https://n.example/", frei=True)
-        self.assertEqual(self.desktops(), (1, [[a, b], [n]]))
+        self.assertEqual(self.desktops(), (0, [[a, b, n]]))
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")
+        self.assertEqual([self.rect(x) for x in (a, b, n)],
+                         [(0, 0, 426, 748), (426, 0, 427, 748), (853, 0, 427, 748)])
+        self.assertEqual(self.core.focused_tile, n)
         self.assertEqual(self.comp.closed, [])
+
+    def test_wachsen_bis_viertel_dann_weiterer_desktop(self):
+        self.core.set_layout("OUT-1", "full")
+        ids = [self.open("https://a.example/")]
+        for name, layout in (("b", "halves"), ("c", "columns"), ("d", "quarters")):
+            ids.append(self.aus_der_suche("https://%s.example/" % name, frei=True))
+            self.assertEqual(self.core.layouts["OUT-1"], layout)
+            self.assertEqual(self.desktops(), (0, [ids]))
+        e = self.aus_der_suche("https://e.example/", frei=True)      # Viertel ist das größte
+        self.assertEqual(self.core.layouts["OUT-1"], "quarters")
+        self.assertEqual(self.desktops(), (1, [ids, [e]]))
+
+    def test_drittel_waechst_zu_spalten(self):
+        self.core.set_layout("OUT-1", "thirds")
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("columns", (0, [[a, b, n]])))
+
+    def test_mehrere_desktops_wachsen_nicht(self):
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        c = self.open("https://c.example/")               # zweiter Desktop
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        self.assertEqual(self.core.layouts["OUT-1"], "halves")
+        self.assertEqual(self.desktops(), (1, [[a, b], [c, n]]))    # wie ohne Shift: zwei Desktops in Hälften
+
+    def test_eigenes_layout_waechst_nicht(self):
+        from onehumanity_os import layout as L
+        L.registrieren("Zwei", [(0, 0, 8, 12), (8, 0, 4, 12)])
+        self.addCleanup(L.entfernen, "Zwei")
+        self.core.set_layout("OUT-1", "Zwei")
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        self.assertEqual(self.core.layouts["OUT-1"], "Zwei")
+        self.assertEqual(self.desktops(), (1, [[a, b], [n]]))
+
+    def test_ohne_shift_waechst_nichts(self):
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        self.core.focus_tile(b)
+        n = self.aus_der_suche("https://n.example/")       # ersetzt b
+        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("halves", (0, [[a, n]])))
+
+    def test_neues_fenster_wie_shift(self):
+        # Super+N: Suche auf, schon im Modus "dazu"; die Seite erfährt es über den Zustand der Suche
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        r = self.core.neues_fenster()
+        self.assertEqual((r["offen"], r["frei"]), (True, True))
+        self.assertEqual(self.core.wait_search(-1, timeout=0)["frei"], True)
+        n = self.open("https://n.example/")
+        self.assertEqual(self.desktops(), (0, [[a, b, n]]))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_neues_fenster_bei_offener_suche(self):
+        a = self.open("https://a.example/")
+        self.core.open_search()
+        self.assertEqual(self.core.wait_search(-1, timeout=0)["frei"], False)
+        self.core.neues_fenster()
+        n = self.open("https://n.example/")
+        self.assertEqual(self.desktops(), (0, [[a, n]]))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_zustand_ohne_offene_suche_nie_frei(self):
+        self.assertEqual(self.core.wait_search(-1, timeout=0)["frei"], False)
 
     def test_shift_gilt_einmal(self):
         a = self.open("https://a.example/")

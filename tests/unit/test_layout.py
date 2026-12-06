@@ -205,5 +205,32 @@ class Arrange(unittest.TestCase):
         self.assertEqual(active, {0: "a"})
 
 
+
+class Groesser(unittest.TestCase):
+    """Ein Fenster mehr in derselben Ansicht: Voll → Hälften → Spalten → Viertel, je genau ein Feld mehr."""
+
+    def test_kette(self):
+        from onehumanity_os import layout as L
+        kette, lay = [], "full"
+        while lay is not None:
+            kette.append(lay)
+            lay = L.groesser(lay)
+        self.assertEqual(kette, ["full", "halves", "columns", "quarters"])
+        self.assertEqual(L.groesser("thirds"), "columns")
+
+    def test_ein_feld_mehr(self):
+        from onehumanity_os import layout as L
+        for alt, neu in L.GROESSER.items():
+            self.assertEqual(L.slot_count(neu), L.slot_count(alt) + 1, alt)
+
+    def test_eigene_und_unbekannte_wachsen_nicht(self):
+        from onehumanity_os import layout as L
+        L.registrieren("Breit", [(0, 0, 8, 12), (8, 0, 4, 12)])
+        self.addCleanup(L.entfernen, "Breit")
+        self.assertIsNone(L.groesser("Breit"))
+        self.assertIsNone(L.groesser("quarters"))
+        self.assertIsNone(L.groesser("gibtsnicht"))
+
+
 if __name__ == "__main__":
     unittest.main()

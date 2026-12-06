@@ -2,7 +2,7 @@
 """F4 – Zentrale Suche als eigene System-Webview. Als root in der VM (Profil dev).
 
 Was die Suche öffnet, ersetzt die aktive Kachel (über der sie lag): Es kommt in ihr Feld, sie wird geschlossen.
-Shift+Enter: ins nächste freie Feld, die aktive Kachel bleibt."""
+Shift+Enter: als neues Fenster in die Ansicht (freies Feld, sonst ein Feld mehr), die aktive Kachel bleibt."""
 import json
 import os
 import sys
@@ -86,8 +86,8 @@ def main():
               and len(tiles()) == n, tiles())
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
-    # --- Shift+Enter: ins nächste freie Feld, die aktive Kachel bleibt --------
-    # [A D] in Hälften, kein Feld frei: Die neue Kachel kommt auf einen weiteren Desktop.
+    # --- Shift+Enter: als neues Fenster in die Ansicht, die aktive Kachel bleibt --------
+    # [A D] in Hälften, kein Feld frei: Die Ansicht wächst auf Spalten, die neue Kachel kommt ins dritte Feld (6.12.).
     vorher = set(tiles())
     key("-M", "logo", "-k", "space", "-m", "logo")
     check("Suche wieder offen", suche_bereit())
@@ -98,8 +98,10 @@ def main():
     check("Adresse + Shift+Enter öffnet eine Kachel, keine geschlossen",
           f and len(tiles()) == len(vorher) + 1 and vorher <= set(tiles()), tiles())
     if f:
-        seiten = [x["kacheln"] for x in state()["outputs"][0]["seiten"]]
-        check("  auf einem weiteren Desktop (kein Feld frei)", seiten and seiten[-1] == [f[0]["id"]], seiten)
+        o = state()["outputs"][0]
+        seiten = [x["kacheln"] for x in o["seiten"]]
+        check("  in derselben Ansicht: Hälften werden Spalten, die neue im letzten Feld",
+              o["layout"] == "columns" and len(seiten) == 1 and seiten[0][-1] == f[0]["id"], (o["layout"], seiten))
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
     # --- Favorit finden und öffnen -------------------------------------------

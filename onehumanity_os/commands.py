@@ -194,6 +194,12 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("kachel.wechseln", "Zeigt den nächsten Desktop des Bildschirms der aktiven Kachel "
                  "(älterer Name für seite.weiter).", [],
                  lambda: core.cycle_tab("focused"))
+    reg.register("kachel.fokus", "Gibt der nächsten oder vorigen Kachel den Fokus (Reihenfolge der Felder, über Desktops "
+                 "und Bildschirme hinweg, ringsum); ihr Desktop wird sichtbar.",
+                 [Param("richtung", "wahl", "Richtung", werte=["weiter", "zurueck"])],
+                 lambda richtung: core.fokus_wechseln(1 if richtung == "weiter" else -1))
+    reg.register("kachel.allein", "Zeigt die aktive Kachel allein (Layout Voll); noch einmal: die vorige Aufteilung.",
+                 [], lambda: core.allein())
     reg.register("kachel.zeigen", "Holt eine offene Kachel nach vorn und gibt ihr den Fokus.",
                  [Param("id", "text", "Kennung der Kachel (z. B. t3)", max_len=64)],
                  lambda id: core.focus_tile(id))
@@ -214,6 +220,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda: core.close_search())
     reg.register("suche.umschalten", "Öffnet die Suche oder schließt sie, wenn sie offen ist.", [],
                  lambda: core.toggle_search())
+    reg.register("suche.neues_fenster", "Öffnet die Suche für ein weiteres Fenster in dieser Ansicht: Was sie öffnet, "
+                 "kommt ins nächste freie Feld; ist keins frei, bekommt die Aufteilung ein Feld mehr (Voll, Hälften, "
+                 "Spalten, Viertel).", [],
+                 lambda: core.neues_fenster())
     reg.register("suche.ins_freie_feld", "Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste "
                  "freie Feld; die aktive Kachel bleibt (sonst ersetzt das Neue sie).", [],
                  lambda: core.suche_ins_freie_feld())

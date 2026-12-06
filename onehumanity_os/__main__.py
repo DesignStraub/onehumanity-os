@@ -88,6 +88,15 @@ def bindings():
         b("%s+Return" % mod, "leiste.fokus")
         b("%s+l" % mod, "sperre.sperren")
         b("%s+r" % mod, "aufteilung.anpassen")       # Ränder der Aufteilung ziehen (Speichern/Abbrechen in der Leiste)
+        # Fenster der Ansicht (6.12.): ein weiteres dazu, die aktive allein zeigen, Dateien und Einstellungen
+        b("%s+n" % mod, "suche.neues_fenster")
+        b("%s+f" % mod, "kachel.allein")
+        b("%s+e" % mod, "dateien.oeffnen")
+        b("%s+i" % mod, "einstellungen.oeffnen")
+    # Fokus von Fenster zu Fenster wie gewohnt. Kein Strg+Alt-Ersatz: Strg+Alt+Tab wechselt schon den Desktop
+    # (ob Alt+Tab im QEMU-Fenster auf macOS ankommt, ist nicht eigens geprüft; docs/shortcuts.md)
+    b("Mod1+Tab", "kachel.fokus", "weiter")
+    b("Mod1+Shift+Tab", "kachel.fokus", "zurueck")
     return out
 
 

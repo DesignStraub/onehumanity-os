@@ -369,10 +369,10 @@ class Suche(Base):
     def test_umschalten_und_warten(self):
         self.assertEqual(self.core.wait_search(0, timeout=0)["seq"], 0)
         self.core.toggle_search()
-        self.assertEqual(self.core.wait_search(0, timeout=0), {"seq": 1, "offen": True})
+        self.assertEqual(self.core.wait_search(0, timeout=0), {"seq": 1, "offen": True, "frei": False})
         self.core.toggle_search()
         self.assertFalse(self.v.offen)
-        self.assertEqual(self.core.wait_search(1, timeout=0), {"seq": 2, "offen": False})
+        self.assertEqual(self.core.wait_search(1, timeout=0), {"seq": 2, "offen": False, "frei": False})
 
     def test_absturz_startet_neu(self):
         old = self.v.proc

@@ -507,6 +507,15 @@
   }
   window.addEventListener("focus", () => q.focus());
 
+  // Super+N (suche.neues_fenster): Was die Suche öffnet, kommt als weiteres Fenster in die Ansicht. Das sagen
+  // Platzhalter und Fußzeile; Enter wirkt dann wie Shift+Enter (der Daemon kennt den Modus schon).
+  const FELD_TEXT = q.placeholder;      // Platzhalter des Suchfelds wie im HTML
+  function modus(frei) {
+    q.placeholder = frei ? "Neues Fenster: suchen oder Adresse eingeben …" : FELD_TEXT;
+    $("fuss-enter").textContent = frei ? "↵ als neues Fenster öffnen" : "↵ öffnen";
+    $("fuss-shift").hidden = !!frei;
+  }
+
   // Wartet darauf, dass der Daemon die Suche (erneut) öffnet.
   let warOffen = false;
   async function warten() {
@@ -520,6 +529,7 @@
             losFertig(true);
           }
           if (z.offen && warOffen) leeren();  // Schließen und Öffnen verpasst: alter Text ist veraltet
+          if (z.offen) modus(z.frei);
           if (z.offen) neu(); else leeren();
           warOffen = z.offen;
         }
