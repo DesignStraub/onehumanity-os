@@ -239,8 +239,9 @@ class OsUpdate:
     """update.pruefen, update.verlauf und update.kanal im Daemon, dazu die Prüfung im Hintergrund."""
 
     def __init__(self, github, einstellungen, download=DOWNLOAD, repo=REPO, zustand_pfad=None, profil="user",
-                 darf_laden=None, uhr=time.time):
+                 darf_laden=None, uhr=time.time, neustart=None):
         self.gh, self.ein, self.download, self.repo = github, einstellungen, download, repo
+        self.neustart = neustart                    # U6a: Neustart nötig oder empfohlen (Debian-Pakete)
         self.zustand_pfad, self.profil, self.uhr = zustand_pfad, profil, uhr
         self.darf_laden = darf_laden or (lambda: True)
         self._lock = threading.Lock()               # eine Prüfung zur Zeit
@@ -359,10 +360,15 @@ class OsUpdate:
         with self._zlock:
             eigen = [dict(e) for e in self._z["verlauf"]]
             letzte, erg = self._z["letzte_pruefung"], (dict(self._z["ergebnis"]) if self._z["ergebnis"] else None)
+        try:
+            neustart = self.neustart.stand() if self.neustart is not None else None
+        except Exception as e:  # noqa: BLE001 – der Verlauf kommt trotzdem
+            log.warning("Neustart-Stand nicht lesbar: %s", e)
+            neustart = None
         dienst = [e for e in stand.get("verlauf") or () if isinstance(e, dict)]
         alle = sorted(dienst + eigen, key=lambda e: e.get("zeit") or "")[-MAX_VERLAUF:]
         return dict(stand, verlauf=alle, kanal=self.kanal(), kanaele=self.kanaele(), letzte_pruefung=letzte,
-                    ergebnis=erg, dienst_fehler=fehler, prueft=self._lock.locked())
+                    ergebnis=erg, dienst_fehler=fehler, prueft=self._lock.locked(), neustart=neustart)
 
     # --- Prüfen --------------------------------------------------------------------------------------------------
     def pruefen(self, kanal=None):

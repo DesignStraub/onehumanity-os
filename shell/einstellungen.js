@@ -108,7 +108,12 @@
     "updates.e.verschoben": "Version {v} gefunden – lädt am Netzteil oder ab 30 % Akku", "updates.e.fehler": "Fehler",
     "updates.neustart_noetig": "Neustart nötig", "updates.neustart": "Jetzt neu starten",
     "updates.wird_aktiv": "Danach läuft Version {v}", "updates.zurueck_zu": "Danach läuft wieder Version {v}",
-    "updates.st_neustart": "Neustart",
+    "updates.st_neustart": "Neustart", "updates.neustart_empfohlen": "Neustart empfohlen",
+    "updates.n.system": "Das System braucht einen Neustart (z. B. neuer Kernel)",
+    "updates.n.paket": "1 Debian-Paket seit dem Start aktualisiert",
+    "updates.n.pakete": "{n} Debian-Pakete seit dem Start aktualisiert",
+    "updates.n.sicherheit1": "davon 1 Sicherheitsupdate", "updates.n.sicherheit": "davon {n} Sicherheitsupdates",
+    "updates.n.seit": "Sicherheitsupdate wartet seit {n} Tagen",
     "updates.debian": "Debian-Pakete",
     "updates.kanal": "Kanal", "updates.kanal_text": "Vorschau bekommt neue Versionen früher (nur im Profil dev)",
     "updates.k.stabil": "Stabil", "updates.k.vorschau": "Vorschau",
@@ -221,7 +226,12 @@
     "updates.e.fehler": "Error",
     "updates.neustart_noetig": "Restart required", "updates.neustart": "Restart now",
     "updates.wird_aktiv": "Version {v} runs afterwards", "updates.zurueck_zu": "Version {v} runs again afterwards",
-    "updates.st_neustart": "Restart",
+    "updates.st_neustart": "Restart", "updates.neustart_empfohlen": "Restart recommended",
+    "updates.n.system": "The system needs a restart (e.g. new kernel)",
+    "updates.n.paket": "1 Debian package updated since start",
+    "updates.n.pakete": "{n} Debian packages updated since start",
+    "updates.n.sicherheit1": "1 of them a security update", "updates.n.sicherheit": "{n} of them security updates",
+    "updates.n.seit": "Security update waiting for {n} days",
     "updates.debian": "Debian packages",
     "updates.kanal": "Channel", "updates.kanal_text": "Preview gets new versions earlier (dev profile only)",
     "updates.k.stabil": "Stable", "updates.k.vorschau": "Preview",
@@ -1061,11 +1071,28 @@
       default: return null;
     }
   }
+  // Neustart nötig: OS-Version (wartet oder Rückkehr vorgemerkt) und Debian-Pakete (U6a, Feld neustart)
+  function neustartText(u) {
+    const n = u.neustart || {};
+    const teile = [];
+    if (u.zurueck_vorgemerkt && u.vorherige) teile.push(T("updates.zurueck_zu", { v: u.vorherige }));
+    else if (u.wartend) teile.push(T("updates.wird_aktiv", { v: u.wartend }));
+    if (n.system) teile.push(T("updates.n.system"));
+    if (n.pakete) {
+      let p = n.pakete === 1 ? T("updates.n.paket") : T("updates.n.pakete", { n: n.pakete });
+      if (n.sicherheit) p += ", " + (n.sicherheit === 1 ? T("updates.n.sicherheit1") : T("updates.n.sicherheit", { n: n.sicherheit }));
+      teile.push(p);
+    }
+    if (n.empfohlen && n.seit) teile.push(T("updates.n.seit", { n: Math.floor((Date.now() / 1000 - n.seit) / 86400) }));
+    return teile.join(" · ");
+  }
   function renderUpdates() {
     const u = upd || {};
-    const neustart = u.zurueck_vorgemerkt && u.vorherige ? T("updates.zurueck_zu", { v: u.vorherige })
-      : u.wartend ? T("updates.wird_aktiv", { v: u.wartend }) : "";
+    const neustart = neustartText(u);
+    const empfohlen = !!(u.neustart || {}).empfohlen;
     $("st-updates").textContent = neustart ? T("updates.st_neustart") : "";
+    $("upd-neustart-titel").textContent = empfohlen ? T("updates.neustart_empfohlen") : T("updates.neustart_noetig");
+    $("upd-z-neustart").classList.toggle("empfohlen", empfohlen);
     $("upd-version").textContent = !u.aktiv ? "–" : u.kanal === "vorschau" ? T("updates.version_vorschau", { v: u.aktiv }) : u.aktiv;
     $("upd-pruefung").textContent = pruefungText(u);
     $("upd-pruefen").disabled = !!u.prueft || !u.kanaele;     // ohne kanaele: keine OS-Updates im Daemon

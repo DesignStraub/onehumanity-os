@@ -17,6 +17,9 @@ Umgebung:
   ONEHUMANITY_TESTSCHALTER_STROM
                             nur Tests (Profil dev, Drop-in): absoluter Ordner, der /sys/class/power_supply ersetzt
                             (dazu die Datei chassis_type); so spielt der VM-Test einen Laptop am Akku (Stromsparen S5)
+  ONEHUMANITY_TESTSCHALTER_NEUSTART
+                            nur Tests (Profil dev, Drop-in): absoluter Ordner mit reboot-required, dpkg.log, lists/
+                            und stat statt der Dateien des Systems (Neustart nötig oder empfohlen, Updater U6a)
   ONEHUMANITY_TESTSCHALTER_OHNE_LAN
                             nur Tests (Profil dev, Drop-in): 1 = die Einrichtung tut so, als hinge kein
                             Kabel und gäbe es WLAN (der WLAN-Schritt erscheint auch in der VM; die
@@ -371,8 +374,10 @@ def main():
     zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
     # Updater U5: Releases prüfen, laden, dem Einstellungs-Dienst geben; im Akkubetrieb unter 30 % nichts laden
     from . import apt_bedingung
+    from .neustart import Neustart, testbasis as neustart_testbasis
     from .osupdate import ZUSTAND_DATEI, OsUpdate
     osupdate = OsUpdate(gh, einstellungen, zustand_pfad=os.path.join(state_dir, ZUSTAND_DATEI),
+                        neustart=Neustart(neustart_testbasis(os.environ)),     # U6a: Neustart nötig/empfohlen
                         profil=os.environ.get("ONEHUMANITY_PROFIL", "user"),
                         darf_laden=lambda: apt_bedingung.darf_laden(einstellungen.geraete.wert()["akku"],
                                                                     einstellungen.geraete.gehaeuse))

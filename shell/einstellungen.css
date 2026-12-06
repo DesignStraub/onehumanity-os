@@ -77,6 +77,8 @@ svg .voll { fill: currentColor; stroke: none; }
 .liste .s { color: var(--dim); font-size: 12px; white-space: nowrap; }
 .liste li.klickbar { cursor: pointer; }
 .liste.verlauf li { align-items: flex-start; }
+#upd-z-neustart.empfohlen .t::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--warn); margin-right: 8px; vertical-align: 1px; }
 .liste.verlauf .s { padding-top: 2px; }
 .liste li.klickbar:hover .n { text-decoration: underline; text-underline-offset: 3px; }
 .liste li[aria-selected="true"] .n::after { content: "  ✓"; color: var(--fg); }
