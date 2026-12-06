@@ -714,6 +714,30 @@ Geprüft: `make test` 1192 grün (Python 3.9 und 3.12), neu: `test_einstellungen
 
 Geprüft: `make test` 1204 grün (Python 3.9 und 3.12), neu: `test_neustart.py` (12 Tests: Startzeit, Zeilen von `dpkg.log`, Paketlisten, 7 Tage, Rotation, nur nach Änderung neu lesen, Testschalter nur im Profil dev, Feld in `update.verlauf`). VM: `test_u6.py` 8/8 (echtes System: `dpkg.log` für den Daemon lesbar; Testordner mit einer Kopie der echten Liste von trixie-security: nötig, 2 Pakete, 1 Sicherheitsupdate, empfohlen; `reboot-required` wirkt ohne Neustart des Daemons; Screenshot `artifacts/u6a-1-neustart-empfohlen.png`). Weiter grün: `test_suche.py` 25/25, `test_s1.py` 17/17, `test_u5.py` 29/29, `test_m7.sh` 15/15.
 
+**Stand 6.12. früh: U6b Teil 1 fertig (Inbox).** Teil 2, der Hinweis „Was ist neu?“, folgt.
+- Neue System-Kachel „Inbox“ (Modul `inbox.py`, Seite des Daemons mit eigenem Token und Rolle `inbox`, nicht in der Web-cgroup). Sie zeigt nur Nachrichten des Systems; hinein schreibt nur der Daemon:
+  - **Neue OS-Version:** beim Start erkannt (höher als beim letzten Start), mit den Punkten aus `CHANGELOG.json` des eigenen Versionsordners, geprüft wie im Einstellungs-Dienst.
+  - **Debian-Punkt-Update:** `/etc/debian_version` ist höher als beim letzten Start (etwa 13.7 → 13.8).
+  - **Neustart empfohlen** (aus U6a): steht oben, solange er empfohlen ist, mit „Jetzt neu starten“ (fragt einmal nach) und „Updates“ (öffnet Einstellungen › Updates). Lässt sich nicht entfernen.
+- Leiste: neues Element `inbox` (Briefumschlag, Standard rechts vor den Einstellungen). Es erscheint nur, solange etwas ungelesen ist, mit einem Punkt in der Akzentfarbe. Ein Klick öffnet die Inbox; die Suche findet sie auch.
+- Befehle `inbox.oeffnen`, `inbox.liste`, `inbox.gelesen`, `inbox.entfernen`. Zustand `inbox.json` (`0600`, atomar, beim Laden geprüft, höchstens 50 Nachrichten). Beschrieben in `docs/api.md` und `docs/security.md`.
+- **Selbst entschieden:**
+  - Das Symbol in der Leiste gibt es nur, solange etwas ungelesen ist. Ein Symbol, hinter dem nichts Neues steht, wäre Ballast.
+  - Gezeigt heißt gelesen: Sobald die Kachel die Nachrichten zeigt, sind sie gelesen. Einen Knopf „Gelesen“ gibt es nicht.
+  - Beim allerersten Start und nach einem Rücksprung auf eine ältere Version gibt es keine Nachricht. Nach der Installation ist nichts „neu“, und ein Rücksprung steht im Verlauf unter Einstellungen › Updates.
+  - Debian-Punkt-Updates bekommen einen festen Text („Fehlerbehebungen und Sicherheitsupdates“). Debian liefert keine kurze Zusammenfassung, die wir prüfen und zeigen könnten.
+  - „Neustart empfohlen“ gilt als gelesen bis zum nächsten Sicherheitsupdate; dann erscheint das Symbol wieder. Der Daemon schaut alle 5 Minuten nach.
+  - Nachrichten von Apps gibt es nicht. Seiten bekommen keine Berechtigungen, auch keine Benachrichtigungen.
+
+Geprüft: `make test` 1230 grün (Python 3.9 und 3.12), neu: `test_inbox.py` (26 Tests: Versionen und Changelog beim Start, erster Start, Rücksprung, Debian, gelesen, entfernen, „Neustart empfohlen“, höchstens 50, kaputter Zustand, Verweise, Rolle, Kachel nur einmal, Seite ohne HTML aus Daten, Texte in beiden Sprachen). VM: `test_u6b.py` 14/14:
+- Erster Start: nur Versionen gemerkt, keine Nachricht, kein Symbol.
+- Nach einem Update: je eine Nachricht für die OS-Version (mit dem echten Changelog) und für Debian 13.7 → 13.8; Symbol in der Leiste.
+- Die Kachel markiert gelesen, das Symbol verschwindet. Ihr Token darf nur ihre Befehle.
+- „Neustart empfohlen“ steht oben und lässt sich nicht entfernen.
+- Screenshots `artifacts/u6b-1-leiste-inbox.png`, `u6b-2-inbox.png`, `u6b-3-neustart-empfohlen.png`.
+
+Weiter grün: `test_u6.py` 8/8, `test_g1.py` 53/53 (die Leiste hat jetzt 13 Elemente), `test_g2.py` 39/39, `test_suche.py` 25/25, `test_s1.py` 17/17, `test_f5.py` 27/27, `test_m7.sh` 15/15.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
