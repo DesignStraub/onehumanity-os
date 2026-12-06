@@ -2,6 +2,7 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 import unittest
 
@@ -58,7 +59,13 @@ class Belegen(Basis):
         self.assertTrue(p.startswith(self.ordner + os.sep))
         self.assertEqual(stat.S_IMODE(os.stat(p).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(self.ordner).st_mode), 0o700)
-        self.assertTrue(os.path.exists(os.path.join(p, W.MARKE)))
+        # Die Marke liegt neben dem Cache, nicht im Ordner der Website (den sieht die Sandbox von WebKit)
+        self.assertEqual(wc.marken, self.ordner + "-zuletzt")
+        marke = os.path.join(wc.marken, os.path.basename(p))
+        self.assertTrue(stat.S_ISREG(os.lstat(marke).st_mode))
+        self.assertEqual(stat.S_IMODE(os.stat(marke).st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(os.stat(wc.marken).st_mode), 0o700)
+        self.assertEqual(os.listdir(p), [])
 
     def test_zweite_kachel_derselben_website_fluechtig(self):
         wc = WebCache(self.ordner)
@@ -109,7 +116,7 @@ class Grenze(Basis):
         wc.freigeben(besitzer)
         self.warte_ruhig(wc)
         t = time.time() - alter
-        os.utime(os.path.join(p, W.MARKE), (t, t))
+        os.utime(os.path.join(wc.marken, os.path.basename(p)), (t, t))
         return p
 
     def test_aelteste_zuerst(self):
@@ -149,6 +156,142 @@ class Grenze(Basis):
         wc = WebCache(self.ordner)
         self.assertEqual(wc.aufraeumen(), 0)
         self.assertEqual(wc.zustand()["bytes"], 0)
+
+
+class Marken(Basis):
+    def test_freigeben_merkt_die_zeit(self):
+        wc = WebCache(self.ordner)
+        a = object()
+        p = wc.belegen(a, "https://example.org/")
+        marke = os.path.join(wc.marken, os.path.basename(p))
+        os.utime(marke, (1000, 1000))
+        wc.freigeben(a)
+        self.warte_ruhig(wc)
+        self.assertGreater(os.stat(marke).st_mtime, time.time() - 60)
+
+    def test_geloeschte_website_ohne_marke(self):
+        wc = WebCache(self.ordner, grenze=10 ** 9)
+        a = object()
+        p = wc.belegen(a, "https://gross.example/")
+        self.fuellen(p, 300000)
+        wc.freigeben(a)
+        self.warte_ruhig(wc)
+        wc.grenze = 1
+        self.assertEqual(wc.aufraeumen(), 1)
+        self.assertEqual(os.listdir(wc.marken), [])
+
+    def test_leeren_loescht_die_marken(self):
+        wc = WebCache(self.ordner)
+        frei, offen = object(), object()
+        wc.belegen(frei, "https://frei.example/")
+        wc.freigeben(frei)
+        self.warte_ruhig(wc)
+        p_offen = wc.belegen(offen, "https://offen.example/")
+        wc.leeren()
+        self.assertEqual(os.listdir(wc.marken), [os.path.basename(p_offen)])
+        wc.freigeben(offen)
+        self.assertTrue(warte_bis(lambda: os.listdir(wc.marken) == []))
+
+    def test_waisen_weg(self):
+        wc = WebCache(self.ordner)
+        offen = object()
+        p = wc.belegen(offen, "https://offen.example/")
+        open(os.path.join(wc.marken, "0" * 32), "w").close()
+        wc.aufraeumen()
+        self.assertEqual(os.listdir(wc.marken), [os.path.basename(p)])
+
+    def test_eigener_ort_der_marken(self):
+        marken = os.path.join(self.tmp, "anderswo")
+        wc = WebCache(self.ordner, marken=marken)
+        p = wc.belegen(object(), "https://example.org/")
+        self.assertEqual(os.listdir(marken), [os.path.basename(p)])
+
+
+class Sandbox(Basis):
+    """Den Inhalt eines Website-Ordners bestimmt die Sandbox von WebKit (Befund vom 6.12.): Was dort liegt, darf den
+    Daemon weder aufhalten (FIFO) noch dazu bringen, anderswo zu schreiben (Symlink)."""
+
+    def ohne_haenger(self, f, *args):
+        t = threading.Thread(target=f, args=args, daemon=True)
+        t.start()
+        t.join(3)
+        return not t.is_alive()
+
+    def setUp(self):
+        super().setUp()
+        self.draussen = os.path.join(self.tmp, "Dateien")
+        os.mkdir(self.draussen)
+        self.wc = WebCache(self.ordner)
+        self.besitzer = object()
+        self.pfad = self.wc.belegen(self.besitzer, "https://boese.example/")
+        self.marke = os.path.join(self.wc.marken, os.path.basename(self.pfad))
+        self.fifos = []
+
+    def tearDown(self):
+        for f in self.fifos:          # ein hängender Schreiber käme so wieder frei
+            try:
+                os.close(os.open(f, os.O_RDONLY | os.O_NONBLOCK))
+            except OSError:
+                pass
+        super().tearDown()
+
+    def fifo(self, pfad):
+        os.mkfifo(pfad)
+        self.fifos.append(pfad)
+
+    def nochmal_oeffnen(self):
+        self.wc.freigeben(self.besitzer)
+        self.warte_ruhig(self.wc)
+        self.besitzer = object()
+        return self.wc.belegen(self.besitzer, "https://boese.example/")
+
+    def test_alte_marke_als_fifo_im_ordner(self):
+        self.fifo(os.path.join(self.pfad, ".zuletzt"))
+        self.assertTrue(self.ohne_haenger(self.nochmal_oeffnen))
+        self.assertEqual(self.wc._belegt.get(os.path.basename(self.pfad)), self.besitzer)
+
+    def test_alte_marke_als_symlink_im_ordner(self):
+        ziel = os.path.join(self.draussen, "angelegt")
+        os.symlink(ziel, os.path.join(self.pfad, ".zuletzt"))
+        self.assertTrue(self.ohne_haenger(self.nochmal_oeffnen))
+        self.assertFalse(os.path.lexists(ziel))
+        self.assertEqual(os.listdir(self.draussen), [])
+
+    def test_marke_als_symlink(self):
+        # Verteidigung in der Tiefe: auch die eigene Marke wird nie über einen Link geöffnet
+        ziel = os.path.join(self.draussen, "angelegt")
+        os.unlink(self.marke)
+        os.symlink(ziel, self.marke)
+        with self.assertLogs("onehumanity_os.webcache", "WARNING"):
+            self.assertTrue(self.ohne_haenger(self.wc.freigeben, self.besitzer))
+        self.assertFalse(os.path.lexists(ziel))
+        self.assertEqual(self.wc._zuletzt(os.path.basename(self.pfad)), 0.0)
+
+    def test_marke_als_fifo(self):
+        os.unlink(self.marke)
+        self.fifo(self.marke)
+        with self.assertLogs("onehumanity_os.webcache", "WARNING"):
+            self.assertTrue(self.ohne_haenger(self.wc.freigeben, self.besitzer))
+        self.assertEqual(self.wc._zuletzt(os.path.basename(self.pfad)), 0.0)
+        self.warte_ruhig(self.wc)
+        # belegen: ohne Marke kein dauerhafter Cache, aber auch kein Hänger
+        self.assertTrue(self.ohne_haenger(self.wc.belegen, object(), "https://boese.example/"))
+
+    def test_zaehlen_folgt_keinen_links(self):
+        self.fuellen(self.draussen, 400000)
+        os.symlink(self.draussen, os.path.join(self.pfad, "link"))
+        self.fifo(os.path.join(self.pfad, "fifo"))
+        self.assertTrue(self.ohne_haenger(self.nochmal_oeffnen))
+        self.assertLess(W.belegung(self.pfad), 100000)
+
+    def test_loeschen_folgt_keinen_links(self):
+        self.fuellen(self.draussen, 1000)
+        os.symlink(self.draussen, os.path.join(self.pfad, "link"))
+        self.wc.freigeben(self.besitzer)
+        self.warte_ruhig(self.wc)
+        self.wc.leeren()
+        self.assertTrue(warte_bis(lambda: not os.path.exists(self.pfad)))
+        self.assertEqual(os.listdir(self.draussen), ["daten"])
 
 
 class Leeren(Basis):

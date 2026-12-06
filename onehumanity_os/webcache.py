@@ -8,13 +8,20 @@ Ein Ordner hat höchstens einen lebenden Prozess: zwei Netzwerkprozesse von WebK
 sind nicht vorgesehen. Eine zweite Kachel derselben Website bekommt den flüchtigen Cache im Profil.
 Alle Ordner zusammen höchstens GRENZE Bytes: nach dem Schließen einer Kachel fliegen die am längsten
 unbenutzten Websites zuerst (WebKit begrenzt jeden einzelnen Ordner zusätzlich selbst).
+
+Den Inhalt eines Website-Ordners bestimmt WebKit, auch der Web-Prozess in seiner Sandbox (WebKit hängt den Ordner
+dort schreibbar ein; Befund vom 6.12., PLAN 3k). Der Daemon öffnet darin deshalb nie eine Datei: Er zählt nur
+(lstat, ohne Links zu folgen) und löscht ganze Ordner. Wann eine Website zuletzt benutzt wurde, steht in einer
+eigenen Marke neben den Ordnern (MARKEN), die keine Sandbox sieht.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import logging
 import os
 import shutil
+import stat
 import threading
 import time
 from urllib.parse import urlsplit
@@ -22,7 +29,9 @@ from urllib.parse import urlsplit
 log = logging.getLogger("onehumanity_os.webcache")
 
 GRENZE = 512 * 1024 * 1024
-MARKE = ".zuletzt"        # Änderungszeit = letzte Benutzung
+MARKEN = "-zuletzt"       # Ordner neben dem Cache (web-zuletzt): je Website eine leere Datei, Änderungszeit =
+                          # letzte Benutzung. Frühere Versionen legten ".zuletzt" in den Ordner der Website; dort
+                          # fasst der Daemon sie nicht mehr an, sie verschwindet mit dem Ordner.
 WEG = ".weg-"             # umbenannt, wird gelöscht (Umbenennen geht sofort, Löschen dauert)
 NAME_LAENGE = 32
 NEU_RECHNEN = 30.0        # Größe für die Einstellungen höchstens so alt (Sekunden)
@@ -52,8 +61,9 @@ def belegung(pfad):
 
 
 class WebCache:
-    def __init__(self, ordner, an=True, grenze=GRENZE, uhr=time.monotonic):
+    def __init__(self, ordner, an=True, grenze=GRENZE, uhr=time.monotonic, marken=None):
         self.ordner = ordner
+        self.marken = marken or os.path.normpath(ordner) + MARKEN
         self.an = bool(an)
         self.grenze = grenze
         self.uhr = uhr
@@ -66,6 +76,9 @@ class WebCache:
 
     def _pfad(self, name):
         return os.path.join(self.ordner, name)
+
+    def _marke(self, name):
+        return os.path.join(self.marken, name)
 
     # --- Kacheln --------------------------------------------------------------------------------
     def belegen(self, besitzer, url):
@@ -82,7 +95,7 @@ class WebCache:
             try:
                 os.makedirs(self.ordner, mode=0o700, exist_ok=True)
                 os.makedirs(pfad, mode=0o700, exist_ok=True)
-                self._markieren(pfad)
+                self._markieren(name)
             except OSError as e:
                 log.warning("Cache-Ordner nicht nutzbar (%s) – Kachel ohne dauerhaften Cache", e.strerror)
                 return None
@@ -101,28 +114,50 @@ class WebCache:
                     weg.append(self._wegbenennen(n))
                 else:
                     try:
-                        self._markieren(self._pfad(n))
-                    except OSError:
-                        pass
+                        self._markieren(n)
+                    except OSError as e:
+                        log.warning("Browser-Cache: letzte Benutzung nicht gemerkt (%s)", e.strerror)
         self._loeschen(weg)
         if namen:
             self.aufraeumen_spaeter()
 
-    @staticmethod
-    def _markieren(pfad):
-        marke = os.path.join(pfad, MARKE)
-        with open(marke, "ab"):
+    def _markieren(self, name):
+        """Letzte Benutzung merken. Die Marke liegt außerhalb jeder Sandbox; trotzdem nie einem Link folgen und nie
+        warten (O_NONBLOCK: eine FIFO öffnet sich sofort oder gar nicht), nur eine gewöhnliche Datei berühren."""
+        os.makedirs(self.marken, mode=0o700, exist_ok=True)
+        fd = os.open(self._marke(name), os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError(errno.EINVAL, "Marke ist keine Datei")
+            os.utime(fd)
+        finally:
+            os.close(fd)
+
+    def _zuletzt(self, name):
+        """Zeit der letzten Benutzung, 0.0 ohne gültige Marke (dann fliegt die Website zuerst)."""
+        try:
+            st = os.lstat(self._marke(name))
+        except OSError:
+            return 0.0
+        return st.st_mtime if stat.S_ISREG(st.st_mode) else 0.0
+
+    def _marke_weg(self, name):
+        try:
+            os.unlink(self._marke(name))
+        except FileNotFoundError:
             pass
-        os.utime(marke, None)
+        except OSError as e:
+            log.warning("Browser-Cache: Marke nicht gelöscht (%s)", e.strerror)
 
     def _wegbenennen(self, name):
         """Unter dem Lock: sofort aus dem Weg (Umbenennen), gelöscht wird danach ohne Lock."""
         ziel = self._pfad("%s%s-%d" % (WEG, name, time.time_ns()))
         try:
             os.rename(self._pfad(name), ziel)
-            return ziel
         except OSError:
             return None
+        self._marke_weg(name)
+        return ziel
 
     @staticmethod
     def _loeschen(pfade):
@@ -148,11 +183,7 @@ class WebCache:
             if os.path.islink(p) or not os.path.isdir(p):
                 continue
             g = belegung(p)
-            try:
-                zuletzt = os.stat(os.path.join(p, MARKE)).st_mtime
-            except OSError:
-                zuletzt = 0.0
-            eintraege.append((zuletzt, n, g))
+            eintraege.append((self._zuletzt(n), n, g))
             gesamt += g
         eintraege.sort()
         geloescht = 0
@@ -166,10 +197,21 @@ class WebCache:
                 gesamt -= g
                 geloescht += 1
             self._stand = (gesamt, len(eintraege) - geloescht, self.uhr())
+            self._waisen_weg()
         self._loeschen(weg)
         if geloescht:
             log.info("Browser-Cache: %d Website(s) gelöscht (Grenze %d MB)", geloescht, self.grenze >> 20)
         return geloescht
+
+    def _waisen_weg(self):
+        """Unter dem Lock: Marken ohne Ordner (Rest eines Absturzes zwischen Umbenennen und Marke löschen)."""
+        try:
+            namen = os.listdir(self.marken)
+        except OSError:
+            return
+        for n in namen:
+            if n not in self._belegt and not os.path.isdir(self._pfad(n)):
+                self._marke_weg(n)
 
     def aufraeumen_spaeter(self):
         """Im eigenen Thread (Zählen dauert bei vollem Cache einen Moment); läuft nie doppelt."""
