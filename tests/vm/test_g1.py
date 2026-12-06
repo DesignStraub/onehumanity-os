@@ -246,6 +246,8 @@ def pruefen():
         check("  (nichts ausgelöst: Daemon läuft, Kacheln da)", len(tiles()) == 3, tiles())
 
     # --- Leiste: Form, Farbe, Elemente ---------------------------------------------
+    # Ohne Ungelesenes zeigt die Leiste kein Inbox-Symbol (U6b); sonst fehlte rechts der Platz für das Ein/Aus-Menü
+    ctl("befehl", "inbox.gelesen")
     dunkel = (0x1c, 0x1c, 0x1e)
     rc, r = ctl("befehl", "leiste.setzen", "form=breit", "farbe=#1c1c1e")
     check("leiste.setzen form=breit farbe=#1c1c1e", rc == 0, r)
@@ -279,7 +281,7 @@ def pruefen():
     check("  sonst ändert sich nichts in der Leiste (nur der Knopf)", min(neu or [0]) > W // 2, neu[:5])
     screenshot("g1-ein-aus-breit")
     rc, r = ctl("befehl", "leiste.setzen",
-                "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,einstellungen:aus,energie:aus")
+                "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,inbox:aus,einstellungen:aus,energie:aus")
     check("Elemente ausblenden: rechts bleibt die Leiste leer", rc == 0 and wait_until(
         lambda: (lambda q: all(q(x, MITTE_Y) == dunkel for x in range(W - 240, W - 3)))(bild()), 5), r)
     rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:oben")

@@ -12,7 +12,8 @@ Nur der Daemon schreibt hinein, nie eine Seite:
   (sprung_angeboten). Ob das Gerät bereit wäre (freier Platz, Netzteil), steht nicht im Zustand: liste() rechnet es
   bei jeder Abfrage neu (bereitschaft). Das Upgrade selbst gibt es nicht.
 Beim allerersten Start merkt sich die Inbox nur die Versionen: kein „Was ist neu?“ direkt nach der Installation.
-Nach einem Rücksprung auf eine ältere Version kommt keine Nachricht (das steht im Verlauf der Updates).
+Nach einem Rücksprung auf eine ältere Version kommt keine Nachricht (das steht im Verlauf der Updates), und
+Nachrichten "os" zu höheren Versionen fallen weg: Sie beschrieben eine Version, die nicht mehr läuft.
 Den Hinweis „Was ist neu?“ (hinweis.py) gibt es einmal je OS-Version: hinweis_faellig und hinweis_gemerkt.
 Später (U7b): gebündelte App-Updates.
 
@@ -254,6 +255,14 @@ class Inbox:
                 if z["os_version"] is not None and ospaket.ordnung(v) > ospaket.ordnung(z["os_version"]):
                     neu.append(self._os_nachricht(v))
                 z["os_version"], geaendert = v, True
+            if v and ospaket.gueltige_version(v):
+                # Rücksprung (Starter oder „Zur vorherigen Version“): „Neu in Version X“ gilt nicht mehr
+                weg = [n["id"] for n in z["nachrichten"]
+                       if n["art"] == "os" and ospaket.ordnung(n["version"]) > ospaket.ordnung(v)]
+                if weg:
+                    z["nachrichten"] = [n for n in z["nachrichten"] if n["id"] not in weg]
+                    geaendert = True
+                    log.info("Inbox: %s entfernt (läuft nicht mehr, aktiv ist %s)", ", ".join(weg), v)
             if debian and debian != z["debian_version"]:
                 alt = z["debian_version"]
                 if alt is not None and debian_ordnung(debian) > debian_ordnung(alt):

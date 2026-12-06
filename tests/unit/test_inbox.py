@@ -95,6 +95,22 @@ class MitDateien(unittest.TestCase):
         with open(self.pfad) as f:
             return json.load(f)
 
+    def test_ruecksprung_entfernt_nachrichten_hoeherer_versionen(self):
+        # 0.1.0 -> 0.2.0 (Nachricht), dann Rücksprung auf 0.1.0: „Neu in Version 0.2.0“ fällt weg
+        self.inbox().beim_start()
+        self.assertEqual([n["id"] for n in self.inbox("0.2.0")
+                          .beim_start()], ["os-0.2.0"])
+        zurueck = self.inbox("0.1.0")
+        with self.assertLogs("onehumanity_os.inbox", "INFO") as cm:
+            self.assertEqual(zurueck.beim_start(), [])
+        self.assertIn("os-0.2.0 entfernt", cm.output[-1])
+        self.assertEqual(zurueck.liste(), {"nachrichten": [], "ungelesen": 0})
+        self.assertEqual(self.gespeichert()["nachrichten"], [])
+        self.assertEqual(self.gespeichert()["os_version"], "0.1.0")
+        # wieder auf 0.2.0: eine neue Nachricht
+        self.assertEqual([n["id"] for n in self.inbox("0.2.0")
+                          .beim_start()], ["os-0.2.0"])
+
     def test_erster_start_nur_merken(self):
         self.assertEqual(self.inbox().beim_start(), [])
         self.assertEqual(self.gespeichert(), {"nachrichten": [], "os_version": "0.1.0", "debian_version": "13.8",
