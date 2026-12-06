@@ -142,6 +142,16 @@ class Update(unittest.TestCase):
         self.assertEqual(d.ausfuehren({"befehl": "update.sauber", "args": {"version": "0.1.0", "x": 1}})["code"],
                          "bad_params")
         self.assertEqual(d.ausfuehren({"befehl": "update.zurueck"})["code"], "not_possible")
+        # Die Marken warten nicht hinter einem langen Befehl, der die Sperre hält (z. B. WLAN verbinden)
+        antworten = []
+        with d._lock:
+            for befehl in ("update.sauber", "update.stabil"):
+                t = threading.Thread(target=lambda b=befehl: antworten.append(
+                    d.ausfuehren({"befehl": b, "args": {"version": "0.1.0"}})["ok"]))
+                t.start()
+                t.join(2)
+                self.assertFalse(t.is_alive(), befehl)
+        self.assertEqual(antworten, [True, True])
         self.assertTrue(d.ausfuehren({"befehl": "update.stand"})["ok"])
 
 

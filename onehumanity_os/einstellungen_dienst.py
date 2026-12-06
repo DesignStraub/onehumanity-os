@@ -877,6 +877,10 @@ class Dienst:
         self.update = update or Update()
         self._lock = threading.Lock()
         self._update_lock = threading.Lock()   # Prüfen und Entpacken dauert: hält die anderen Befehle nicht auf
+        # Ohne die Sperre: Die Marken für den Starter schreiben nur ihre eigene Datei (atomar). Sie warten so nicht
+        # hinter einem langen Befehl (WLAN verbinden, bis 30 s). Die Meldung beim Beenden des Daemons gibt nach 2,5 s
+        # auf; verspätet geschrieben, gälte „sauber“ sonst für den nächsten Start.
+        self.ohne_sperre = frozenset(("update.stabil", "update.sauber"))
         a = lambda d, *k: tuple(d.get(x) for x in k)  # noqa: E731
         # Name -> (erlaubte Argumente, Funktion)
         self.befehle = {
@@ -929,6 +933,8 @@ class Dienst:
             erlaubt, fn = self.befehle[name]
             if not isinstance(args, dict) or set(args) - set(erlaubt):
                 raise Fehler("bad_params", "unbekannte Argumente")
+            if name in self.ohne_sperre:
+                return {"ok": True, "ergebnis": fn(args)}
             with (self._update_lock if name == "update.installieren" else self._lock):
                 return {"ok": True, "ergebnis": fn(args)}
         except Fehler as e:
