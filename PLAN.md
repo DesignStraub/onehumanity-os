@@ -1063,6 +1063,64 @@ Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Upd
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
 2. **Ton:** Programme bleiben vorerst stumm. Einverstanden?
 
+## 3j. Gemeinsamer App-Store für Web-Apps und Desktop-Programme (Auftrag: `docs/auftrag/gemeinsamer-store.md`)
+
+Stand 6.12. nachmittags: Plan, gebaut ist nichts. **Die Voraussetzung fehlt noch:** Der Sandbox-Runner (3i, S1–S6) ist erst geplant. Umgesetzt wird dieser Teil also nach ihm, in der Reihenfolge U8 → Account-Manager (3h) → Sandbox-Runner (3i) → gemeinsamer Store → Erweiterung 3 (sobald die Farben da sind). Vor dem ersten Schritt laufen `make test` und `make vm-test`, wie im Auftrag.
+
+**Geprüft (nicht geraten), 6.12.**
+- **Heute:** `store.suchen(text)` fragt GitHub nach `<Wörter> topic:onehumanity-app` (20 Treffer; die ersten 5 prüft es gleich mit Release und Manifest) und liefert `{suche, treffer, gesamt, geprueft, limit_warten?}`. Die Store-Kachel hat die Reiter „Entdecken“ (Suchfeld, Treffer, ein Dialog für die Details) und „Installiert“ (Web-Apps mit Update, Zurücksetzen und Entfernen). Angezeigt wird schon heute nur mit `textContent`; `test_a5` prüft das mit Beschreibungen voller Markup (`<img src=…>`, `<script>`) und einer Sonde, die nie aufgerufen werden darf.
+- **„Unbekannte Quelle“** gibt es heute nur über eine Repo-Adresse ohne das Topic (`store.details`, `bekannt: false`). Suchtreffer tragen das Topic immer.
+- **Flathub** (abgefragt am 5.12., siehe 3i): `POST /api/v2/search` liefert je Treffer `app_id`, `name`, `summary`, `arches`, `verification_verified`, aber keine Rechte. Die Rechte (`metadata.permissions`) und Größen kommen erst mit `GET /api/v2/summary/{app_id}`, also mit einer Abfrage je Programm. Limits sind nicht dokumentiert.
+- **Relevanz:** GitHub liefert je Treffer einen `score`, Flathub (Meilisearch) nur eine Reihenfolge. Die Zahlen beider Quellen lassen sich nicht vergleichen.
+- `einstellungen.oeffnen(bereich)` gibt es schon; der Hinweis kann die Einstellungen also gleich an der richtigen Stelle öffnen.
+- **Dateien in Web-Apps:** cog zeigt für `<input type="file">` keinen Dialog („kein Dialog“, `docs/webview.md`, F3). Web-Apps haben also gar keinen Dateizugriff, auch nicht über einen Auswahl-Dialog.
+
+**Entscheidungen** (Vorschläge, gelten nach deinem OK)
+- **Der Daemon führt zusammen:** `store.suchen` fragt beide Quellen gleichzeitig (je ein Thread) und gibt eine Liste zurück. Das Sortieren und Zusammenführen ist eine reine Funktion (`zusammenfuehren`) mit Unit-Tests. Mit Flathub spricht nur der Daemon (`flathub.py` aus 3i: nur HTTPS zu `flathub.org`, keine Anmeldung, Zwischenspeicher 10 min, eigene Grenze wie bei GitHub).
+- **Regel für „ähnliche Relevanz“:** Der Daemon bewertet jeden Treffer selbst und für beide Quellen gleich, nur nach dem Namen (Groß- und Kleinschreibung egal):
+  - Stufe 3: Der Name ist genau der Suchtext.
+  - Stufe 2: Der Name beginnt mit dem Suchtext.
+  - Stufe 1: Der Suchtext steht irgendwo im Namen.
+  - Stufe 0: sonst (Treffer nur über die Beschreibung).
+  - Gleiche Stufe heißt „ähnliche Relevanz“. Sortiert wird nach Stufe; in derselben Stufe stehen Web-Apps vor Desktop-Programmen; innerhalb von Stufe und Art bleibt die Reihenfolge der Quelle. Ohne Suchtext gibt es keine Stufen, nur „Web-Apps zuerst“. Die Regel kommt so in `docs/api.md`.
+- **Kennzeichnung, gleiche Felder für beide Arten:** `art` (`web` oder `programm`) und in einfacher Sprache:
+  - **Etikett:** „Web-App“ oder „Desktop-Programm (Sandbox)“.
+  - **Quelle:** „GitHub: besitzer/repo“ oder „Flathub: org.example.App“.
+  - **Netz:** Web-App: ja, wenn das Manifest Domains nennt. Desktop-Programm: Es zeigt, ob das Programm Netz anfordert, mit dem Zusatz „erst, wenn du es erlaubst“ (das globale Verbot aus 3i bleibt, freigeschaltet wird je Programm).
+  - **Dateien:** Web-App: „kein Dateizugriff“, weil cog keinen Auswahl-Dialog hat (siehe oben). Desktop-Programm: „nur, was du im Auswahl-Dialog öffnest“, denn Flatpak bekommt kein Home und kein Host-Dateisystem (3i). Der Auftrag nennt für beide den Auswahl-Dialog; für Web-Apps wäre das falsch.
+  - **Unbekannte Quelle:** Web-App ohne das Topic (wie heute). Desktop-Programm: ja, wenn Flathub den Herausgeber nicht bestätigt hat (`verification_verified` nicht `true`).
+  - Netz und Rechte kennt der Daemon erst nach der Prüfung. Wie heute prüft er je Quelle die ersten 5 Treffer gleich; bei den übrigen steht „wird beim Ansehen geprüft“.
+- **Was von Flathub angezeigt wird:** nur `name` und `summary` (Klartext, gekürzt wie bei GitHub). Die lange `description` (AppStream-Markup) wird nie gezeigt, ebenso keine Symbole und Screenshots (fremde Quelle, die CSP bleibt streng). Es erscheinen nur Programme für die Architektur des Geräts (`arches`), und `app_id` wird streng geprüft (umgekehrter Domainname).
+- **Option aus:** keine Desktop-Programme in der Liste, darunter ein dezenter Hinweis „N weitere Treffer als Desktop-Programm“ mit Knopf „Einstellungen“ (öffnet den Bereich mit der Option aus 3i S1). Dafür siehe Frage 1.
+- **Ausfall einer Quelle** (kein Netz, Limit, Fehler): Die Liste zeigt die Treffer der anderen Quelle und eine kurze Zeile, z. B. „Flathub ist gerade nicht erreichbar“ oder „GitHub: Limit erreicht, wieder in 12 min“. Fallen beide aus, kommt die Meldung wie heute.
+- **Detailansicht:** ein Dialog für beide Arten mit denselben Zeilen in derselben Reihenfolge: Etikett, Quelle, Version, Größe, Netz, Dateien, unbekannte Quelle, angeforderte Rechte in einfacher Sprache. Verschieden sind nur der Text und die Wirkung des Knopfs „Installieren“: Bei einer Web-App installiert er mit Prüfsumme wie in A3. Bei einem Desktop-Programm geht er über den Helfer, mit der Rechte-Bestätigung aus 3i.
+- **Installiert:** Der Reiter zeigt beide Arten in einer Liste: Etikett, Name, Version, „Update verfügbar“ (ja, nein oder „noch nicht geprüft“) und Entfernen. Entfernen ruft wie bisher `app.entfernen` bzw. `programm.entfernen` (3i). Die zentrale Suche findet beide Arten wie bisher (Programme ab 3i S4).
+- **Befehle:**
+  - `store.suchen(text)` bleibt kompatibel: Die alten Felder und Web-Treffer bleiben unverändert. Neu sind die Felder `art`, `etikett`, `quelle`, `netz`, `dateien`, `unbekannt` und `stufe` je Treffer sowie `hinweise` und `quellen` (Stand je Quelle) in der Antwort.
+  - Neu: `store.installiert()` → `{"installiert": [{art, kennung, name, version, update, etikett, quelle}]}`; Rolle der Store-Kachel; die Suche kennt ihn.
+  - Alle anderen Befehle bleiben, wie sie sind.
+- **Tests ohne echtes Netz:** Für GitHub gibt es schon den Testserver mit Testschalter. Flathub bekommt dasselbe: Testschalter `ONEHUMANITY_TESTSCHALTER_FLATHUB`, wirkt nur im Profil dev, steht in `docs/api.md`. Der Testserver liefert Antworten im Format von Flathub.
+
+**Schritte** (jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
+- **G1 – Zusammenführen:** die reine Funktion mit Stufen, Kennzeichnung und Hinweisen. Unit-Tests mit Test-Antworten beider Quellen:
+  - Reihenfolge, auch Web-App vor Desktop-Programm bei gleicher Stufe
+  - Ausfall jeder Quelle, Limit
+  - Option aus
+  - falsche Architektur, ungültige `app_id`
+- **G2 – `store.suchen` im Daemon:** beide Quellen gleichzeitig, Prüfung der ersten Treffer, Hinweise, alte Felder unverändert; Testschalter für Flathub. VM-Test gegen beide Testserver, mit Ausfall einer Quelle.
+- **G3 – Store-Kachel:** Etiketten, Angaben in einfacher Sprache, der gemeinsame Detail-Dialog, die Hinweise. VM-Tests:
+  - Option aus: keine Programme, Hinweis sichtbar, der Knopf öffnet die Einstellungen.
+  - Markup in Namen und Texten beider Quellen bleibt Text, die Sonde wird nie aufgerufen.
+  - Screenshots.
+- **G4 – Installiert:** `store.installiert()` und die gemeinsame Liste mit Update und Entfernen für beide Arten.
+- **G5 – Abschluss:** Doku (`CLAUDE.md`, `docs/api.md` mit der Relevanz-Regel, `docs/security.md` mit Flathub als Quelle), alle Tests, Bericht.
+
+**Verhältnis zu 3i S6:** S6 plante einen eigenen Bereich „Desktop-Programme“ in der Store-Kachel. Den baue ich nicht erst getrennt und danach um, sondern gleich als gemeinsamen Store: 3i endet mit S5, danach folgen G1–G5 (Frage 2).
+
+**Offene Fragen an dich**
+1. **Option aus – darf der Daemon Flathub trotzdem fragen?** Der Hinweis „weitere Treffer als Desktop-Programm“ setzt voraus, dass der Daemon Flathub auch bei ausgeschalteter Option fragt; Flathub sähe dann jeden Suchtext. Vorschlag (a): so wie im Auftrag. Nur der Suchtext geht an Flathub, wie heute an GitHub, und der Hinweis erscheint nur, wenn es wirklich Treffer gibt. Alternative (b): Bei ausgeschalteter Option fragt der Daemon Flathub nie. Der Hinweis zeigt dann nur, dass es Desktop-Programme gibt, ohne Zahl, und zwar nur, wenn GitHub nichts findet.
+2. **S6 ersetzen?** Statt des eigenen Bereichs aus 3i S6 kommt gleich der gemeinsame Store (G1–G5). Einverstanden?
+
 ## 4. Repo-Struktur (geplant)
 
 ```
