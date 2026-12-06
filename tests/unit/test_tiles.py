@@ -192,7 +192,7 @@ class Aufraeumen(unittest.TestCase):
         p = self.prozess("nachzuegler")
         with _still():
             p.start()
-            self.assertIn(p, tiles.laufende())          # cog läuft oder sein Kind schreibt noch
+            self.assertTrue(warte_bis(lambda: p in tiles.laufende()))   # cog läuft oder sein Kind schreibt noch
             self.ende_abwarten(p)
         self.assertNotIn(p, tiles.laufende())
 
@@ -224,6 +224,7 @@ class Aufraeumen(unittest.TestCase):
         # an, solange der alte Prozess noch läuft. Dessen Ende darf das neue Profil nicht löschen.
         alt = self.prozess("schlafen", key="shell-X")
         alt.start()
+        self.assertTrue(warte_bis(lambda: alt in tiles.laufende()))   # _reap hat sich das eigene Profil gemerkt
         weg = os.path.join(self.tmp, "beiseite")
         os.rename(alt.profile, weg)                   # Inode bleibt belegt: der neue Ordner hat sicher einen anderen
         os.makedirs(os.path.join(alt.profile, "data"))
@@ -232,7 +233,7 @@ class Aufraeumen(unittest.TestCase):
 
     def test_profil_nicht_loeschbar_steht_im_log(self):
         p = self.prozess("schlafen")
-        with mock.patch.object(tiles, "ordner_loeschen", side_effect=[True, False]):
+        with mock.patch.object(tiles, "ordner_loeschen", return_value=False):
             with self.assertLogs("onehumanity_os.tiles", "WARNING") as logs:
                 p.start()
                 self.ende_abwarten(p)
@@ -271,14 +272,6 @@ class OrdnerLoeschen(unittest.TestCase):
 
     def test_fehlt_schon(self):
         self.assertTrue(tiles.ordner_loeschen(os.path.join(self.tmp, "gibt-es-nicht")))
-
-    def test_start_scheitert_mit_klarer_meldung(self):
-        p = tiles.WebviewProcess("tile-t9", "https://example.org/", self.pfad, {})
-        with mock.patch.object(tiles, "ordner_loeschen", return_value=False):
-            with self.assertRaises(OSError) as ctx:
-                p.start()
-        self.assertIn("altes Profil", str(ctx.exception))
-        self.assertIsNone(p.proc)
 
 
 class Ersatzprozess(unittest.TestCase):

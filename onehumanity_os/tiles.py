@@ -10,7 +10,6 @@ bei Web-Kacheln auch ihre cgroup (S2: erfasst auch Prozesse außerhalb der Grupp
 das Log."""
 from __future__ import annotations
 
-import errno
 import logging
 import os
 import re
@@ -154,7 +153,6 @@ class WebviewProcess:
         self.on_exit = on_exit
         self.proc = None
         self.stopping = False
-        self._gruppe = None         # Prozessgruppe von cog (= seine PID), nur bei einem echten Kindprozess
         self._profil_id = None      # (Gerät, Inode) des eigenen Profils: ein neuerer Prozess legt es neu an
         self.fertig = threading.Event()   # Prozess samt Gruppe beendet, Profil gelöscht (oder gemeldet)
 
@@ -163,12 +161,9 @@ class WebviewProcess:
         return self.proc.pid if self.proc else None
 
     def start(self):
-        # Ein altes Profil mit demselben Schlüssel weg (wiederholt, falls ein alter Prozess noch hineinschreibt)
-        if not ordner_loeschen(self.profile):
-            raise OSError(errno.ENOTEMPTY, "altes Profil lässt sich nicht löschen", self.profile)
+        if os.path.exists(self.profile):
+            shutil.rmtree(self.profile)
         os.makedirs(self.profile, mode=0o700)
-        st = os.lstat(self.profile)
-        self._profil_id = (st.st_dev, st.st_ino)
         for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
         self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
@@ -224,10 +219,6 @@ class WebviewProcess:
             if self.gruppe is not None:
                 self.gruppe.entfernen(warten=0.0)
             raise
-        # start_new_session: cog führt eine eigene Prozessgruppe (Nummer = seine PID); seine Kinder erben sie
-        self._gruppe = self.proc.pid if isinstance(self.proc, _POPEN) else None
-        with _laufend_lock:
-            _laufend.add(self)
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
@@ -254,6 +245,15 @@ class WebviewProcess:
             self.proc.stderr.close()
 
     def _reap(self):
+        # Gleich nach dem Start (eigener Thread): das eigene Profil merken – ein neuerer Prozess mit demselben
+        # Schlüssel legt es neu an – und bis zum Ende des Aufräumens in laufende() stehen.
+        try:
+            st = os.lstat(self.profile)
+            self._profil_id = (st.st_dev, st.st_ino)
+        except OSError:
+            pass
+        with _laufend_lock:
+            _laufend.add(self)
         self.proc.wait()
         try:
             # Erst wenn kein Prozess der Kachel mehr lebt, schreibt niemand mehr ins Profil oder in den Cache-Ordner:
@@ -273,8 +273,9 @@ class WebviewProcess:
             self.on_exit(self)
 
     def _gruppe_beenden(self):
-        """Nach dem Ende von cog: warten, bis auch seine Kinder weg sind; Reste mit SIGKILL beenden. True = leer."""
-        pgid = self._gruppe
+        """Nach dem Ende von cog: warten, bis auch seine Kinder weg sind; Reste mit SIGKILL beenden. True = leer.
+        start_new_session: cog führt eine eigene Prozessgruppe (Nummer = seine PID), seine Kinder erben sie."""
+        pgid = self.proc.pid if isinstance(self.proc, _POPEN) else None
         if pgid is None or gruppe_warten(pgid, self.GRUPPE_FREI_S):
             return True
         log.warning("Kachel %s: Prozesse leben %.1f s nach dem Ende von cog weiter – SIGKILL an die Gruppe",
@@ -295,7 +296,7 @@ class WebviewProcess:
             st = os.lstat(self.profile)
         except FileNotFoundError:
             return True
-        if (st.st_dev, st.st_ino) != self._profil_id:
+        if self._profil_id is None or (st.st_dev, st.st_ino) != self._profil_id:
             return True
         if ordner_loeschen(self.profile):
             return True
