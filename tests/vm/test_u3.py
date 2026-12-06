@@ -13,11 +13,18 @@ Geprüft:
   startet zweimal ohne Erfolg; beim dritten Start springt der Starter auf V zurück und startet den
   Einstellungs-Dienst neu. Verlauf „ruecksprung“, die Sitzung läuft danach wieder, update.verlauf zeigt es.
 - Verweis ins Leere ('aktuell' zeigt auf einen fehlenden Ordner): der nächste Gerätestart repariert ihn.
+- Strom weg mitten im Wechsel: Der Vermerk „Wechsel läuft“ steht in zustand.json, 'aktuell' zeigt noch auf V. Der
+  nächste Gerätestart holt den Wechsel auf T3 nach (Verlauf mit der Zeit der Entscheidung). Danach setzt ein
+  Einspielen von Hand wie install.sh (Marke 'extern', dann der Verweis) wieder V; der Starter übernimmt es.
+- Saubere Enden zählen nicht: T4 in Probe, „stabil“ per Drop-in außer Reichweite. Neustart der Sitzung nach der
+  ersten Shell-Anfrage und Anhalten zusammen mit dem Einstellungs-Dienst (wie beim Herunterfahren): Der Daemon
+  meldet „sauber“, die Probe bleibt bei Start 1. Zwei Abstürze (SIGKILL) zählen und führen zum Rücksprung auf V.
 Aufräumen (immer): Testversionen weg, 'aktuell' auf V, Dateien des Starters wie vorher, Drop-in weg, Dienste neu.
 """
 import json
 import os
 import shutil
+import signal
 import sys
 import time
 
@@ -30,10 +37,10 @@ ZUSTAND = "/var/lib/onehumanity-os/update"
 STARTER = "onehumanity-os-starter.service"
 EINST = "onehumanity-os-einstellungen.service"
 SESSION = "onehumanity-os-session.service"
-T1, T2 = "0.1.1-test1", "0.1.2-test2"
+T1, T2, T3, T4 = "0.1.1-test1", "0.1.2-test2", "0.1.3-test3", "0.1.4-test4"
 DROPIN_DIR = "/run/systemd/system/%s.service.d" % SERVICE
 DROPIN = os.path.join(DROPIN_DIR, "u3-test.conf")
-DATEIEN = ("zustand.json", "verlauf.json", "stabil", "wartend", "zurueck")
+DATEIEN = ("zustand.json", "verlauf.json", "stabil", "wartend", "zurueck", "sauber", "extern")
 
 
 def aktuell():
@@ -90,7 +97,7 @@ def geraetestart():
     return rc, journal(STARTER, seit)
 
 
-def neue_version(name, kaputt=False):
+def neue_version(name, kaputt=False, wartend=True):
     quelle = os.path.join(LIB, aktuell())
     ziel = os.path.join(LIB, "versionen", name)
     shutil.rmtree(ziel, ignore_errors=True)
@@ -98,7 +105,8 @@ def neue_version(name, kaputt=False):
     if kaputt:
         with open(os.path.join(ziel, "onehumanity_os", "__main__.py"), "w") as f:
             f.write('raise SystemExit("Test U3: absichtlicher Startfehler")\n')
-    schreibe("wartend", name + "\n")
+    if wartend:
+        schreibe("wartend", name + "\n")
 
 
 def setze_aktuell(version):
@@ -219,19 +227,95 @@ def verweis_ins_leere(v):
           rc == 0 and aktuell() == "versionen/" + v and "den es nicht gibt" in log, (aktuell(), log[-300:]))
 
 
+def unterbrochener_wechsel(v):
+    # Strom weg nach dem Speichern der Entscheidung, vor dem Umsetzen des Verweises
+    neue_version(T3, wartend=False)
+    zeit = "2026-12-06T10:00:00Z"
+    z = dict(lies_json("zustand.json") or {}, aktiv=T3, vorherige=v, probe={"version": T3, "starts": 0},
+             wechsel={"von": v, "nach": T3, "lauf": "boot", "zeit": zeit,
+                      "eintraege": [{"art": "wechsel", "von": v, "nach": T3}]})
+    schreibe("zustand.json", json.dumps(z))
+    rc, log = geraetestart()
+    z = lies_json("zustand.json") or {}
+    check("Wechsel unterbrochen: der nächste Gerätestart holt ihn nach (%s aktiv, Probe, Vermerk weg)" % T3,
+          rc == 0 and aktuell() == "versionen/" + T3 and "wechsel" not in z
+          and z.get("probe") == {"version": T3, "starts": 0} and "nachgeholt" in log, (aktuell(), z, log[-300:]))
+    v1 = (lies_json("verlauf.json") or [{}])[-1]
+    check("Verlauf: Wechsel %s -> %s mit der Zeit der Entscheidung" % (v, T3),
+          v1 == {"art": "wechsel", "von": v, "nach": T3, "zeit": zeit, "quelle": "starter"}, v1)
+    # Einspielen von Hand wie install.sh: erst die Marke 'extern', dann der Verweis
+    schreibe("extern", v + "\n")
+    setze_aktuell(v)
+    rc, log = geraetestart()
+    z = lies_json("zustand.json") or {}
+    check("Einspielen von Hand (Marke 'extern'): %s aktiv, Probe beendet, Marke weg, %s weggeräumt" % (v, T3),
+          rc == 0 and aktuell() == "versionen/" + v and z.get("aktiv") == v and z.get("probe") is None
+          and lies("extern") is None and "von Hand installiert" in log
+          and not os.path.exists(os.path.join(LIB, "versionen", T3)), (aktuell(), z, log[-300:]))
+
+
+def shell_anfragen(seit):
+    return journal(SERVICE, seit, ident="onehumanity-os").count("Erste Shell-Anfrage an die API")
+
+
+def sauberes_ende(v):
+    neue_version(T4)
+    geraetestart()
+    with open(DROPIN, "w") as f:
+        f.write("[Service]\nEnvironment=ONEHUMANITY_STABIL_NACH=600\n")      # in dieser Prüfung nie „stabil“
+    sh(["systemctl", "daemon-reload"], check_rc=True)
+    seit = time.strftime("%Y-%m-%d %H:%M:%S")
+    restart_service()
+    check("%s in Probe: Start 1" % T4, aktuell() == "versionen/" + T4
+          and (lies_json("zustand.json") or {}).get("probe") == {"version": T4, "starts": 1}, lies("zustand.json"))
+    # Nur ein Ende nach der ersten Shell-Anfrage wird gemeldet
+    wait_until(lambda: shell_anfragen(seit) >= 1, 30)
+    restart_service()
+    z = lies_json("zustand.json") or {}
+    check("Neustart der Sitzung: Daemon meldet „sauber“, der Start zählt nicht (weiter Start 1, Marke verbraucht)",
+          z.get("probe") == {"version": T4, "starts": 1} and lies("sauber") is None
+          and "update.sauber: ok" in journal(EINST, seit), (z, journal(EINST, seit)[-300:]))
+    # Herunterfahren: systemd hält die Sitzung vor dem Einstellungs-Dienst an (After=), der Daemon erreicht ihn noch
+    wait_until(lambda: shell_anfragen(seit) >= 2, 30)
+    sh(["systemctl", "stop", EINST, SERVICE + ".service"])
+    check("Anhalten zusammen mit dem Einstellungs-Dienst (wie beim Herunterfahren): Marke „sauber“ für %s" % T4,
+          lies("sauber") == T4 + "\n", (lies("sauber"), journal(EINST, seit)[-300:]))
+    sh(["systemctl", "start", EINST])
+    restart_service()
+    check("... und der nächste Start zählt nicht",
+          (lies_json("zustand.json") or {}).get("probe") == {"version": T4, "starts": 1}, lies("zustand.json"))
+    # Abstürze zählen weiter: nach zwei Abstürzen zurück zu V
+    for n in (1, 2):
+        wait_until(lambda: shell_anfragen(seit) >= 3 + n - 1, 30)
+        pid = int(wert(SERVICE, "MainPID") or 0)
+        if pid <= 1:                                    # os.kill(0, …) träfe die eigene Prozessgruppe
+            raise RuntimeError("Daemon läuft nicht (MainPID %s)" % pid)
+        os.kill(pid, signal.SIGKILL)
+        wait_until(lambda: wert(SERVICE, "ActiveState") in ("failed", "inactive"), 20)
+        restart_service()
+    z = lies_json("zustand.json") or {}
+    v1 = (lies_json("verlauf.json") or [{}])[-1]
+    check("zwei Abstürze: Rücksprung %s -> %s nach 2 Starts" % (T4, v),
+          aktuell() == "versionen/" + v and v1.get("art") == "ruecksprung" and v1.get("von") == T4
+          and v1.get("starts") == 2 and T4 in z.get("abgelehnt", []), (aktuell(), v1, z))
+
+
 def main():
     print("U3 – Updater: OS-Versionen und Starter")
     v = (aktuell() or "/").split("/")[-1]
+    # Der erste Start verbraucht Marken von vorher ('extern' vom Einspielen, 'sauber' vom letzten Ende)
+    restart_service()
     sicherung = {n: lies(n) for n in DATEIEN}
     try:
-        restart_service()
         ort(v)
         wechsel_und_stabil(v)
         zurueck_per_befehl(v)
         startfehler_ruecksprung(v)
         verweis_ins_leere(v)
+        unterbrochener_wechsel(v)
+        sauberes_ende(v)
     finally:
-        for t in (T1, T2):
+        for t in (T1, T2, T3, T4):
             shutil.rmtree(os.path.join(LIB, "versionen", t), ignore_errors=True)
         if v and aktuell() != "versionen/" + v:
             setze_aktuell(v)
