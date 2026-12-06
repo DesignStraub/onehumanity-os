@@ -92,9 +92,11 @@ class Installation(unittest.TestCase):
         verweis = t.index('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"')
         self.assertLess(marken, verweis)
         # Marke 'extern' mit der installierten Version, atomar und vor dem Verweis: Der Starter sieht ihn nie ohne sie
-        self.assertIn("printf '%s\\n' \"$VERSION\" > \"/var/lib/onehumanity-os/update/.extern-$$\"", t)
+        marke = t.index("printf '%s\\n' \"$VERSION\" > \"/var/lib/onehumanity-os/update/.extern-$$\"")
         extern = t.index('mv -f "/var/lib/onehumanity-os/update/.extern-$$" /var/lib/onehumanity-os/update/extern')
         self.assertLess(extern, verweis)
+        # Vor dem Umbenennen alles auf die Platte (sonst nach einem Stromausfall womöglich leere Marke/Dateien)
+        self.assertIn("\nsync\n", t[marke:extern])
         self.assertLess(t.index("install -d -o root -g root -m 0755 /var/lib/onehumanity-os "
                                 "/var/lib/onehumanity-os/update"), extern)
         self.assertIn('install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"', t)

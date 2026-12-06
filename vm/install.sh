@@ -47,6 +47,9 @@ rm -f /var/lib/onehumanity-os/update/wartend /var/lib/onehumanity-os/update/zuru
 # Marke 'extern': install.sh setzt den Verweis auf diese Version. Der Starter übernimmt ihn, und die bisher aktive
 # Version wird die vorherige. Die Marke kommt vor dem Verweis, damit der Starter ihn nie ohne sie sieht.
 printf '%s\n' "$VERSION" > "/var/lib/onehumanity-os/update/.extern-$$"
+# Erst alles auf die Platte (die neue Version und die Marke), dann umbenennen: Nach einem Stromausfall ist die Marke
+# nie leer, und der Verweis zeigt nie auf leere Dateien.
+sync
 mv -f "/var/lib/onehumanity-os/update/.extern-$$" /var/lib/onehumanity-os/update/extern
 ln -s "versionen/$VERSION" "$LIB/.aktuell-$$"
 mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"
