@@ -26,7 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, TEST, _pixels, check, clear_zuletzt, ctl, finish, http, info, png,  # noqa: E402
                  restart_service, screenshot, sh, shell_token, shell_windows, sperre_pid, start_probe_server, state,
-                 swaymsg, tasten, tiles, wait_until, windows)
+                 swaymsg, tasten, tiles, wait_painted, wait_until, windows)
 
 PW = "sperre5test"              # nur für diesen Test; wird am Ende wieder entfernt
 EINGANG = "/home/one/Dateien/Eingang"
@@ -158,6 +158,7 @@ def ablauf(sprache_vorher):
           st == 200 and "script-src 'self';" in csp and "img-src 'self' blob:" in csp, csp)
 
     # --- 2. Super+L sperrt: nur die Sperr-Seite sichtbar, Befehle bekommen 423 --------------------------------
+    wait_painted()                      # beide Kachel-Fenster zeigt Sway (sonst fehlt eins im Vorher-Bild)
     vorher = sichtbar()
     key("-M", "logo", "-k", "l", "-m", "logo")
     check("Super+L sperrt", wait_until(gesperrt, 5))

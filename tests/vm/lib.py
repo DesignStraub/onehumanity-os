@@ -226,12 +226,29 @@ def visible_overlaps():
     return bad_pairs
 
 
+def cog_pids_mit_url(url):
+    """PIDs der cog-Prozesse von one, deren letztes Argument genau url ist. Ohne regulären Ausdruck: Adressen
+    enthalten '.' und '?' (mit pgrep -f fand sich B.html?weiter=1 nie)."""
+    rc, out, _ = sh(["pgrep", "-u", "one", "-x", "cog"])
+    pids = set()
+    for p in out.split():
+        try:
+            with open("/proc/%s/cmdline" % p, "rb") as f:
+                args = f.read().split(b"\0")
+        except OSError:
+            continue                    # gerade beendet
+        if args and args[-1] == b"":
+            args = args[:-1]
+        if args[:3] == [b"cog", b"-P", b"wl"] and args[-1] == url.encode("utf-8"):
+            pids.add(int(p))
+    return pids
+
+
 def window_of_tile(tid):
     t = tiles().get(tid)
     if not t:
         return None
-    rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog -P wl (--[^ ]+ )*" + t["url"] + "$"])
-    pids = {int(p) for p in out.split()}
+    pids = cog_pids_mit_url(t["url"])
     for w in windows():
         if w["pid"] in pids:
             return w
@@ -319,9 +336,21 @@ def _pixels(output="HEADLESS-1"):
 
 def unpainted_tiles(output="HEADLESS-1", ox=0):
     """Sichtbare Kachel-Fenster, deren Feld am rechten/unteren Rand schwarz ist
-    (Inhalt nicht auf die Feldgröße gezeichnet). Testseiten sind nie schwarz."""
-    w, h, raw = _pixels(output)
+    (Inhalt nicht auf die Feldgröße gezeichnet). Testseiten sind nie schwarz.
+    Dazu Kacheln, die laut Daemon sichtbar sind, deren Fenster Sway aber noch nicht zeigt: Neue Fenster liegen bis
+    dahin unsichtbar im Scratchpad (6.12.); auf einer langsamen VM kann das nach dem Start einer Kachel 1 bis 2 s
+    dauern, und ohne diese Prüfung hielte die Wartefunktion eine noch fehlende Kachel für fertig gezeichnet."""
     out = []
+    for tid, t in tiles().items():
+        # nur Web-Kacheln: window_of_tile findet sie über die Adresse in cogs Befehlszeile (System-Kacheln haben
+        # eine Pseudo-Adresse wie "einstellungen:", App-Kacheln weitere Optionen mit eigenem Wert)
+        if t.get("visible") and t.get("output") == output and t.get("art") == "web":
+            win = window_of_tile(tid)
+            if win is None or win["scratch"]:
+                out.append(tid)
+    if out:
+        return out
+    w, h, raw = _pixels(output)
     for win in windows():
         if win["scratch"] or win["output"] != output or win["rect"][3] <= 52:
             continue
