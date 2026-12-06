@@ -151,7 +151,8 @@ def main():
     key("-P", "Super_L", "-p", "Super_L", "-s", "1000", TEST + "/C.html", "-s", "1000",
         "-P", "Return", "-s", "150", "-p", "Return", "-s", "2000", "-P", "Super_L", "-p", "Super_L", "-s", "1000")
     c = [t for t in tiles().values() if t["url"].endswith("/C.html")]
-    check("Enter gehalten: genau eine neue Kachel", len(c) == 1 and len(tiles()) == n + 1, tiles())
+    check("Enter gehalten: genau eine neue Kachel, sie ersetzt die aktive", len(c) == 1 and len(tiles()) == n,
+          tiles())
     check("  danach öffnet Super die Suche wieder, und sie führt nichts von selbst aus", offen())
     key("-k", "Escape")
     wait_until(lambda: not offen(), 5)
