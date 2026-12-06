@@ -137,9 +137,45 @@
     q.focus();  // bereit für die nächste Öffnung: erste Taste landet sofort im Feld
   }
 
+  // Gedrückte Tasten (keydown ohne keyup). Die Suche gibt den Tastaturfokus erst ab, wenn alle losgelassen sind:
+  // Sonst geht das Loslassen an die Kachel darunter, und cog wiederholt die Taste in der versteckten Such-Seite
+  // ohne Ende (cog 0.18 hört bei Fokusverlust nicht damit auf; in der VM gemessen). Nach Escape schlösse dann die
+  // nächste Suche sofort wieder, nach Enter liefe dort der erste Vorschlag von selbst.
+  const gedrueckt = new Set();
+  let wartenAufLos = [];
+  let losUhr = 0;
+  function losFertig(abgebrochen) {
+    clearTimeout(losUhr);
+    wartenAufLos.splice(0).forEach((fertig) => fertig(abgebrochen));
+  }
+  document.addEventListener("keydown", (ev) => { gedrueckt.add(ev.code || ev.key); }, true);
+  document.addEventListener("keyup", (ev) => {
+    gedrueckt.delete(ev.code || ev.key);
+    if (!gedrueckt.size) losFertig(false);
+  }, true);
+
+  // true, wenn der Daemon die Suche inzwischen selbst geschlossen hat (dann fällt das eigene Schließen weg)
+  function tastenLos() {
+    if (!gedrueckt.size) return Promise.resolve(false);
+    return new Promise((fertig) => {
+      wartenAufLos.push(fertig);
+      clearTimeout(losUhr);
+      losUhr = setTimeout(() => { gedrueckt.clear(); losFertig(false); }, 1000);  // Loslassen verpasst
+    });
+  }
+
+  let schliesst = null;
   function schliessen() {
     leeren();
-    return api("POST", "/api/befehle/suche.schliessen", {}).catch(() => {});
+    // Sofort unsichtbar wie bisher; den Tastaturfokus gibt die Suche erst nach dem Loslassen ab.
+    document.documentElement.classList.remove("gezeigt");
+    if (!schliesst) {
+      schliesst = tastenLos().then((abgebrochen) => {
+        schliesst = null;
+        return abgebrochen ? undefined : api("POST", "/api/befehle/suche.schliessen", {}).catch(() => {});
+      });
+    }
+    return schliesst;
   }
 
   // --- Vorlage bearbeiten (E4) -------------------------------------------
@@ -477,6 +513,10 @@
         const z = await api("GET", "/api/suche/zustand?seit=" + seq);
         if (z.seq !== seq) {
           seq = z.seq;
+          if (!z.offen || warOffen) {  // vom Daemon geschlossen (Klick daneben, Sperre …): Loslassen kommt nicht mehr
+            gedrueckt.clear();
+            losFertig(true);
+          }
           if (z.offen && warOffen) leeren();  // Schließen und Öffnen verpasst: alter Text ist veraltet
           if (z.offen) neu(); else leeren();
           warOffen = z.offen;
