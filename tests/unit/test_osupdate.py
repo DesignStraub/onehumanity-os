@@ -29,8 +29,11 @@ def paket_bytes(version):
     return ("PK paket %s" % version).encode() * 50
 
 
-def sig_bytes(version):
-    return ("untrusted comment: test\nRW... version=%s\n" % version).encode()
+def sig_bytes(version, kanal="stabil", kennung="RUQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"):
+    """Wie eine .minisig (Format von minisign 0.11+, Inhalt nur zum Schein): der signierte Kommentar in Zeile 3."""
+    return ("untrusted comment: signature from minisign secret key\n%s\ntrusted comment: version=%s kanal=%s\n"
+            "Yl0dnDHgqGmVPcJ0dbRhOm4gvAwKcmI3VkxCE7OoR3Sg2bJp3m7sRcL6MuU1VpUuLy5KdbNfq3xY0r3nM4bQDA==\n"
+            % (kennung, version, kanal)).encode()
 
 
 def asset(name, daten, **mehr):
@@ -155,6 +158,14 @@ class Waehle(unittest.TestCase):
         self.assertEqual(O.waehle([release("1.3.0-rc.1", prerelease=True)], "vorschau", "1.3.0-dev.2")[0]["version"],
                          "1.3.0-rc.1")
 
+    def test_verworfene_pakete(self):
+        paar = (hashlib.sha256(paket_bytes("1.3.0")).hexdigest(), hashlib.sha256(sig_bytes("1.3.0")).hexdigest())
+        a, gruende = O.waehle([release("1.3.0"), release("1.2.5")], "stabil", "1.2.0", verworfen={paar})
+        self.assertEqual(a["version"], "1.2.5")
+        self.assertIn("v1.3.0: Paket und Signatur wurden schon einmal abgelehnt", gruende[0])
+        neu_signiert = release("1.3.0", signatur=sig_bytes("1.3.0", kennung="neu"))  # neue Signatur: zählt neu
+        self.assertEqual(O.waehle([neu_signiert], "stabil", "1.2.0", verworfen={paar})[0]["version"], "1.3.0")
+
     def test_nur_die_ersten(self):
         liste = [release("1.0.%d" % i) for i in range(1, O.ANZAHL + 1)] + [release("9.0.0")]
         self.assertEqual(O.waehle(liste, "stabil", "1.0.0")[0]["version"], "1.0.%d" % O.ANZAHL)
@@ -219,6 +230,26 @@ class FakeEinstellungen:
 
     def befehle(self):
         return [a[0] for a in self.aufrufe]
+
+
+class VorpruefungSignatur(unittest.TestCase):
+    def test_passt(self):
+        self.assertIsNone(O.vorpruefung_signatur(sig_bytes("1.2.0"), "1.2.0", "stabil"))
+        self.assertIsNone(O.vorpruefung_signatur(sig_bytes("1.2.0"), "1.2.0", "vorschau"))
+        self.assertIsNone(O.vorpruefung_signatur(sig_bytes("1.2.0-rc.1", "vorschau"), "1.2.0-rc.1", "vorschau"))
+
+    def test_passt_nicht(self):
+        f = O.vorpruefung_signatur
+        self.assertIn("nennt Version 1.1.0, das Release Version 1.2.0", f(sig_bytes("1.1.0"), "1.2.0", "stabil"))
+        self.assertIn("nennt Version 1.3.0", f(sig_bytes("1.3.0"), "1.2.0", "vorschau"))
+        self.assertIn("für den Kanal vorschau signiert", f(sig_bytes("1.2.0", "vorschau"), "1.2.0", "stabil"))
+        doppelt = sig_bytes("1.2.0") + b"trusted comment: version=1.2.0 kanal=stabil\n"
+        for daten in (b"\xff\xfe", None, b"", b"untrusted comment: trusted comment: version=1.2.0 kanal=stabil\n",
+                      doppelt, b"trusted comment: version=01.2.0 kanal=stabil\n",
+                      b"trusted comment: version=1.2.0 kanal=beta\n", b"trusted comment: version=1.2.0\n"):
+            grund = f(daten, "1.2.0", "vorschau")
+            self.assertIsInstance(grund, str, daten)
+            self.assertTrue(grund.isprintable(), grund)
 
 
 class Pruefen(unittest.TestCase):
@@ -438,8 +469,6 @@ class Pruefen(unittest.TestCase):
         erg = self.osu.pruefen("vorschau")
         self.assertEqual((erg["ergebnis"], erg["version"], erg["kanal"]), ("wartet", "1.1.0-rc.1", "vorschau"))
         self.assertEqual(self.ein.aufrufe[-1][:2], ("update.installieren", {"kanal": "vorschau"}))
-        osu = O.OsUpdate(self.gh, self.ein, download=self.dl, kanal=lambda: "vorschau")
-        self.assertEqual(osu.pruefen()["kanal"], "vorschau")
 
     def test_stand_ungueltig(self):
         for stand in (None, [], {"aktiv": None}, {"aktiv": "../x"}):
@@ -448,6 +477,331 @@ class Pruefen(unittest.TestCase):
                 self.osu.pruefen()
             self.assertEqual(cm.exception.code, "bad_service_reply", stand)
         self.assertEqual(self.fake.abfragen, [])
+
+
+
+ZEIT = 1765000000.0                     # 2025-12-06T05:46:40Z
+
+
+def iso(t=ZEIT):
+    import time
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+
+
+class Zustand(unittest.TestCase):
+    def gueltig(self):
+        return {"kanal": "vorschau", "letzte_pruefung": "2026-12-06T04:00:00Z",
+                "ergebnis": {"art": "verschoben", "version": "1.1.0", "meldung": O.AKKU_GRUND},
+                "verlauf": [{"art": "geladen", "zeit": "2026-12-06T03:00:00Z", "version": "1.1.0",
+                             "changelog": {"version": "1.1.0", "punkte": ["Neu"], "details": "Zeile 1\nZeile 2"}},
+                            {"art": "fehler", "zeit": "2026-12-06T04:00:00Z", "code": "github_unreachable",
+                             "meldung": "GitHub nicht erreichbar (Zeitlimit)", "mal": 3},
+                            {"art": "abgelehnt", "zeit": "2026-12-06T04:30:00Z", "version": "1.2.0",
+                             "code": "bad_package", "meldung": "Signatur fehlt"}],
+                "verworfen": [{"version": "1.2.0", "sha256": "a" * 64, "signatur": "b" * 64}]}
+
+    def test_leer_und_kein_objekt(self):
+        for obj in (None, [], "x", 5):
+            self.assertEqual(O.pruefe_zustand(obj), O.leerer_zustand())
+
+    def test_gueltig_bleibt(self):
+        self.assertEqual(O.pruefe_zustand(self.gueltig()), self.gueltig())
+
+    def test_ungueltige_teile_fallen_weg(self):
+        z = self.gueltig()
+        z.update(kanal="beta", letzte_pruefung="gestern", ergebnis={"art": "kaputt"}, mehr="x")
+        z["verlauf"] += [{"art": "unbekannt", "zeit": "2026-12-06T05:00:00Z"}, {"art": "fehler"},
+                         {"art": "fehler", "zeit": "2026-12-06T05:00:00Z", "meldung": "zwei\nZeilen", "mal": 1,
+                          "code": "Böse Code", "version": "../x", "fremd": 1},
+                         {"art": "geladen", "zeit": "2026-12-06T05:00:00Z", "version": "1.3.0",
+                          "changelog": {"version": "1.4.0", "punkte": ["falsche Version"]}},
+                         {"art": "fehler", "zeit": "2026-12-06T05:00:00Z", "mal": True}, "kein Objekt"]
+        z["verworfen"] += [{"version": "1.3.0", "sha256": "A" * 64, "signatur": "b" * 64},
+                           {"version": "x", "sha256": "b" * 64, "signatur": "b" * 64},
+                           {"version": "1.3.0", "sha256": "b" * 64}, None]
+        p = O.pruefe_zustand(z)
+        self.assertEqual((p["kanal"], p["letzte_pruefung"], p["ergebnis"]), ("stabil", None, None))
+        self.assertEqual(p["verlauf"][:3], self.gueltig()["verlauf"])
+        self.assertEqual(p["verlauf"][3:], [{"art": "fehler", "zeit": "2026-12-06T05:00:00Z"},
+                                            {"art": "geladen", "zeit": "2026-12-06T05:00:00Z", "version": "1.3.0"},
+                                            {"art": "fehler", "zeit": "2026-12-06T05:00:00Z"}])
+        self.assertEqual(p["verworfen"], self.gueltig()["verworfen"])
+        self.assertNotIn("mehr", p)
+
+    def test_grenzen(self):
+        z = {"verlauf": [{"art": "fehler", "zeit": "2026-12-06T05:00:00Z", "meldung": "m%d" % i} for i in range(80)],
+             "verworfen": [{"version": "1.0.%d" % i, "sha256": "c" * 64, "signatur": "d" * 64} for i in range(30)]}
+        p = O.pruefe_zustand(z)
+        self.assertEqual((len(p["verlauf"]), p["verlauf"][0]["meldung"]), (O.MAX_VERLAUF, "m30"))
+        self.assertEqual((len(p["verworfen"]), p["verworfen"][0]["version"]), (O.MAX_VERWORFEN, "1.0.20"))
+        lang = {"verlauf": [{"art": "fehler", "zeit": "2026-12-06T05:00:00Z", "meldung": "x" * (O.MAX_MELDUNG + 1)}]}
+        self.assertNotIn("meldung", O.pruefe_zustand(lang)["verlauf"][0])
+
+
+class MitZustand(Pruefen):
+    """Wie Pruefen, dazu der gespeicherte Zustand (Verlauf, Kanal, letzte Prüfung)."""
+
+    def setUp(self):
+        super().setUp()
+        self.zdir = tempfile.mkdtemp(prefix="u5z-")
+        self.addCleanup(shutil.rmtree, self.zdir, True)
+        self.pfad = os.path.join(self.zdir, O.ZUSTAND_DATEI)
+        self.jetzt = [ZEIT]
+        self.akku = [True]
+        self.osu = self.neu()
+
+    def neu(self, profil="user"):
+        return O.OsUpdate(self.gh, self.ein, download=self.dl, zustand_pfad=self.pfad, profil=profil,
+                          darf_laden=lambda: self.akku[0], uhr=lambda: self.jetzt[0])
+
+    def datei(self):
+        import json
+        with open(self.pfad, encoding="utf-8") as f:
+            return json.load(f)
+
+    def verlauf(self):
+        return self.osu.verlauf()["verlauf"]
+
+    def test_gespeichert_0600_und_wieder_geladen(self):
+        self.veroeffentlichen(release("1.0.0"))
+        self.osu.pruefen()
+        self.assertEqual(stat.S_IMODE(os.stat(self.pfad).st_mode), 0o600)
+        self.assertEqual((self.datei()["letzte_pruefung"], self.datei()["ergebnis"]),
+                         (iso(), {"art": "aktuell", "version": "1.0.0"}))
+        self.assertEqual(self.datei()["verlauf"], [])                  # "aktuell" kommt nicht in den Verlauf
+        v = self.neu().verlauf()
+        self.assertEqual((v["letzte_pruefung"], v["ergebnis"], v["kanal"], v["kanaele"]),
+                         (iso(), {"art": "aktuell", "version": "1.0.0"}, "stabil", ["stabil"]))
+
+    def test_datei_kaputt_oder_verweis(self):
+        for inhalt in (b"{", b"\xff", b'"x"', b"[" * 100000 + b"]" * 100000, b" " * (O.MAX_ZUSTAND + 1)):
+            with open(self.pfad, "wb") as f:
+                f.write(inhalt)
+            with mock.patch.object(O.log, "warning"):
+                self.assertEqual(self.neu()._z, O.leerer_zustand(), inhalt[:10])
+        ziel = os.path.join(self.zdir, "ziel.json")
+        with open(ziel, "w") as f:
+            f.write('{"kanal": "vorschau"}')
+        os.unlink(self.pfad)
+        os.symlink(ziel, self.pfad)
+        with mock.patch.object(O.log, "warning"):
+            osu = self.neu(profil="dev")
+        self.assertEqual(osu.kanal(), "stabil")                       # dem Verweis nicht gefolgt
+        osu.kanal_setzen("vorschau")
+        self.assertFalse(os.path.islink(self.pfad))                    # ersetzt, nicht hindurch geschrieben
+        with open(ziel) as f:
+            self.assertEqual(f.read(), '{"kanal": "vorschau"}')
+
+    def test_ordner_statt_datei(self):
+        os.mkdir(self.pfad)                                           # der Daemon muss trotzdem starten
+        self.veroeffentlichen(release("1.0.0"))
+        with mock.patch.object(O.log, "warning"), mock.patch.object(O.log, "error") as fehler:
+            osu = self.neu()
+            self.assertEqual(osu._z, O.leerer_zustand())
+            self.assertEqual(osu.pruefen()["ergebnis"], "aktuell")    # Speichern scheitert nur ins Log
+        fehler.assert_called()
+
+    def test_gleicher_fehler_einmal_mit_zaehler(self):
+        for _ in range(3):
+            with self.assertRaises(ApiError):
+                self.osu.pruefen()                                     # kein Repo: 404
+            self.jetzt[0] += 6 * 3600
+        v = self.verlauf()
+        self.assertEqual(len(v), 1)
+        self.assertEqual((v[0]["art"], v[0]["code"], v[0]["mal"], v[0]["zeit"]),
+                         ("fehler", "not_found", 3, iso(ZEIT + 12 * 3600)))
+        self.assertIn("nicht öffentlich", v[0]["meldung"])
+        self.fake.antworten[LISTE] = (403, {"X-RateLimit-Remaining": "0", "Retry-After": "60"}, b"{}")
+        with self.assertRaises(ApiError):
+            self.osu.pruefen()
+        self.assertEqual([e["code"] for e in self.verlauf()], ["not_found", "rate_limited"])
+        self.assertEqual(self.datei()["ergebnis"]["art"], "fehler")
+
+    def test_geladen_mit_changelog(self):
+        self.veroeffentlichen(release("1.1.0"))
+        self.ein.installieren = lambda a, t: {"version": "1.1.0",
+                                              "changelog": {"version": "1.1.0", "punkte": ["Schneller"]}}
+        self.osu.pruefen()
+        self.assertEqual(self.verlauf(), [{"art": "geladen", "zeit": iso(), "version": "1.1.0",
+                                           "changelog": {"version": "1.1.0", "punkte": ["Schneller"]}}])
+        self.assertEqual(self.datei()["ergebnis"], {"art": "wartet", "version": "1.1.0"})
+
+    def test_abgelehnt_und_gemerkt(self):
+        self.veroeffentlichen(release("1.1.0"))
+
+        def ablehnen(args, timeout):
+            raise ApiError(422, "bad_package", "Signatur fehlt, ist ungültig oder stammt von keinem vertrauten Schlüssel")
+        self.ein.installieren = ablehnen
+        with self.assertRaises(ApiError):
+            self.osu.pruefen()
+        v = self.verlauf()
+        self.assertEqual([(e["art"], e.get("version"), e["code"]) for e in v], [("abgelehnt", "1.1.0", "bad_package")])
+        self.assertEqual(self.datei()["verworfen"], [{"version": "1.1.0",
+                                                      "sha256": hashlib.sha256(paket_bytes("1.1.0")).hexdigest(),
+                                                      "signatur": hashlib.sha256(sig_bytes("1.1.0")).hexdigest()}])
+        geladen = self.downloads()
+        erg = self.neu().pruefen()                                     # auch nach einem Neustart des Daemons
+        self.assertEqual((erg["ergebnis"], self.downloads()), ("aktuell", geladen))
+        self.assertIn("v1.1.0: Paket und Signatur wurden schon einmal abgelehnt", erg["uebergangen"][0])
+        neu = release("1.1.0", signatur=sig_bytes("1.1.0", kennung="neu"))  # dasselbe Paket, neue Signatur
+        self.fake.json(LISTE, [neu])
+        self.fake.antworten["/assets/onehumanity-os-1.1.0.zip.minisig"] = (200, {}, sig_bytes("1.1.0", kennung="neu"))
+        self.ein.installieren = lambda a, t: {}
+        self.assertEqual(self.osu.pruefen()["ergebnis"], "wartet")
+        self.assertEqual(self.downloads(), geladen + 2)
+
+    def test_nicht_moeglich_nicht_gemerkt(self):
+        self.veroeffentlichen(release("1.1.0"))
+
+        def nicht_lesbar(args, timeout):            # Fehler der Umgebung, nicht des Pakets: nicht merken
+            raise ApiError(409, "not_possible", "onehumanity-os.zip nicht lesbar: der Daemon muss Downloads mit 0644 "
+                                                "ablegen")
+        self.ein.installieren = nicht_lesbar
+        for _ in range(2):
+            with self.assertRaises(ApiError):
+                self.osu.pruefen()
+        self.assertEqual(self.datei()["verworfen"], [])
+        self.assertEqual(self.downloads(), 4)
+        self.assertEqual([e["art"] for e in self.verlauf()], ["abgelehnt", "abgelehnt"])
+
+    def falsche_signatur(self, signatur):
+        """Release 1.1.0, dessen Signatur etwas anderes sagt (digest passt zu den gelieferten Bytes)."""
+        self.veroeffentlichen(release("1.1.0", signatur=signatur))
+        self.fake.antworten["/assets/onehumanity-os-1.1.0.zip.minisig"] = (200, {}, signatur)
+
+    def test_altes_paket_unter_neuem_tag(self):
+        self.falsche_signatur(sig_bytes("0.9.0"))
+        with self.assertRaises(ApiError) as f:
+            self.osu.pruefen()
+        self.assertEqual((f.exception.status, f.exception.code), (422, "bad_package"))
+        self.assertIn("Die Signatur nennt Version 0.9.0, das Release Version 1.1.0", f.exception.message)
+        self.assertEqual((self.downloads(), self.ein.befehle()), (1, ["update.stand"]))  # nur die Signatur geladen
+        self.assertEqual(os.listdir(self.dl), [])
+        self.assertEqual([(e["art"], e.get("version")) for e in self.verlauf()], [("abgelehnt", "1.1.0")])
+        self.osu.kanal_setzen("stabil")                                # derselbe Kanal: Merkliste bleibt
+        erg = self.osu.pruefen()                                       # gemerkt: nichts mehr geladen
+        self.assertEqual((erg["ergebnis"], self.downloads()), ("aktuell", 1))
+
+    def test_vorschau_als_stabil_veroeffentlicht(self):
+        self.osu = self.neu(profil="dev")
+        self.falsche_signatur(sig_bytes("1.1.0", kanal="vorschau"))
+        with self.assertRaises(ApiError) as f:
+            self.osu.pruefen()
+        self.assertIn("für den Kanal vorschau signiert, eingestellt ist stabil", f.exception.message)
+        self.assertEqual((self.downloads(), self.ein.befehle()), (1, ["update.stand"]))
+        self.assertEqual(len(self.datei()["verworfen"]), 1)
+        self.osu.kanal_setzen("vorschau")                              # anderer Kanal: zählt neu
+        self.assertEqual(self.datei()["verworfen"], [])
+        self.assertEqual(self.osu.pruefen()["ergebnis"], "wartet")
+        self.assertEqual((self.downloads(), self.ein.aufrufe[-1][:2]),
+                         (3, ("update.installieren", {"kanal": "vorschau"})))
+
+    def test_verlauf_mit_dem_dienst(self):
+        self.ein.stand["verlauf"] = [{"art": "wechsel", "von": "0.9.0", "nach": "1.0.0", "zeit": "2025-12-06T01:00:00Z"},
+                                     {"art": "ruecksprung", "von": "1.0.1", "nach": "1.0.0",
+                                      "zeit": "2025-12-06T09:00:00Z"}]
+        with self.assertRaises(ApiError):
+            self.osu.pruefen()                                         # Fehler um 05:46:40
+        v = self.osu.verlauf()
+        self.assertEqual([e["art"] for e in v["verlauf"]], ["wechsel", "fehler", "ruecksprung"])
+        self.assertEqual((v["aktiv"], v["dienst_fehler"], v["ergebnis"]["art"]), ("1.0.0", None, "fehler"))
+
+    def test_verlauf_ohne_dienst(self):
+        with self.assertRaises(ApiError):
+            self.osu.pruefen()
+        alt = self.ein.dienst
+
+        def kaputt(befehl, args=None, timeout=None):
+            raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+        self.ein.dienst = kaputt
+        v = self.osu.verlauf()
+        self.ein.dienst = alt
+        self.assertEqual((v["dienst_fehler"], [e["art"] for e in v["verlauf"]]),
+                         ("Einstellungs-Dienst nicht erreichbar", ["fehler"]))
+        self.assertNotIn("aktiv", v)
+
+    def test_akku(self):
+        self.veroeffentlichen(release("1.1.0"))
+        self.akku[0] = False
+        erg = self.osu.pruefen()
+        self.assertEqual((erg["ergebnis"], erg["version"], erg["grund"], self.downloads()),
+                         ("verschoben", "1.1.0", O.AKKU_GRUND, 0))
+        self.assertEqual(self.datei()["ergebnis"], {"art": "verschoben", "version": "1.1.0", "meldung": O.AKKU_GRUND})
+        self.assertEqual(self.verlauf(), [])
+        self.akku[0] = True
+        self.assertEqual(self.osu.pruefen()["ergebnis"], "wartet")
+
+    def test_akku_nicht_lesbar(self):
+        self.veroeffentlichen(release("1.1.0"))
+
+        def kaputt():
+            raise KeyError("akku")
+        osu = O.OsUpdate(self.gh, self.ein, download=self.dl, darf_laden=kaputt)
+        with mock.patch.object(O.log, "warning"):
+            self.assertEqual(osu.pruefen()["ergebnis"], "wartet")      # im Zweifel laden, wie apt
+
+    def test_kanal_profil_user(self):
+        self.assertEqual(self.osu.kanaele(), ["stabil"])
+        with self.assertRaises(ApiError) as cm:
+            self.osu.kanal_setzen("vorschau")
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "not_possible"))
+        with self.assertRaises(ApiError) as cm:
+            self.osu.kanal_setzen("beta")
+        self.assertEqual(cm.exception.code, "bad_params")
+        dev = self.neu(profil="dev")
+        dev.kanal_setzen("vorschau")
+        self.assertEqual(self.neu(profil="user").kanal(), "stabil")   # gespeichert, gilt aber nur in dev
+        self.assertEqual(self.neu(profil="dev").kanal(), "vorschau")
+
+    def test_kanal_vorschau_im_profil_dev(self):
+        self.veroeffentlichen(release("1.1.0-rc.1", prerelease=True))
+        osu = self.neu(profil="dev")
+        self.assertEqual(osu.pruefen()["ergebnis"], "aktuell")
+        self.assertEqual(osu.kanal_setzen("vorschau"), {"kanal": "vorschau"})
+        erg = osu.pruefen()
+        self.assertEqual((erg["ergebnis"], erg["version"], erg["kanal"]), ("wartet", "1.1.0-rc.1", "vorschau"))
+        self.assertEqual(self.ein.aufrufe[-1][:2], ("update.installieren", {"kanal": "vorschau"}))
+        self.assertEqual(self.datei()["kanal"], "vorschau")
+
+
+class Zeitplan(unittest.TestCase):
+    def test_naechste_runde(self):
+        self.assertEqual(O.naechste_runde("rate_limited", 120), 120)
+        self.assertEqual(O.naechste_runde("rate_limited", 10), O.MIN_WARTEN)
+        self.assertEqual(O.naechste_runde("rate_limited", 10 ** 9), O.TAKT)
+        for code, warten in (("rate_limited", None), ("rate_limited", True), ("rate_limited", "60"),
+                             ("rate_limited", 0), ("github_unreachable", 120), ("busy", None)):
+            self.assertEqual(O.naechste_runde(code, warten), O.TAKT, (code, warten))
+        self.assertEqual((O.START_PAUSE, O.TAKT, O.NACH_VERSCHOBEN), (300, 6 * 3600, 1800))
+
+    def test_runde(self):
+        osu = O.OsUpdate(None, None)
+        with mock.patch.object(osu, "pruefen", return_value={"ergebnis": "aktuell", "version": "1.0.0"}):
+            self.assertEqual(osu.runde(), O.TAKT)
+        with mock.patch.object(osu, "pruefen", return_value={"ergebnis": "verschoben", "version": "1.1.0"}):
+            self.assertEqual(osu.runde(), O.NACH_VERSCHOBEN)     # Akku: bald wieder schauen, nicht erst in 6 h
+        with mock.patch.object(osu, "pruefen", side_effect=ApiError(429, "rate_limited", "Limit", {"warten": 300})), \
+                mock.patch.object(O.log, "warning"):
+            self.assertEqual(osu.runde(), 300)
+        with mock.patch.object(osu, "pruefen", side_effect=RuntimeError("kaputt")), \
+                mock.patch.object(O.log, "exception") as ausnahme:
+            self.assertEqual(osu.runde(), O.TAKT)
+        ausnahme.assert_called_once()
+
+    def test_waechter(self):
+        osu = O.OsUpdate(None, None)
+        runden = []
+        fertig = threading.Event()
+
+        def runde():
+            runden.append(1)
+            fertig.set()
+            return O.TAKT
+        with mock.patch.object(osu, "runde", side_effect=runde):
+            osu.waechter_starten(start_pause=0.01)
+            self.assertTrue(fertig.wait(5))
+            osu.anhalten()
+        self.assertEqual(runden, [1])
 
 
 class Anbindung(Base):
@@ -469,6 +823,21 @@ class Anbindung(Base):
             commands.build(self.core, None, None).call("update.pruefen")
         self.assertEqual((cm.exception.status, cm.exception.code), (501, "not_available"))
         self.assertIn("update.pruefen", server.EINSTELLUNGEN_BEFEHLE)
+
+    def test_kanal_und_verlauf_befehle(self):
+        class Osu:
+            def kanal_setzen(self, kanal):
+                return {"kanal": kanal}
+
+            def verlauf(self):
+                return {"verlauf": [], "kanal": "stabil"}
+        reg = commands.build(self.core, None, None, osupdate=Osu())
+        self.assertEqual(reg.call("update.kanal", {"kanal": "vorschau"})["ergebnis"], {"kanal": "vorschau"})
+        with self.assertRaises(ApiError) as cm:
+            reg.call("update.kanal", {"kanal": "beta"})
+        self.assertEqual(cm.exception.code, "bad_params")
+        self.assertEqual(reg.call("update.verlauf")["ergebnis"], {"verlauf": [], "kanal": "stabil"})
+        self.assertIn("update.kanal", server.EINSTELLUNGEN_BEFEHLE)
 
     def test_eigene_wartezeit_fuer_den_dienst(self):
         ein = object.__new__(E.Einstellungen)

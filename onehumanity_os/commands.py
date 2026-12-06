@@ -349,15 +349,19 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
     reg.register("update.zuruecksetzen", "Merkt die Rückkehr zur vorherigen OS-Version vor; sie wirkt beim nächsten "
                  "Neustart.", [], lambda: ein().dienst("update.zurueck"))
-    reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version und den Verlauf der Wechsel.", [],
-                 lambda: ein().dienst("update.stand"))
 
     def osu():
         if osupdate is None:
             raise ApiError(501, "not_available", "OS-Updates nicht verfügbar")
         return osupdate
+    reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version, Kanal, letzte Prüfung und den "
+                 "Verlauf (Wechsel, geladene Updates, Fehler).", [],
+                 lambda: osupdate.verlauf() if osupdate is not None else ein().dienst("update.stand"))
     reg.register("update.pruefen", "Sucht jetzt nach einer neuen OS-Version (Releases auf GitHub), lädt sie und lässt "
                  "sie prüfen; sie wird beim nächsten Neustart aktiv.", [], lambda: osu().pruefen())
+    reg.register("update.kanal", "Wählt den Kanal für OS-Updates: stabil oder vorschau (Vorschau nur im Profil dev).",
+                 [Param("kanal", "wahl", "Kanal für OS-Updates", werte=["stabil", "vorschau"])],
+                 lambda kanal: osu().kanal_setzen(kanal))
     from .einstellungen import ENERGIE_PROFILE, BILDSCHIRM_AUS_MINUTEN, STROMSPAREN
     reg.register("energieprofil.setzen", "Wählt das Energieprofil (nur wenn das Gerät eines anbietet).",
                  [Param("profil", "wahl", "Energieprofil", werte=[p for p, _ in ENERGIE_PROFILE])],

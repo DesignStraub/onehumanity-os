@@ -369,8 +369,14 @@ def main():
     einstellungen = Einstellungen(core, state_dir, strom_pfade=strom_test and {
         "strom": strom_test, "gehaeuse_pfad": os.path.join(strom_test, "chassis_type")})
     zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
-    from .osupdate import OsUpdate
-    osupdate = OsUpdate(gh, einstellungen)     # Updater U5: Releases prüfen, laden, dem Einstellungs-Dienst geben
+    # Updater U5: Releases prüfen, laden, dem Einstellungs-Dienst geben; im Akkubetrieb unter 30 % nichts laden
+    from . import apt_bedingung
+    from .osupdate import ZUSTAND_DATEI, OsUpdate
+    osupdate = OsUpdate(gh, einstellungen, zustand_pfad=os.path.join(state_dir, ZUSTAND_DATEI),
+                        profil=os.environ.get("ONEHUMANITY_PROFIL", "user"),
+                        darf_laden=lambda: apt_bedingung.darf_laden(einstellungen.geraete.wert()["akku"],
+                                                                    einstellungen.geraete.gehaeuse))
+    osupdate.waechter_starten()                # erste Prüfung nach 5 min, dann alle 6 h
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache

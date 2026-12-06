@@ -8,22 +8,35 @@ Ablauf von update.pruefen (eine Prüfung zur Zeit, sonst 409 busy):
    führende Nullen); Vorabversion nur im Kanal vorschau; die Dateien onehumanity-os-<v>.zip und .minisig
    hochgeladen, Größe in den Grenzen, SHA-256 aus GitHubs digest. Daten von GitHub sind nicht vertrauenswürdig;
    Meldungen nennen sie nur als druckbares ASCII, gekürzt.
-4. Angebot (waehle, reine Funktion): die höchste geprüfte Version, die neuer ist als die aktive und nicht auf der
-   Liste "abgelehnt" steht. Wartet sie (oder eine neuere) schon auf den Neustart, lädt der Daemon nichts.
-5. Laden in den Download-Ordner (one, 0755): erst als .laden-<zufall>, Rechte 0644 (der Dienst ist root ohne
+4. Angebot (waehle, reine Funktion): die höchste geprüfte Version, die neuer ist als die aktive, nicht auf der
+   Liste "abgelehnt" steht und die der Dienst nicht schon einmal abgelehnt hat (gleiches Paket mit gleicher
+   Signatur; eine neu hochgeladene Signatur zählt neu). Wartet sie (oder eine neuere) schon auf den Neustart,
+   lädt der Daemon nichts.
+5. Akku: Im Akkubetrieb unter 30 % (apt_bedingung.darf_laden) lädt er nichts, Ergebnis "verschoben".
+6. Laden in den Download-Ordner (one, 0755): erst als .laden-<zufall>, Rechte 0644 (der Dienst ist root ohne
    CAP_DAC_OVERRIDE und liest nur, was die Rechte erlauben), SHA-256 vergleichen, dann unter die festen Namen
-   umbenennen, die der Dienst erwartet.
-6. update.installieren mit eigener, längerer Wartezeit (ZEIT_DIENST). Ging die Antwort verloren (Zeitlimit) oder
+   umbenennen, die der Dienst erwartet. Zuerst die kleine Signatur: Nennt ihr signierter Kommentar eine andere
+   Version als das Release oder im Kanal stabil den Kanal vorschau, lädt der Daemon das Paket gar nicht erst
+   (vorpruefung_signatur; nur ein Vorfilter, die Signatur prüft allein der Dienst).
+7. update.installieren mit eigener, längerer Wartezeit (ZEIT_DIENST). Ging die Antwort verloren (Zeitlimit) oder
    wartete die Version schon, zählt es als Erfolg, wenn der Dienst die Version danach als wartend nennt. Danach
    kommen die Dateien wieder weg, auch bei einem Fehler.
+
+Zeitplan (waechter_starten): erste Prüfung START_PAUSE nach dem Start, dann alle TAKT; nach einem GitHub-Limit
+erst nach dessen Wartezeit; im Akkubetrieb verschoben: wieder nach NACH_VERSCHOBEN. Fehler erzeugen keinen Hinweis, nur einen Eintrag im Verlauf (gleiche Fehler
+hintereinander: ein Eintrag mit Zähler). Zustand (Kanal, letzte Prüfung, Verlauf, abgelehnte Pakete) in
+os-update.json im Zustandsordner: 0600, atomar, beim Laden geprüft.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
+import stat
 import tempfile
 import threading
+import time
 
 from . import ospaket
 from .apppaket import PaketFehler, sha256_aus_digest
@@ -36,11 +49,26 @@ DOWNLOAD = "/var/lib/onehumanity-os/download"   # gehört one (install.sh); der 
 PAKET_DATEI = "onehumanity-os.zip"              # feste Namen, wie einstellungen_dienst.PAKET_DATEI
 SIGNATUR_DATEI = PAKET_DATEI + ".minisig"
 MAX_SIGNATUR = 4096                             # wie einstellungen_dienst.MAX_SIGNATUR
+SIGNIERT = "trusted comment: "                  # Zeile der .minisig mit dem signierten Kommentar
 ANZAHL = 10                                     # Releases je Prüfung (eine Seite, eine API-Abfrage)
 MAX_ASSETS = 100
 ZEIT_DIENST = 300.0                             # Sekunden für Prüfen und Entpacken im Einstellungs-Dienst
 KANAELE = ospaket.KANAELE
+START_PAUSE = 300.0                             # erste Prüfung 5 Minuten nach dem Start
+TAKT = 6 * 3600.0                               # danach alle 6 Stunden
+MIN_WARTEN = 60.0
+NACH_VERSCHOBEN = 1800.0                        # wegen des Akkus verschoben: in 30 Minuten wieder schauen
+ZUSTAND_DATEI = "os-update.json"
+MAX_ZUSTAND = 512 * 1024
+MAX_VERLAUF = 50
+MAX_VERWORFEN = 10
+MAX_MELDUNG = 300
+VERLAUF_ARTEN = ("geladen", "abgelehnt", "fehler")
+ERGEBNISSE = ("aktuell", "wartet", "verschoben", "fehler")
+AKKU_GRUND = "Akkubetrieb unter 30 %: Das Update wird erst ab 30 % oder am Netzteil geladen"
 _ZEIT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
+_CODE = re.compile(r"[a-z_]{1,40}")
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def _zeigen(text, laenge=40):
@@ -92,9 +120,11 @@ def pruefe_release(rel, kanal):
     return angebot, None
 
 
-def waehle(releases, kanal, aktiv, abgelehnt=()):
+def waehle(releases, kanal, aktiv, abgelehnt=(), verworfen=()):
     """Liste der Releases -> (Angebot oder None, Gründe für übergangene Releases). Reine Funktion.
-    Angebot: die höchste geprüfte Version, neuer als aktiv und nicht auf der Liste abgelehnt."""
+    Angebot: die höchste geprüfte Version, neuer als aktiv, nicht auf der Liste abgelehnt (Versionen, die der
+    Starter verlassen hat) und nicht in verworfen: Paare (SHA-256 des Pakets, SHA-256 der Signatur), die der Dienst
+    abgelehnt hat. Nur das Paar zählt: Dasselbe Paket mit einer neu hochgeladenen Signatur wird neu versucht."""
     if not isinstance(releases, list):
         return None, ["Antwort von GitHub ist keine Liste"]
     beste, gruende = None, []
@@ -106,30 +136,260 @@ def waehle(releases, kanal, aktiv, abgelehnt=()):
             continue
         elif a["version"] in abgelehnt:
             gruende.append("%s wurde schon einmal verlassen und wird nicht wieder installiert" % a["tag"])
+        elif (a["paket"]["sha256"], a["signatur"]["sha256"]) in verworfen:
+            gruende.append("%s: Paket und Signatur wurden schon einmal abgelehnt (gleiche Prüfsummen)" % a["tag"])
         elif beste is None or ospaket.ordnung(a["version"]) > ospaket.ordnung(beste["version"]):
             beste = a
     return beste, gruende
 
 
+def vorpruefung_signatur(daten, version, kanal):
+    """Inhalt der .minisig -> None, wenn ihr signierter Kommentar zum Release und zum Kanal passt, sonst der Grund
+    (reine Funktion). Geprüft wird hier keine Signatur, das macht allein der Einstellungs-Dienst. Der Daemon spart
+    sich nur das Paket, das der Dienst sicher ablehnen würde: ein altes Paket unter neuem Tag (Downgrade), eine
+    Vorschau, die als stabile Version veröffentlicht ist."""
+    try:
+        text = daten.decode("ascii")
+    except (UnicodeDecodeError, AttributeError):
+        return "Signatur ist keine Textdatei von minisign"
+    kommentare = [z[len(SIGNIERT):] for z in text.splitlines() if z.startswith(SIGNIERT)]
+    if len(kommentare) != 1:
+        return "Signatur hat nicht genau einen signierten Kommentar"
+    try:
+        signiert, signiert_kanal = ospaket.lies_kommentar(kommentare[0])
+    except PaketFehler as e:
+        return str(e)
+    if signiert != version:
+        return "Die Signatur nennt Version %s, das Release Version %s" % (signiert, version)
+    if kanal == "stabil" and signiert_kanal != "stabil":
+        return "Version %s ist für den Kanal %s signiert, eingestellt ist stabil" % (version, signiert_kanal)
+    return None
+
+
+def naechste_runde(code, warten=None):
+    """Sekunden bis zur nächsten automatischen Prüfung nach einem Fehler (reine Funktion): nach einem GitHub-Limit
+    dessen Wartezeit (mindestens MIN_WARTEN, höchstens TAKT), sonst der nächste Takt."""
+    if code == "rate_limited" and isinstance(warten, (int, float)) and not isinstance(warten, bool) and warten > 0:
+        return max(MIN_WARTEN, min(float(warten), TAKT))
+    return TAKT
+
+
+# --- Zustand (os-update.json) --------------------------------------------------------------------------------------
+def leerer_zustand():
+    return {"kanal": "stabil", "letzte_pruefung": None, "ergebnis": None, "verlauf": [], "verworfen": []}
+
+
+def _zeit_ok(z):
+    return isinstance(z, str) and _ZEIT.fullmatch(z) is not None
+
+
+def _meldung_ok(m):
+    return isinstance(m, str) and 0 < len(m) <= MAX_MELDUNG and m.isprintable()
+
+
+def pruefe_eintrag(e):
+    """Ein Eintrag des Verlaufs -> geprüfte Kopie oder None (reine Funktion). Unbekannte Felder fallen weg."""
+    if not isinstance(e, dict) or e.get("art") not in VERLAUF_ARTEN or not _zeit_ok(e.get("zeit")):
+        return None
+    aus = {"art": e["art"], "zeit": e["zeit"]}
+    if ospaket.gueltige_version(e.get("version")):
+        aus["version"] = e["version"]
+    if isinstance(e.get("code"), str) and _CODE.fullmatch(e["code"]):
+        aus["code"] = e["code"]
+    if _meldung_ok(e.get("meldung")):
+        aus["meldung"] = e["meldung"]
+    if type(e.get("mal")) is int and 1 < e["mal"] <= 10 ** 6:
+        aus["mal"] = e["mal"]
+    if e.get("changelog") is not None and "version" in aus:
+        try:
+            aus["changelog"] = ospaket.pruefe_changelog(e["changelog"], aus["version"])
+        except PaketFehler:
+            pass
+    return aus
+
+
+def pruefe_zustand(obj):
+    """Gespeicherter Zustand -> geprüfte Kopie (reine Funktion). Ungültige Teile fallen weg, nie das Ganze."""
+    z = leerer_zustand()
+    if not isinstance(obj, dict):
+        return z
+    if obj.get("kanal") in KANAELE:
+        z["kanal"] = obj["kanal"]
+    if _zeit_ok(obj.get("letzte_pruefung")):
+        z["letzte_pruefung"] = obj["letzte_pruefung"]
+    erg = obj.get("ergebnis")
+    if isinstance(erg, dict) and erg.get("art") in ERGEBNISSE:
+        z["ergebnis"] = {"art": erg["art"]}
+        if ospaket.gueltige_version(erg.get("version")):
+            z["ergebnis"]["version"] = erg["version"]
+        if _meldung_ok(erg.get("meldung")):
+            z["ergebnis"]["meldung"] = erg["meldung"]
+    verlauf = obj.get("verlauf") if isinstance(obj.get("verlauf"), list) else []
+    z["verlauf"] = [e for e in (pruefe_eintrag(x) for x in verlauf[-MAX_VERLAUF:]) if e]
+    verworfen = obj.get("verworfen") if isinstance(obj.get("verworfen"), list) else []
+    z["verworfen"] = [{"version": v["version"], "sha256": v["sha256"], "signatur": v["signatur"]}
+                      for v in verworfen[-MAX_VERWORFEN:]
+                      if isinstance(v, dict) and ospaket.gueltige_version(v.get("version"))
+                      and all(isinstance(v.get(k), str) and _SHA256.fullmatch(v[k]) for k in ("sha256", "signatur"))]
+    return z
+
+
 class OsUpdate:
-    """update.pruefen im Daemon: Release suchen, laden, dem Einstellungs-Dienst zum Prüfen geben."""
+    """update.pruefen, update.verlauf und update.kanal im Daemon, dazu die Prüfung im Hintergrund."""
 
-    def __init__(self, github, einstellungen, download=DOWNLOAD, repo=REPO, kanal=None):
+    def __init__(self, github, einstellungen, download=DOWNLOAD, repo=REPO, zustand_pfad=None, profil="user",
+                 darf_laden=None, uhr=time.time):
         self.gh, self.ein, self.download, self.repo = github, einstellungen, download, repo
-        self.kanal = kanal or (lambda: "stabil")       # eingestellter Kanal (Einstellung folgt mit U5b)
-        self._lock = threading.Lock()
+        self.zustand_pfad, self.profil, self.uhr = zustand_pfad, profil, uhr
+        self.darf_laden = darf_laden or (lambda: True)
+        self._lock = threading.Lock()               # eine Prüfung zur Zeit
+        self._zlock = threading.Lock()              # Zustand
+        self._halt = threading.Event()
+        self._z = self._zustand_laden()
 
-    def pruefen(self, kanal=None):
-        """{"ergebnis": "aktuell"|"wartet", "version", "neu" (gerade geladen), "aktiv", "kanal", "uebergangen",
-        bei neu auch "changelog"}. Fehler als ApiError (GitHub: 429 rate_limited, 502 github_*; Dienst: wie
-        update.installieren; 422 bad_package bei falscher Prüfsumme)."""
-        kanal = kanal or self.kanal()
+    # --- Zustand -------------------------------------------------------------------------------------------------
+    def _zustand_laden(self):
+        if not self.zustand_pfad:
+            return leerer_zustand()
+        try:
+            fd = os.open(self.zustand_pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except FileNotFoundError:
+            return leerer_zustand()
+        except OSError as e:
+            log.warning("%s nicht lesbar (%s) – beginnt leer", ZUSTAND_DATEI, e.strerror or e)
+            return leerer_zustand()
+        try:
+            normal = stat.S_ISREG(os.fstat(fd).st_mode)
+        except OSError:
+            normal = False
+        if not normal:                                  # Ordner, FIFO, Gerät: nicht lesen, kein Absturz
+            os.close(fd)
+            log.warning("%s ist keine normale Datei – beginnt leer", ZUSTAND_DATEI)
+            return leerer_zustand()
+        try:
+            with os.fdopen(fd, "rb") as f:
+                roh = f.read(MAX_ZUSTAND + 1)
+        except OSError as e:
+            log.warning("%s nicht lesbar (%s) – beginnt leer", ZUSTAND_DATEI, e.strerror or e)
+            return leerer_zustand()
+        try:
+            if len(roh) > MAX_ZUSTAND:
+                raise ValueError("zu groß")
+            obj = json.loads(roh.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError, RecursionError) as e:
+            log.warning("%s ungültig (%s) – beginnt leer", ZUSTAND_DATEI, e)
+            return leerer_zustand()
+        return pruefe_zustand(obj)
+
+    def _speichern(self):
+        """Zustand atomar schreiben (Aufrufer hält _zlock). Fehler nur ins Log: Prüfen geht trotzdem."""
+        if not self.zustand_pfad:
+            return
+        tmp = self.zustand_pfad + ".tmp"
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(json.dumps(self._z, ensure_ascii=False).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.zustand_pfad)
+        except OSError as e:
+            log.error("%s nicht gespeichert: %s", ZUSTAND_DATEI, e.strerror or e)
+
+    def _jetzt(self):
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.uhr()))
+
+    def _eintragen(self, art, **felder):
+        """Eintrag in den Verlauf (Aufrufer hält _zlock). Derselbe Fehler wie zuletzt: nur Zeit und Zähler."""
+        e = pruefe_eintrag(dict(felder, art=art, zeit=self._jetzt()))
+        v = self._z["verlauf"]
+        if (art == "fehler" and v and v[-1]["art"] == "fehler" and v[-1].get("code") == e.get("code")
+                and v[-1].get("meldung") == e.get("meldung")):
+            e["mal"] = v[-1].get("mal", 1) + 1
+            v[-1] = e
+        else:
+            v.append(e)
+        del v[:-MAX_VERLAUF]
+
+    def _ergebnis(self, art, version=None, meldung=None):
+        """Letzte Prüfung merken (Aufrufer hält _zlock)."""
+        erg = {"art": art}
+        if version:
+            erg["version"] = version
+        if meldung:
+            erg["meldung"] = meldung[:MAX_MELDUNG]
+        self._z["letzte_pruefung"] = self._jetzt()
+        self._z["ergebnis"] = erg
+
+    # --- Kanal ---------------------------------------------------------------------------------------------------
+    def kanaele(self):
+        return list(KANAELE) if self.profil == "dev" else ["stabil"]
+
+    def kanal(self):
+        """Eingestellter Kanal; Vorschau gilt nur im Profil dev (sonst stabil)."""
+        with self._zlock:
+            k = self._z["kanal"]
+        return k if k in self.kanaele() else "stabil"
+
+    def kanal_setzen(self, kanal):
         if kanal not in KANAELE:
             raise ApiError(400, "bad_params", "kanal: stabil oder vorschau")
+        if kanal not in self.kanaele():
+            raise ApiError(409, "not_possible", "Den Kanal Vorschau gibt es nur im Profil dev")
+        with self._zlock:
+            if self._z["kanal"] != kanal:
+                self._z["verworfen"] = []               # im anderen Kanal zählt jedes Paket neu
+            self._z["kanal"] = kanal
+            self._speichern()
+        log.info("OS-Updates: Kanal %s", kanal)
+        return {"kanal": kanal}
+
+    # --- Verlauf -------------------------------------------------------------------------------------------------
+    def verlauf(self):
+        """update.verlauf: Stand des Einstellungs-Dienstes (Versionen, Wechsel des Starters) und der eigene Verlauf,
+        nach Zeit sortiert; dazu Kanal, letzte Prüfung und ihr Ergebnis. Ist der Dienst nicht erreichbar, fehlt
+        sein Teil und dienst_fehler nennt den Grund."""
+        try:
+            stand, fehler = self.ein.dienst("update.stand"), None
+            if not isinstance(stand, dict):
+                stand, fehler = {}, "ungültige Antwort des Einstellungs-Dienstes"
+        except ApiError as e:
+            stand, fehler = {}, e.message
+        with self._zlock:
+            eigen = [dict(e) for e in self._z["verlauf"]]
+            letzte, erg = self._z["letzte_pruefung"], (dict(self._z["ergebnis"]) if self._z["ergebnis"] else None)
+        dienst = [e for e in stand.get("verlauf") or () if isinstance(e, dict)]
+        alle = sorted(dienst + eigen, key=lambda e: e.get("zeit") or "")[-MAX_VERLAUF:]
+        return dict(stand, verlauf=alle, kanal=self.kanal(), kanaele=self.kanaele(), letzte_pruefung=letzte,
+                    ergebnis=erg, dienst_fehler=fehler)
+
+    # --- Prüfen --------------------------------------------------------------------------------------------------
+    def pruefen(self, kanal=None):
+        """{"ergebnis": "aktuell"|"wartet"|"verschoben", "version", "neu" (gerade geladen), "aktiv", "kanal",
+        "uebergangen", bei neu auch "changelog", bei verschoben "grund"}. Fehler als ApiError (GitHub: 429
+        rate_limited, 502 github_*; Dienst: wie update.installieren; 422 bad_package bei falscher Prüfsumme); jeder
+        Fehler steht auch im Verlauf."""
+        if kanal is not None and kanal not in KANAELE:
+            raise ApiError(400, "bad_params", "kanal: stabil oder vorschau")
+        kanal = kanal or self.kanal()
         if not self._lock.acquire(blocking=False):
             raise ApiError(409, "busy", "Es läuft schon eine Update-Prüfung – bitte warten")
         try:
-            return self._pruefen(kanal)
+            try:
+                erg = self._pruefen(kanal)
+            except ApiError as e:
+                with self._zlock:
+                    if not getattr(e, "eingetragen", False):
+                        self._eintragen("fehler", code=e.code, meldung=e.message[:MAX_MELDUNG])
+                    self._ergebnis("fehler", meldung=e.message)
+                    self._speichern()
+                raise
+            with self._zlock:
+                if erg["neu"]:
+                    self._eintragen("geladen", version=erg["version"], changelog=erg.get("changelog"))
+                self._ergebnis(erg["ergebnis"], erg["version"], erg.get("grund"))
+                self._speichern()
+            return erg
         finally:
             self._lock.release()
 
@@ -138,6 +398,13 @@ class OsUpdate:
         if not isinstance(stand, dict) or not ospaket.gueltige_version(stand.get("aktiv")):
             raise ApiError(502, "bad_service_reply", "Einstellungs-Dienst nennt keine aktive Version")
         return stand
+
+    def _darf_laden(self):
+        try:
+            return bool(self.darf_laden())
+        except Exception as e:  # noqa: BLE001 – im Zweifel laden, wie apt (apt_bedingung)
+            log.warning("Akku nicht lesbar (%s): OS-Update wird trotzdem geladen", e.__class__.__name__)
+            return True
 
     def _pruefen(self, kanal):
         stand = self._stand()
@@ -148,7 +415,9 @@ class OsUpdate:
         if releases is None:
             raise ApiError(404, "not_found", "Keine Releases gefunden: Das Repo %s/%s fehlt oder ist nicht "
                                              "öffentlich" % self.repo)
-        angebot, gruende = waehle(releases, kanal, aktiv, abgelehnt)
+        with self._zlock:
+            verworfen = {(v["sha256"], v["signatur"]) for v in self._z["verworfen"]}
+        angebot, gruende = waehle(releases, kanal, aktiv, abgelehnt, verworfen)
         for g in gruende:
             log.info("OS-Release übergangen: %s", g)
         erg = {"aktiv": aktiv, "kanal": kanal, "uebergangen": gruende[:ANZAHL], "neu": False}
@@ -156,6 +425,9 @@ class OsUpdate:
             return dict(erg, ergebnis="wartet", version=wartend)
         if angebot is None:
             return dict(erg, ergebnis="aktuell", version=aktiv)
+        if not self._darf_laden():
+            log.info("OS-Version %s gefunden, %s", angebot["version"], AKKU_GRUND)
+            return dict(erg, ergebnis="verschoben", version=angebot["version"], grund=AKKU_GRUND)
         changelog = self._laden_und_installieren(angebot, kanal)
         log.info("OS-Version %s geladen und geprüft, wartet auf den Neustart", angebot["version"])
         return dict(erg, ergebnis="wartet", version=angebot["version"], neu=True, changelog=changelog)
@@ -164,17 +436,45 @@ class OsUpdate:
         """Lädt Paket und Signatur, ruft update.installieren; gibt den Changelog zurück (oder None)."""
         self._leeren()
         try:
+            self._laden(a["tag"], a["signatur"], SIGNATUR_DATEI)          # zuerst die kleine Signatur
+            grund = vorpruefung_signatur(self._signatur_lesen(), a["version"], kanal)
+            if grund:
+                e = ApiError(422, "bad_package", grund)
+                self._abgelehnt(a, e)
+                raise e
             self._laden(a["tag"], a["paket"], PAKET_DATEI)
-            self._laden(a["tag"], a["signatur"], SIGNATUR_DATEI)
             try:
                 erg = self.ein.dienst("update.installieren", {"kanal": kanal}, timeout=ZEIT_DIENST)
-            except ApiError:
+            except ApiError as e:
                 if self._wartet(a["version"]):     # Antwort verloren (Zeitlimit) oder wartete schon
                     return None
+                if e.code in ("bad_package", "not_possible"):
+                    self._abgelehnt(a, e)
                 raise
             return erg.get("changelog") if isinstance(erg, dict) else None
         finally:
             self._leeren()
+
+    def _abgelehnt(self, a, e):
+        """Der Dienst (oder die Vorprüfung der Signatur) hat das Paket abgelehnt: in den Verlauf; bei bad_package
+        (Signatur, Inhalt, Version oder Kanal im Kommentar) Paket und Signatur merken, damit sie nicht bei jeder
+        Prüfung neu geladen werden. Ein neu hochgeladenes Paket oder eine neue Signatur (andere SHA-256) zählt neu,
+        ebenso alles nach einem Wechsel des Kanals."""
+        with self._zlock:
+            self._eintragen("abgelehnt", version=a["version"], code=e.code, meldung=e.message[:MAX_MELDUNG])
+            if e.code == "bad_package":
+                self._z["verworfen"].append({"version": a["version"], "sha256": a["paket"]["sha256"],
+                                             "signatur": a["signatur"]["sha256"]})
+                del self._z["verworfen"][:-MAX_VERWORFEN]
+        e.eingetragen = True
+
+    def _signatur_lesen(self):
+        try:
+            fd = os.open(os.path.join(self.download, SIGNATUR_DATEI), os.O_RDONLY | os.O_NOFOLLOW)
+            with os.fdopen(fd, "rb") as f:
+                return f.read(MAX_SIGNATUR + 1)
+        except OSError as e:
+            raise ApiError(500, "failed", "Signatur nicht lesbar: %s" % (e.strerror or e))
 
     def _wartet(self, version):
         try:
@@ -216,3 +516,28 @@ class OsUpdate:
                     os.unlink(os.path.join(self.download, n))
                 except OSError as e:
                     log.warning("Download-Ordner: %s nicht gelöscht (%s)", n, e.strerror or e)
+
+    # --- Zeitplan ------------------------------------------------------------------------------------------------
+    def runde(self):
+        """Eine automatische Prüfung; gibt die Sekunden bis zur nächsten zurück. Wirft nie."""
+        try:
+            erg = self.pruefen()
+            log.info("OS-Update-Prüfung: %s (%s)", erg["ergebnis"], erg["version"])
+            return NACH_VERSCHOBEN if erg["ergebnis"] == "verschoben" else TAKT
+        except ApiError as e:
+            log.warning("OS-Update-Prüfung: %s (%s)", e.message, e.code)
+            return naechste_runde(e.code, e.extra.get("warten"))
+        except Exception:                               # der Zeitplan darf nicht stehen bleiben
+            log.exception("OS-Update-Prüfung")
+            return TAKT
+
+    def waechter_starten(self, start_pause=START_PAUSE):
+        def lauf():
+            warten = start_pause
+            while not self._halt.wait(warten):
+                warten = self.runde()
+        log.info("OS-Updates: erste Prüfung in %d s, danach alle %d h", start_pause, TAKT // 3600)
+        threading.Thread(target=lauf, name="os-updates", daemon=True).start()
+
+    def anhalten(self):
+        self._halt.set()
