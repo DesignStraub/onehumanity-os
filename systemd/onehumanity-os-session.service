@@ -2,6 +2,10 @@
 Description=One Humanity OS Sitzung auf tty1 (Sway + Daemon, ohne Login-Manager)
 # Belegt tty1 statt der Anmeldeaufforderung.
 Conflicts=getty@tty1.service onehumanity-os-headless.service plymouth-quit.service
+# Erst starten, wenn der Test-Dienst ohne Bildschirm ganz beendet ist (Befund vom 6.12.): Beide nutzen
+# RuntimeDirectory=onehumanity-os, und systemd löscht den Ordner, sobald der andere endet. Ohne diese Ordnung schrieb
+# der Daemon sway.conf in einen Ordner, der eine Sekunde später weg war. Gilt auch umgekehrt: Stoppen kommt vor Starten.
+After=onehumanity-os-headless.service
 After=systemd-user-sessions.service getty@tty1.service seatd.service nftables.service plymouth-quit.service plymouth-start.service
 # Updater U3: nach dem Einstellungs-Dienst starten, damit er beim Herunterfahren erst nach der Sitzung endet. Beim
 # Beenden meldet ihm der Daemon noch ein sauberes Ende (update.sauber); sonst zählte der Starter den Start.
