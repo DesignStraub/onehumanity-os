@@ -32,7 +32,9 @@ from urllib.parse import urlencode
 
 sys.dont_write_bytecode = True     # ospaket wird aus dem Versionsordner geladen: dort entsteht kein __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import SERVICE, STATE_DIR, check, finish, info, restart_service, sh, shell_windows  # noqa: E402
+from lib import (SERVICE, STATE_DIR, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
+                 shell_windows, tiles, wait_until)
+from test_s1 import api, token  # noqa: E402
 from test_a3 import DROPIN_DIR, UNIT, befehl, dropin, server_starten, steuer  # noqa: E402
 from test_u3 import (DATEIEN, EINST, LIB, SESSION, ZUSTAND, aktuell, cwd, geraetestart, lies, schreibe,  # noqa: E402
                      setze_aktuell)
@@ -210,6 +212,41 @@ def akku(w, t, vorab):
     return ok, erg
 
 
+def einstellungen_zu():
+    for tid, t in tiles().items():
+        if t.get("art") == "einstellungen":
+            ctl("close", tid)
+
+
+def einstellungen_bild(name):
+    """Einstellungen › Updates öffnen (oder neu zeigen: lädt den Stand frisch), dann ein Screenshot."""
+    rc, _r = ctl("befehl", "einstellungen.oeffnen", "bereich=updates")
+    tok = wait_until(lambda: token("einstellungen"), 15)
+    time.sleep(3)                                   # Seite lädt update.verlauf und zeichnet
+    screenshot(name)
+    return rc, tok
+
+
+def einstellungen_pruefen(t):
+    """U5c: Die Einstellungs-Kachel (Rolle einstellungen) startet „Jetzt prüfen“ im Hintergrund und liest den
+    Stand mit update.verlauf, bis die Prüfung fertig ist."""
+    rc, tok = einstellungen_bild("u5c-0-updates-offen")
+    vorher_dl = downloads()
+    st, r = api("POST", "/api/befehle/update.pruefen", tok, {"hintergrund": "ja"}) if tok else (None, None)
+    check("Einstellungen › Updates: „Jetzt prüfen“ mit der Rolle einstellungen startet im Hintergrund",
+          rc == 0 and st == 200 and ((r or {}).get("ergebnis") or {}).get("gestartet") is True, (rc, st, r))
+
+    def fertig():
+        s, v = api("POST", "/api/befehle/update.verlauf", tok, {})
+        e = (v or {}).get("ergebnis") or {}
+        return e if s == 200 and e.get("prueft") is False else None
+    erg = wait_until(fertig, 30) if st == 200 else None
+    check("update.verlauf (Rolle einstellungen): Prüfung fertig, %s wartet, kein Download" % t,
+          erg and (erg.get("ergebnis") or {}).get("art") == "wartet" and erg.get("wartend") == t
+          and downloads() == vorher_dl, erg)
+    einstellungen_bild("u5c-1-updates-wartet")
+
+
 def gueltig(t, v, vorab, vorher, ok, erg):
     check("am Netzteil: %s geladen, geprüft und nach eingang/ entpackt (Marke wartend), versionen/ unverändert" % t,
           ok and erg.get("ergebnis") == "wartet" and erg.get("version") == t and erg.get("neu") is True
@@ -223,6 +260,8 @@ def gueltig(t, v, vorab, vorher, ok, erg):
     e = eigene("geladen")
     check("Verlauf: Eintrag „geladen“ für %s mit Changelog" % t,
           len(e) == 1 and e[0].get("version") == t and (e[0].get("changelog") or {}).get("punkte") == punkte, e)
+    einstellungen_pruefen(t)
+    einstellungen_zu()
     vorher_dl = downloads()
     ok, erg = befehl("update.pruefen")
     check("noch einmal: wartet (%s), kein zweiter Download" % t,
@@ -257,6 +296,8 @@ def vorschau(t, vorab):
           ok2 and vl.get("kanal") == "stabil" and ("wechsel", t) in arten and ("geladen", t) in arten
           and ("geladen", vorab) in arten and zeiten == sorted(zeiten) and vl.get("aktiv") == t
           and vl.get("wartend") == vorab, arten)
+    einstellungen_bild("u5c-2-updates-verlauf")
+    einstellungen_zu()
 
 
 def main():

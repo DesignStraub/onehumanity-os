@@ -100,6 +100,27 @@
     "info.kernel": "Kernel", "info.laufzeit": "Läuft seit", "info.updates": "Updates",
     "info.auto": "Sicherheitsupdates automatisch", "info.auto_aus": "Automatische Updates aus",
     "info.zuletzt": "zuletzt {d}",
+    "bereich.updates": "Updates",
+    "updates.text": "Neue Versionen kommen von selbst und werden beim nächsten Neustart aktiv",
+    "updates.version": "Version", "updates.version_vorschau": "{v} · Kanal Vorschau",
+    "updates.pruefung": "Letzte Prüfung", "updates.pruefen": "Jetzt prüfen", "updates.prueft": "Sucht nach Updates …",
+    "updates.nie": "Noch nicht geprüft", "updates.e.aktuell": "Aktuell", "updates.e.wartet": "Version {v} ist bereit",
+    "updates.e.verschoben": "Version {v} gefunden – lädt am Netzteil oder ab 30 % Akku", "updates.e.fehler": "Fehler",
+    "updates.neustart_noetig": "Neustart nötig", "updates.neustart": "Jetzt neu starten",
+    "updates.wird_aktiv": "Danach läuft Version {v}", "updates.zurueck_zu": "Danach läuft wieder Version {v}",
+    "updates.st_neustart": "Neustart",
+    "updates.debian": "Debian-Pakete",
+    "updates.kanal": "Kanal", "updates.kanal_text": "Vorschau bekommt neue Versionen früher (nur im Profil dev)",
+    "updates.k.stabil": "Stabil", "updates.k.vorschau": "Vorschau",
+    "updates.vorherige": "Vorherige Version", "updates.vorherige_text": "{v} – wirkt beim nächsten Neustart",
+    "updates.zurueck": "Zurück", "updates.wirklich_zurueck": "Wirklich zurück?",
+    "updates.verlauf": "Verlauf", "updates.verlauf_leer": "Noch keine Einträge",
+    "updates.v.wechsel": "Auf Version {v} gewechselt", "updates.v.von": "vorher {v}",
+    "updates.v.zurueck": "Zurück auf Version {v}", "updates.v.verworfen": "Wartende Version {v} verworfen",
+    "updates.v.ruecksprung": "Zurück auf Version {v}", "updates.v.startete_nicht": "Version {v} startete nicht richtig",
+    "updates.v.unmoeglich": "Version {v} startete nicht richtig, eine vorherige gibt es nicht",
+    "updates.v.geladen": "Version {v} geladen", "updates.v.abgelehnt": "Version {v} abgelehnt",
+    "updates.v.fehler": "Prüfung fehlgeschlagen", "updates.v.fehler_mal": "Prüfung {n}-mal fehlgeschlagen",
     "dienst.fehlt": "{meldung} – Ton, Helligkeit, WLAN, Bluetooth, Zeit und Energie gehen gerade nicht.",
     "dienst.nicht_erreichbar": "Einstellungs-Dienst nicht erreichbar", "verbindung": "Verbindung: {fehler}",
   }, {
@@ -191,6 +212,28 @@
     "info.kernel": "Kernel", "info.laufzeit": "Running for", "info.updates": "Updates",
     "info.auto": "Security updates automatic", "info.auto_aus": "Automatic updates off",
     "info.zuletzt": "last {d}",
+    "bereich.updates": "Updates",
+    "updates.text": "New versions arrive on their own and take effect at the next restart",
+    "updates.version": "Version", "updates.version_vorschau": "{v} · Preview channel",
+    "updates.pruefung": "Last check", "updates.pruefen": "Check now", "updates.prueft": "Checking for updates …",
+    "updates.nie": "Not checked yet", "updates.e.aktuell": "Up to date", "updates.e.wartet": "Version {v} is ready",
+    "updates.e.verschoben": "Version {v} found – downloads on mains power or above 30 % battery",
+    "updates.e.fehler": "Error",
+    "updates.neustart_noetig": "Restart required", "updates.neustart": "Restart now",
+    "updates.wird_aktiv": "Version {v} runs afterwards", "updates.zurueck_zu": "Version {v} runs again afterwards",
+    "updates.st_neustart": "Restart",
+    "updates.debian": "Debian packages",
+    "updates.kanal": "Channel", "updates.kanal_text": "Preview gets new versions earlier (dev profile only)",
+    "updates.k.stabil": "Stable", "updates.k.vorschau": "Preview",
+    "updates.vorherige": "Previous version", "updates.vorherige_text": "{v} – takes effect at the next restart",
+    "updates.zurueck": "Go back", "updates.wirklich_zurueck": "Really go back?",
+    "updates.verlauf": "History", "updates.verlauf_leer": "No entries yet",
+    "updates.v.wechsel": "Switched to version {v}", "updates.v.von": "previously {v}",
+    "updates.v.zurueck": "Back to version {v}", "updates.v.verworfen": "Discarded waiting version {v}",
+    "updates.v.ruecksprung": "Back to version {v}", "updates.v.startete_nicht": "Version {v} did not start properly",
+    "updates.v.unmoeglich": "Version {v} did not start properly, there is no previous version",
+    "updates.v.geladen": "Version {v} downloaded", "updates.v.abgelehnt": "Version {v} rejected",
+    "updates.v.fehler": "Check failed", "updates.v.fehler_mal": "Check failed {n} times",
     "dienst.fehlt": "{meldung} – sound, brightness, Wi-Fi, Bluetooth, time and power are unavailable right now.",
     "dienst.nicht_erreichbar": "Settings service unreachable", "verbindung": "Connection: {fehler}",
     // Namen aus dem Daemon (Farben, Tastaturen) – auf Deutsch geliefert
@@ -222,7 +265,9 @@
       "power battery restart shut down screen off dim mode saver saving performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
-    info: "info system gerät speicher kernel version updates about device memory storage",
+    updates: "updates update aktualisierung aktualisieren version neustart kanal vorschau verlauf zurück " +
+      "upgrade restart channel preview history rollback",
+    info: "info system gerät speicher kernel version about device memory storage",
   };
   const BEREICHE = Object.keys(STICHWORTE);
 
@@ -279,6 +324,7 @@
     });
     $("inhalt").scrollTop = 0;
     if (n === "sperre") bilderLaden(true);
+    if (n === "updates") updatesLaden();
     if (fokus) {
       const h = $("b-" + n).querySelector("h1");
       if (h) { h.tabIndex = -1; h.focus(); }
@@ -923,7 +969,10 @@
   });
   $("cache-leeren").addEventListener("click", () => {
     tun(() => befehl("cache.leeren"),
-        (r) => (r && r.beim_schliessen ? T("cache.geleert_spaeter", { n: r.beim_schliessen }) : T("cache.geleert")));
+        (r) => {
+          const n = ((r && r.ergebnis) || {}).beim_schliessen;
+          return n ? T("cache.geleert_spaeter", { n: n }) : T("cache.geleert");
+        });
   });
 
   // --- Über dieses Gerät ---------------------------------------------------------------------
@@ -959,6 +1008,95 @@
     $("info-kurz").textContent = i.basis || "";
   }
 
+  // --- Updates (Updater U5c) ----------------------------------------------------------------
+  // Stand aus update.verlauf: beim Start, beim Öffnen des Bereichs, nach jeder Aktion und alle 10 s, solange er
+  // offen ist; während einer Prüfung (prueft) alle 1,5 s. „Jetzt prüfen“ startet die Prüfung im Hintergrund,
+  // denn Laden und Prüfen können Minuten dauern. Alles als Text, auch Meldungen und Changelogs aus dem Daemon.
+  let upd = null;
+  let updTimer = 0;
+  function datumZeit(iso) {
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? "" : d.toLocaleString(window.Texte.locale(),
+      { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  }
+  async function updatesLaden() {
+    clearTimeout(updTimer);
+    try {
+      upd = (await befehl("update.verlauf")).ergebnis || {};
+    } catch (e) {
+      upd = upd || {};
+    }
+    renderUpdates();
+    if (upd.prueft && aktiv === "updates") updTimer = setTimeout(updatesLaden, 1500);
+  }
+  async function updTun(f) {
+    try {
+      await f();
+    } catch (e) {
+      melden(e.message);
+    }
+    await updatesLaden();
+  }
+  function pruefungText(u) {
+    if (u.prueft) return T("updates.prueft");
+    if (!u.letzte_pruefung) return T("updates.nie");
+    const e = u.ergebnis || {};
+    const was = e.art === "aktuell" ? T("updates.e.aktuell")
+      : e.art === "wartet" ? T("updates.e.wartet", { v: e.version || "" })
+      : e.art === "verschoben" ? T("updates.e.verschoben", { v: e.version || "" })
+      : e.art === "fehler" ? (e.meldung || T("updates.e.fehler")) : "";
+    return datumZeit(u.letzte_pruefung) + (was ? " · " + was : "");
+  }
+  function verlaufText(e) {
+    const vorher = e.von ? T("updates.v.von", { v: e.von }) : "";
+    switch (e.art) {
+      case "wechsel": return { titel: T("updates.v.wechsel", { v: e.nach }), detail: vorher };
+      case "zurueck": return { titel: T("updates.v.zurueck", { v: e.nach }), detail: vorher };
+      case "verworfen": return { titel: T("updates.v.verworfen", { v: e.version }) };
+      case "ruecksprung": return { titel: T("updates.v.ruecksprung", { v: e.nach }), detail: T("updates.v.startete_nicht", { v: e.von }) };
+      case "ruecksprung_unmoeglich": return { titel: T("updates.v.unmoeglich", { v: e.version }) };
+      case "geladen": return { titel: T("updates.v.geladen", { v: e.version }), detail: ((e.changelog || {}).punkte || []).join(" · ") };
+      case "abgelehnt": return { titel: T("updates.v.abgelehnt", { v: e.version }), detail: e.meldung || "" };
+      case "fehler": return { titel: e.mal ? T("updates.v.fehler_mal", { n: e.mal }) : T("updates.v.fehler"), detail: e.meldung || "" };
+      default: return null;
+    }
+  }
+  function renderUpdates() {
+    const u = upd || {};
+    const neustart = u.zurueck_vorgemerkt && u.vorherige ? T("updates.zurueck_zu", { v: u.vorherige })
+      : u.wartend ? T("updates.wird_aktiv", { v: u.wartend }) : "";
+    $("st-updates").textContent = neustart ? T("updates.st_neustart") : "";
+    $("upd-version").textContent = !u.aktiv ? "–" : u.kanal === "vorschau" ? T("updates.version_vorschau", { v: u.aktiv }) : u.aktiv;
+    $("upd-pruefung").textContent = pruefungText(u);
+    $("upd-pruefen").disabled = !!u.prueft || !u.kanaele;     // ohne kanaele: keine OS-Updates im Daemon
+    $("upd-z-neustart").hidden = !neustart;
+    $("upd-neustart-text").textContent = neustart;
+    const up = ((zustand || {}).system || {}).updates || {};
+    $("upd-debian").textContent = (up.automatisch ? T("info.auto") : T("info.auto_aus")) +
+      (up.zuletzt ? " · " + T("info.zuletzt", { d: new Date(up.zuletzt * 1000).toLocaleDateString(window.Texte.locale()) }) : "");
+    const kanaele = u.kanaele || [];
+    $("upd-z-kanal").hidden = kanaele.length < 2;
+    if (kanaele.length >= 2) {
+      knopfgruppe("upd-kanal", kanaele.map((k) => ({ wert: k, titel: T("updates.k." + k) })), u.kanal, textknopf,
+        (e) => updTun(() => befehl("update.kanal", { kanal: e.wert })));
+    }
+    $("upd-z-zurueck").hidden = !u.vorherige || !!u.zurueck_vorgemerkt;
+    $("upd-vorherige").textContent = u.vorherige ? T("updates.vorherige_text", { v: u.vorherige }) : "";
+    const ul = $("upd-verlauf");
+    ul.replaceChildren();
+    (u.verlauf || []).slice().reverse().forEach((e) => {
+      const t = verlaufText(e);
+      if (!t) return;
+      const text = el("div", { className: "z-text" }, [el("div", { className: "t" }, [t.titel])]);
+      if (t.detail) text.appendChild(el("div", { className: "d" }, [t.detail]));
+      ul.appendChild(el("li", {}, [text, el("span", { className: "s" }, [datumZeit(e.zeit)])]));
+    });
+    $("upd-verlauf-leer").hidden = ul.children.length > 0;
+  }
+  $("upd-pruefen").addEventListener("click", () => updTun(() => befehl("update.pruefen", { hintergrund: "ja" })));
+  zweiSchritte($("upd-neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
+  zweiSchritte($("upd-zurueck"), "updates.wirklich_zurueck", () => updTun(() => befehl("update.zuruecksetzen")));
+
   // --- Ganze Seite -------------------------------------------------------------------------
   function render() {
     const z = zustand;
@@ -980,6 +1118,7 @@
     renderSprache(z);
     renderSuche(z);
     renderCache(z);
+    renderUpdates();
     renderInfo(z);
   }
 
@@ -987,12 +1126,14 @@
     try {
       zustand = await api("GET", "/api/einstellungen");
       render();
+      if (aktiv === "updates") updatesLaden();
     } catch (e) {
       melden(T("verbindung", { fehler: e.message }));
     }
   }
 
   laden();
+  updatesLaden();
   bereichSchleife();
   // Gerätewerte können sich außerhalb ändern (Tasten am Gerät, Leiste): alle 10 s nachsehen, nur wenn sichtbar
   setInterval(() => { if (!document.hidden) laden(); }, 10000);

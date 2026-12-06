@@ -66,6 +66,7 @@ MAX_MELDUNG = 300
 VERLAUF_ARTEN = ("geladen", "abgelehnt", "fehler")
 ERGEBNISSE = ("aktuell", "wartet", "verschoben", "fehler")
 AKKU_GRUND = "Akkubetrieb unter 30 %: Das Update wird erst ab 30 % oder am Netzteil geladen"
+BESCHAEFTIGT = "Es läuft schon eine Update-Prüfung – bitte warten"
 _ZEIT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 _CODE = re.compile(r"[a-z_]{1,40}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -361,7 +362,7 @@ class OsUpdate:
         dienst = [e for e in stand.get("verlauf") or () if isinstance(e, dict)]
         alle = sorted(dienst + eigen, key=lambda e: e.get("zeit") or "")[-MAX_VERLAUF:]
         return dict(stand, verlauf=alle, kanal=self.kanal(), kanaele=self.kanaele(), letzte_pruefung=letzte,
-                    ergebnis=erg, dienst_fehler=fehler)
+                    ergebnis=erg, dienst_fehler=fehler, prueft=self._lock.locked())
 
     # --- Prüfen --------------------------------------------------------------------------------------------------
     def pruefen(self, kanal=None):
@@ -373,25 +374,60 @@ class OsUpdate:
             raise ApiError(400, "bad_params", "kanal: stabil oder vorschau")
         kanal = kanal or self.kanal()
         if not self._lock.acquire(blocking=False):
-            raise ApiError(409, "busy", "Es läuft schon eine Update-Prüfung – bitte warten")
+            raise ApiError(409, "busy", BESCHAEFTIGT)
         try:
-            try:
-                erg = self._pruefen(kanal)
-            except ApiError as e:
-                with self._zlock:
-                    if not getattr(e, "eingetragen", False):
-                        self._eintragen("fehler", code=e.code, meldung=e.message[:MAX_MELDUNG])
-                    self._ergebnis("fehler", meldung=e.message)
-                    self._speichern()
-                raise
-            with self._zlock:
-                if erg["neu"]:
-                    self._eintragen("geladen", version=erg["version"], changelog=erg.get("changelog"))
-                self._ergebnis(erg["ergebnis"], erg["version"], erg.get("grund"))
-                self._speichern()
-            return erg
+            return self._pruefen_gesperrt(kanal)
         finally:
             self._lock.release()
+
+    def pruefen_starten(self):
+        """update.pruefen hintergrund=ja (Einstellungs-Kachel): startet die Prüfung und kehrt sofort zurück; den
+        Stand zeigt update.verlauf (prueft, letzte_pruefung, ergebnis). Laden und Prüfen können Minuten dauern."""
+        kanal = self.kanal()
+        if not self._lock.acquire(blocking=False):
+            raise ApiError(409, "busy", BESCHAEFTIGT)
+
+        def lauf():
+            try:
+                erg = self._pruefen_gesperrt(kanal)
+                log.info("OS-Update-Prüfung: %s (%s)", erg["ergebnis"], erg["version"])
+            except ApiError as e:
+                log.warning("OS-Update-Prüfung: %s (%s)", e.message, e.code)
+            except Exception:                           # steht schon im Verlauf; der Thread wirft nichts weiter
+                log.exception("OS-Update-Prüfung")
+            finally:
+                self._lock.release()
+        try:
+            threading.Thread(target=lauf, name="os-update-pruefen", daemon=True).start()
+        except BaseException:
+            self._lock.release()
+            raise
+        return {"gestartet": True, "kanal": kanal}
+
+    def _pruefen_gesperrt(self, kanal):
+        """Eine Prüfung (Aufrufer hält _lock); Ergebnis und Fehler kommen in den Zustand."""
+        try:
+            erg = self._pruefen(kanal)
+        except ApiError as e:
+            with self._zlock:
+                if not getattr(e, "eingetragen", False):
+                    self._eintragen("fehler", code=e.code, meldung=e.message[:MAX_MELDUNG])
+                self._ergebnis("fehler", meldung=e.message)
+                self._speichern()
+            raise
+        except Exception as e:                          # unerwartet: trotzdem im Verlauf, dann weiter nach oben
+            meldung = "Interner Fehler (%s)" % e.__class__.__name__
+            with self._zlock:
+                self._eintragen("fehler", code="failed", meldung=meldung)
+                self._ergebnis("fehler", meldung=meldung)
+                self._speichern()
+            raise
+        with self._zlock:
+            if erg["neu"]:
+                self._eintragen("geladen", version=erg["version"], changelog=erg.get("changelog"))
+            self._ergebnis(erg["ergebnis"], erg["version"], erg.get("grund"))
+            self._speichern()
+        return erg
 
     def _stand(self):
         stand = self.ein.dienst("update.stand")

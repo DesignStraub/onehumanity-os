@@ -5,6 +5,7 @@ import shutil
 import stat
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -696,6 +697,50 @@ class MitZustand(Pruefen):
         self.assertEqual((self.downloads(), self.ein.aufrufe[-1][:2]),
                          (3, ("update.installieren", {"kanal": "vorschau"})))
 
+    def fertig(self):
+        for _ in range(200):
+            if not self.osu.verlauf()["prueft"]:
+                return True
+            time.sleep(0.025)
+        return False
+
+    def test_im_hintergrund(self):
+        self.veroeffentlichen(release("1.1.0"))
+        drin, weiter = threading.Event(), threading.Event()
+        echt = self.ein.installieren
+
+        def langsam(args, timeout):
+            drin.set()
+            weiter.wait(5)
+            return echt(args, timeout)
+        self.ein.installieren = langsam
+        self.assertEqual(self.osu.pruefen_starten(), {"gestartet": True, "kanal": "stabil"})
+        self.assertTrue(drin.wait(5))
+        self.assertTrue(self.osu.verlauf()["prueft"])
+        for f in (self.osu.pruefen_starten, self.osu.pruefen):          # eine Prüfung zur Zeit
+            with self.assertRaises(ApiError) as cm:
+                f()
+            self.assertEqual(cm.exception.code, "busy")
+        weiter.set()
+        self.assertTrue(self.fertig())
+        v = self.osu.verlauf()
+        self.assertEqual((v["ergebnis"]["art"], v["ergebnis"]["version"], [e["art"] for e in v["verlauf"]]),
+                         ("wartet", "1.1.0", ["geladen"]))
+
+    def test_im_hintergrund_fehler(self):
+        with mock.patch.object(O.log, "warning") as warnung:
+            self.osu.pruefen_starten()                                 # kein Release: 404
+            self.assertTrue(self.fertig())
+        warnung.assert_called()
+        self.assertEqual(self.osu.verlauf()["ergebnis"]["art"], "fehler")
+        with mock.patch.object(self.osu, "_pruefen", side_effect=RuntimeError("kaputt")), \
+                mock.patch.object(O.log, "exception") as ausnahme:
+            self.osu.pruefen_starten()
+            self.assertTrue(self.fertig())
+        ausnahme.assert_called_once()
+        self.assertEqual((self.verlauf()[-1]["code"], self.verlauf()[-1]["meldung"]), ("failed", "Interner Fehler "
+                                                                                       "(RuntimeError)"))
+
     def test_verlauf_mit_dem_dienst(self):
         self.ein.stand["verlauf"] = [{"art": "wechsel", "von": "0.9.0", "nach": "1.0.0", "zeit": "2025-12-06T01:00:00Z"},
                                      {"art": "ruecksprung", "von": "1.0.1", "nach": "1.0.0",
@@ -831,7 +876,16 @@ class Anbindung(Base):
 
             def verlauf(self):
                 return {"verlauf": [], "kanal": "stabil"}
+
+            def pruefen(self):
+                return {"ergebnis": "aktuell"}
+
+            def pruefen_starten(self):
+                return {"gestartet": True}
         reg = commands.build(self.core, None, None, osupdate=Osu())
+        self.assertEqual(reg.call("update.pruefen")["ergebnis"], {"ergebnis": "aktuell"})
+        self.assertEqual(reg.call("update.pruefen", {"hintergrund": "nein"})["ergebnis"], {"ergebnis": "aktuell"})
+        self.assertEqual(reg.call("update.pruefen", {"hintergrund": "ja"})["ergebnis"], {"gestartet": True})
         self.assertEqual(reg.call("update.kanal", {"kanal": "vorschau"})["ergebnis"], {"kanal": "vorschau"})
         with self.assertRaises(ApiError) as cm:
             reg.call("update.kanal", {"kanal": "beta"})

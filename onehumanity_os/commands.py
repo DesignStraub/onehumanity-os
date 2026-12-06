@@ -358,7 +358,11 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "Verlauf (Wechsel, geladene Updates, Fehler).", [],
                  lambda: osupdate.verlauf() if osupdate is not None else ein().dienst("update.stand"))
     reg.register("update.pruefen", "Sucht jetzt nach einer neuen OS-Version (Releases auf GitHub), lädt sie und lässt "
-                 "sie prüfen; sie wird beim nächsten Neustart aktiv.", [], lambda: osu().pruefen())
+                 "sie prüfen; sie wird beim nächsten Neustart aktiv. hintergrund=ja kehrt sofort zurück, den Stand "
+                 "zeigt update.verlauf.",
+                 [Param("hintergrund", "wahl", "ja: sofort zurück, die Prüfung läuft weiter", pflicht=False,
+                        werte=["ja", "nein"])],
+                 lambda hintergrund=None: osu().pruefen_starten() if hintergrund == "ja" else osu().pruefen())
     reg.register("update.kanal", "Wählt den Kanal für OS-Updates: stabil oder vorschau (Vorschau nur im Profil dev).",
                  [Param("kanal", "wahl", "Kanal für OS-Updates", werte=["stabil", "vorschau"])],
                  lambda kanal: osu().kanal_setzen(kanal))
