@@ -283,7 +283,10 @@ def png(w, h, rgb):
 def tasten(*args):
     """wtype mit Vorlauf. Jeder Aufruf legt eine neue virtuelle Tastatur an; deren erste Taste ging in der VM
     gelegentlich verloren (test_e4: 3 von 13 Läufen; F6 mit Entf am 5.12. bei jedem Lauf). Deshalb vorweg eine
-    harmlose Umschalttaste und 150 ms Pause. Echte Tastaturen betrifft das nicht (eine Tastatur, eine Belegung)."""
+    harmlose Umschalttaste und 150 ms Pause. Echte Tastaturen betrifft das nicht (eine Tastatur, eine Belegung).
+    Jeder Aufruf hat seine eigene Belegung: Tastencode 1 ist Shift_L, dann folgen die Tasten in der Reihenfolge des
+    Aufrufs. Wiederholt eine Webview noch eine Taste aus einem früheren Aufruf (Loslassen nicht bekommen), tippt sie
+    mit der neuen Belegung andere Zeichen (test_suche am 6.12.: aus Escape wurden „ “ und „h“)."""
     sh(["wtype", "-P", "Shift_L", "-p", "Shift_L", "-s", "150"] + list(args), user="one",
        env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
 

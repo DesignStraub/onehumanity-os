@@ -120,6 +120,26 @@ def main():
     swaymsg("[con_id=%d] focus" % window_of_tile(ziel)["id"])  # wie ein Klick auf eine andere Kachel
     check("Fokusverlust schließt die Suche", wait_until(lambda: not offen(), 5))
 
+    # --- Taste gehalten wie auf einer echten Tastatur ------------------------
+    # Ein wtype-Aufruf, also eine Belegung wie bei echter Hardware, und die Taste 150 ms gehalten. Die Suche schließt
+    # beim Drücken. Gibt sie den Fokus vor dem Loslassen ab, geht das Loslassen an die Kachel, und cog wiederholt die
+    # Taste in der versteckten Suche ohne Ende. Bis 6.12. schloss nach Escape die nächste Suche sofort wieder, nach
+    # Enter lief dort der erste Vorschlag von selbst. Mit wtype -k (Loslassen nach 2 ms) war das ein Wettlauf und
+    # Ursache der zeitweisen Fehler bei „Adresse + Enter“: Die nächste Belegung machte aus der Taste „ “ und „h“.
+    key("-P", "Super_L", "-p", "Super_L", "-s", "1000", "-P", "Escape", "-s", "150", "-p", "Escape", "-s", "1500",
+        "-P", "Super_L", "-p", "Super_L", "-s", "1000")
+    check("Escape gehalten: danach öffnet Super die Suche wieder, und sie bleibt offen", offen())
+    key("-k", "Escape")
+    check("  Escape schließt sie wieder", wait_until(lambda: not offen(), 5))
+    n = len(tiles())
+    key("-P", "Super_L", "-p", "Super_L", "-s", "1000", TEST + "/C.html", "-s", "1000",
+        "-P", "Return", "-s", "150", "-p", "Return", "-s", "2000", "-P", "Super_L", "-p", "Super_L", "-s", "1000")
+    c = [t for t in tiles().values() if t["url"].endswith("/C.html")]
+    check("Enter gehalten: genau eine neue Kachel", len(c) == 1 and len(tiles()) == n + 1, tiles())
+    check("  danach öffnet Super die Suche wieder, und sie führt nichts von selbst aus", offen())
+    key("-k", "Escape")
+    wait_until(lambda: not offen(), 5)
+
     # --- Rechte des Such-Tokens ----------------------------------------------
     tok = suche_token()
     check("Such-Token unterscheidet sich vom Shell-Token", tok and len(tok) >= 22)
