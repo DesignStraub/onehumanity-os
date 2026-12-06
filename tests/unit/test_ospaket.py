@@ -510,6 +510,15 @@ class System(unittest.TestCase):
         self.assertIn('minisign -V -H -p schluessel/onehumanity-os.pub -m "$$P" -x "$$P.minisig"', t)
         self.assertIn("minisign -G -E -s $(SCHLUESSEL) -p schluessel/onehumanity-os.pub", t)
 
+    def test_oeffentlicher_schluessel_im_repo(self):
+        """Dem vertrauen die Geräte (install.sh legt ihn ab): ein Ed25519-Schlüssel, daneben nie ein geheimer."""
+        ordner = os.path.join(REPO, "schluessel")
+        with open(os.path.join(ordner, "onehumanity-os.pub"), "rb") as f:
+            self.assertIsNotNone(O.schluessel_zeile(f.read()))
+        for name in os.listdir(ordner):
+            with open(os.path.join(ordner, name), "rb") as f:
+                self.assertNotIn(b"secret key", f.read(4096), name)
+
 
 if __name__ == "__main__":
     unittest.main()
