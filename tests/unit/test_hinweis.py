@@ -254,6 +254,16 @@ class Kern(Base):
         self.assertFalse(self.core.hinweis_zeigen("0.2.0"))                # nur einer
         self.assertTrue(self.core.hinweis_lage()["offen"])
 
+    def test_beim_beenden_hoeflich_geschlossen(self):
+        # Geordnetes Beenden: Auch der Hinweis schließt über den Compositor, der Daemon wartet auf ihn, und sein
+        # Zeitgeber läuft nicht mehr ab
+        self.assertTrue(self.zeigen())
+        v, p = self.core.hinweis_view, self.hinweis_proc()
+        self.assertIn(p, self.core.shutdown(hoeflich=True))
+        self.assertIn(v.win, self.comp.closed)
+        self.assertEqual((p.stopping, p.polite), (True, 2.0))
+        self.assertIsNone(self.core._hinweis_timer)
+
     def test_nach_acht_sekunden_weg(self):
         self.assertEqual(C.HINWEIS_DAUER_S, 8.0)
         with mock.patch.object(C, "HINWEIS_DAUER_S", 0.05):

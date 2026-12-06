@@ -2121,13 +2121,17 @@ class Core(EventHandler):
 
     def shutdown(self, hoeflich=False, frist=2.0):
         """Ende der Sitzung: ab jetzt nichts mehr neu anordnen oder neu starten (shutting_down) und alle Webviews
-        beenden – Kacheln, Leisten, Suche, Sperr-Seite, Einrichtung. hoeflich (Sway läuft noch): erst über den
-        Compositor schließen lassen, nach `frist` Sekunden SIGTERM. Gibt die Prozesse zurück (zum Warten)."""
+        beenden – Kacheln, Leisten, Suche, Sperr-Seite, Einrichtung, Hinweis. hoeflich (Sway läuft noch): erst über
+        den Compositor schließen lassen, nach `frist` Sekunden SIGTERM. Gibt die Prozesse zurück (zum Warten)."""
         with self.lock:
             self.shutting_down = True
             self._pruefen.set()          # Nachkontrolle-Thread endet
+            if self._hinweis_timer is not None:      # Hinweis „Was ist neu?“: kein Ablauf mehr mitten im Beenden
+                self._hinweis_timer.cancel()
+                self._hinweis_timer = None
             ansichten = list(self.tiles.values()) + list(self.shells.values())
-            ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view) if v is not None]
+            ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view, self.hinweis_view)
+                          if v is not None]
             prozesse = []
             for v in ansichten:
                 if not v.proc:
