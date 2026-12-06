@@ -2,6 +2,8 @@
 Description=One Humanity OS ohne Bildschirm (automatische Tests)
 Conflicts=onehumanity-os-session.service
 After=systemd-user-sessions.service nftables.service
+# Updater U3: wie die Sitzung nach dem Einstellungs-Dienst (beim Anhalten meldet der Daemon ihm ein sauberes Ende)
+After=onehumanity-os-einstellungen.service
 
 [Service]
 Type=simple

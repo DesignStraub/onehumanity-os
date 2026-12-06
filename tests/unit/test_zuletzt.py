@@ -149,6 +149,15 @@ class MitKern(Base):
         time.sleep(0.1)
         self.assertEqual(aufrufe, [1])
         self.assertTrue(z.stabil)
+        self.assertFalse(z.stabil_gemeldet)
+        z2 = self.z(stabil_nach=0.05, intervall=0.02)
+        z2.bei_stabil = lambda: True
+        z2.starten()
+        self.addCleanup(z2.halt)
+        deadline = time.monotonic() + 2
+        while not z2.stabil_gemeldet and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(z2.stabil_gemeldet)
 
     def test_speicher_schleife(self):
         z = self.z(intervall=0.02)
@@ -169,6 +178,27 @@ class MitKern(Base):
         self.assertEqual(self.zaehler(), 0)
         with open(self.datei(Z.ZULETZT)) as f:
             self.assertIn("https://d.example/", f.read())
+
+    def test_sauber_beenden_meldet_dem_starter(self):
+        # Updater U3: das saubere Ende nur melden, wenn die Shell die API erreicht hat (sonst soll der Start einer
+        # neuen Version zählen) und „stabil“ noch nicht gemeldet ist; ein Fehler darin stört das Beenden nicht
+        aufrufe = []
+        z = self.z()
+        z.bei_sauber = lambda: aufrufe.append(1)
+        z.beim_start()
+        z.sauber_beenden()
+        self.assertEqual(aufrufe, [])
+        self.core.note_shell_request()
+        z = self.z()
+        z.bei_sauber = lambda: aufrufe.append(2) or 1 / 0
+        z.beim_start()
+        z.sauber_beenden()
+        self.assertEqual((aufrufe, self.zaehler()), ([2], 0))
+        z = self.z()
+        z.bei_sauber = lambda: aufrufe.append(3)
+        z.stabil_gemeldet = True
+        z.sauber_beenden()
+        self.assertEqual(aufrufe, [2])
 
 
 if __name__ == "__main__":

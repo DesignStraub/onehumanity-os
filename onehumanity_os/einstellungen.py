@@ -691,7 +691,8 @@ class Einstellungen:
     # --- Einstellungs-Dienst --------------------------------------------------
     def dienst(self, befehl, args=None, timeout=None):
         """Ein Befehl an den root-Dienst. Fehler werden zu ApiError (der Dienst prüft selbst noch einmal).
-        timeout: eigene Wartezeit in Sekunden für lange Befehle (update.installieren), sonst self.timeout."""
+        timeout: eigene Wartezeit in Sekunden, sonst self.timeout: länger für update.installieren, kurz beim
+        Beenden des Daemons (update.sauber)."""
         anfrage = json.dumps({"befehl": befehl, "args": args or {}}).encode("utf-8") + b"\n"
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         s.settimeout(self.timeout if timeout is None else timeout)

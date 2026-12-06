@@ -15,11 +15,13 @@ Ordner:
   ZUSTAND/zustand.json                  gehört dem Starter: aktiv, vorherige, probe, abgelehnt; während eines
                                         Wechsels dazu der Vermerk „Wechsel läuft“ (wechsel, siehe unten).
   ZUSTAND/verlauf.json                  gehört dem Starter: Wechsel und Rücksprünge (die letzten 50).
-  ZUSTAND/wartend, zurueck, stabil      schreibt der Einstellungs-Dienst (versionierter Code), der Starter liest sie:
-                                        wartend = Version, die beim nächsten Start aktiv werden soll;
+  ZUSTAND/wartend, zurueck, stabil,     schreibt der Einstellungs-Dienst (versionierter Code), der Starter liest sie:
+          sauber                        wartend = Version, die beim nächsten Start aktiv werden soll;
                                         zurueck = „zur vorherigen Version zurück“ ist vorgemerkt;
-                                        stabil  = Version, die die Regel des sicheren Starts erfüllt hat.
-  ZUSTAND/extern                       schreibt install.sh: die Version, auf die er 'aktuell' von Hand setzt.
+                                        stabil  = Version, die die Regel des sicheren Starts erfüllt hat;
+                                        sauber  = Version, deren Daemon nach dem letzten Start sauber beendet wurde
+                                                  (die Shell hatte ihn erreicht): Dieser Start zählt nicht.
+  ZUSTAND/extern                        schreibt install.sh: die Version, auf die er 'aktuell' von Hand setzt.
   Der versionierte Code schreibt nie zustand.json oder verlauf.json; er liest sie nur (unbekannte Felder übergehen).
 
 Aufrufe:
@@ -27,7 +29,8 @@ Aufrufe:
            dann ein vorgemerktes „zurück“ oder die wartende Version übernehmen; danach alte Versionen und
            abgebrochene Entpack-Ordner (.neu-*) wegräumen.
   sitzung  vor jedem Start der Sitzung (ExecStartPre=+): zählt die Starts einer neuen Version (Probe). Ist sie nach
-           2 Starts nicht stabil: zurück zur vorherigen, Einstellungs-Dienst neu starten, Eintrag im Verlauf.
+           2 Starts nicht stabil: zurück zur vorherigen, Einstellungs-Dienst neu starten, Eintrag im Verlauf. Ein
+           Start, nach dem der Daemon ein sauberes Ende gemeldet hat (Marke sauber), zählt nicht.
 
 Wechsel: Bevor ein Lauf 'aktuell' umsetzt, speichert er die Entscheidung mit dem Vermerk „Wechsel läuft“ (von, nach,
 Verlaufseinträge) in zustand.json. Fällt danach der Strom aus, schließt der nächste Lauf den Wechsel ab oder holt
@@ -246,9 +249,11 @@ def boot_schritt(zustand, ist, vorhanden, wartend, zurueck, stabil=None):
     return z, None, eintraege, meldungen
 
 
-def sitzung_schritt(zustand, ist, vorhanden, stabil):
-    """Entscheidung vor jedem Start der Sitzung (rein). stabil: Version aus ZUSTAND/stabil oder None.
-    Ergebnis wie boot_schritt; ein Ziel heißt hier Rücksprung."""
+def sitzung_schritt(zustand, ist, vorhanden, stabil, sauber=None):
+    """Entscheidung vor jedem Start der Sitzung (rein). stabil, sauber: Version aus ZUSTAND/stabil bzw.
+    ZUSTAND/sauber oder None. 'sauber' heißt: Der Daemon dieser Version wurde nach dem letzten Start sauber beendet
+    (Neustart, Ausschalten), nachdem die Shell ihn erreicht hatte. Dieser Start zählt dann nicht; wie bei der Regel
+    des sicheren Starts zählen nur Starts, die scheitern. Ergebnis wie boot_schritt; ein Ziel heißt hier Rücksprung."""
     z = _kopie(zustand)
     p = z["probe"]
     if p is None:
@@ -259,9 +264,13 @@ def sitzung_schritt(zustand, ist, vorhanden, stabil):
     if stabil == ist:
         z["probe"] = None
         return z, None, [], ["Version %s ist stabil" % ist]
+    meldungen = []
+    if sauber == ist and p["starts"] > 0:
+        p["starts"] -= 1
+        meldungen.append("Version %s: letzter Start sauber beendet – zählt nicht" % ist)
     if p["starts"] < MAX_STARTS:
         p["starts"] += 1
-        return z, None, [], ["Version %s in Probe: Start %d von %d" % (ist, p["starts"], MAX_STARTS)]
+        return z, None, [], meldungen + ["Version %s in Probe: Start %d von %d" % (ist, p["starts"], MAX_STARTS)]
     v = z["vorherige"]
     if v and v in vorhanden and v != ist:
         _ablehnen(z, ist)
@@ -489,7 +498,9 @@ def _wechsel_beenden(ordner, zustand, vermerk):
     den Verlauf. Darf mehrmals laufen (Abschluss nach einer Unterbrechung)."""
     if vermerk["lauf"] == "boot":
         if zustand["probe"] and zustand["probe"]["starts"] == 0:
-            _weg(os.path.join(ordner, "stabil"))      # eine alte Marke darf die neue Probe nicht bestehen
+            # Alte Marken dürfen die neue Probe weder bestehen noch einen ihrer Starts streichen
+            _weg(os.path.join(ordner, "stabil"))
+            _weg(os.path.join(ordner, "sauber"))
         _weg(os.path.join(ordner, "wartend"))
         _weg(os.path.join(ordner, "zurueck"))
     verlauf_anhaengen(ordner, vermerk["eintraege"], vermerk["zeit"])
@@ -557,7 +568,8 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
         neu, ziel, eintraege, meldungen = boot_schritt(z, ist, vorhanden, wartend, zurueck, stabil)
     else:
         stabil = lies_version(datei("stabil"))
-        neu, ziel, eintraege, meldungen = sitzung_schritt(z, ist, vorhanden, stabil)
+        sauber = lies_version(datei("sauber"))
+        neu, ziel, eintraege, meldungen = sitzung_schritt(z, ist, vorhanden, stabil, sauber)
     log.extend(meldungen)
     if ziel:
         wechsel = {"von": ist, "nach": ziel, "lauf": modus, "zeit": zeit, "eintraege": eintraege}
@@ -573,6 +585,8 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
     if modus == "boot":
         _weg(datei("wartend"))
         _weg(datei("zurueck"))
+    else:
+        _weg(datei("sauber"))                           # gilt nur für den Start davor
     if extern_da and (modus == "boot" or extern == ist):
         # Beim Gerätestart ist eine Marke, die nicht passt, alt; vor der Sitzung kann install.sh noch laufen.
         _weg(datei("extern"))

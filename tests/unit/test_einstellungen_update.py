@@ -1,4 +1,5 @@
-"""Updater U3 Teil 2b (PLAN.md 3g): Marken für den Starter im Einstellungs-Dienst, Stabil-Meldung, Befehle."""
+"""Updater U3 Teil 2b (PLAN.md 3g): Marken für den Starter im Einstellungs-Dienst, Stabil- und Sauber-Meldung,
+Befehle."""
 import errno
 import hashlib
 import importlib.util
@@ -13,7 +14,7 @@ from unittest import mock
 
 from onehumanity_os import einstellungen_dienst as D
 from onehumanity_os import server
-from onehumanity_os.__main__ import eigene_version, stabil_melden
+from onehumanity_os.__main__ import eigene_version, sauber_melden, stabil_melden
 from onehumanity_os.core import ApiError
 from tests.unit.test_apppaket import zip_aus
 from tests.unit.test_ospaket import paket
@@ -76,6 +77,18 @@ class Update(unittest.TestCase):
             self.assertEqual(cm.exception.code, "bad_params")
         self.assertFalse(os.path.exists(os.path.join(self.ordner, "stabil")))
 
+    def test_sauber(self):
+        # Gleiche Regel wie „stabil“: nur für die aktive Version, sonst bleibt die Marke weg
+        self.assertEqual(self.u.sauber("0.1.0"), {"version": "0.1.0"})
+        self.assertEqual(S.lies_version(os.path.join(self.ordner, "sauber")), "0.1.0")   # so liest es der Starter
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "stabil")))
+        os.unlink(os.path.join(self.ordner, "sauber"))
+        for falsch, code in (("0.0.9", "not_possible"), (None, "bad_params"), ("../0.1.0", "bad_params")):
+            with self.assertRaises(D.Fehler) as cm:
+                self.u.sauber(falsch)
+            self.assertEqual(cm.exception.code, code)
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "sauber")))
+
     def test_zurueck(self):
         with self.assertRaises(D.Fehler) as cm:
             self.u.zurueck()                                      # noch kein Zustand
@@ -122,6 +135,12 @@ class Update(unittest.TestCase):
         self.assertEqual(d.ausfuehren({"befehl": "update.stabil"})["code"], "bad_params")
         self.assertEqual(d.ausfuehren({"befehl": "update.stabil", "args": {"version": "0.1.0", "x": 1}})["code"],
                          "bad_params")
+        self.assertEqual(d.ausfuehren({"befehl": "update.sauber", "args": {"version": "0.1.0"}}),
+                         {"ok": True, "ergebnis": {"version": "0.1.0"}})
+        self.assertEqual(d.ausfuehren({"befehl": "update.sauber", "args": {"version": "0.0.9"}})["code"],
+                         "not_possible")
+        self.assertEqual(d.ausfuehren({"befehl": "update.sauber", "args": {"version": "0.1.0", "x": 1}})["code"],
+                         "bad_params")
         self.assertEqual(d.ausfuehren({"befehl": "update.zurueck"})["code"], "not_possible")
         self.assertTrue(d.ausfuehren({"befehl": "update.stand"})["ok"])
 
@@ -129,10 +148,11 @@ class Update(unittest.TestCase):
 class StabilMelden(unittest.TestCase):
     class Schein:
         def __init__(self, antworten):
-            self.antworten, self.aufrufe = list(antworten), []
+            self.antworten, self.aufrufe, self.timeouts = list(antworten), [], []
 
-        def dienst(self, befehl, args=None):
+        def dienst(self, befehl, args=None, timeout=None):
             self.aufrufe.append((befehl, args))
+            self.timeouts.append(timeout)
             a = self.antworten.pop(0)
             if isinstance(a, Exception):
                 raise a
@@ -156,7 +176,26 @@ class StabilMelden(unittest.TestCase):
     def test_ohne_versionsordner(self):
         e = self.Schein([])
         self.assertFalse(stabil_melden(e, None, versuche=6, pause=0))
+        self.assertFalse(sauber_melden(e, None))
         self.assertEqual(e.aufrufe, [])
+
+    def test_sauber_melden(self):
+        # Beim Beenden: kurze Wartezeit je Verbindung und nur ein zweiter Versuch, damit das Herunterfahren
+        # nicht wartet. „stabil“ nimmt die normale Wartezeit des Dienstes (None).
+        weg = ApiError(503, "service_unavailable", "nicht erreichbar")
+        e = self.Schein([weg, {"version": "0.1.0"}])
+        self.assertTrue(sauber_melden(e, "0.1.0", pause=0))
+        self.assertEqual(e.aufrufe, [("update.sauber", {"version": "0.1.0"})] * 2)
+        self.assertEqual(e.timeouts, [3.0, 3.0])
+        e = self.Schein([weg, weg, weg])
+        self.assertFalse(sauber_melden(e, "0.1.0", pause=0))
+        self.assertEqual(len(e.aufrufe), 2)
+        e = self.Schein([ApiError(409, "not_possible", "nicht aktiv")])
+        self.assertFalse(sauber_melden(e, "0.1.0", pause=0))
+        self.assertEqual(len(e.aufrufe), 1)
+        e = self.Schein([{"version": "0.1.0"}])
+        self.assertTrue(stabil_melden(e, "0.1.0", pause=0))
+        self.assertEqual(e.timeouts, [None])
 
     def test_eigene_version(self):
         self.assertEqual(eigene_version("/usr/local/lib/onehumanity-os/versionen/0.1.0/onehumanity_os"), "0.1.0")

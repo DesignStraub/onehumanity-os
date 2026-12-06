@@ -63,6 +63,16 @@ class Units(unittest.TestCase):
             self.assertEqual(werte(self.units()[name], "Environment").count(
                 "ONEHUMANITY_SHELL_DIR=%s/aktuell/shell" % LIB), 1, name)
 
+    def test_sitzung_endet_vor_dem_dienst(self):
+        # Beim Herunterfahren hält systemd Units in umgekehrter Startreihenfolge an: Die Sitzung startet nach dem
+        # Einstellungs-Dienst und endet so vor ihm. Ihr Daemon kann ihm beim Beenden noch „sauber“ melden.
+        for name in ("onehumanity-os-session.service", "onehumanity-os-headless.service"):
+            nach = " ".join(werte(self.units()[name], "After")).split()
+            self.assertIn("onehumanity-os-einstellungen.service", nach, name)
+        dienst = " ".join(werte(self.units()["onehumanity-os-einstellungen.service"], "After")
+                          + werte(self.units()["onehumanity-os-einstellungen.service"], "Requires")).split()
+        self.assertNotIn("onehumanity-os-session.service", dienst)       # keine Schleife
+
 
 class Installation(unittest.TestCase):
     def test_version(self):

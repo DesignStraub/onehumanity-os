@@ -3,6 +3,9 @@ Description=One Humanity OS Sitzung auf tty1 (Sway + Daemon, ohne Login-Manager)
 # Belegt tty1 statt der Anmeldeaufforderung.
 Conflicts=getty@tty1.service onehumanity-os-headless.service plymouth-quit.service
 After=systemd-user-sessions.service getty@tty1.service seatd.service nftables.service plymouth-quit.service plymouth-start.service
+# Updater U3: nach dem Einstellungs-Dienst starten, damit er beim Herunterfahren erst nach der Sitzung endet. Beim
+# Beenden meldet ihm der Daemon noch ein sauberes Ende (update.sauber); sonst zählte der Starter den Start.
+After=onehumanity-os-einstellungen.service
 Requires=seatd.service
 # Die Sitzung beendet das Startbild selbst (siehe unten). Scheitert sie endgültig, beendet systemd es.
 OnFailure=plymouth-quit.service

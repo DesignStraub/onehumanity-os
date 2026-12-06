@@ -6,6 +6,7 @@ import socket
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 from onehumanity_os import commands, geraete
@@ -534,6 +535,18 @@ class MitKern(Base):
         for bad in ({"prozent": 101}, {"prozent": "50"}, {}):
             with self.assertRaises(ApiError):
                 self.reg.call("ton.setzen", bad)
+
+    def test_kurze_wartezeit(self):
+        # Updater U3: Beim Beenden wartet der Daemon nur kurz auf den Dienst (sauber_melden), sonst self.timeout
+        stumm = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(stumm.close)
+        stumm.bind(self.sock)
+        stumm.listen(4)                            # nimmt an, antwortet nie
+        t0 = time.monotonic()
+        with self.assertRaises(ApiError) as cm:
+            self.e.dienst("update.sauber", {"version": "0.1.0"}, timeout=0.2)
+        self.assertLess(time.monotonic() - t0, 1.5)
+        self.assertEqual(cm.exception.code, "service_unavailable")
 
     def test_fehler_des_dienstes(self):
         f = FalscherDienst(self.sock, lambda a: {"ok": False, "code": "not_available", "meldung": "kein Ton"})

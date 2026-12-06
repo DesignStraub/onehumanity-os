@@ -15,8 +15,8 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
               sonst energy_performance_preference, sonst scaling_governor. In der VM nichts davon – UNGETESTET.
   Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
-  Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil und zurueck für den Starter und liest
-              dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
+  Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil, sauber und zurueck für den Starter und
+              liest dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
               OS-Pakete (U4): kopiert Paket und Signatur aus dem Download-Ordner des Daemons, prüft nur die Kopie
               (minisign, signierter Kommentar mit Version und Kanal), entpackt nach versionen/<version> und
               schreibt die Marke wartend. Kein Netz.
@@ -597,9 +597,10 @@ TEST_SCHLUESSEL = "test.pub"            # Wegwerf-Schlüssel der VM-Tests: nur i
 
 class Update:
     """Schnittstelle zum Starter (/usr/local/lib/onehumanity-os/starter.py). Dieser Dienst schreibt nur die Marken
-    'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt), 'zurueck' (beim nächsten Start zur
-    vorherigen Version) und 'wartend' (U4), dazu geprüfte Pakete nach eingang/<version>; nach versionen/ holt sie
-    erst der Starter. zustand.json und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
+    'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt), 'sauber' (ihr Daemon wurde nach dem Start
+    sauber beendet: der Start zählt nicht), 'zurueck' (beim nächsten Start zur vorherigen Version) und 'wartend'
+    (U4), dazu geprüfte Pakete nach eingang/<version>; nach versionen/ holt sie erst der Starter. zustand.json
+    und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
 
     def __init__(self, basis="/usr/local/lib/onehumanity-os", ordner="/var/lib/onehumanity-os/update",
                  download=DOWNLOAD, besitzer=None, profil=None, run=_run_getrennt, minisign=MINISIGN,
@@ -652,17 +653,26 @@ class Update:
         return {"vorherige": z.get("vorherige") if gueltige_version(z.get("vorherige")) else None,
                 "probe": probe, "abgelehnt": [v for v in abgelehnt if gueltige_version(v)][-10:]}
 
-    def stabil(self, version):
-        """version: die Version, aus der der meldende Daemon läuft (sein Versionsordner beim Start). Nur die aktive
-        Version kann stabil werden: ein Daemon, der noch aus einem anderen Versionsordner läuft, beendet so nie die
-        Probe einer neueren Version."""
+    def _fuer_aktive(self, name, version):
+        """Marke mit der Version, aus der der meldende Daemon läuft (sein Versionsordner beim Start). Nur für die
+        aktive Version: Ein Daemon, der noch aus einem anderen Versionsordner läuft, wirkt so nie auf die Probe einer
+        neueren Version."""
         if not gueltige_version(version):
             raise Fehler("bad_params", "version: Versionsnummer erwartet")
         v = self.aktiv()
         if version != v:
             raise Fehler("not_possible", "Version %s ist nicht die aktive Version %s" % (version, v))
-        self._marke("stabil", v + "\n")
+        self._marke(name, v + "\n")
         return {"version": v}
+
+    def stabil(self, version):
+        """Die aktive Version hat die Regel des sicheren Starts erfüllt: Der Starter beendet ihre Probe."""
+        return self._fuer_aktive("stabil", version)
+
+    def sauber(self, version):
+        """Der Daemon der aktiven Version wurde sauber beendet (Neustart, Ausschalten), nachdem die Shell ihn
+        erreicht hatte: Der Starter zählt diesen Start nicht."""
+        return self._fuer_aktive("sauber", version)
 
     def zurueck(self):
         v = self.zustand()["vorherige"]
@@ -890,6 +900,7 @@ class Dienst:
             "bluetooth.trennen": (("adresse",), lambda d: self.bluetooth.trennen(d.get("adresse"))),
             "bluetooth.entfernen": (("adresse",), lambda d: self.bluetooth.entfernen(d.get("adresse"))),
             "update.stabil": (("version",), lambda d: self.update.stabil(d.get("version"))),
+            "update.sauber": (("version",), lambda d: self.update.sauber(d.get("version"))),
             "update.zurueck": ((), lambda d: self.update.zurueck()),
             "update.stand": ((), lambda d: self.update.stand()),
             "update.installieren": (("kanal",), lambda d: self.update.installieren(d.get("kanal"))),

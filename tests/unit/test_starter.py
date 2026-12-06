@@ -181,6 +181,27 @@ class Sitzung(unittest.TestCase):
         neu, ziel, e, _ = S.sitzung_schritt(z, "1.0.0", {"1.0.0", "1.1.0"}, None)
         self.assertEqual((neu["probe"], ziel), (None, None))
 
+    def test_sauber_beendet_zaehlt_nicht(self):
+        # Neustart oder Ausschalten nach dem Start (der Daemon meldete „sauber“): Dieser Start zählt nicht
+        v = {"1.0.0", "1.1.0"}
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 1})
+        for _ in range(3):
+            z, ziel, e, m = S.sitzung_schritt(z, "1.1.0", v, None, "1.1.0")
+            self.assertEqual((z["probe"]["starts"], ziel, e), (1, None, []))
+        self.assertTrue(any("zählt nicht" in x for x in m), m)
+        # Auch nach dem zweiten Start: kein Rücksprung, wenn der Start davor sauber endete
+        z = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 2})
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", v, None, "1.1.0")
+        self.assertEqual((neu["probe"]["starts"], ziel, e), (2, None, []))
+        # Marke einer anderen Version: zählt wie sonst
+        self.assertEqual(S.sitzung_schritt(z, "1.1.0", v, None, "1.0.0")[1], "1.0.0")
+        # Noch kein gezählter Start (neue Probe): nichts abzuziehen
+        z0 = zustand(aktiv="1.1.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 0})
+        self.assertEqual(S.sitzung_schritt(z0, "1.1.0", v, None, "1.1.0")[0]["probe"]["starts"], 1)
+        # „stabil“ beendet die Probe trotzdem
+        neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", v, "1.1.0", "1.1.0")
+        self.assertEqual((neu["probe"], ziel), (None, None))
+
     def test_ruecksprung_unmoeglich(self):
         z = zustand(aktiv="1.1.0", probe={"version": "1.1.0", "starts": 2})
         neu, ziel, e, _ = S.sitzung_schritt(z, "1.1.0", {"1.1.0"}, None)
@@ -440,6 +461,44 @@ class Dateien(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.ordner, "zurueck")))
         self.assertEqual([e["art"] for e in self.json("verlauf.json")], ["wechsel", "zurueck"])
         self.assertEqual(os.listdir(os.path.join(self.basis, "versionen")), ["1.0.0"])
+
+    def test_sauberes_ende_zaehlt_nicht(self):
+        # Neustarts kurz nach dem Start (vor „stabil“) führen nicht zum Rücksprung, zwei Abstürze schon
+        self.anfang("1.0.0", "1.1.0")
+        self.schreibe("wartend", "1.1.0")
+        self.lauf("boot")
+        self.lauf("sitzung")                                             # Start 1
+        for _ in range(3):
+            self.schreibe("sauber", "1.1.0\n")                          # der Daemon meldet beim Beenden
+            self.lauf("boot")
+            self.assertTrue(self.da("sauber"))                           # gilt für den nächsten Start der Sitzung
+            log = self.lauf("sitzung")
+            self.assertFalse(self.da("sauber"))
+            self.assertEqual(self.json("zustand.json")["probe"], {"version": "1.1.0", "starts": 1})
+        self.assertTrue(any("zählt nicht" in z for z in log), log)
+        self.lauf("sitzung")                                             # Absturz: Start 2
+        self.lauf("sitzung")                                             # noch ein Absturz: Rücksprung
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertEqual(self.json("zustand.json")["abgelehnt"], ["1.1.0"])
+        self.assertEqual([e["art"] for e in self.json("verlauf.json")], ["wechsel", "ruecksprung"])
+
+    def test_marke_sauber_nur_einmal(self):
+        # Eine Marke gilt nur für den Start davor: Jeder Lauf vor der Sitzung löscht sie, auch ohne Probe oder
+        # wenn sie zu einer anderen Version gehört; eine neue Probe beginnt ohne alte Marke.
+        self.anfang("1.0.0")
+        self.schreibe("sauber", "1.0.0\n")
+        self.lauf("sitzung")
+        self.assertFalse(self.da("sauber"))
+        self.version("1.1.0")
+        self.schreibe("sauber", "1.1.0\n")                              # z. B. von einer früheren Probe
+        self.schreibe("wartend", "1.1.0")
+        self.lauf("boot")
+        self.assertFalse(self.da("sauber"))
+        self.lauf("sitzung")
+        self.schreibe("sauber", "1.0.0\n")                              # falsche Version
+        self.lauf("sitzung")
+        self.assertFalse(self.da("sauber"))
+        self.assertEqual(self.json("zustand.json")["probe"], {"version": "1.1.0", "starts": 2})
 
     # --- Strom weg mitten im Wechsel (Vermerk „Wechsel läuft“) -------------------------------------------------
 

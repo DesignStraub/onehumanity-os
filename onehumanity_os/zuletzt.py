@@ -81,6 +81,8 @@ class Zuletzt:
         self.stabil = False
         self.fehler = None
         self.bei_stabil = None          # Updater U3: meldet dem Starter (über den Einstellungs-Dienst) „stabil“
+        self.bei_sauber = None          # Updater U3: meldet ihm ein sauberes Ende (dieser Start zählt nicht)
+        self.stabil_gemeldet = False
         self._stop = threading.Event()
         self._last = None
         self._threads = []
@@ -185,7 +187,7 @@ class Zuletzt:
         log.info("Start stabil – Startzähler zurückgesetzt")
         if self.bei_stabil is not None:
             try:
-                self.bei_stabil()
+                self.stabil_gemeldet = bool(self.bei_stabil())
             except Exception as e:      # die Meldung an den Starter darf den Daemon nie stören
                 log.error("Stabil-Meldung fehlgeschlagen: %s", e)
 
@@ -199,13 +201,21 @@ class Zuletzt:
         self._stop.set()
 
     def sauber_beenden(self):
-        """Sauberes Ende (kein Absturz): letzter Stand sichern, Zähler zurück. Vor core.shutdown()."""
+        """Sauberes Ende (kein Absturz): letzter Stand sichern, Zähler zurück. Vor core.shutdown().
+        Updater U3: dem Starter das saubere Ende melden, damit er diesen Start einer neuen Version nicht zählt. Nur
+        wenn die Shell die API erreicht hat – eine Version, deren Shell nie lädt, soll auch nach einem sauberen
+        Neustart als gescheitert zählen – und „stabil“ nicht schon gemeldet ist (dann endet die Probe ohnehin)."""
         self._stop.set()
         try:
             self.speichern()
         except (OSError, ApiError) as e:
             log.error("Zuletzt beim Beenden nicht gespeichert: %s", e)
         self._zaehler_null()
+        if self.bei_sauber is not None and self.core.first_shell_request is not None and not self.stabil_gemeldet:
+            try:
+                self.bei_sauber()
+            except Exception as e:      # die Meldung an den Starter darf das Beenden nie stören
+                log.error("Meldung „sauber beendet“ fehlgeschlagen: %s", e)
 
     def state(self):
         """Für die Shell (extra_state["zuletzt"]): Hinweis + Knopf \"Letzten Zustand trotzdem laden\"."""

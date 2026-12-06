@@ -132,28 +132,41 @@ def eigene_version(paket=None):
     return name if os.path.basename(kopf) == "versionen" else None
 
 
-def stabil_melden(einstellungen, version, versuche=6, pause=5.0):
-    """Updater U3: Der Starter zählt die Starts einer neuen OS-Version (Probe); die Marke „stabil“ beendet die
-    Probe. Der Daemon meldet sie mit seiner eigenen Version, sobald der Start nach der Regel des sicheren Starts
-    stabil ist (zuletzt.py). Der Dienst nimmt sie nur für die aktive Version an."""
+def _an_starter_melden(einstellungen, befehl, version, was, versuche, pause, timeout=None):
+    """Updater U3: eine Meldung an den Starter über den Einstellungs-Dienst (er schreibt die Marke), mit der
+    OS-Version, aus der dieser Daemon läuft. Der Dienst nimmt sie nur für die aktive Version an."""
     from .core import ApiError
     if version is None:
-        log.info("Stabil-Meldung entfällt: der Daemon läuft nicht aus einem Versionsordner")
+        log.info("Meldung „%s“ entfällt: der Daemon läuft nicht aus einem Versionsordner", was)
         return False
     for i in range(versuche):
         try:
-            einstellungen.dienst("update.stabil", {"version": version})
-            log.info("OS-Version %s als stabil gemeldet", version)
+            einstellungen.dienst(befehl, {"version": version}, timeout=timeout)
+            log.info("OS-Version %s: „%s“ gemeldet", version, was)
             return True
         except ApiError as e:
             # Nur ein Dienst, der gerade nicht antwortet (z. B. Neustart), ist einen neuen Versuch wert
             if e.code not in ("service_unavailable", "bad_service_reply"):
-                log.warning("Stabil-Meldung für %s abgelehnt: %s", version, e.message)
+                log.warning("Meldung „%s“ für %s abgelehnt: %s", was, version, e.message)
                 return False
             if i + 1 < versuche:
                 time.sleep(pause)
-    log.error("OS-Version %s nicht als stabil gemeldet: Einstellungs-Dienst nicht erreichbar", version)
+    log.error("OS-Version %s: „%s“ nicht gemeldet, Einstellungs-Dienst nicht erreichbar", version, was)
     return False
+
+
+def stabil_melden(einstellungen, version, versuche=6, pause=5.0):
+    """Updater U3: Der Starter zählt die Starts einer neuen OS-Version (Probe); die Marke „stabil“ beendet die
+    Probe. Der Daemon meldet sie, sobald der Start nach der Regel des sicheren Starts stabil ist (zuletzt.py)."""
+    return _an_starter_melden(einstellungen, "update.stabil", version, "stabil", versuche, pause)
+
+
+def sauber_melden(einstellungen, version, versuche=2, pause=0.5, timeout=3.0):
+    """Updater U3: Der Daemon wurde sauber beendet (Neustart, Ausschalten, Neustart der Sitzung), nachdem die Shell
+    ihn erreicht hatte. Die Marke „sauber“ sagt dem Starter: Dieser Start einer Version in Probe zählt nicht. Kurz
+    gehalten, damit das Herunterfahren nicht wartet. Der Dienst antwortet dann noch: Die Sitzung startet nach ihm
+    (After=) und wird deshalb vor ihm angehalten."""
+    return _an_starter_melden(einstellungen, "update.sauber", version, "sauber beendet", versuche, pause, timeout)
 
 
 def main():
@@ -380,6 +393,7 @@ def main():
     einstellungen = Einstellungen(core, state_dir, strom_pfade=strom_test and {
         "strom": strom_test, "gehaeuse_pfad": os.path.join(strom_test, "chassis_type")})
     zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
+    zuletzt.bei_sauber = lambda: sauber_melden(einstellungen, meine_version)
     # Updater U5: Releases prüfen, laden, dem Einstellungs-Dienst geben; im Akkubetrieb unter 30 % nichts laden
     from . import apt_bedingung
     from .neustart import Neustart, testbasis as neustart_testbasis
