@@ -759,6 +759,29 @@ Geprüft: `make test` 1259 grün (Python 3.9 und 3.12), neu: `test_hinweis.py` (
 
 Weiter grün: `test_u6b.py` 14/14, `test_leer.py` 24/24, `test_ziehen.py` 22/22, `test_aufteilung.py` 31/31, `test_suche.py` 25/25, `test_sperre.py` 56/56, `test_m7.sh` 15/15.
 
+**Stand 6.12. früh: U7a fertig (großer Sprung).** Offen bleibt U7b (gebündelte App-Updates).
+- Neues Modul `sprung.py`. Alle 6 h (erste Prüfung 5 min nach dem Start) und bei jedem `update.pruefen` liest der Daemon den Kopf von `https://deb.debian.org/debian/dists/stable/Release`: eine Range-Anfrage auf 8 KB, keine Weiterleitung. Der Inhalt gilt als nicht vertrauenswürdig und wird streng geprüft (Origin, Suite, Codename, Version).
+- Nennt er einen anderen Codename als `/etc/os-release` und eine höhere Hauptversion, kommt einmal je Codename eine Nachricht `sprung` in die Inbox: „Debian 14 „Forky“ ist erschienen“, dazu „Wäre dieses Gerät bereit?“ mit freiem Speicher und Netzteil.
+- Die Bereitschaft rechnet der Daemon bei jeder Abfrage neu; sie steht nicht in `inbox.json`. Wird das Netzteil abgesteckt, zeigt die Inbox das sofort.
+- **Selbst entschieden:**
+  - Nötig sind 5 GB freier Platz auf `/`, großzügig geschätzt.
+  - Gleiche oder niedrigere Hauptversion (etwa ein Gerät mit testing): kein Angebot, auch bei anderem Codename.
+  - Entfernt oder gelesen, kommt das Angebot für diesen Codename nicht wieder. Erst ein noch neuerer Codename bringt ein neues.
+  - `update.pruefen` prüft den Sprung im Hintergrund mit; die Antwort des Befehls bleibt gleich.
+  - Ohne Upgrade gibt es keinen Knopf. Der Text sagt: Das Gerät bleibt bei Trixie und bekommt dort weiter Sicherheitsupdates; der Umstieg ist hier noch nicht möglich.
+- Neuer Testschalter `ONEHUMANITY_TESTSCHALTER_DEBIAN` (nur Profil dev, nur `http://127.0.0.1:<port>`). Die Release-Datei für die Tests liefert der Testserver `github_server.py`.
+
+Geprüft: `make test` 1288 grün (Python 3.9 und 3.12), neu: `test_sprung.py` (29 Tests: Kopf lesen mit echter Datei, abgeschnitten nach 8 KB, HTML eines WLAN-Portals, falsche Felder und Steuerzeichen; Range und 8 KB gegen einen Testserver; Status und Weiterleitung sind Fehler; einmal je Codename, auch nach dem Entfernen und nach einem Neustart; noch neuerer Codename; Gerät mit testing; Bereitschaft jedes Mal neu, kaputt oder ohne; Fehler nur im Journal; Wächter; `update.pruefen` startet den Sprung mit; Seite nur Text, alle Texte Deutsch und Englisch). VM: `test_sprung.py` 13/13:
+- Testschalter im Journal; der Zeitplan nennt die erste Prüfung nach 300 s.
+- stable = trixie wie das Gerät: kein Angebot. Die Anfrage ist eine Range-Anfrage auf die ersten 8 KB.
+- stable = forky 14.0: genau ein Angebot, ungelesen, Symbol in der Leiste. Bereitschaft: 5,4 GB frei (wie `statvfs`), nötig 5 GB, Netzteil ja; nichts davon in `inbox.json`. Screenshot: `artifacts/u7-1-sprung.png`.
+- Zweite Prüfung: kein zweites Angebot, gelesen bleibt gelesen.
+- Laptop im Akkubetrieb (Testschalter STROM): sofort „Netzteil nein, nicht bereit“, ohne neue Prüfung. Screenshot: `artifacts/u7-2-sprung-akku.png`.
+- Entfernt: kommt nicht wieder. HTML eines WLAN-Portals statt der Datei: nur „nicht lesbar“ im Journal, keine Nachricht.
+- Echte Datei: Während `test_u5` (ohne Testschalter) las der Daemon den Kopf von `deb.debian.org` durch die Netzregel aus U2: „Debian stable ist trixie wie dieses Gerät“, kein Lesefehler.
+
+Weiter grün: `test_u6b.py` 14/14, `test_hinweis.py` 18/18, `test_u5.py` 29/29, `test_a3.py` 26/26, `test_m7.sh` 15/15.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
