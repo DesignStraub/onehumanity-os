@@ -46,6 +46,8 @@ packages:
   - iwd
   # Leiste und Einstellungen: Bluetooth (bluetoothctl/bluetoothd). bluetooth.service startet nur mit Adapter.
   - bluez
+  # Updater U4: Signatur der OS-Pakete prüfen (Einstellungs-Dienst)
+  - minisign
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim

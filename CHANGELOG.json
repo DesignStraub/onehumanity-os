@@ -1,0 +1,7 @@
+{
+  "version": "0.1.0",
+  "punkte": [
+    "Erste Version: Apps laufen als Kacheln in einem festen Raster, mit Suche, Einstellungen und App-Store.",
+    "Stromsparen: Kacheln, die du gerade nicht siehst, ruhen und schonen den Akku."
+  ]
+}

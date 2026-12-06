@@ -23,8 +23,9 @@ mkdir -p "$SEED_DIR"
 # Programmpaket (wie vm/deploy.sh); VM-Tests nur im Profil dev.
 EXTRA=()
 [ "$PROFIL" = dev ] && EXTRA=(tests/vm)
+[ ! -d schluessel ] || EXTRA+=(schluessel)       # öffentlicher Schlüssel für OS-Updates, sobald es ihn gibt (U4)
 COPYFILE_DISABLE=1 tar --no-xattrs --exclude '__pycache__' --exclude '*.pyc' -czf "$SEED_DIR/paket.tar.gz" \
-  VERSION starter onehumanity_os shell bin/onectl systemd startbild vm/install.sh ${EXTRA[@]+"${EXTRA[@]}"}
+  VERSION starter onehumanity_os shell bin/onectl systemd startbild CHANGELOG.json vm/install.sh ${EXTRA[@]+"${EXTRA[@]}"}
 
 # Vorlage füllen (nur Python, kein sed mit Sonderzeichen).
 python3 -I - "$PROFIL" "$KEY.pub" "$SEED_DIR/paket.tar.gz" vm/cloud-init/user-data.in "$SEED_DIR/user-data" <<'PY'

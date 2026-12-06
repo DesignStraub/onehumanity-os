@@ -1,15 +1,21 @@
 """Updater U3 Teil 2b (PLAN.md 3g): Marken für den Starter im Einstellungs-Dienst, Stabil-Meldung, Befehle."""
+import hashlib
 import importlib.util
 import json
 import os
 import shutil
+import stat
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 from onehumanity_os import einstellungen_dienst as D
 from onehumanity_os import server
 from onehumanity_os.__main__ import eigene_version, stabil_melden
 from onehumanity_os.core import ApiError
+from tests.unit.test_apppaket import zip_aus
+from tests.unit.test_ospaket import paket
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("onehumanity_starter_2b", os.path.join(HIER, "..", "..", "starter",
@@ -159,6 +165,254 @@ class StabilMelden(unittest.TestCase):
 class Befehle(unittest.TestCase):
     def test_rolle_einstellungen(self):
         self.assertTrue({"update.zuruecksetzen", "update.verlauf"} <= server.EINSTELLUNGEN_BEFEHLE)
+
+
+HAUPT = "RW" + "A" * 54        # öffentliche Schlüssel im Format von minisign (Base64, 56 Zeichen)
+TEST = "RW" + "B" * 54
+FREMD = "RW" + "C" * 54
+
+
+def falsches_minisign(aufrufe):
+    """Wie minisign -V -H -Q: Die „Signatur“ ist hier JSON mit Schlüssel, SHA-256 der Datei und Kommentar."""
+    def run(args, timeout):
+        aufrufe.append(list(args))
+        k, m, x = (args[args.index(o) + 1] for o in ("-P", "-m", "-x"))
+        try:
+            with open(x) as f:
+                sig = json.load(f)
+        except (OSError, ValueError):
+            return 2, "", "Error while reading the signature file"
+        with open(m, "rb") as f:
+            summe = hashlib.sha256(f.read()).hexdigest()
+        if sig.get("schluessel") != k:
+            return 1, "", "Signature key id ... but the key id in the public key is ..."
+        if sig.get("sha256") != summe:
+            return 1, "", ""
+        return 0, sig["kommentar"] + "\n", ""
+    return run
+
+
+class Installieren(unittest.TestCase):
+    """update.installieren (U4): Kopie aus dem Download-Ordner, Signatur, Version und Kanal, Entpacken, Marke."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.basis = os.path.join(self.tmp, "lib")
+        self.ordner = os.path.join(self.tmp, "update")
+        self.download = os.path.join(self.tmp, "download")
+        for v in ("0.1.0", "0.0.9"):
+            os.makedirs(os.path.join(self.basis, "versionen", v))
+        os.symlink("versionen/0.1.0", os.path.join(self.basis, "aktuell"))
+        os.makedirs(os.path.join(self.basis, "schluessel"))
+        os.makedirs(self.download)
+        self.schluessel_ablegen(D.SCHLUESSEL, HAUPT)
+        self.schluessel_ablegen(D.TEST_SCHLUESSEL, TEST)
+        self.minisign = os.path.join(self.tmp, "minisign")
+        open(self.minisign, "w").close()
+        self.aufrufe = []
+        self.u = self.update("dev")
+
+    def update(self, profil):
+        return D.Update(self.basis, self.ordner, download=self.download, besitzer=os.getuid(), profil=profil,
+                        run=falsches_minisign(self.aufrufe), minisign=self.minisign, schluessel_uid=os.getuid())
+
+    def schluessel_ablegen(self, name, k):
+        pfad = os.path.join(self.basis, "schluessel", name)
+        with open(pfad, "w") as f:
+            f.write("untrusted comment: minisign public key 0123456789ABCDEF\n%s\n" % k)
+        os.chmod(pfad, 0o644)
+
+    def ablegen(self, daten, version="0.2.0", kanal="stabil", schluessel=HAUPT, sig=True):
+        with open(os.path.join(self.download, D.PAKET_DATEI), "wb") as f:
+            f.write(daten)
+        if sig:
+            with open(os.path.join(self.download, D.SIGNATUR_DATEI), "w") as f:
+                json.dump({"schluessel": schluessel, "sha256": hashlib.sha256(daten).hexdigest(),
+                           "kommentar": "version=%s kanal=%s" % (version, kanal)}, f)
+
+    def versionen(self):
+        return sorted(os.listdir(os.path.join(self.basis, "versionen")))
+
+    def abgelehnt(self, code, teil, kanal="stabil", u=None, versionen=("0.0.9", "0.1.0")):
+        with self.assertRaises(D.Fehler) as cm:
+            (u or self.u).installieren(kanal)
+        self.assertEqual(cm.exception.code, code, cm.exception.meldung)
+        self.assertIn(teil, cm.exception.meldung)
+        self.assertEqual(self.versionen(), sorted(versionen), "nichts entpackt")
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "wartend")), "keine Marke")
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "pruefung")), "Prüfordner weg")
+        return cm.exception.meldung
+
+    def test_gueltig(self):
+        self.ablegen(zip_aus(paket()))
+        erg = self.u.installieren("stabil")
+        self.assertEqual((erg["version"], erg["kanal"], erg["wirkt"]), ("0.2.0", "stabil", "beim nächsten Neustart"))
+        self.assertEqual(erg["changelog"]["punkte"], ["Neue Kacheln", "Schnellere Suche"])
+        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0"])
+        self.assertEqual(S.lies_version(os.path.join(self.ordner, "wartend")), "0.2.0")   # so liest es der Starter
+        self.assertEqual(self.u.stand()["wartend"], "0.2.0")
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "pruefung")))
+        # minisign prüfte die Kopie im root-eigenen Ordner, nicht die Datei im Download-Ordner
+        a = self.aufrufe[0]
+        self.assertEqual(a[:6], [self.minisign, "-V", "-H", "-Q", "-P", HAUPT])
+        self.assertEqual(a[a.index("-m") + 1], os.path.join(self.ordner, "pruefung", D.PAKET_DATEI))
+        self.assertEqual(a[a.index("-x") + 1], os.path.join(self.ordner, "pruefung", D.SIGNATUR_DATEI))
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.basis, "versionen", "0.2.0")).st_mode), 0o755)
+
+    def test_ohne_oder_mit_falscher_signatur(self):
+        daten = zip_aus(paket())
+        self.ablegen(daten, sig=False)
+        self.abgelehnt("not_possible", "onehumanity-os.zip.minisig fehlt im Download-Ordner")
+        with open(os.path.join(self.download, D.SIGNATUR_DATEI), "w") as f:
+            f.write("")
+        self.abgelehnt("bad_package", "Signatur fehlt, ist ungültig")
+        self.ablegen(daten, schluessel=FREMD)
+        self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        self.ablegen(daten)
+        with open(os.path.join(self.download, D.PAKET_DATEI), "ab") as f:
+            f.write(b"x")                                   # nach dem Signieren verändert
+        self.abgelehnt("bad_package", "Signatur fehlt, ist ungültig")
+
+    def test_aeltere_oder_gleiche_version(self):
+        for v in ("0.0.5", "0.1.0", "0.1.0-rc.1"):
+            with self.subTest(v=v):
+                self.ablegen(zip_aus(paket(v)), version=v)
+                self.abgelehnt("not_possible", "ist nicht neuer als die aktive Version 0.1.0")
+
+    def test_signierte_version_gilt(self):
+        # Paket sagt 0.2.0, signiert ist 0.3.0: der Inhalt passt nicht zur Signatur
+        self.ablegen(zip_aus(paket("0.2.0")), version="0.3.0")
+        self.abgelehnt("bad_package", "passt nicht zur signierten Version 0.3.0")
+
+    def test_kanal(self):
+        self.ablegen(zip_aus(paket()), kanal="vorschau")
+        self.abgelehnt("not_possible", "für den Kanal vorschau signiert, eingestellt ist stabil")
+        self.abgelehnt("not_possible", "nur im Profil dev", kanal="vorschau", u=self.update("user"))
+        for k in ("beta", None, 1):
+            self.abgelehnt("bad_params", "kanal: stabil oder vorschau", kanal=k)
+        self.assertEqual(self.u.installieren("vorschau")["kanal"], "vorschau")
+
+    def test_vorschau_nimmt_auch_stabil(self):
+        self.ablegen(zip_aus(paket()))
+        self.assertEqual(self.u.installieren("vorschau")["kanal"], "stabil")
+
+    def test_testschluessel_nur_im_profil_dev(self):
+        self.ablegen(zip_aus(paket()), schluessel=TEST)
+        self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel", u=self.update("user"))
+        self.assertEqual([a[a.index("-P") + 1] for a in self.aufrufe], [HAUPT])
+        self.assertEqual(self.u.installieren("stabil")["version"], "0.2.0")
+
+    def test_schluessel_nur_sicher_abgelegt(self):
+        self.ablegen(zip_aus(paket()), schluessel=TEST)
+        pfad = os.path.join(self.basis, "schluessel", D.TEST_SCHLUESSEL)
+        os.chmod(pfad, 0o664)                               # für die Gruppe schreibbar
+        with self.assertLogs("onehumanity_os.einstellungen_dienst", "WARNING") as logs:
+            self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        self.assertIn("test.pub nicht beachtet", logs.output[0])
+        os.unlink(pfad)
+        os.symlink(os.path.join(self.tmp, "anderswo.pub"), pfad)   # Verweis
+        with open(os.path.join(self.tmp, "anderswo.pub"), "w") as f:
+            f.write("untrusted comment: x\n%s\n" % TEST)
+        with self.assertLogs("onehumanity_os.einstellungen_dienst", "WARNING"):
+            self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        os.unlink(pfad)
+        for inhalt in ("kein schluessel\n", "x\n%s\n%s\n" % (TEST, TEST), "x\n%s\n" % (TEST + "A")):
+            with open(pfad, "w") as f:
+                f.write(inhalt)
+            with self.subTest(inhalt=inhalt), self.assertLogs("onehumanity_os.einstellungen_dienst", "WARNING"):
+                self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        os.unlink(pfad)
+        os.unlink(os.path.join(self.basis, "schluessel", D.SCHLUESSEL))
+        self.abgelehnt("not_available", "kein öffentlicher Schlüssel")
+        self.assertEqual(D.Update(self.basis, self.ordner, profil="dev").schluessel_uid, 0)    # im Gerät: root
+
+    def test_minisign_fehlt_oder_kommentar_kaputt(self):
+        self.ablegen(zip_aus(paket()))
+        os.unlink(self.minisign)
+        self.abgelehnt("not_available", "minisign fehlt")
+        open(self.minisign, "w").close()
+        self.u.run = lambda args, timeout: (0, "version=0.2.0 kanal=stabil extra\n", "")
+        self.abgelehnt("bad_package", "Kommentar ist nicht")
+
+    def test_abgelehnte_oder_vorhandene_version(self):
+        self.ablegen(zip_aus(paket()))
+        os.makedirs(self.ordner)
+        with open(os.path.join(self.ordner, "zustand.json"), "w") as f:
+            json.dump({"aktiv": "0.1.0", "abgelehnt": ["0.2.0"]}, f)
+        self.abgelehnt("not_possible", "wurde schon einmal verlassen")
+        os.unlink(os.path.join(self.ordner, "zustand.json"))
+        os.makedirs(os.path.join(self.basis, "versionen", "0.2.0"))
+        self.abgelehnt("not_possible", "Version 0.2.0 liegt schon vor", versionen=("0.0.9", "0.1.0", "0.2.0"))
+        with open(os.path.join(self.ordner, "wartend"), "w") as f:
+            f.write("0.2.0\n")
+        with self.assertRaises(D.Fehler) as cm:
+            self.u.installieren("stabil")
+        self.assertIn("wartet schon auf den Neustart", cm.exception.meldung)
+
+    def test_kaputter_inhalt_trotz_signatur(self):
+        self.ablegen(zip_aus(paket(dazu=[("onehumanity_os/boese.so", b"\x7fELF")])))
+        self.abgelehnt("bad_package", "Dateityp")
+        self.ablegen(zip_aus(paket(dazu=[("../ausbruch.py", b"x")])))
+        self.abgelehnt("bad_package", ". oder ..")
+
+    def test_nur_normale_dateien_des_daemons(self):
+        daten = zip_aus(paket())
+        self.ablegen(daten)
+        paket_pfad = os.path.join(self.download, D.PAKET_DATEI)
+        echt = os.path.join(self.tmp, "echt.zip")
+        os.rename(paket_pfad, echt)
+        os.symlink(echt, paket_pfad)
+        self.abgelehnt("bad_package", "nicht lesbar (Verweis?)")
+        os.unlink(paket_pfad)
+        os.mkfifo(paket_pfad)                               # darf den Dienst nicht blockieren
+        self.abgelehnt("bad_package", "keine normale Datei des Daemons")
+        os.unlink(paket_pfad)
+        os.link(echt, paket_pfad)                           # harter Link (zweiter Name)
+        self.abgelehnt("bad_package", "keine normale Datei des Daemons")
+        os.unlink(echt)
+        self.u.besitzer = os.getuid() + 1
+        self.abgelehnt("bad_package", "keine normale Datei des Daemons")
+        self.u.besitzer = os.getuid()
+        with mock.patch.object(D.ospaket, "MAX_PAKET", 100):
+            self.abgelehnt("bad_package", "onehumanity-os.zip zu groß")
+        self.assertEqual(self.u.installieren("stabil")["version"], "0.2.0")
+
+    def test_ersetzt_aeltere_wartende_version(self):
+        os.makedirs(self.ordner)
+        os.makedirs(os.path.join(self.basis, "versionen", "0.1.5"))
+        with open(os.path.join(self.ordner, "wartend"), "w") as f:
+            f.write("0.1.5\n")
+        self.ablegen(zip_aus(paket()))
+        self.u.installieren("stabil")
+        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0"])
+        self.assertEqual(self.u.wartend(), "0.2.0")
+        # die vorherige Version bleibt, auch wenn sie in 'wartend' stünde
+        with open(os.path.join(self.ordner, "zustand.json"), "w") as f:
+            json.dump({"aktiv": "0.1.0", "vorherige": "0.2.0"}, f)
+        self.ablegen(zip_aus(paket("0.3.0")), version="0.3.0")
+        self.u.installieren("stabil")
+        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0", "0.3.0"])
+
+    def test_ueber_den_dienst_ohne_die_anderen_aufzuhalten(self):
+        self.ablegen(zip_aus(paket()))
+        d = D.Dienst(update=self.u, ton=object(), helligkeit=object(), wlan=object(), energie=object(),
+                     zeit=object(), startbild=object(), bluetooth=object(), profil=object())
+        self.assertEqual(d.ausfuehren({"befehl": "update.installieren", "args": {"kanal": "stabil", "x": 1}})["code"],
+                         "bad_params")
+        ergebnis = []
+        with d._lock:                       # ein anderer Befehl läuft gerade: die Prüfung wartet nicht auf ihn
+            t = threading.Thread(target=lambda: ergebnis.append(
+                d.ausfuehren({"befehl": "update.installieren", "args": {"kanal": "stabil"}})))
+            t.start()
+            t.join(10)
+        self.assertEqual(ergebnis[0]["ergebnis"]["version"], "0.2.0")
+        self.assertEqual(d.ausfuehren({"befehl": "update.installieren", "args": {"kanal": "stabil"}})["code"],
+                         "not_possible")
+
+    def test_codes_im_daemon(self):
+        from onehumanity_os.einstellungen import _CODES
+        self.assertEqual(_CODES["bad_package"], 422)
 
 
 if __name__ == "__main__":

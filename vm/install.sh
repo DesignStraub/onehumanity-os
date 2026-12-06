@@ -25,6 +25,9 @@ printf '%s\n' "$VERSION" | grep -Eqx '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[a-z0-
 install -d -o root -g root -m 0755 "$LIB" "$LIB/versionen"
 NEU=$(mktemp -d "$LIB/versionen/.neu-XXXXXX")
 cp -r "$SRC/onehumanity_os" "$SRC/shell" "$NEU/"
+# Wie in einem OS-Paket (Updater U4): Version und Changelog liegen im Versionsordner
+printf '%s\n' "$VERSION" > "$NEU/VERSION"
+[ ! -f "$SRC/CHANGELOG.json" ] || cp "$SRC/CHANGELOG.json" "$NEU/CHANGELOG.json"
 # Weltherz auch für die Seiten des Daemons (Über dieses Gerät, Sperrbildschirm, Einrichtung)
 install -o root -g root -m 0644 "$SRC/startbild/herz.svg" "$NEU/shell/herz.svg"
 chown -R root:root "$NEU"
@@ -46,6 +49,12 @@ mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"
 rm -rf "$LIB/onehumanity_os" "$LIB/shell"
 install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"
 install -d -o root -g root -m 0755 /var/lib/onehumanity-os /var/lib/onehumanity-os/update
+# Updater U4: Paket und Signatur lädt der Daemon (one) hierher; der Einstellungs-Dienst liest nur und prüft eine Kopie
+install -d -o one -g one -m 0755 /var/lib/onehumanity-os/download
+# Öffentlicher Schlüssel für OS-Updates: fest eingebaut, nie Teil einer Version (test.pub legt nur der VM-Test ab)
+install -d -o root -g root -m 0755 "$LIB/schluessel"
+[ ! -f "$SRC/schluessel/onehumanity-os.pub" ] \
+  || install -o root -g root -m 0644 "$SRC/schluessel/onehumanity-os.pub" "$LIB/schluessel/onehumanity-os.pub"
 install -o root -g root -m 0755 "$SRC/bin/onectl" /usr/local/bin/onectl
 install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
 if [ "$PROFIL" = dev ] && [ -d "$SRC/tests/vm" ]; then

@@ -6,6 +6,8 @@ After=sound.target iwd.service
 
 [Service]
 Type=simple
+# Profil (dev/user): nur im Profil dev vertraut der Dienst dem Wegwerf-Schlüssel der VM-Tests (Updater U4)
+EnvironmentFile=-/etc/onehumanity-os/profil
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.einstellungen_dienst one
 WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 RuntimeDirectory=onehumanity-os-einstellungen
@@ -28,9 +30,11 @@ LockPersonality=yes
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
-# Schreiben nur: Helligkeit und Energieprofil (sysfs: platform_profile, cpufreq), die Netz-Dateien von iwd und
-# die Marken stabil/zurueck für den Starter (Updater U3)
+# Schreiben nur: Helligkeit und Energieprofil (sysfs: platform_profile, cpufreq), die Netz-Dateien von iwd,
+# die Marken stabil/zurueck/wartend für den Starter (Updater U3) und neue Versionsordner (U4: geprüftes Paket nach
+# versionen/<version>; den Verweis aktuell setzt nur der Starter, sein Ordner bleibt hier nur lesbar)
 ReadWritePaths=-/sys/class/backlight -/sys/devices -/sys/firmware/acpi -/var/lib/iwd -/var/lib/onehumanity-os/update
+ReadWritePaths=/usr/local/lib/onehumanity-os/versionen
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
 # CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.

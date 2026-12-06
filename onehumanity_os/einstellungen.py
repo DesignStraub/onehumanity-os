@@ -26,7 +26,7 @@ log = logging.getLogger("onehumanity_os.einstellungen")
 
 DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 _CODES = {"not_available": 409, "not_possible": 409, "bad_params": 400, "unknown_command": 400, "bad_request": 400,
-          "bad_peer": 403, "too_large": 400, "failed": 502}
+          "bad_peer": 403, "too_large": 400, "failed": 502, "bad_package": 422}
 
 
 FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")

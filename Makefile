@@ -5,10 +5,15 @@ DEBIAN_BUILD ?= 20261130-2678
 SSH_PORT     ?= 2222
 export DEBIAN_BUILD SSH_PORT
 
-.PHONY: help test vm-test-user vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
+.PHONY: help test release vm-test-user vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
+
+# OS-Paket (Updater U4): signiert nur auf dem Mac; der geheime Schlüssel liegt nie im Repo und nie in der VM.
+KANAL      ?= stabil
+SCHLUESSEL ?= $(HOME)/.minisign/onehumanity-os.key
 
 help:
 	@echo "make test        Unit-Tests auf dem Host (ohne VM)"
+	@echo "make release     OS-Paket bauen und mit minisign signieren (KANAL=stabil|vorschau), lädt nichts hoch"
 	@echo "make vm-up       Image laden+prüfen, Seed bauen, VM starten, Oberfläche installieren (ohne Fenster)"
 	@echo "make vm-show     wie vm-up, aber mit sichtbarem QEMU-Fenster (Oberfläche auf tty1)"
 	@echo "make vm-test     Tests in der VM"
@@ -87,6 +92,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_u1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_u2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_u3.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_u4.py
 	./tests/vm/test_m7.sh
 	./vm/ssh.sh "sudo tar -C /var/tmp/onehumanity-os-artifacts -cf - ." | tar -C artifacts -xf -
 
@@ -103,3 +109,15 @@ vm-destroy: vm-down
 
 vm-deploy:
 	./vm/deploy.sh
+
+# Baut build/release/onehumanity-os-<VERSION>.zip aus VERSION, CHANGELOG.json, onehumanity_os/ und shell/, prüft es wie
+# das Gerät und signiert mit dem signierten Kommentar "version=<VERSION> kanal=<KANAL>" (minisign fragt nach dem
+# Passwort des Schlüssels). Danach prüft minisign die Signatur mit dem öffentlichen Schlüssel daneben (.pub).
+release:
+	@command -v minisign >/dev/null 2>&1 || { echo "minisign fehlt (Host-Installation: brew install minisign)" >&2; exit 1; }
+	@test -f "$(SCHLUESSEL)" || { echo "Signaturschlüssel fehlt: $(SCHLUESSEL)" >&2; exit 1; }
+	@V=$$(tr -d '\n' < VERSION) && K=$$(python3 -m onehumanity_os.ospaket kommentar "$$V" "$(KANAL)") \
+	  && P=$$(python3 -m onehumanity_os.ospaket bauen . build/release) \
+	  && minisign -S -s "$(SCHLUESSEL)" -m "$$P" -t "$$K" \
+	  && minisign -V -H -p "$(basename $(SCHLUESSEL)).pub" -m "$$P" \
+	  && echo "fertig: $$P und $$P.minisig ($$K)"

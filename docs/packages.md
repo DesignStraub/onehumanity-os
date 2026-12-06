@@ -75,6 +75,14 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Updater U3 (Versionen und Starter): kein neues Paket.** Der Starter ist eine Python-Datei (Standardbibliothek); `mv -T` für den atomaren Verweis kommt aus coreutils.
 
+**Updater U4 (OS-Pakete mit Signatur): 1 neues Paket.**
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `minisign` 0.12-1 | U4 | Der Einstellungs-Dienst prüft damit die Signatur der OS-Pakete (Ed25519) und den signierten Kommentar `version=… kanal=…`. Die Python-Standardbibliothek kann Ed25519 nicht prüfen. 82 KB, braucht nur das schon installierte `libsodium23`. Gewählt statt `signify-openbsd` (222 KB, braucht zusätzlich `libbsd0`): kleiner, und nur minisign signiert einen Kommentar mit, der Version und Kanal an die Signatur bindet. In der Dev-VM am 6.12. von Hand nachinstalliert, neue VMs bekommen es über cloud-init. |
+
+Auf dem Mac braucht nur `make release` minisign (`brew install minisign`, Host-Installation). **Noch nicht installiert:** Das wartet auf dein OK.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Abgeschaltet

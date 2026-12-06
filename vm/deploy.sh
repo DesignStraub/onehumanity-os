@@ -7,7 +7,9 @@
 #   /etc/systemd/system/onehumanity-os-*.service
 #   /usr/local/lib/onehumanity-os-tests/            (nur Profil dev)
 set -euo pipefail
-COPYFILE_DISABLE=1 tar --no-xattrs --exclude '__pycache__' --exclude '*.pyc' -czf - VERSION starter onehumanity_os shell bin/onectl systemd startbild tests/vm vm/install.sh | ./vm/ssh.sh '
+DAZU=()
+[ ! -d schluessel ] || DAZU+=(schluessel)        # öffentlicher Schlüssel für OS-Updates, sobald es ihn gibt (U4)
+COPYFILE_DISABLE=1 tar --no-xattrs --exclude '__pycache__' --exclude '*.pyc' -czf - VERSION starter onehumanity_os shell bin/onectl systemd startbild CHANGELOG.json tests/vm vm/install.sh ${DAZU[@]+"${DAZU[@]}"} | ./vm/ssh.sh '
 set -e
 D=$(mktemp -d)
 tar -xzf - -C "$D"

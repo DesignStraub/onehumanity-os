@@ -17,6 +17,9 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
   Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil und zurueck für den Starter und liest
               dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
+              OS-Pakete (U4): kopiert Paket und Signatur aus dem Download-Ordner des Daemons, prüft nur die Kopie
+              (minisign, signierter Kommentar mit Version und Kanal), entpackt nach versionen/<version> und
+              schreibt die Marke wartend. Kein Netz.
 """
 from __future__ import annotations
 
@@ -25,12 +28,16 @@ import logging
 import os
 import pwd
 import re
+import shutil
 import socket
 import socketserver
+import stat
 import struct
 import subprocess
 import sys
 import threading
+
+from . import ospaket
 
 log = logging.getLogger("onehumanity_os.einstellungen_dienst")
 
@@ -60,6 +67,13 @@ def _run(args, timeout=10, stdin=None):
     p = subprocess.run(args, input=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=timeout,
                        env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}, close_fds=True)
     return p.returncode, p.stdout.decode("utf-8", "replace")
+
+
+def _run_getrennt(args, timeout=60):
+    """Wie _run, aber Ausgabe und Fehlerausgabe getrennt: (Code, Ausgabe, Fehler)."""
+    p = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=timeout, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}, close_fds=True)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
 
 
 # --- Ton (ALSA) -------------------------------------------------------------
@@ -570,13 +584,29 @@ def gueltige_version(v):
     return isinstance(v, str) and _VERSION.fullmatch(v) is not None
 
 
+# OS-Pakete (Updater U4). Den Download-Ordner beschreibt der Daemon (one, 0755); hier wird nur gelesen.
+DOWNLOAD = "/var/lib/onehumanity-os/download"
+PAKET_DATEI = "onehumanity-os.zip"
+SIGNATUR_DATEI = PAKET_DATEI + ".minisig"
+MAX_SIGNATUR = 4096
+MINISIGN = "/usr/bin/minisign"
+SCHLUESSEL = "onehumanity-os.pub"       # fest eingebaut unter <basis>/schluessel/, nie Teil einer Version
+TEST_SCHLUESSEL = "test.pub"            # Wegwerf-Schlüssel der VM-Tests: nur im Profil dev vertraut
+_SCHLUESSEL_ZEILE = re.compile(r"RW[A-Za-z0-9+/]{54}")   # minisign: Base64 von "Ed" + Schlüssel-ID + 32 Bytes
+
+
 class Update:
     """Schnittstelle zum Starter (/usr/local/lib/onehumanity-os/starter.py). Dieser Dienst schreibt nur die Marken
     'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt) und 'zurueck' (beim nächsten Start zur
     vorherigen Version); zustand.json und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
 
-    def __init__(self, basis="/usr/local/lib/onehumanity-os", ordner="/var/lib/onehumanity-os/update"):
-        self.basis, self.ordner = basis, ordner
+    def __init__(self, basis="/usr/local/lib/onehumanity-os", ordner="/var/lib/onehumanity-os/update",
+                 download=DOWNLOAD, besitzer=None, profil=None, run=_run_getrennt, minisign=MINISIGN,
+                 schluessel_uid=0):
+        self.basis, self.ordner, self.download = basis, ordner, download
+        self.besitzer = besitzer            # UID des Daemons: nur seine Dateien im Download-Ordner (None: one)
+        self.profil = profil                # None: ONEHUMANITY_PROFIL (EnvironmentFile der Unit)
+        self.run, self.minisign, self.schluessel_uid = run, minisign, schluessel_uid
 
     def aktiv(self):
         try:
@@ -655,8 +685,157 @@ class Update:
             if isinstance(e.get("zeit"), str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", e["zeit"]):
                 eintrag["zeit"] = e["zeit"]
             verlauf.append(eintrag)
-        return dict(self.zustand(), aktiv=self.aktiv(), verlauf=verlauf,
+        return dict(self.zustand(), aktiv=self.aktiv(), verlauf=verlauf, wartend=self.wartend(),
                     zurueck_vorgemerkt=os.path.lexists(os.path.join(self.ordner, "zurueck")))
+
+    # --- OS-Pakete (U4) ---------------------------------------------------------------------------------------
+    def wartend(self):
+        """Version aus der Marke wartend (so liest sie auch der Starter) oder None."""
+        try:
+            fd = os.open(os.path.join(self.ordner, "wartend"), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        except OSError:
+            return None
+        with os.fdopen(fd, "rb") as f:
+            v = f.read(64).decode("ascii", "replace").strip()
+        return v if gueltige_version(v) else None
+
+    def _profil(self):
+        return self.profil if self.profil is not None else os.environ.get("ONEHUMANITY_PROFIL", "user")
+
+    def _besitzer(self):
+        if self.besitzer is None:
+            try:
+                self.besitzer = pwd.getpwnam("one").pw_uid
+            except KeyError:
+                raise Fehler("not_available", "Benutzer one fehlt")
+        return self.besitzer
+
+    def _lies_schluessel(self, name):
+        """Öffentlicher Schlüssel aus <basis>/schluessel/<name> oder None. Nur eine normale Datei von root, für
+        andere nicht schreibbar, ohne Verweis; genau eine Schlüsselzeile."""
+        pfad = os.path.join(self.basis, "schluessel", name)
+        try:
+            fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            log.warning("Schlüssel %s nicht lesbar: %s", name, e.strerror)
+            return None
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_uid != self.schluessel_uid or st.st_mode & 0o022:
+                log.warning("Schlüssel %s nicht beachtet: keine normale Datei von root oder für andere schreibbar", name)
+                return None
+            text = f.read(1025)
+        zeilen = [z for z in text.decode("ascii", "replace").splitlines() if _SCHLUESSEL_ZEILE.fullmatch(z)]
+        if len(text) > 1024 or len(zeilen) != 1:
+            log.warning("Schlüssel %s nicht beachtet: kein öffentlicher minisign-Schlüssel", name)
+            return None
+        return zeilen[0]
+
+    def schluessel(self):
+        """Vertraute Schlüssel [(Name, Schlüssel)]: der eingebaute, im Profil dev dazu der Wegwerf-Schlüssel."""
+        namen = [SCHLUESSEL] + ([TEST_SCHLUESSEL] if self._profil() == "dev" else [])
+        aus = [(n, k) for n, k in ((n, self._lies_schluessel(n)) for n in namen) if k]
+        if not aus:
+            raise Fehler("not_available", "kein öffentlicher Schlüssel für OS-Updates eingebaut")
+        return aus
+
+    def _kopie(self, name, grenze, ziel_ordner):
+        """Kopiert <download>/<name> nach ziel_ordner, ohne einem Verweis zu folgen. Nur eine normale Datei des
+        Daemons mit einem einzigen Namen (kein harter Link auf fremde Dateien), höchstens grenze Bytes. Geprüft
+        wird danach nur die Kopie: der Daemon kann das Original jederzeit ändern."""
+        try:
+            fd = os.open(os.path.join(self.download, name), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            raise Fehler("not_possible", "%s fehlt im Download-Ordner" % name)
+        except OSError as e:
+            raise Fehler("bad_package", "%s nicht lesbar (Verweis?): %s" % (name, e.strerror))
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != self._besitzer():
+                raise Fehler("bad_package", "%s ist keine normale Datei des Daemons" % name)
+            if st.st_size > grenze:
+                raise Fehler("bad_package", "%s zu groß (höchstens %d Bytes)" % (name, grenze))
+            ziel = os.path.join(ziel_ordner, name)
+            with os.fdopen(os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+                                   0o600), "wb") as aus:
+                summe = 0
+                while True:
+                    stueck = os.read(fd, 65536)
+                    if not stueck:
+                        break
+                    summe += len(stueck)
+                    if summe > grenze:          # wächst die Datei beim Lesen
+                        raise Fehler("bad_package", "%s zu groß (höchstens %d Bytes)" % (name, grenze))
+                    aus.write(stueck)
+            return ziel
+        finally:
+            os.close(fd)
+
+    def _signatur(self, paket, signatur):
+        """minisign prüft die Kopien mit jedem vertrauten Schlüssel (Signatur und signierten Kommentar)
+        -> (version, kanal) aus dem signierten Kommentar. -H: nur das heutige Format (vorab gehasht, Standard seit
+        minisign 0.11); -Q: Ausgabe ist nur der geprüfte Kommentar."""
+        schluessel = self.schluessel()
+        if not os.path.isfile(self.minisign):
+            raise Fehler("not_available", "minisign fehlt")
+        for _name, k in schluessel:
+            rc, aus, _fehler = self.run([self.minisign, "-V", "-H", "-Q", "-P", k, "-m", paket, "-x", signatur], 60)
+            if rc == 0:
+                try:
+                    return ospaket.lies_kommentar(aus)
+                except ospaket.PaketFehler as e:
+                    raise Fehler("bad_package", str(e))
+        raise Fehler("bad_package", "Signatur fehlt, ist ungültig oder stammt von keinem vertrauten Schlüssel")
+
+    def installieren(self, kanal):
+        """Prüft Paket und Signatur aus dem Download-Ordner und entpackt eine neuere Version nach
+        versionen/<version>; sie wartet auf den nächsten Neustart (Marke wartend für den Starter).
+        kanal: eingestellter Kanal; stabil nimmt nur stabil signierte Pakete, vorschau (nur Profil dev) beide."""
+        if kanal not in ospaket.KANAELE:
+            raise Fehler("bad_params", "kanal: stabil oder vorschau")
+        if kanal == "vorschau" and self._profil() != "dev":
+            raise Fehler("not_possible", "den Kanal Vorschau gibt es nur im Profil dev")
+        aktiv = self.aktiv()
+        pruefung = os.path.join(self.ordner, "pruefung")
+        shutil.rmtree(pruefung, ignore_errors=True)          # Rest eines abgebrochenen Laufs
+        os.makedirs(self.ordner, mode=0o755, exist_ok=True)
+        os.mkdir(pruefung, 0o700)
+        try:
+            paket = self._kopie(PAKET_DATEI, ospaket.MAX_PAKET, pruefung)
+            signatur = self._kopie(SIGNATUR_DATEI, MAX_SIGNATUR, pruefung)
+            version, signiert = self._signatur(paket, signatur)
+            if kanal == "stabil" and signiert != "stabil":
+                raise Fehler("not_possible", "Version %s ist für den Kanal %s signiert, eingestellt ist stabil"
+                             % (version, signiert))
+            if ospaket.ordnung(version) <= ospaket.ordnung(aktiv):
+                raise Fehler("not_possible", "Version %s ist nicht neuer als die aktive Version %s" % (version, aktiv))
+            z = self.zustand()
+            if version in z["abgelehnt"]:
+                raise Fehler("not_possible", "Version %s wurde schon einmal verlassen und wird nicht wieder "
+                                             "installiert" % version)
+            versionen = os.path.join(self.basis, "versionen")
+            alt = self.wartend()
+            if os.path.lexists(os.path.join(versionen, version)):
+                raise Fehler("not_possible", "Version %s %s" % (version, "wartet schon auf den Neustart"
+                                                                if alt == version else "liegt schon vor"))
+            try:
+                erg = ospaket.entpacken(paket, versionen, version)
+            except ospaket.PaketFehler as e:
+                raise Fehler("bad_package", str(e)[:300])
+            self._marke("wartend", version + "\n")
+            if alt and alt not in (version, aktiv, z["vorherige"]):
+                # eine ältere, noch nicht aktive Version wartete: sie wird nie mehr gebraucht
+                shutil.rmtree(os.path.join(versionen, alt), ignore_errors=True)
+            log.info("OS-Version %s (Kanal %s) geprüft und entpackt, wartet auf den Neustart", version, signiert)
+            return {"version": version, "kanal": signiert, "changelog": erg["changelog"], "dateien": erg["dateien"],
+                    "bytes": erg["bytes"], "wirkt": "beim nächsten Neustart"}
+        except Fehler as e:
+            log.warning("OS-Paket abgelehnt: %s", e.meldung)
+            raise
+        finally:
+            shutil.rmtree(pruefung, ignore_errors=True)
 
 
 class Dienst:
@@ -672,6 +851,7 @@ class Dienst:
         self.bluetooth = bluetooth or Bluetooth()
         self.update = update or Update()
         self._lock = threading.Lock()
+        self._update_lock = threading.Lock()   # Prüfen und Entpacken dauert: hält die anderen Befehle nicht auf
         a = lambda d, *k: tuple(d.get(x) for x in k)  # noqa: E731
         # Name -> (erlaubte Argumente, Funktion)
         self.befehle = {
@@ -697,6 +877,7 @@ class Dienst:
             "update.stabil": (("version",), lambda d: self.update.stabil(d.get("version"))),
             "update.zurueck": ((), lambda d: self.update.zurueck()),
             "update.stand": ((), lambda d: self.update.stand()),
+            "update.installieren": (("kanal",), lambda d: self.update.installieren(d.get("kanal"))),
         }
 
     def status(self):
@@ -722,7 +903,7 @@ class Dienst:
             erlaubt, fn = self.befehle[name]
             if not isinstance(args, dict) or set(args) - set(erlaubt):
                 raise Fehler("bad_params", "unbekannte Argumente")
-            with self._lock:
+            with (self._update_lock if name == "update.installieren" else self._lock):
                 return {"ok": True, "ergebnis": fn(args)}
         except Fehler as e:
             return {"ok": False, "code": e.code, "meldung": e.meldung}
@@ -778,7 +959,7 @@ def main(argv=None):
         log.error("muss als root laufen")
         return 2
     pw = pwd.getpwnam(benutzer)
-    dienst = Dienst()
+    dienst = Dienst(update=Update(besitzer=pw.pw_uid))
     srv = Server(SOCKET, dienst, pw.pw_uid, pw.pw_gid)
     log.info("Einstellungs-Dienst bereit: %s (nur UID %d)", SOCKET, pw.pw_uid)
 
