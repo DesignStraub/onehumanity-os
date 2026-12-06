@@ -161,11 +161,11 @@ def stabil_melden(einstellungen, version, versuche=6, pause=5.0):
     return _an_starter_melden(einstellungen, "update.stabil", version, "stabil", versuche, pause)
 
 
-def sauber_melden(einstellungen, version, versuche=2, pause=0.5, timeout=3.0):
+def sauber_melden(einstellungen, version, versuche=2, pause=0.5, timeout=1.0):
     """Updater U3: Der Daemon wurde sauber beendet (Neustart, Ausschalten, Neustart der Sitzung), nachdem die Shell
     ihn erreicht hatte. Die Marke „sauber“ sagt dem Starter: Dieser Start einer Version in Probe zählt nicht. Kurz
-    gehalten, damit das Herunterfahren nicht wartet. Der Dienst antwortet dann noch: Die Sitzung startet nach ihm
-    (After=) und wird deshalb vor ihm angehalten."""
+    gehalten, damit das Herunterfahren nicht wartet: höchstens 2 × 1 s + 0,5 s (der Dienst antwortet sonst in
+    Millisekunden). Er läuft dann noch: Die Sitzung startet nach ihm (After=) und wird deshalb vor ihm angehalten."""
     return _an_starter_melden(einstellungen, "update.sauber", version, "sauber beendet", versuche, pause, timeout)
 
 

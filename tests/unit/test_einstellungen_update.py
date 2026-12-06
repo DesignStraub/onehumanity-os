@@ -186,7 +186,7 @@ class StabilMelden(unittest.TestCase):
         e = self.Schein([weg, {"version": "0.1.0"}])
         self.assertTrue(sauber_melden(e, "0.1.0", pause=0))
         self.assertEqual(e.aufrufe, [("update.sauber", {"version": "0.1.0"})] * 2)
-        self.assertEqual(e.timeouts, [3.0, 3.0])
+        self.assertEqual(e.timeouts, [1.0, 1.0])
         e = self.Schein([weg, weg, weg])
         self.assertFalse(sauber_melden(e, "0.1.0", pause=0))
         self.assertEqual(len(e.aufrufe), 2)
