@@ -1,0 +1,35 @@
+Description: Bildpuffer per memfd statt als Datei in XDG_RUNTIME_DIR (One Humanity OS)
+ os-compatibility.c (aus Weston) nutzt memfd_create(), posix_fallocate() und mkostemp() nur, wenn
+ HAVE_MEMFD_CREATE, HAVE_POSIX_FALLOCATE und HAVE_MKOSTEMP gesetzt sind. Das Build-System von cog setzt
+ sie nie. Deshalb legte cog jeden Bildpuffer als dünn besetzte Datei in XDG_RUNTIME_DIR an (bei One
+ Humanity OS im Profil der Kachel auf /run). Ist dieses tmpfs voll, endet der erste Zugriff auf eine
+ nicht belegte Seite mit SIGBUS: Bei 4K mit 125 % starben am 6.12. neue Kacheln 1–2 s nach dem Start.
+ Der Patch prüft die drei Funktionen im Meson-Build und setzt die Schalter. Dann liegen die Puffer im
+ Speicher (memfd, versiegelt gegen Verkleinern) und sind beim Anlegen ganz belegt (posix_fallocate).
+ Plan und Befund: PLAN.md 3k.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-06
+---
+--- a/platform/wayland/meson.build
++++ b/platform/wayland/meson.build
+@@ -20,6 +20,19 @@
+     '-DCOG_ENABLE_WESTON_CONTENT_PROTECTION=@0@'.format(with_wayland_weston_content_protection.to_int()),
+ ]
+ 
++# os-compatibility.c (from Weston) only uses memfd_create(), posix_fallocate() and mkostemp() when these are defined.
++# Without them, shared memory buffers become sparse files in XDG_RUNTIME_DIR, and a full tmpfs ends in SIGBUS.
++wayland_platform_cc = meson.get_compiler('c')
++foreach f : [
++        ['memfd_create', 'HAVE_MEMFD_CREATE', 'sys/mman.h'],
++        ['posix_fallocate', 'HAVE_POSIX_FALLOCATE', 'fcntl.h'],
++        ['mkostemp', 'HAVE_MKOSTEMP', 'stdlib.h'],
++    ]
++    if wayland_platform_cc.has_function(f[0], prefix: '#define _GNU_SOURCE\n#include <@0@>'.format(f[2]))
++        wayland_platform_c_args += '-D@0@=1'.format(f[1])
++    endif
++endforeach
++
+ wayland_platform_weston_protocols = []
+ if with_wayland_weston_direct_display
+     wayland_platform_weston_protocols += ['weston-direct-display']

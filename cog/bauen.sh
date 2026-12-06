@@ -16,7 +16,7 @@
 set -euo pipefail
 
 QUELLE="0.18.5-1"
-VERSION="0.18.5-1+onehumanity1"
+VERSION="0.18.5-1+onehumanity2"
 HIER="$(cd "$(dirname "$0")" && pwd)"            # cog/ dieses Checkouts: Vorlage und Patches
 HAUPT="$(cd "$HIER" && git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -d "$HAUPT/build/vm" ] || { echo "Haupt-Checkout mit build/vm nicht gefunden" >&2; exit 1; }
@@ -76,7 +76,7 @@ bauen() {
       for p in ../patches/*.patch; do cp \"\$p\" debian/patches/; basename \"\$p\" >> debian/patches/series; done
       QUILT_PATCHES=debian/patches quilt push -a
       DEBFULLNAME='One Humanity OS' DEBEMAIL='bau@onehumanity.invalid' \
-        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2).'
+        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2); Bildpuffer per memfd (Absturz bei vollem /run).'
     fi
     dpkg-buildpackage -us -uc -b -j4
     ls -la ..
