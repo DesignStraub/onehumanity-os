@@ -1,6 +1,6 @@
 # Sicherheit – Angriffsflächen, Schutz, offene Punkte
 
-Stand: MVP (M1–M7), Erweiterung 1 (Befehle, Favoriten), Erweiterung 2 Teil 1–2 (Profile, Sicherheits-Basis, Netzsperre), die späteren Schritte in den Zeilen unten, der App-Store (A1–A7) und vom Updater U1–U2 (Debian-Updates, Netz von apt) U3 (Versionen, Starter, Rücksprung; Wechsel vorab gespeichert, saubere Enden zählen nicht), U4 (signierte OS-Pakete), U5 (OS-Update suchen, laden, Zeitplan, Verlauf, Einstellungen › Updates), U6a (Neustart nötig oder empfohlen), U6b (Inbox, Hinweis „Was ist neu?“), U7a (großer Sprung) und U7b (gesammelte App-Updates). "Getestet" heißt: Es gibt einen automatischen Test in `make test` oder `make vm-test`, der grün läuft.
+Stand: MVP (M1–M7), Erweiterung 1 (Befehle, Favoriten), Erweiterung 2 Teil 1–2 (Profile, Sicherheits-Basis, Netzsperre), die späteren Schritte in den Zeilen unten, der App-Store (A1–A7) und vom Updater U1–U2 (Debian-Updates, Netz von apt) U3 (Versionen, Starter, Rücksprung; Wechsel vorab gespeichert, saubere Enden zählen nicht), U4 (signierte OS-Pakete), U5 (OS-Update suchen, laden, Zeitplan, Verlauf, Einstellungen › Updates), U6a (Neustart nötig oder empfohlen), U6b (Inbox, Hinweis „Was ist neu?“), U7a (großer Sprung), U7b (gesammelte App-Updates) und U8 (Signieren von Releases, Hosts). "Getestet" heißt: Es gibt einen automatischen Test in `make test` oder `make vm-test`, der grün läuft.
 
 ## 1. Bedrohungsmodell (kurz)
 
@@ -87,6 +87,38 @@ Vor dem Start lädt `ExecStartPre=+…netguard setup` (als root) die cgroup `web
 - `RestrictSUIDSGID`: verbietet Aufrufe, die bwrap braucht. Fehler: "bwrap: Can't open source /etc: Function not implemented".
 
 Die Browser-Sandbox ist wichtiger als diese vier Optionen. Deshalb bleiben sie aus.
+
+### Releases signieren (Updater)
+
+Ein Gerät installiert ein OS-Update nur, wenn das Paket mit dem eingebauten Schlüssel signiert ist (Zeile „OS-Pakete“ oben). So entsteht ein Release:
+
+- **Schlüsselpaar (einmal, erledigt am 6.12.):** `minisign -G -E -s ~/.minisign/onehumanity-os.key -p schluessel/onehumanity-os.pub` auf dem Mac. `-E` ist Pflicht: minisign 2.0 aus Homebrew erzeugt sonst einen Schlüssel mit SLH-DSA, und die Geräte (minisign 0.12 aus Debian) kennen nur Ed25519. Der Schlüssel des Projekts: Ed25519, ID `58B3B5840E7F82B0`.
+- **Wo der geheime Schlüssel liegt:** nur auf dem Mac, in `~/.minisign/onehumanity-os.key` (Ordner `0700`, Datei `0600`, am 6.12. nachgesehen). minisign verschlüsselt ihn mit einem Passwort. Dazu gehört eine Sicherung offline, getrennt vom Passwort, zum Beispiel ein USB-Stick im Schrank und das Passwort im Passwort-Manager. Der geheime Schlüssel kommt nie ins Repo, nie in die VM, nie in CI und nie auf ein Gerät. Ein Unit-Test prüft, dass im Repo neben dem öffentlichen Schlüssel kein geheimer liegt.
+- **Öffentlicher Schlüssel:** `schluessel/onehumanity-os.pub` im Repo. `install.sh` legt ihn nach `/usr/local/lib/onehumanity-os/schluessel/` (root, `0644`, außerhalb der Versionen). Ein OS-Update ersetzt ihn nie; einen neuen Schlüssel bekommt ein Gerät nur mit einer Neuinstallation. Dem Wegwerf-Schlüssel `test.pub` der VM-Tests vertraut der Einstellungs-Dienst nur im Profil dev.
+- **Release bauen:** `VERSION` erhöhen (ohne führende Nullen) und in `CHANGELOG.json` für diese Version höchstens 3 Punkte zu je 120 Zeichen eintragen. `make test` und `make vm-test` müssen grün sein. Dann `make release KANAL=stabil` (oder `KANAL=vorschau`). Es prüft den öffentlichen Schlüssel wie das Gerät (nur Ed25519), baut `build/release/onehumanity-os-<version>.zip` und prüft das Paket wie das Gerät. Dann signiert es mit `minisign -S` und dem signierten Kommentar `version=<version> kanal=<kanal>`; minisign fragt dabei nach dem Passwort. Zum Schluss prüft es die Signatur mit `schluessel/onehumanity-os.pub`. Es lädt nichts hoch.
+- **Veröffentlichen (von Hand):** Im öffentlichen Repo `DesignStraub/onehumanity-os` ein Release mit dem Tag `v<version>` anlegen und genau zwei Dateien anhängen: `onehumanity-os-<version>.zip` und `onehumanity-os-<version>.zip.minisig`. Für den Kanal Vorschau als Vorabversion („pre-release“) markieren, für Stabil nicht. Das Repo muss öffentlich sein, denn die Geräte melden sich bei GitHub nicht an.
+- **Auf dem Gerät:** Der Daemon fragt alle 6 Stunden die Release-Liste ab. Er lädt zuerst die Signatur, dann das Paket, und vergleicht die SHA-256 mit GitHubs `digest`. Der Einstellungs-Dienst prüft eine root-eigene Kopie mit `minisign -V` und dem eingebauten Schlüssel, dazu Version und Kanal aus dem signierten Kommentar, und entpackt nach `eingang/`. Beim nächsten Gerätestart holt der Starter die Version nach `versionen/` (Zeilen U3 bis U5 oben).
+- **Wenn der Schlüssel verloren geht oder bekannt wird:** Neues Schlüsselpaar erzeugen und jedes Gerät neu installieren. Ein Update kann den Schlüssel bewusst nicht tauschen. Mit dem geheimen Schlüssel allein kommt niemand auf ein Gerät: Der Daemon lädt OS-Pakete nur aus Releases von `DesignStraub/onehumanity-os`, nur über HTTPS mit geprüftem Zertifikat. Ein Angreifer braucht also auch Schreibrecht in diesem Repo.
+- **Noch nie gemacht:** ein echtes Release mit dem Schlüssel des Projekts. Getestet ist der Ablauf in der VM mit Wegwerf-Schlüsseln (`test_u4.py`, `test_u5.py`) und am 6.12. mit `minisign` 2.0 auf dem Mac gegen 0.12 in der VM.
+
+### Hosts, die das System erreicht
+
+Ermittelt aus Code und Units; die Ziele von Daemon und apt sind in der VM geprüft (`test_a4.py`, `test_u2.py`). Für ausgehende Verbindungen gilt im ganzen System `policy accept`. Begrenzt ist nur, was in der Spalte „Durchgesetzt“ eine Regel in nftables hat.
+
+| Wer | Ziel | Wozu | Durchgesetzt |
+|---|---|---|---|
+| Daemon und alles in `kern` (Sway, Shell, Suche, System-Kacheln) | `api.github.com` | Suche im Store, Release-Listen von Apps und OS | nftables (Tabelle `onehumanity_os_dienst`: nur TCP 443, Adressen trägt dnsmasq per `nftset` ein); dazu `github.py`: nur HTTPS, Weiterleitungen nur zu den vier GitHub-Hosts |
+| | `github.com` | Download-Adressen der Release-Dateien (leiten weiter) | wie oben |
+| | `release-assets.githubusercontent.com` | die Release-Dateien selbst: App-Pakete, OS-Pakete, Signaturen | wie oben |
+| | `raw.githubusercontent.com` | Manifest einer App zu einem Tag (nur der Store) | wie oben |
+| | `deb.debian.org` | Kopf der Release-Datei von Debian stable (großer Sprung, `sprung.py`) | nftables wie oben; `sprung.py`: nur HTTPS, keine Weiterleitung |
+| | Loopback | Daemon-API, DNS (`127.0.0.53`), Testserver im Profil dev | nftables |
+| apt (`apt-daily.service`, `apt-daily-upgrade.service`) | `deb.debian.org`, DNS auf `127.0.0.53` | Paketlisten, Sicherheits- und Punkt-Updates | nftables, eigene Kette je Lauf (scheitert sie, läuft apt nicht); apt folgt keinen SRV-Einträgen |
+| Web-Kacheln und App-Kacheln | alle öffentlichen Adressen | Webseiten; App-Kacheln laden nur von den Domains aus ihrem Manifest | nftables: keine privaten Adressen, Loopback nur zum Resolver (im Profil dev dazu der Testserver `127.0.0.1:8099`); App-Kacheln dazu CSP und Inhaltsfilter von WebKit |
+| Werbeblocker (`onehumanity-os-werbeblocker.service`, Benutzer `onehumanity-filter`) | `ublockorigin.github.io`, `malware-filter.gitlab.io`, `pgl.yoyo.org` | Sperrlisten, einmal am Tag | nur im Code (feste Adressen, nur HTTPS, auch nach Weiterleitungen); keine Regel in nftables |
+| GitHub-Instanz von dnsmasq (`127.0.0.4`) | nur `systemd-resolved` (`127.0.0.3`) | löst die erlaubten Namen auf und füllt die Sets | beantwortet nur diese Namen, sonst NXDOMAIN |
+| Einstellungs-Dienst | keins | – | kein IP-Netz (`RestrictAddressFamilies=AF_UNIX AF_NETLINK`) |
+| Starter | keins | – | `PrivateNetwork=yes` |
 
 ## 3. Offene Punkte und bekannte Schwächen
 
