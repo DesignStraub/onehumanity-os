@@ -615,6 +615,48 @@ Geprüft:
 
 Weiter mit U4. Dafür brauche ich `brew install minisign` auf dem Host, erst nach deinem OK.
 
+**Stand 6.12. früh: U4 gebaut und in der VM geprüft. Nur das Signieren auf dem Mac fehlt: Es wartet auf dein OK für `brew install minisign`.** Wie geplant läuft der VM-Test mit einem Wegwerf-Schlüssel; dieser Teil brauchte deshalb kein minisign auf dem Mac.
+- **Paket** (`ospaket.py`): `onehumanity-os-<version>.zip` mit `VERSION`, `CHANGELOG.json`, `onehumanity_os/` und `shell/`. Je Ordner nur feste Dateitypen, keine Links, Rechte immer 0755/0644. `VERSION` und Changelog müssen zur signierten Version passen. Entpackt wird mit den Prüfungen des App-Store-Entpackers. Aus demselben Repo entsteht dasselbe Paket (feste Zeit im Archiv).
+- **Changelog:** 1–3 Punkte mit je höchstens 120 Zeichen, Details höchstens 2000 Zeichen, ohne Steuer- und Formatzeichen. Im Repo liegt jetzt `CHANGELOG.json` für 0.1.0; `install.sh` legt ihn auch in den Versionsordner.
+- **Prüfung im Einstellungs-Dienst** (`update.installieren {"kanal"}`), Ablauf wie geplant:
+  - Kopie nur von normalen Dateien von `one` mit einem einzigen Namen, ohne Verweise, ohne Blockieren (FIFO).
+  - Dann `minisign -V -H` (nur das heutige Signaturformat), der signierte Kommentar `version=… kanal=…`, der Kanal, „neuer als aktiv“, nicht abgelehnt, noch nicht vorhanden.
+  - Erst dann wird nach `eingang/` entpackt und die Marke `wartend` geschrieben; beim nächsten Gerätestart holt der Starter die Version nach `versionen/`. Eine ältere, noch nicht aktive wartende Version fällt dabei weg. So bleiben höchstens aktiv, vorherige und eine wartende.
+  - Prüfen und Entpacken hat ein eigenes Lock und hält Ton, WLAN und die anderen Befehle nicht auf. Neuer Fehlercode `bad_package` (422).
+- **Unit:** Das Profil kommt per `EnvironmentFile` (`test.pub` zählt nur in dev). Schreibrecht nur für `eingang/` (seit der Durchsicht, siehe unten): `versionen/`, `aktuell`, Starter und Schlüssel bleiben für den Dienst nur lesbar.
+- **install.sh:** Download-Ordner `/var/lib/onehumanity-os/download` (`one`, 0755) und Schlüsselordner `schluessel/` (root). Den öffentlichen Schlüssel installiert es aus `schluessel/onehumanity-os.pub` im Repo, sobald es ihn gibt.
+- **Paket `minisign` 0.12-1** in cloud-init (Begründung in `docs/packages.md`); in der Dev-VM von Hand nachinstalliert.
+- **`make release`** (`KANAL=stabil|vorschau`, `SCHLUESSEL=~/.minisign/onehumanity-os.key`): bauen, wie das Gerät prüfen, signieren, gegenprüfen. **Ungetestet:** Auf dem Mac fehlt minisign, dort bricht es mit „minisign fehlt“ ab. Dieselben minisign-Befehle laufen aber im VM-Test.
+- **Selbst entschieden:** Einen Befehl im Daemon gibt es erst mit U5; dann lädt der Daemon und ruft den Dienst. Bis dahin spricht nur der VM-Test als `one` mit dem Dienst.
+
+Geprüft:
+- `make test`: 1089 grün (Python 3.9 und 3.12), davon 48 neu:
+  - `test_ospaket.py` (33): Changelog, Kommentar, Reihenfolge wie im Starter, Bauen (auch aus diesem Repo, zweimal gleich), Unit, `install.sh`, Pakete. Dazu bösartige Archive: Pfade, Links, Sonderdateien, fremde Orte und Dateitypen, doppelte Einträge, verschlüsselt, Packverfahren, Überlappung, Zip-Bombe, kaputtes Archiv; ein Fehler mittendrin hinterlässt nichts.
+  - `test_einstellungen_update.py`, Klasse `Installieren` (15), mit falschem minisign: gültig; ohne oder mit falscher Signatur; verändert; ältere oder gleiche Version; die signierte Version gilt; Kanal; Wegwerf-Schlüssel nur in dev; unsicher abgelegte Schlüssel; minisign fehlt; abgelehnte oder vorhandene Version; kaputter Inhalt trotz Signatur; Verweis, FIFO, harter Link, fremder Besitzer, zu groß; ältere wartende Version; der Dienst wartet nicht auf andere Befehle.
+- minisign 0.12 in der VM von Hand: `-V -Q` gibt nur den signierten Kommentar aus. Geänderter Kommentar, geänderte Datei, fremder Schlüssel, leere oder fehlende Signatur ergeben einen Fehler; ältere Signaturen ohne Vorab-Hash lehnt `-H` ab.
+- VM `test_u4.py` 18/18 (echtes minisign, Wegwerf-Schlüssel):
+  - Abgelehnt, nichts entpackt, keine Marke: ohne Signatur, fremder Schlüssel, nach dem Signieren verändert, ältere Version, „vorschau“ signiert bei Kanal „stabil“, Verweis im Download-Ordner, Profil user (dort zählt der Wegwerf-Schlüssel nicht).
+  - Gültig: geprüft und entpackt in 0,1 s, root, 0755/0644, Marke `wartend`, `update.stand` zeigt sie. Noch einmal dasselbe Paket: „wartet schon“.
+  - Nächster Gerätestart: die neue Version ist aktiv (Probe), Sitzung und Dienst laufen aus ihr. Danach aufgeräumt.
+
+**Durchsicht (6.12. früh, unabhängiger Subagent): alles behoben.** Einen Weg zu unsigniertem Code fand sie nicht. Gefunden und geändert:
+- **Mittel – Schreibrecht für `versionen/`:** Der Dienst durfte in alle Versionsordner schreiben, auch in den aktiven. Code von dort läuft aber auch als root ohne Sandbox (`ExecStartPre=+… netguard` in Sitzung, Headless und DNS-Dienst). Jetzt entpackt der Dienst nach `eingang/<version>` (neuer Ordner, root, 0755, legt `install.sh` an), und nur dort darf er schreiben. Der Starter holt die wartende Version beim Gerätestart nach `versionen/` und räumt `eingang/` leer. Dabei nimmt er nur einen sicheren Ordner und schreibt nie über eine vorhandene Version; ein Fehler dabei hält den Start nicht auf. Der VM-Test prüft die Mounts im Namensraum des Dienstes.
+- Eine Version, die älter ist als eine schon wartende, lehnt der Dienst ab. Vorher hätte sie die wartende ersetzt.
+- Scheitert die Marke `wartend`, nimmt der Dienst das Entpackte wieder weg.
+- Platte voll oder E/A-Fehler beim Entpacken ergibt jetzt `failed` statt `bad_package`: Das Paket ist ja in Ordnung.
+- Klarere Meldungen: „ist ein Verweis“, und eine nicht lesbare Datei heißt „der Daemon muss Downloads mit 0644 ablegen“ (root hat im Dienst kein `CAP_DAC_OVERRIDE`).
+- Versionsnummern im signierten Kommentar und in `make release` ohne führende Nullen. Sonst hätten `1.2.3` und `1.02.3` dieselbe Reihenfolge, aber verschiedene Namen; die Liste `abgelehnt` vergleicht Namen.
+- `make release` prüft gegen `schluessel/onehumanity-os.pub`, den Schlüssel der Geräte, und bricht ab, wenn er im Repo fehlt. Im Profil user erwartet der VM-Test `bad_package`, sobald der echte Schlüssel eingebaut ist.
+- **Merkposten für U5:**
+  - Der Daemon legt Downloads mit 0644 ab. Sitzung und Headless brauchen dafür `ReadWritePaths=/var/lib/onehumanity-os/download`.
+  - Prüfen und Entpacken kann länger dauern als die 35 s, die der Daemon heute auf den Dienst wartet. `update.installieren` braucht eine eigene, längere Wartezeit, und „wartet schon“ für dieselbe Version gilt als Erfolg.
+- **Offen (Grenze, in `docs/security.md`):** Ein übernommener Einstellungs-Dienst könnte eine eigene Version nach `eingang/` legen; aktiv würde sie erst beim nächsten Gerätestart, sichtbar im Verlauf. Dagegen hilft nur eine zweite Signaturprüfung im Starter. Ob root in der Sandbox des Dienstes über Unix-Sockets systemd steuern könnte, ist nicht geprüft.
+
+Geprüft nach der Durchsicht:
+- `make test`: 1102 grün (Python 3.9 und 3.12), 13 neu (Starter: `eingang/`; Dienst: älter als die wartende, Marke scheitert, Platte voll, nicht lesbar; ospaket: führende Nullen, Platte voll, `make release`).
+- Voller `make vm-test` mit U4 vor den Fixes: alle Reihen bis einschließlich U3 ohne Fehler. U4 brach nach 9 Prüfungen ab: systemd sperrte den Einstellungs-Dienst nach vielen schnellen Neustarts (Startsperre `start-limit-hit`, kein Fehler im Code). U3 und U4 setzen die Sperre jetzt vor jedem Neustart zurück (`systemctl reset-failed`).
+- VM mit den Fixes: `test_u3.py` 23/23, `test_u4.py` 19/19 (neu: Sandbox des Dienstes; entpackt nach `eingang/`, `versionen/` unverändert; beim Gerätestart geholt), `test_m7.sh` 15/15. Die Reihen vor U3 liefen im vollen Lauf davor grün; die Fixes berühren sie nicht.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
