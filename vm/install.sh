@@ -119,6 +119,17 @@ done
 chown one:one "$H/.cache"
 chmod 0700 "$H/.cache"
 
+# /run auf 50 % des RAM wie /dev/shm und /tmp (Befund vom 6.12.): Debians cog legt seine Bildpuffer als Datei in
+# XDG_RUNTIME_DIR an, also im Profil der Kachel unter /run/onehumanity-os (cog ist ohne HAVE_MEMFD_CREATE gebaut).
+# Debians initramfs macht /run nur 10 % groß. Bei 4K und 125 % (cog zeichnet doppelt so groß) war es nach drei Kacheln
+# zu 83 % voll, und beim Öffnen der vierten starben Kacheln mit SIGBUS. Belegt wird nur, was wirklich darin liegt.
+# systemd-remount-fs übernimmt die Zeile bei jedem Start (/run ist ein API-Dateisystem); jetzt gleich auch.
+RUN_MARK="# onehumanity-os: /run 50 % (Bildpuffer von cog, docs/security.md)"
+if ! grep -qF "$RUN_MARK" /etc/fstab; then
+  printf '%s\ntmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime,size=50%%,mode=0755,inode64 0 0\n' "$RUN_MARK" >> /etc/fstab
+fi
+mount -o remount,size=50% /run
+
 # Einrichtung beim ersten Start (Schritt 10): Ohne Merker beginnt die Sitzung mit ihr. Im Profil dev setzt
 # install.sh den Merker, damit die automatischen Tests den Desktop vorfinden (test_einrichtung.py löscht ihn
 # gezielt). Im Profil user bleibt er aus: Der erste Start zeigt die Einrichtung. Geschrieben als one (kein root

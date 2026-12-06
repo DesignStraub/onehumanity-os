@@ -40,6 +40,23 @@ def mount_options(mountinfo_text):
     return out
 
 
+RUN_ANTEIL = 0.4       # /run mindestens so viel vom RAM (install.sh setzt 50 %; Debians initramfs nur 10 %)
+
+
+def mem_total(meminfo_text):
+    """MemTotal aus /proc/meminfo in Bytes, sonst 0. Reine Funktion."""
+    for line in meminfo_text.splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[0] == "MemTotal:" and f[1].isdigit() and f[2] == "kB":
+            return int(f[1]) * 1024
+    return 0
+
+
+def run_gross_genug(run_bytes, ram_bytes):
+    """Ist /run groß genug für die Bildpuffer von cog (sie liegen im Profil der Kachel unter /run)? Reine Funktion."""
+    return ram_bytes > 0 and run_bytes >= RUN_ANTEIL * ram_bytes
+
+
 def listening_ports(proc_net_text):
     """Ports im Zustand LISTEN aus /proc/net/tcp bzw. tcp6. Reine Funktion."""
     ports = set()
@@ -126,6 +143,10 @@ def checks(p):
     for m in WRITABLE:
         o = mi.get(m, set())
         check("%s noexec,nosuid,nodev" % m, {"noexec", "nosuid", "nodev"} <= o, ",".join(sorted(o)))
+    sv, ram = os.statvfs("/run"), mem_total(read("/proc/meminfo"))
+    groesse = sv.f_blocks * sv.f_frsize
+    check("/run mindestens 40 % des RAM (Bildpuffer von cog)", run_gross_genug(groesse, ram),
+          "%d MiB von %d MiB" % (groesse >> 20, ram >> 20))
     st = os.stat(HOME)
     check("Home gehört root (one kann dort nichts anlegen)", st.st_uid == 0 and not st.st_mode & 0o022)
     rc, out = run(["sudo", "-n", "-l", "-U", "one"])
