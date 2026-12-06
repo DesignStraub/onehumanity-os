@@ -216,6 +216,7 @@ def main():
     store_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Inbox (Updater U6b): nur server.INBOX_BEFEHLE.
     inbox_token = secrets.token_urlsafe(32)
+    hinweis_token = secrets.token_urlsafe(32)      # Hinweis „Was ist neu?“: darf nur inbox.oeffnen
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -396,6 +397,10 @@ def main():
     inbox.beim_start()
     core.extra_state["inbox"] = inbox.ungelesen
     inbox.waechter_starten()
+    # Hinweis „Was ist neu?“: einmal je OS-Version, wartet auf einen ruhigen Moment (hinweis.py)
+    from .hinweis import Hinweis
+    core.hinweis_url = lambda version: seite("/hinweis", hinweis_token, "&version=" + quote(version, safe=""))
+    Hinweis(core, inbox).starten()
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache
@@ -436,7 +441,8 @@ def main():
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,
-                           "einrichtung": einrichtung_token, "store": store_token, "inbox": inbox_token}, api,
+                           "einrichtung": einrichtung_token, "store": store_token, "inbox": inbox_token,
+                           "hinweis": hinweis_token}, api,
                     shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):

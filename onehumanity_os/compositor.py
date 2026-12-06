@@ -98,6 +98,11 @@ class Compositor:
     def focus(self, win):
         raise NotImplementedError
 
+    def kein_fokus(self, pid):
+        """Fenster des Prozesses pid bekommen beim Erscheinen keinen Fokus (Hinweis „Was ist neu?“). Vor dem ersten
+        Fenster aufrufen. Kann der Compositor das nicht: NotImplementedError (dann gibt es keinen Hinweis)."""
+        raise NotImplementedError
+
     def close(self, win):
         """Fenster höflich schließen lassen."""
         raise NotImplementedError

@@ -76,6 +76,7 @@ VOLL = ((0, 0, 1 << 15, 1 << 15),)
 
 # Plus in freien Feldern (Maße und Deckkraft wie die Kacheln und die Leiste)
 MAX_PLUS = 64
+MAX_LOECHER = 4                 # Aussparungen je Ausgabe (Hinweis „Was ist neu?“)
 KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % größer
 PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
 PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
@@ -181,6 +182,13 @@ class Leinwand:
     def leeren(self):
         n = self.w * self.h * 4
         self.buf[self.off:self.off + n] = bytes(n)
+
+    def loch(self, rect):
+        """Rechteck ganz durchsichtig (Aussparung: dort liegt der Hinweis „Was ist neu?“ über allem)."""
+        x, y, w, h = rect
+        leer = bytes(4)
+        for yy in range(max(0, y), min(self.h, y + h)):
+            self._zeile(x, x + w, yy, leer)
 
     def abdunkeln(self, alpha):
         """Schwarz mit Deckkraft alpha über alles Vorhandene legen (vormultipliziertes "over"): Farbe × (1 − alpha),
@@ -352,6 +360,17 @@ def plus_von(a):
         return []
 
 
+def loecher_von(a):
+    """Aussparungen einer Ausgabe (Hinweis „Was ist neu?“) – geprüft; ungültig: keine."""
+    roh = a.get("loecher") if isinstance(a, dict) else None
+    if not isinstance(roh, list) or len(roh) > MAX_LOECHER:
+        return ()
+    try:
+        return tuple(_rect(v) for v in roh)
+    except ValueError:
+        return ()
+
+
 def plus_bei(felder, x, y):
     """Index des Plus-Feldes, in dem (x, y) liegt, sonst None."""
     for i, (fx, fy, fw, fh) in enumerate(felder):
@@ -390,6 +409,8 @@ def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plu
     und Schwarz mit DIMM_ALPHA darüber – runde Ecken, Rahmen und Plus bleiben, nur dunkler. Die Eingabe-Region bleibt,
     wie sie ist; die erste Eingabe hellt wieder auf."""
     _zeichne(lw, bild, ausgabe, ziel, quelle, zug, hover, plus, ohne_plus)
+    for r in loecher_von(bild.get("ausgaben", {}).get(ausgabe) or {}):
+        lw.loch(r)
     if bild.get("gedimmt") is True:
         lw.abdunkeln(DIMM_ALPHA)
 
@@ -577,7 +598,7 @@ class Flaeche:
         c.send(self.layer, W.LS_SET_ANCHOR, W.enc_uint(W.ANCHOR_ALL))
         c.send(self.layer, W.LS_SET_EXCLUSIVE_ZONE, W.enc_int(-1))
         c.send(self.layer, W.LS_SET_KEYBOARD, W.enc_uint(0))
-        self.region = ()
+        self.region = ((), ())          # (Eingabe-Rechtecke, Aussparungen), siehe _regionen
         self.set_input(())
         c.send(self.surface, W.SURFACE_COMMIT)
         self.w = self.h = 0
@@ -592,13 +613,16 @@ class Flaeche:
         self.warte = None      # nach dem Loslassen: {"nr", "px", "stand", "bis"} bis das neue Bild kommt
         self.closed = False
 
-    def set_input(self, rects):
-        """Eingabe-Region: leer (Klicks gehen durch), VOLL (Alt+Ziehen) oder Griff-Streifen und Plus-Felder."""
+    def set_input(self, rects, loecher=()):
+        """Eingabe-Region: leer (Klicks gehen durch), VOLL (Alt+Ziehen) oder Griff-Streifen und Plus-Felder, ohne
+        die Aussparungen (Klicks auf den Hinweis „Was ist neu?“ gehen an ihn)."""
         c = self.e.c
         region = c.new_id()
         c.send(self.e.compositor, W.COMPOSITOR_CREATE_REGION, W.enc_uint(region))
         for x, y, w, h in rects:
             c.send(region, 1, W.enc_int(x) + W.enc_int(y) + W.enc_int(w) + W.enc_int(h))  # wl_region.add
+        for x, y, w, h in loecher:
+            c.send(region, 2, W.enc_int(x) + W.enc_int(y) + W.enc_int(w) + W.enc_int(h))  # wl_region.subtract
         c.send(self.surface, W.SURFACE_SET_INPUT_REGION, W.enc_uint(region))
         c.send(region, W.REGION_DESTROY)
 
@@ -958,10 +982,11 @@ class Ebene:
     def _regionen(self):
         """Eingabe-Region je Fläche: VOLL beim Alt+Ziehen, sonst Griff-Streifen und Plus-Felder (eingabe_rects)."""
         for f in self.flaechen.values():
-            want = VOLL if self.fangen else eingabe_rects((self.bild.get("ausgaben") or {}).get(f.out.name) or {})
+            a = (self.bild.get("ausgaben") or {}).get(f.out.name) or {}
+            want = (VOLL, ()) if self.fangen else (eingabe_rects(a), loecher_von(a))
             if want != f.region:
                 f.region = want
-                f.set_input(want)
+                f.set_input(*want)
                 self.c.send(f.surface, W.SURFACE_COMMIT)
 
     def _neues_bild(self):

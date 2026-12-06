@@ -8,7 +8,7 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE), "sperre" (nur ihr Zustand,
               ihr Bild und sperre.entsperren), "store" (App-Store: installierte Apps, ihre Symbole, die Anfrage
               aus store.oeffnen und nur die Befehle aus STORE_BEFEHLE), "inbox" (nur die Befehle aus
-              INBOX_BEFEHLE).
+              INBOX_BEFEHLE), "hinweis" (Hinweis „Was ist neu?“: nur inbox.oeffnen).
 Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren – alles andere 423, auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
@@ -80,6 +80,9 @@ STATIC = {
     "/inbox": ("inbox.html", "text/html; charset=utf-8"),
     "/inbox.js": ("inbox.js", "text/javascript; charset=utf-8"),
     "/inbox.css": ("inbox.css", "text/css; charset=utf-8"),
+    "/hinweis": ("hinweis.html", "text/html; charset=utf-8"),
+    "/hinweis.js": ("hinweis.js", "text/javascript; charset=utf-8"),
+    "/hinweis.css": ("hinweis.css", "text/css; charset=utf-8"),
 }
 # Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
@@ -87,7 +90,7 @@ _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
 CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB,
              "/store": _CSP_BLOB}
 ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung",
-         "store", "inbox")
+         "store", "inbox", "hinweis")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
@@ -107,6 +110,8 @@ STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "store.updates", "ap
 # bei „Neustart empfohlen“ und der Weg in Einstellungen › Updates. Nachrichten schreibt nur der Daemon selbst.
 INBOX_BEFEHLE = frozenset(["inbox.liste", "inbox.gelesen", "inbox.entfernen", "energie.neustart",
                            "einstellungen.oeffnen"])
+# Der Hinweis „Was ist neu?“ (Updater U6b) darf nur die Inbox öffnen.
+HINWEIS_BEFEHLE = frozenset(["inbox.oeffnen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
                              "datei.wiederherstellen"])
@@ -204,11 +209,12 @@ class Api:
             "einrichtung": (self.get_einrichtung, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
             "store": (self.get_store_anfrage, self.get_apps, self.get_app_symbol, self.run_command),
             "inbox": (self.run_command,),
+            "hinweis": (self.run_command,),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
                              "sperre": SPERRE_BEFEHLE, "einrichtung": EINRICHTUNG_BEFEHLE, "store": STORE_BEFEHLE,
-                             "inbox": INBOX_BEFEHLE}
+                             "inbox": INBOX_BEFEHLE, "hinweis": HINWEIS_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False

@@ -358,6 +358,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
 
     def inbox_oeffnen(ausgabe=None):
         inb()
+        core.hinweis_schliessen()        # Klick auf den Hinweis „Was ist neu?“: er geht weg, die Inbox kommt
         from . import apps as apps_katalog
         return apps_katalog.oeffnen(core, "inbox", ausgabe)
     reg.register("inbox.oeffnen", "Öffnet die Inbox mit den Nachrichten des Systems (oder holt sie nach vorn).",

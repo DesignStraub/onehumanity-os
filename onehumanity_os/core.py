@@ -37,6 +37,12 @@ SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Ei
                 "notizen": "Notizen", "rechner": "Rechner", "store": "App-Store", "inbox": "Inbox"}
 DIRECTIONS = ("next", "prev", "other-output")
 SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
+# Hinweis „Was ist neu?“ (Updater U6b, hinweis.py): Fenster (Karte mit 6 px durchsichtigem Rand) unten mittig über
+# der Leiste; so lange sichtbar; erscheint sein Fenster nicht in HINWEIS_START_S, endet er.
+HINWEIS_GROESSE = (400, 72)
+HINWEIS_ABSTAND = 4
+HINWEIS_DAUER_S = 8.0
+HINWEIS_START_S = 15.0
 ANS_ENDE = 10 ** 6              # Position "hinten anhängen" (wird von _ordnen auf n-1 gezogen)
 FOKUS_WARTET_S = 10.0           # so lange wartet der Fokus auf das Fenster einer eben gewählten Kachel
 VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste versteckt; die Nachkontrolle lässt sie)
@@ -127,6 +133,7 @@ class Core(EventHandler):
         self._pending_bis = 0.0      # bis dahin ändern Sways eigene Fokus-Meldungen die Wahl nicht
         self.shutting_down = False
         self.first_shell_request = None
+        self._erste_shell_mono = None    # dasselbe als time.monotonic() (Hinweis: erst nach einer Weile)
         self.bei_erster_shell = []   # Funktionen ohne Argument, einmal nach der ersten Shell-Anfrage
         self._seq = 0
         # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
@@ -181,6 +188,13 @@ class Core(EventHandler):
         self.einrichtung_view = None     # SystemView("einrichtung"), solange sie gebraucht wird
         self.einrichtung = False         # läuft gerade: der Desktop ist verdeckt
         self._einrichtung_bald = False   # erneut gestartet: verdecken, sobald das Fenster der Seite da ist
+        # Hinweis „Was ist neu?“ (Updater U6b, hinweis.py): kleine System-Seite ohne Fokus, unten mittig über der
+        # Leiste. Die Ebene spart sein Rechteck aus (kein Rahmen, kein Plus darüber; Klicks gehen an ihn).
+        self.hinweis_url = None          # Funktion(version) -> URL mit eigenem Token (setzt __main__); None = ohne
+        self.hinweis_view = None         # SystemView("hinweis"), solange er da ist
+        self._hinweis_ort = None         # (Ausgabe, Rect), sobald sein Fenster liegt
+        self._hinweis_timer = None
+        self._hinweis_gezeigt = None     # Funktion ohne Argument: sein Fenster ist erschienen
         # Aufteilung anpassen (Schritt 9): {"ausgabe", "vorher" (Layout davor), "stand" (zählt jede Änderung)}
         # oder None. Solange gilt auf dieser Ausgabe der Entwurf L.ENTWURF (feines Raster); Zustand und
         # zuletzt.json nennen weiter "vorher" – ein Neustart mitten im Anpassen verliert nur den Entwurf.
@@ -219,6 +233,8 @@ class Core(EventHandler):
             a = self.anpassen
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
+            if self._hinweis_ort is not None and self._hinweis_ort[0] == o.name:
+                ausgaben[o.name]["loecher"] = [lokal(self._hinweis_ort[1])]
             if self._vorhang_zu():
                 ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": [], "plus": []}
         aus = self.bildschirm_aus_s
@@ -499,7 +515,10 @@ class Core(EventHandler):
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
-        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Vorhang: immer seine Seite."""
+        Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Vorhang: immer seine Seite.
+        Ein sichtbarer Hinweis „Was ist neu?“ geht dabei weg: Sway hebt das fokussierte Fenster über ihn."""
+        if self.hinweis_view is not None and self.hinweis_view.win is not None:
+            self._hinweis_weg()
         if self._vorhang_zu():
             v = self._vorhang()
             if v is not None and v.win is not None:
@@ -635,6 +654,94 @@ class Core(EventHandler):
         v.proc.start()
         log.info("Einrichtungs-Seite gestartet (PID %s)", v.proc.pid)
 
+    # --- Hinweis „Was ist neu?“ (Updater U6b) -------------------------------------------------------------------
+    def _hinweis_platz(self):
+        """(Ausgabe, Rect): unten mittig über der Leiste der aktiven Ausgabe; None ohne Ausgabe."""
+        name = self._focused_output_name()
+        try:
+            o = self._get_output(name) if name else None
+        except ApiError:
+            o = None
+        if o is None:
+            return None
+        w, h = min(HINWEIS_GROESSE[0], o.w), HINWEIS_GROESSE[1]
+        return name, Rect(o.x + (o.w - w) // 2, o.y + o.h - BAR_HEIGHT - HINWEIS_ABSTAND - h, w, h)
+
+    def _hinweis_timer_neu(self, sekunden):
+        if self._hinweis_timer is not None:
+            self._hinweis_timer.cancel()
+        t = threading.Timer(sekunden, self._hinweis_ablauf, args=(self.hinweis_view,))
+        t.daemon = True
+        t.start()
+        self._hinweis_timer = t
+
+    def _hinweis_ablauf(self, v):
+        with self.lock:
+            if v is not None and self.hinweis_view is v:
+                log.info("Hinweis „Was ist neu?“ %s", "ausgeblendet" if v.win is not None else
+                         "– Fenster erschien nicht, beendet")
+                self._hinweis_weg()
+
+    def _hinweis_weg(self):
+        """Hinweis schließen (Prozess beenden, Aussparung der Ebene weg). -> True, wenn einer da war."""
+        v = self.hinweis_view
+        if v is None:
+            return False
+        self.hinweis_view = None
+        self._hinweis_ort = None
+        self._hinweis_gezeigt = None
+        if self._hinweis_timer is not None:
+            self._hinweis_timer.cancel()
+            self._hinweis_timer = None
+        if v.proc is not None:
+            v.proc.stop()
+        self._bump()
+        return True
+
+    def hinweis_lage(self):
+        """Für hinweis.darf_zeigen: Ist gerade ein ruhiger Moment? (Ton, Mikrofon, Kamera prüft hinweis.py.)"""
+        with self.lock:
+            erst = self._erste_shell_mono
+            return {"bereit": self.hinweis_url is not None and not self.shutting_down and bool(self.outputs),
+                    "offen": self.hinweis_view is not None,
+                    "gesperrt": self.gesperrt,
+                    "einrichtung": self.einrichtung or self._einrichtung_bald,
+                    "dunkel": self.bildschirm_dunkel,
+                    "gedimmt": self.gedimmt,
+                    "seit_leiste": None if erst is None else time.monotonic() - erst,
+                    "kacheln_bereit": all(t.win is not None for t in self.tiles.values()),
+                    "suche": bool(self.suche and self.suche.offen),
+                    "anpassen": self.anpassen is not None}
+
+    def hinweis_zeigen(self, version, bei_gezeigt=None):
+        """Startet den Hinweis für version, ohne Fokus. bei_gezeigt() kommt, sobald sein Fenster erscheint (in
+        einem eigenen Thread). -> True, wenn gestartet."""
+        with self.lock:
+            if self.hinweis_url is None or self.hinweis_view is not None or self.shutting_down or \
+                    self._vorhang_zu() or not self.outputs:
+                return False
+            v = SystemView("hinweis")
+            # Durchsichtiger Hintergrund: die Seite zeichnet nur ihre Karte. Schlüssel ohne "tile-": nicht in der
+            # Web-cgroup (die Seite spricht mit dem Daemon), wird nie eingefroren.
+            v.proc = self.make_process("hinweis", self.hinweis_url(version), "#00000000", self._on_process_exit)
+            v.proc.start()
+            try:
+                self.comp.kein_fokus(v.proc.pid)     # vor dem ersten Fenster: Tippen in der Kachel geht weiter
+            except Exception as e:
+                log.warning("Hinweis „Was ist neu?“ nicht gezeigt: ohne Fokus-Sperre (%s)", e)
+                v.proc.stop()
+                return False
+            self.hinweis_view = v
+            self._hinweis_gezeigt = bei_gezeigt
+            self._hinweis_timer_neu(HINWEIS_START_S)
+            log.info("Hinweis „Was ist neu?“ für %s gestartet (PID %s)", version, v.proc.pid)
+            return True
+
+    def hinweis_schliessen(self):
+        """Klick auf den Hinweis (inbox.oeffnen): er geht weg. -> True, wenn einer da war."""
+        with self.lock:
+            return self._hinweis_weg()
+
     def _vorhang(self):
         """Die Seite, die gerade alles verdeckt: gesperrt die Sperr-Seite, sonst während der Einrichtung
         deren Seite, sonst None."""
@@ -756,6 +863,12 @@ class Core(EventHandler):
                     return
                 log.warning("Einrichtungs-Seite beendet (Code %s) – Neustart", proc.proc.returncode)
                 self._start_einrichtung()
+                return
+            v = self.hinweis_view
+            if v is not None and v.proc is proc:
+                # Kein Neustart: der Hinweis ist nur ein Angebot, die Nachricht steht in der Inbox
+                log.warning("Hinweis „Was ist neu?“ beendet (Code %s)", proc.proc.returncode)
+                self._hinweis_weg()
                 return
             for name, s in list(self.shells.items()):
                 if s.proc is proc and not proc.stopping and name in self._output_names():
@@ -927,6 +1040,22 @@ class Core(EventHandler):
                 else:
                     self.comp.hide(win)
                 return
+            v = self.hinweis_view
+            if v is not None and v.proc and v.proc.pid == pid:
+                platz = None if self._vorhang_zu() else self._hinweis_platz()
+                if platz is None:
+                    self._hinweis_weg()
+                    return
+                v.win = win
+                self._hinweis_ort = platz
+                self.comp.show(win, platz[1])     # ohne Fokus (no_focus): die Kachel behält ihn
+                self._hinweis_timer_neu(HINWEIS_DAUER_S)
+                fn, self._hinweis_gezeigt = self._hinweis_gezeigt, None
+                if fn is not None:
+                    threading.Thread(target=fn, name="hinweis-gezeigt", daemon=True).start()
+                log.info("Hinweis „Was ist neu?“ gezeigt (%s)", platz[0])
+                self._bump()
+                return
         log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
         self.comp.close(win)
 
@@ -951,6 +1080,8 @@ class Core(EventHandler):
             if self.einrichtung_view is not None and self.einrichtung_view.win == win:
                 self.einrichtung_view.win = None
                 self.einrichtung_view.applied = None
+            if self.hinweis_view is not None and self.hinweis_view.win == win:
+                self._hinweis_weg()
 
     def _verdeckt(self, t):
         """Liegt die Kachel auf einem nicht sichtbaren Desktop (ihr Fenster ist dann im Scratchpad)?"""
@@ -996,6 +1127,13 @@ class Core(EventHandler):
                 if v is not None and v.win is not None and win != v.win:
                     self.comp.focus(v.win)
                 return
+            # Hinweis „Was ist neu?“: Klick auf ihn ändert die Wahl nicht (er öffnet gleich die Inbox). Kommt ein
+            # anderes Fenster nach vorn, hebt Sway es über den Hinweis: dann geht er weg.
+            hv = self.hinweis_view
+            if hv is not None and hv.win is not None:
+                if win == hv.win:
+                    return
+                self._hinweis_weg()
             # Fokus auf einer verdeckten Kachel kommt nie vom Nutzer (er kann sie nicht anklicken): Sway fokussiert
             # selbst, z. B. nach dem Trennen einer Ausgabe oder wenn ein fokussiertes Fenster in den Scratchpad
             # geht. Die Wahl bleibt, der Tastaturfokus geht zurück an die gewählte Kachel (VM-Befund M5).
@@ -1202,6 +1340,7 @@ class Core(EventHandler):
         except OSError:
             up = "?"
         self.first_shell_request = up
+        self._erste_shell_mono = time.monotonic()
         log.info("Erste Shell-Anfrage an die API: %s s nach Systemstart", up)
         for fn in list(self.bei_erster_shell):
             try:
@@ -1703,6 +1842,7 @@ class Core(EventHandler):
             if self.einrichtung:
                 self._view_verstecken(self.einrichtung_view)   # nach dem Entsperren geht sie weiter
             self._close_suche(refocus=False)
+            self._hinweis_weg()
             self._apply_all()
             for s in self.shells.values():
                 self._place_shell(s)
@@ -1874,6 +2014,7 @@ class Core(EventHandler):
         else:
             self._vorhang_zeigen()
         self._close_suche(refocus=False)
+        self._hinweis_weg()
         self._apply_all()
         for s in self.shells.values():
             self._place_shell(s)

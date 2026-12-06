@@ -231,6 +231,11 @@ class SwayCompositor(Compositor):
                 return
         self._cmd(win, "focus")
 
+    def kein_fokus(self, pid):
+        # Sway 1.10: no_focus gilt für Fenster, die danach erscheinen (nur nicht für das erste eines Arbeitsbereichs;
+        # die Leiste ist immer schon da). Die Regel bleibt bis zum Ende der Sitzung, PIDs kehren so bald nicht wieder.
+        self.ipc.command("no_focus [pid=%d]" % int(pid))
+
     def close(self, win):
         try:
             self._cmd(win, "kill")

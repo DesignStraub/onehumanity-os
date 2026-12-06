@@ -10,6 +10,7 @@ Nur der Daemon schreibt hinein, nie eine Seite:
   abgeleitet: Die Nachricht bleibt bis zum Neustart und lässt sich nicht entfernen.
 Beim allerersten Start merkt sich die Inbox nur die Versionen: kein „Was ist neu?“ direkt nach der Installation.
 Nach einem Rücksprung auf eine ältere Version kommt keine Nachricht (das steht im Verlauf der Updates).
+Den Hinweis „Was ist neu?“ (hinweis.py) gibt es einmal je OS-Version: hinweis_faellig und hinweis_gemerkt.
 Später (U7): gebündelte App-Updates und das Angebot einer neuen Debian-Hauptversion.
 
 Zustand inbox.json im Zustandsverzeichnis: 0600, atomar, ohne Verweisen zu folgen, beim Laden streng geprüft
@@ -38,7 +39,7 @@ TAKT = 300.0            # so oft prüft der Wächter, ob sich die Zahl der ungel
 ARTEN = ("os", "debian")
 _DEBIAN = re.compile(r"[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}")
 _ID = re.compile(r"(?:os|debian)-[0-9a-z.+~-]{1,60}")
-_SCHLUESSEL = ("nachrichten", "os_version", "debian_version", "neustart_gelesen")
+_SCHLUESSEL = ("nachrichten", "os_version", "debian_version", "neustart_gelesen", "hinweis_gezeigt")
 
 
 def lies_debian(text):
@@ -52,7 +53,8 @@ def debian_ordnung(v):
 
 
 def leerer_zustand():
-    return {"nachrichten": [], "os_version": None, "debian_version": None, "neustart_gelesen": None}
+    return {"nachrichten": [], "os_version": None, "debian_version": None, "neustart_gelesen": None,
+            "hinweis_gezeigt": None}
 
 
 def _zahl_ok(z):
@@ -121,7 +123,10 @@ def pruefe_zustand(obj):
     g = obj.get("neustart_gelesen")
     if g is not None and not _zahl_ok(g):
         raise ValueError("neustart_gelesen ungültig")
-    z.update(os_version=v, debian_version=d, neustart_gelesen=g)
+    h = obj.get("hinweis_gezeigt")
+    if h is not None and not ospaket.gueltige_version(h):
+        raise ValueError("hinweis_gezeigt ungültig")
+    z.update(os_version=v, debian_version=d, neustart_gelesen=g, hinweis_gezeigt=h)
     return z
 
 
@@ -308,6 +313,24 @@ class Inbox:
             self._speichern()
         self._melden()
         return self.liste()
+
+    # --- Hinweis „Was ist neu?“ (hinweis.py) -------------------------------------------------------------
+    def hinweis_faellig(self):
+        """Version für den Hinweis oder None: Die Nachricht zur aktiven OS-Version ist da und ungelesen, und der
+        Hinweis für diese Version wurde noch nicht gezeigt."""
+        with self._lock:
+            v = self._z["os_version"]
+            if not v or v != self.os_version or self._z["hinweis_gezeigt"] == v:
+                return None
+            n = next((n for n in self._z["nachrichten"] if n["id"] == "os-" + v), None)
+            return v if n is not None and not n["gelesen"] else None
+
+    def hinweis_gemerkt(self, version):
+        """Der Hinweis für version ist erschienen: nie wieder (gespeichert)."""
+        with self._lock:
+            if self._z["hinweis_gezeigt"] != version:
+                self._z["hinweis_gezeigt"] = version
+                self._speichern()
 
     # --- Punkt in der Leiste -----------------------------------------------------------------------------------
     def _melden(self):
