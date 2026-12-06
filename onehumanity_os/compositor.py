@@ -79,6 +79,15 @@ class Compositor:
         """Aktive Ausgaben als Liste von Output, links nach rechts sortiert."""
         raise NotImplementedError
 
+    def modi(self):
+        """{Name: (Breite, Höhe)} der aktiven Ausgaben in echten Pixeln (Modus vor der Skalierung).
+        Leer = kann der Compositor nicht (dann keine Automatik der Größe)."""
+        return {}
+
+    def set_scale(self, name, faktor):
+        """Skalierung einer Ausgabe (Faktor aus anzeige.STUFEN). Danach meldet outputs() logische Pixel."""
+        pass
+
     def windows(self):
         """{win: pid} aller Client-Fenster."""
         raise NotImplementedError

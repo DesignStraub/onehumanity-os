@@ -9,6 +9,7 @@ import logging
 import threading
 import time
 
+from . import anzeige
 from . import layout as L
 from .compositor import EventHandler
 from .einfrieren import auftauen, entdrosseln
@@ -122,6 +123,10 @@ class Core(EventHandler):
         self.cond = threading.Condition(self.lock)
         self.version = 0
         self.outputs = []            # [compositor.Output]
+        # Größe der Anzeige (anzeige.py): Funktion(Ausgabe, (Breite, Höhe) in echten Pixeln oder None) -> Faktor oder
+        # None (dann bleibt Sways eigene Wahl); setzt __main__. _skalen: zuletzt gesetzter Faktor je Ausgabe.
+        self.skala = None
+        self._skalen = {}
         self.layouts = {}            # Ausgabe -> Layout-Name
         # Desktops: Kacheln einer Ausgabe stehen in einer Reihenfolge (Tile.slot = Position). Hat das Layout
         # weniger Felder, gibt es weitere Desktops (layout.seiten); sichtbar ist je Ausgabe einer.
@@ -1181,10 +1186,63 @@ class Core(EventHandler):
         with self.lock:
             self.shutting_down = True
 
+    def _skalen_setzen(self, namen, neu_rechnen=False):
+        """Skalierung je Ausgabe setzen, bevor dort Leiste und Fenster starten (Aufrufer hält das Lock).
+        Neue Ausgaben bekommen immer ihren Faktor (auch 1,0: Sway wählt sonst selbst). neu_rechnen: auch bekannte
+        Ausgaben neu bestimmen (Größe geändert). Rückgabe: Hat sich eine Skalierung geändert?"""
+        for weg in set(self._skalen) - set(namen):
+            del self._skalen[weg]            # wieder angesteckt: neu bestimmen (vielleicht ein anderer Bildschirm)
+        offen = [n for n in namen if neu_rechnen or n not in self._skalen]
+        if self.skala is None or not offen:
+            return False
+        try:
+            modi = self.comp.modi()
+        except Exception as e:                       # noqa: BLE001 – ohne Modi rechnet die Automatik mit 100 %
+            log.warning("Modi der Ausgaben nicht lesbar: %s", e)
+            modi = {}
+        ideal = {}
+        for name in offen:
+            try:
+                f = self.skala(name, modi.get(name))
+            except Exception:                        # noqa: BLE001 – eine kaputte Automatik darf den Start nicht aufhalten
+                log.exception("Größe für %s nicht bestimmbar – 100 %%", name)
+                f = 1.0
+            if f is not None:
+                ideal[name] = f
+        # Dieselbe ganze Stufe wie die laufenden Ausgaben (Fenster wandern zwischen ihnen, anzeige.angleichen)
+        fest = {n: f for n, f in self._skalen.items() if n not in offen}
+        geaendert = False
+        for name, f in sorted(anzeige.angleichen(ideal, fest).items()):
+            if self._skalen.get(name) != f:
+                try:
+                    self.comp.set_scale(name, f)
+                except Exception as e:                # noqa: BLE001 – Core kennt die Fehler des Compositors nicht
+                    log.warning("Skalierung %s für %s nicht gesetzt: %s", f, name, e)
+                    continue
+                log.info("Ausgabe %s: Skalierung %s", name, f)
+                geaendert = True
+            self._skalen[name] = f
+        return geaendert
+
+    def skalen(self):
+        """{Ausgabe: Faktor}, wie der Daemon sie gesetzt hat (Kopie)."""
+        with self.lock:
+            return dict(self._skalen)
+
+    def skalen_neu(self):
+        """Nach einer Änderung der Größe: Faktor jeder Ausgabe neu bestimmen und setzen, dann alles neu anordnen.
+        Ob das sofort geht, prüft der Aufrufer vorher (anzeige.sofort_moeglich)."""
+        with self.lock:
+            geaendert = self._skalen_setzen(self._output_names(), neu_rechnen=True)
+        if geaendert:
+            self.sync_outputs()
+
     def sync_outputs(self):
         """Gleicht Ausgaben mit dem Compositor ab (Start, Anstecken, Trennen)."""
         with self.lock:
             new = self.comp.outputs()
+            if self._skalen_setzen([o.name for o in new]):
+                new = self.comp.outputs()        # mit Skalierung: logische Pixel
             old_names = set(self._output_names())
             new_names = [o.name for o in new]
             same_geometry = [tuple(o[:5]) for o in new] == [tuple(o[:5]) for o in self.outputs]

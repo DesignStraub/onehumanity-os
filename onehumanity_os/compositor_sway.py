@@ -18,6 +18,7 @@ import threading
 import time
 
 from .compositor import Compositor, Output
+from . import anzeige
 from .sway_ipc import IpcError, SwayIPC, walk
 
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
@@ -149,6 +150,11 @@ class SwayCompositor(Compositor):
             raise ValueError("ungültige Tastaturbelegung")
         self.ipc.command("input type:keyboard xkb_layout %s" % layout)
 
+    def set_scale(self, name, faktor):
+        if not anzeige.ausgabe_gueltig(name) or faktor not in anzeige.STUFEN:
+            raise ValueError("ungültige Ausgabe oder Skalierung")
+        self.ipc.command('output "%s" scale %s' % (name, ("%.2f" % faktor).rstrip("0").rstrip(".")))
+
     def bildschirme_an(self, an):
         self.ipc.command("output * power %s" % ("on" if an else "off"))
 
@@ -175,6 +181,14 @@ class SwayCompositor(Compositor):
             outs.append(Output(o["name"], r["x"], r["y"], r["width"], r["height"], bool(o.get("focused"))))
         outs.sort(key=lambda o: (o.x, o.y, o.name))
         return outs
+
+    def modi(self):
+        out = {}
+        for o in self.ipc.get_outputs():
+            m = o.get("current_mode") or {}
+            if o.get("active") and m.get("width") and m.get("height"):
+                out[o["name"]] = (int(m["width"]), int(m["height"]))
+        return out
 
     def windows(self):
         return {n["id"]: n["pid"] for n in walk(self.ipc.get_tree()) if n.get("pid") and n.get("type") in ("con", "floating_con")}
