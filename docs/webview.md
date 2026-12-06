@@ -11,6 +11,13 @@
 - **Profil:** cog/WebKit schreibt nach `$HOME/.local/share/wpe`, `$HOME/.cache/wpe`, `$HOME/.local/share/pki`. Der Daemon setzt daher pro Kachel `HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` auf ein eigenes Verzeichnis unter `$XDG_RUNTIME_DIR` (tmpfs). Ausnahme seit Schritt 6: `XDG_CACHE_HOME` einer Web-Kachel zeigt auf den Ordner ihrer Website unter `~/.cache/onehumanity-os/web` (Platte, siehe `webcache.py`). WebKit legt dort `wpe/WebKitCache`, `wpe/HSTS` und `wpe/CacheStorage` an, Mesa `mesa_shader_cache_db` (in der VM nachgesehen).
 - **Auffällig:** cog stürzt beim Beenden per SIGTERM mit Segfault ab (reproduzierbar, 4 von 4). Für den Betrieb unkritisch – der Prozess ist danach weg –, aber unschön; offen in `docs/security.md`.
 
+## Skalierung (Sway `output … scale`, 6.12.2026)
+In der Dev-VM geprüft (cog 0.18.5, WPE WebKit 2.48.3, Sway 1.10.1 mit pixman; Testseite meldet `devicePixelRatio`):
+- cog übernimmt die ganze Stufe aus `wl_output.scale`: bei 2 und bei 1,5 zeichnet es mit `devicePixelRatio` 2, bei 1,5 verkleinert Sway das Bild. Steht die Skalierung fest, bevor cog startet, sind Leiste und Kacheln scharf und richtig groß (Virtual-1 in 4K; headless: `tests/vm/test_skalierung.py`).
+- Wechsel im laufenden Betrieb innerhalb derselben ganzen Stufe (1,25 ↔ 1,5 ↔ 2): laufende cogs folgen.
+- Wechsel zwischen 1 und mehr als 1 im laufenden Betrieb: laufende cogs zeichnen doppelt so groß, oder Sway trennt sie mit dem Protokollfehler „Buffer size (951x1042) is not divisible by scale (2)“; das Fenster ist dann weg. Der Daemon wechselt deshalb erst beim nächsten Start und gibt allen Ausgaben dieselbe ganze Stufe (`anzeige.py`). Behebbar im cog-Patch (PLAN 3k, K2).
+- Die Ebene rechnet Sway hoch; sie ist dadurch etwas weicher als Leiste und Kacheln.
+
 ## Messung: RAM je Kachel (PSS inkl. aller Kindprozesse)
 VM: 4 vCPU, 4 GiB, Sway headless 1280×800, eine einzelne Kachel, 12 s nach Start gemessen, je zwei Läufe.
 Rohdaten: `artifacts/m2-webview-ram.txt` (Skript `tests/vm/measure_webview.sh`).

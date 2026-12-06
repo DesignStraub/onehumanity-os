@@ -1178,6 +1178,31 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - **K5 – Paket ins System:** Wie das Gerät unser cog bekommt (im signierten OS-Paket statt aus Debian), Pin, `vm/install.sh`, `docs/packages.md`, `docs/security.md`. Für echte Geräte braucht es später auch amd64 (hängt am Zielgerät).
 - **K6 – Abschluss:** Doku, alle Tests (Unit, VM, Profil user).
 
+### Skalierung – damit es auf gängigen Bildschirmen gut aussieht (Wunsch vom 6.12., 19:25)
+
+**Geprüft am 6.12. in der Dev-VM (3840 × 2160, Testseite zeigt `devicePixelRatio`), nicht geraten**
+- Sways Skalierung (`output … scale`) wirkt, wenn sie gesetzt ist, bevor Leiste und Kacheln starten. Bei 2 und bei 1,5 sind Leiste und Kacheln scharf und haben die richtige Größe. cog zeichnet dann mit `devicePixelRatio` 2, bei 1,5 verkleinert Sway das Bild. Die Ebene zieht Sway hoch; sie ist dadurch etwas weicher.
+- Umschalten im laufenden Betrieb: Von 1,5 auf 2 klappt es mit offener Kachel. Zwischen 1 und 2 nicht. Laufende cogs zeichnen dann doppelt so groß, oder Sway trennt sie mit dem Protokollfehler „Buffer size (951x1042) is not divisible by scale (2)“. Leiste und Kachel verschwinden. Neu gestartete cogs sind in Ordnung. Der Vermerk in `einstellungen.py` („cog/WPE, Shell und Ebene folgen einem Sway-scale nicht“) galt also nur für das Umschalten zur Laufzeit.
+- `cog --device-scale` habe ich nicht weiter verfolgt: Sways Skalierung reicht, und dafür müssten Leiste, Abstände, Ebene und Zeiger alle selbst umrechnen.
+- Sway meldet die Größe des Bildschirms in Millimetern nicht über IPC. Sie steht im EDID unter `/sys/class/drm/card*-<Ausgabe>/edid`. QEMU trägt dort eine Größe für 100 dpi ein.
+
+**Umsetzung (Branch `skalierung`)**
+- Einstellung „Größe“ im Bereich Darstellung: Automatisch (Standard), 100, 125, 150, 200 %.
+- Automatisch: dpi aus Auflösung und EDID-Größe, geteilt durch 110, auf die nächste Stufe; ohne Größe 100 %. Beispiele: 24" Full HD 100 %, 27" 1440p 100 %, 27" 4K 150 %, 13" Full HD 150 %, 13" 2560 × 1600 200 %. In der VM bleibt es bei 100 %.
+- Der Daemon setzt die Skalierung je Ausgabe, bevor er dort Leiste und Fenster startet (beim Start und beim Anstecken). Leiste, Abstände und Ebene rechnen weiter in Sways logischen Pixeln; daran ändert sich nichts.
+- Ändern zur Laufzeit: sofort, wenn jede Ausgabe auf ihrer ganzen Stufe bleibt (100 % bleibt 100 %, über 100 % bleibt über 100 %). Sonst gilt es ab dem nächsten Start, und die Einstellungen bieten „Jetzt neu starten“ an.
+- Später, im cog-Patch (K2): den Wechsel der Stufe in cog beheben (erst die Pufferskala setzen, dann den neuen Puffer). Danach geht jedes Umschalten sofort, auch wenn eine Kachel auf einen Bildschirm mit anderer Stufe wandert.
+- Tests: EDID, Automatik und Stufen als reine Funktionen; Daemon mit Fake-Compositor; VM-Test mit 200 % nach Neustart der Sitzung und Wechsel auf 150 % im laufenden Betrieb.
+
+**Stand 6.12., 20:50: umgesetzt und getestet (Branch `skalierung`, auf `main` zusammengeführt)**
+- Wie geplant, dazu eine Regel für mehrere Bildschirme: Alle Ausgaben haben dieselbe ganze Stufe, weil Suche, Sperre und Ebene der aktiven Ausgabe folgen und Kacheln beim Trennen auf eine andere wandern. Beim Start gewinnt die größere Stufe: Laptop mit 200 % und ein Full-HD-Monitor ergeben für den Monitor 125 % statt 100 %. Ein angesteckter Bildschirm übernimmt die Stufe der laufenden (neben einem 100-%-Bildschirm also 100 %); die Einstellungen zeigen dann „Gilt nach dem Neustart“.
+- Unit-Tests: 1455 grün auf Python 3.9 und 3.12, davon 42 neu (`tests/unit/test_anzeige.py`, `tests/unit/test_skalierung.py`).
+- VM headless (`tests/vm/test_skalierung.py`, neu in `make vm-test`): 19 von 19. 200 % gilt erst nach dem Neustart; danach ist die Ausgabe 640 × 400 logisch, die Leiste liegt unten über die ganze Breite, die Kachel zeichnet mit `devicePixelRatio` 2. 150 % gilt sofort, die Kachel läuft weiter und folgt der neuen Größe. Zurück auf Automatik gilt wieder erst nach dem Neustart. M5 (zwei Ausgaben, Anstecken, Trennen): 26 von 26.
+- VM tty1 (DRM): Der Daemon liest das EDID von `Virtual-1` (325 × 203 mm), die Automatik ergibt 100 %, Sway meldet 1,0.
+- Screenshots: `artifacts/skalierung-200.png`, `artifacts/skalierung-150.png`, `artifacts/skalierung-einstellungen-neustart.png`, `artifacts/skalierung-einstellungen-150.png`.
+- Grenzen: Wechselt die Auflösung im laufenden Betrieb (QEMU-Vollbild), bleibt die Größe bis zum nächsten Start. QEMU meldet im EDID immer etwa 100 dpi; für den 4K-Test in der VM also 200 % wählen. „Jetzt neu starten“ startet das Gerät neu (`energie.neustart`), nicht nur die Sitzung.
+- **Ungetestet auf echter Hardware:** echte HiDPI-Bildschirme und EDIDs echter Monitore (die Tests nutzen nachgebaute EDIDs).
+
 ## 4. Repo-Struktur (geplant)
 
 ```
