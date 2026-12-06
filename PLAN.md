@@ -782,6 +782,12 @@ Geprüft: `make test` 1288 grün (Python 3.9 und 3.12), neu: `test_sprung.py` (2
 
 Weiter grün: `test_u6b.py` 14/14, `test_hinweis.py` 18/18, `test_u5.py` 29/29, `test_a3.py` 26/26, `test_m7.sh` 15/15.
 
+**Stand 6.12. früh: kompletter VM-Lauf über alles von heute Nacht (S2 bis U7a).**
+- Erster Lauf: `make vm-test` brach bei `test_g1` ab (2 Fehler). Ursache: Nach dem Rücksprung am Ende von `test_u5` blieb „Neu in Version 0.1.1-u5“ ungelesen in der Inbox. Die Leiste zeigte deshalb das Inbox-Symbol, und bei 1280 px fehlte rechts der Platz für das Ein/Aus-Menü neben der Gruppe; es legt sich dann wie vorgesehen über die Leiste.
+- **Behoben:** Nach einem Rücksprung entfernt die Inbox beim Start Nachrichten `os` zu höheren Versionen; sie beschrieben eine Version, die nicht mehr läuft. `test_g1` markiert die Inbox vorher als gelesen und blendet beim Leeren der rechten Gruppe auch `inbox` aus. In der VM geprüft: „Inbox: os-0.1.1-u5 entfernt (läuft nicht mehr, aktiv ist 0.1.0)“.
+- Zweiter Lauf: alle 48 Schritte von `make vm-test`, 44 Testskripte, 1261 Prüfungen, 0 fehlgeschlagen, keine Tracebacks im Journal (22 min). `make vm-test-user` (frische VM im Profil user, ohne SSH): 0 Fehler in beiden Starts; er lief vor der Korrektur, die nur die Inbox und einen VM-Test betrifft. `make test` 1289 grün (Python 3.9 und 3.12).
+- Beobachtung, nicht geändert: Mit Inbox-Symbol, Favoriten in der Mitte und 1280 px Breite passt das Ein/Aus-Menü in Form „breit“ nicht mehr neben die rechte Gruppe und legt sich über sie. Das ist der vorgesehene Ausweg.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
