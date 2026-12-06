@@ -36,6 +36,7 @@
     "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
     "leiste.merken_nicht": "Merken geht bei Webseiten (die aktive Kachel ist keine)",
     "leiste.gemerkt": "Gemerkt als Favorit {n} – klicken entfernt ihn",
+    "leiste.suche_feld": "Suchen",
     "leiste.einstellungen": "Einstellungen",
     "leiste.ein_aus": "Ein/Aus",
     "leiste.sperren": "Sperren",
@@ -96,6 +97,7 @@
     "leiste.merken": "Save the active tile as a favourite (Super+M)",
     "leiste.merken_nicht": "Only web pages can be saved (the active tile is not one)",
     "leiste.gemerkt": "Saved as favourite {n} – click to remove",
+    "leiste.suche_feld": "Search",
     "leiste.einstellungen": "Settings",
     "leiste.ein_aus": "Power",
     "leiste.sperren": "Lock",
@@ -375,7 +377,23 @@
 
   // Domain der aktiven Kachel (Schutz vor Täuschung: cog öffnet Popups im selben Fenster).
   // URL.hostname liefert IDN als Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf.
-  let adrKey = "";
+  // Das Feld hat eine feste Breite (shell.css), damit die Leiste beim Wechsel der aktiven Kachel nicht springt.
+  // Passt eine Domain nicht hinein, fällt ihr Anfang weg, nicht ihr Ende: Bei "bank.de.anmelden.example" bleibt
+  // "…anmelden.example" stehen, die Domain, die wirklich zählt (6.12.).
+  let adrKey = "", adrText = "", adrDomain = false;
+  function zeigeAdresse() {
+    const a = $("adresse");
+    a.textContent = adrText;
+    if (!adrDomain || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
+    let lo = 1, hi = adrText.length - 1;     // kleinste Zahl Zeichen, die vorne wegfallen müssen
+    while (lo < hi) {
+      const mitte = (lo + hi) >> 1;
+      a.textContent = "…" + adrText.slice(mitte);
+      if (a.scrollWidth <= a.clientWidth) hi = mitte; else lo = mitte + 1;
+    }
+    a.textContent = "…" + adrText.slice(lo);
+  }
+  window.addEventListener("resize", zeigeAdresse);
   function renderAdresse(o) {
     const t = o && o.tiles.find((x) => x.id === state.focused_tile);
     let host = "", unsicher = false, voll = "";
@@ -395,13 +413,16 @@
       host = T("system." + t.art);
       if (host === "system." + t.art) host = "";
     }
-    const k = host + "|" + unsicher;
+    const k = host + "|" + unsicher + "|" + !!voll;
     if (k === adrKey) return;
     adrKey = k;
     const a = $("adresse");
-    a.textContent = host;
     a.classList.toggle("unsicher", unsicher);
-    $("suche").classList.toggle("mit-adresse", !!host);
+    a.classList.toggle("leer", !host);
+    a.classList.toggle("domain", !!voll);
+    adrText = host || T("leiste.suche_feld");
+    adrDomain = !!voll;
+    zeigeAdresse();
     $("suche").title = (host && voll ? (unsicher ? T("leiste.unverschluesselt") : "") + voll + " – " : "") +
       T("leiste.suche");
   }

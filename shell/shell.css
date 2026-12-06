@@ -83,14 +83,19 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .symbol:hover { color: var(--fg); }
 .symbol svg { width: 18px; height: 18px; }
 
-/* Suche und Adresse der aktiven Kachel */
-.suche { min-width: 32px; padding: 0 9px; display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--dim); }
-.suche:hover { color: var(--fg); }
+/* Suche und Adresse der aktiven Kachel: ein Feld mit fester Breite wie eine Adresszeile, damit die Leiste beim
+   Wechsel der aktiven Kachel nicht springt (6.12.). Ohne Adresse steht dort "Suchen". Zu lange Domains kürzt
+   shell.js vorne (das Ende bleibt sichtbar), Namen von Apps und System-Kacheln enden mit "…". */
+.suche {
+  width: 200px; padding: 0 12px 0 10px; display: flex; align-items: center; justify-content: flex-start; gap: 7px;
+  color: var(--dim); background: var(--flaeche);
+}
+.suche:hover { color: var(--fg); background: var(--hover); }
 .suche svg.ik { width: 16px; height: 16px; flex: none; stroke-width: 2; }
-.suche.mit-adresse { background: var(--flaeche); padding: 0 12px 0 10px; }
-.suche.mit-adresse:hover { background: var(--hover); }
-.adresse { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--fg); line-height: 16px; }
-.adresse:empty { display: none; }
+.adresse { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--fg); line-height: 16px; }
+.adresse.domain { text-overflow: clip; }
+.adresse.leer { color: var(--dim); }
+.suche:hover .adresse.leer { color: var(--fg); }
 .adresse.unsicher { color: var(--warn); }
 .adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
 
