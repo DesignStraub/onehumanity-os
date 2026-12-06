@@ -254,9 +254,8 @@ class Sperre:
             return max(0, int(math.ceil(self._konto_warten_bis - self.uhr())))
         return self._versuche.warten()
 
-    def _meldung(self):
-        if self.fehler:
-            return self.fehler
+    def _konto_meldung(self):
+        """Was mit dem Passwort nicht stimmt (Einstellungen › Konto); Fehler von sperre.json stehen in fehler."""
         if self.lokal_grund:
             return "Passwort noch nicht im Einstellungs-Dienst (%s) – der Daemon prüft es wie bisher" % self.lokal_grund
         if self.im_dienst and self._konto is None:
@@ -270,7 +269,7 @@ class Sperre:
         return {"passwort": pw, "pflicht": self.pflicht, "auto": self.auto, "auto_werte": list(AUTO_MINUTEN),
                 "hintergrund": self.hintergrund, "hintergruende": list(HINTERGRUENDE),
                 "bild": bool(self.daten.get("bild")), "bild_nr": self.bild_nr, "warten": self.warten(),
-                "fehler": self._meldung()}
+                "fehler": self.fehler, "konto_fehler": self._konto_meldung()}
 
     # --- Prüfen (zählt Fehlversuche, auch beim Ändern in den Einstellungen) ---------------------------
     def _lokal_pruefen(self, pw):

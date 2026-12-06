@@ -705,6 +705,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                 max_len=SP.MAX_LAENGE)
     reg.register("sperre.sperren", "Sperrt den Bildschirm (Super+L). Entsperren mit dem Passwort des Geräts, "
                  "ohne Passwort mit einem Klick.", [], lambda: core.sperren())
+    reg.register("system.sperren", "Sperrt den Bildschirm – gleich wie sperre.sperren (Super+L). Die Kacheln bleiben "
+                 "geladen, aber unsichtbar.", [], lambda: core.sperren())
     reg.register("sperre.entsperren", "Entsperrt mit dem Passwort des Geräts (ohne gesetztes Passwort: ohne). "
                  "Nach %d Fehlversuchen wächst die Wartezeit." % SP.FREI_VERSUCHE,
                  [Param("passwort", "text", "Passwort", pflicht=False, max_len=SP.MAX_LAENGE)], entsperren)

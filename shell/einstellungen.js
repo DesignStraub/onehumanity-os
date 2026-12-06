@@ -15,7 +15,7 @@
     "bereich.netz": "Netzwerk", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Ton",
     "bereich.darstellung": "Darstellung", "bereich.leiste": "Leiste", "bereich.sperre": "Sperrbildschirm",
     "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Browser & Suche",
-    "bereich.info": "Über dieses Gerät", "bereich.dateien": "Dateien",
+    "bereich.info": "Über dieses Gerät", "bereich.dateien": "Dateien", "bereich.konto": "Konto",
     "dateien.text": "Womit sich eine Datei öffnet, wenn du sie in Dateien oder in der Suche öffnest",
     "dateien.oeffnen_mit": "Öffnen mit", "dateien.ansicht": "Ansicht", "dateien.nicht_gewaehlt": "Nicht öffnen",
     "dateien.keine_app": "Keine App installiert, die das öffnet",
@@ -69,6 +69,8 @@
     "sperre.auto": "Automatisch sperren", "sperre.auto_text": "nach so vielen Minuten ohne Eingabe",
     "sperre.nie": "Nie", "sperre.min": "{n} min", "sperre.passwort": "Passwort",
     "sperre.pw_an": "Passwort ist gesetzt", "sperre.pw_an_text": "Zum Entsperren nötig",
+    "sperre.pw_pflicht_text": "Zum Entsperren nötig – auf diesem Gerät Pflicht",
+    "konto.text": "Das Passwort, mit dem du das Gerät entsperrst",
     "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
@@ -156,7 +158,7 @@
     "bereich.netz": "Network", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Sound",
     "bereich.darstellung": "Appearance", "bereich.leiste": "Bar", "bereich.sperre": "Lock screen",
     "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Browser & Search",
-    "bereich.info": "About this device", "bereich.dateien": "Files",
+    "bereich.info": "About this device", "bereich.dateien": "Files", "bereich.konto": "Account",
     "dateien.text": "What opens a file when you open it in Files or in search",
     "dateien.oeffnen_mit": "Open with", "dateien.ansicht": "Viewer", "dateien.nicht_gewaehlt": "Don’t open",
     "dateien.keine_app": "No installed app opens this",
@@ -209,6 +211,8 @@
     "sperre.auto": "Lock automatically", "sperre.auto_text": "after this many minutes without input",
     "sperre.nie": "Never", "sperre.min": "{n} min", "sperre.passwort": "Password",
     "sperre.pw_an": "Password is set", "sperre.pw_an_text": "Needed to unlock",
+    "sperre.pw_pflicht_text": "Needed to unlock – required on this device",
+    "konto.text": "The password that unlocks the device",
     "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
@@ -317,7 +321,8 @@
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit größe groesse skalierung zoom schrift " +
       "background colour color accent focus gap brightness size scale scaling text",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
-    sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
+    sperre: "sperren sperrbildschirm hintergrundbild bild automatisch lock wallpaper image automatic",
+    konto: "konto passwort ändern entfernen account password change remove",
     energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
       "power battery restart shut down screen off dim mode saver saving performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
@@ -869,16 +874,19 @@
   function renderSperre(z) {
     const s = z.sperre;
     if (!s) return;
-    $("st-sperre").textContent = s.passwort ? T("st.an") : T("st.aus");
+    $("st-sperre").textContent = s.auto ? T("sperre.min", { n: s.auto }) : "";
+    $("st-konto").textContent = s.passwort ? T("st.an") : T("st.aus");
     $("sperre-fehler").hidden = !s.fehler;
     $("sperre-fehler").textContent = s.fehler || "";
+    $("konto-fehler").hidden = !s.konto_fehler;
+    $("konto-fehler").textContent = s.konto_fehler || "";
     knopfgruppe("sperre-auto", s.auto_werte.map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
       s.auto, textknopf, (e) => tun(() => befehl("sperre.automatisch", { minuten: e.wert }), T("sperre.auto") + ": " + e.titel));
     $("pw-punkt").classList.toggle("an", s.passwort);
     $("pw-status").textContent = T(s.passwort ? "sperre.pw_an" : "sperre.pw_aus");
-    $("pw-text").textContent = T(s.passwort ? "sperre.pw_an_text" : "sperre.pw_aus_text");
+    $("pw-text").textContent = T(!s.passwort ? "sperre.pw_aus_text" : s.pflicht ? "sperre.pw_pflicht_text" : "sperre.pw_an_text");
     $("pw-alt").hidden = !s.passwort;
-    $("pw-entfernen").hidden = !s.passwort;
+    $("pw-entfernen").hidden = !s.passwort || !!s.pflicht;   // im Profil user Pflicht (der Daemon lehnt es auch ab)
     if (!$("pw-setzen").classList.contains("bestaetigen")) {
       $("pw-setzen").dataset.t = s.passwort ? "sperre.pw_aendern" : "sperre.pw_setzen";
       $("pw-setzen").textContent = T($("pw-setzen").dataset.t);

@@ -193,6 +193,9 @@ class Datei(Basis):
             s = self.neu()
             self.assertFalse(s.hat_passwort, inhalt[:40])
             self.assertIn("ungültig", s.fehler, inhalt[:40])
+            # Einstellungen: die Meldung steht beim Sperrbildschirm, nicht beim Konto
+            self.assertIn("ungültig", s.zustand()["fehler"], inhalt[:40])
+            self.assertIsNone(s.zustand()["konto_fehler"], inhalt[:40])
 
     def test_auto(self):
         self.assertEqual(self.s.auto, 0)

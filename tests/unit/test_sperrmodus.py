@@ -273,6 +273,16 @@ class Sperrtor(SperrApi):
         self.assertEqual((st, out["ergebnis"]), (200, {"gesperrt": False}))
         self.assertEqual(self.befehl("kachel.oeffnen", url="https://a.example/")[0], 200)
 
+    def test_system_sperren_wie_sperre_sperren(self):
+        # Name aus dem Auftrag des Account-Managers (H2); gleiche Wirkung, auch gesperrt erlaubt
+        st, out = self.befehl("system.sperren")
+        self.assertEqual((st, self.core.gesperrt), (200, True))
+        self.assertEqual(self.befehl("system.sperren")[0], 200)
+        self.assertEqual(self.befehl("kachel.oeffnen", url="https://a.example/")[0], 423)
+        self.assertEqual(self.befehl("system.sperren", SPERRE)[0], 403)        # die Sperr-Seite darf nur entsperren
+        self.assertEqual(self.befehl("sperre.entsperren", SPERRE)[0], 200)
+        self.assertFalse(self.core.gesperrt)
+
     def test_rolle_sperre(self):
         st, out = self.req("GET", "/api/sperre", SPERRE)
         self.assertEqual(st, 200)

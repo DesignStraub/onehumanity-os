@@ -10,7 +10,8 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               aus store.oeffnen und nur die Befehle aus STORE_BEFEHLE), "inbox" (nur die Befehle aus
               INBOX_BEFEHLE), "hinweis" (Hinweis „Was ist neu?“: nur inbox.oeffnen), "ansicht" (nur die Datei
               einer offenen Ansicht lesen, über deren Kennung; keine Befehle).
-Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren – alles andere 423, auch über den Socket.
+Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren (gleich: system.sperren) – alles andere 423,
+              auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
 Beide Wege rufen dieselbe Routing-Funktion (Api.handle) auf.
@@ -102,13 +103,13 @@ CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP
 ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung",
          "store", "inbox", "hinweis", "ansicht")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
-OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
+OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren", "system.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
 # Einrichtung (erster Start): nur diese Befehle darf ihre Seite ausführen. Solange sie läuft, nimmt der Daemon von
 # allen anderen (Rollen, Socket, Tastenkürzel) nur GET und diese Befehle an; alles andere: 423 setup_running.
 EINRICHTUNG_BEFEHLE = frozenset(["sprache.setzen", "tastatur.setzen", "wlan.verbinden", "zeit.synchronisieren",
                                  "zeitzone.setzen", "passwort.setzen", "einrichtung.abschliessen"])
-OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "sperre.entsperren", "einrichtung.abschliessen",
+OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "system.sperren", "sperre.entsperren", "einrichtung.abschliessen",
                               "einrichtung.starten"])
 # Nur diese Befehle darf die Notizen-App ausführen; der Rechner darf gar nichts (rechnet nur im Browser).
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])

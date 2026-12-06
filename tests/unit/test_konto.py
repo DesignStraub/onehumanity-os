@@ -371,14 +371,14 @@ class Uebernahme(MitDienst):
         self.assertFalse(sp.im_dienst)
         self.assertTrue(sp.hat_passwort)
         self.assertTrue(sp.pruefen("geheim1"))                    # niemand wird ausgesperrt
-        self.assertIn("noch nicht im Einstellungs-Dienst", sp.zustand()["fehler"])
+        self.assertIn("noch nicht im Einstellungs-Dienst", sp.zustand()["konto_fehler"])
         self.assertIn("hash", self.sperre_json())
         self.erreichbar = True                                    # Dienst kommt: beim nächsten Prüfen übergeben
         self.starten()
         self.assertTrue(sp.pruefen("geheim1"))
         self.assertEqual(self.srv.befehle, ["konto.uebernehmen", "konto.pruefen"])
         self.assertNotIn("hash", self.sperre_json())
-        self.assertIsNone(sp.zustand()["fehler"])
+        self.assertIsNone(sp.zustand()["konto_fehler"])
 
     @unittest.skipIf(os.geteuid() == 0, "root darf überall schreiben")
     def test_dienst_kann_nicht_speichern(self):
@@ -390,7 +390,7 @@ class Uebernahme(MitDienst):
         sp = self.sperre()
         self.assertFalse(sp.abgleichen())
         self.assertTrue(sp.pruefen("geheim1"))
-        self.assertIn("nicht gespeichert", sp.zustand()["fehler"])
+        self.assertIn("nicht gespeichert", sp.zustand()["konto_fehler"])
 
 
 class Dienstbetrieb(MitDienst):
@@ -408,7 +408,7 @@ class Dienstbetrieb(MitDienst):
     def test_setzen_aendern_entfernen(self):
         sp = self.sperre()
         z = sp.passwort_setzen("geheim1")
-        self.assertEqual((z["passwort"], z["fehler"]), (True, None))
+        self.assertEqual((z["passwort"], z["fehler"], z["konto_fehler"]), (True, None, None))
         self.assertFalse(os.path.exists(os.path.join(self.state, "sperre.json")))   # nichts im Daemon
         with self.assertRaises(ApiError) as e:
             sp.passwort_setzen("neu12345")
@@ -467,7 +467,7 @@ class DienstWeg(MitDienst):
         with self.assertRaises(ApiError) as e:
             sp.pruefen("")
         self.assertEqual(e.exception.status, 503)
-        self.assertIn("nicht erreichbar", sp.zustand()["fehler"])
+        self.assertIn("nicht erreichbar", sp.zustand()["konto_fehler"])
         self.erreichbar = True
         self.starten()
         self.uhr.t += 2                                          # nächster Abgleich ist fällig

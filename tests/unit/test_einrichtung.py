@@ -577,6 +577,12 @@ class Tor(EinrichtungApi):
         st, out = self.api.handle("POST", "/api/befehle/kachel.oeffnen", {}, {"url": "https://a.example/"}, "admin")
         self.assertEqual((st, out["error"]["code"]), (423, "setup_running"))
 
+    def test_system_sperren_geht_auch(self):
+        self.assertEqual(self.befehl("system.sperren", SHELL)[0], 200)
+        self.assertTrue(self.core.gesperrt)
+        self.assertEqual(self.befehl("sperre.entsperren", SPERRE)[0], 200)
+        self.assertTrue(self.core.einrichtung)
+
     def test_sperren_geht_und_danach_weiter(self):
         self.assertEqual(self.befehl("sperre.sperren", SHELL)[0], 200)
         self.assertEqual(self.req("GET", "/api/einrichtung", EINR)[0], 200)            # lesen geht
