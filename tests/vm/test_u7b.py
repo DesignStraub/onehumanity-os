@@ -211,6 +211,7 @@ def ablauf():
     steuer("neu?repo=%s&version=1.1.0" % REPO)
     steuer("neu?repo=%s&version=1.1.0&name=U7b%%20Uhr&domains=api.example.org" % UHR_REPO)
     t0 = time.time()
+    restart_service()                     # Zwischenspeicher leer: beim Installieren gemerkt (10 min): neuestes 1.0.0
     ok, r = pruefen_lassen()
     n = wait_until(apps_nachricht, 15)
     check("Prüfung: eine Nachricht „App-Updates“, ungelesen; die Uhr mit neuen Rechten (neue Domain)",
