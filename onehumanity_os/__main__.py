@@ -535,6 +535,7 @@ def main():
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache
+    core.skala = einstellungen.skala_fuer       # Größe der Anzeige: vor dem ersten sync_outputs (Leiste, Fenster)
     try:
         einstellungen.anwenden()
     except (ValueError, OSError, IpcError) as e:

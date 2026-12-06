@@ -438,6 +438,11 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                   Param("abstand", "zahl", "Abstand in Pixeln (0, 4, 8, 12, 16 oder 24)", pflicht=False, min=0, max=24)],
                  lambda hintergrund=None, akzent=None, abstand=None:
                      ein().darstellung_setzen(hintergrund, akzent, abstand))
+    from . import anzeige
+    reg.register("darstellung.groesse", "Größe der Anzeige: auto (aus dem Bildschirm) oder 100, 125, 150, 200 Prozent. "
+                 "Gilt sofort, wenn jede Ausgabe ihre ganze Stufe behält, sonst ab dem nächsten Start.",
+                 [Param("groesse", "wahl", "Größe", werte=[str(g) for g in anzeige.GROESSEN])],
+                 lambda groesse: ein().groesse_setzen(groesse))
     from . import leiste as LEISTE
     an_aus = ["an", "aus"]
 

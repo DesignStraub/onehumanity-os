@@ -16,6 +16,7 @@ import socket
 import threading
 import time
 
+from . import anzeige
 from . import geraete
 from . import leiste as LEISTE
 from . import suche
@@ -46,7 +47,7 @@ TASTATUREN = [("de", "Deutsch"), ("ch", "Deutsch (Schweiz)"), ("at", "Deutsch (�
 SPRACHEN = [("de", "Deutsch"), ("en", "English")]
 STANDARD_SPRACHE = "de"
 SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "leiste", "sprache", "browser_cache",
-              "energie_profil", "bildschirm_aus", "stromsparen")
+              "energie_profil", "bildschirm_aus", "stromsparen", "groesse")
 # Energie (S0 aus Stromsparen): Profil wie im Einstellungs-Dienst; Bildschirm aus nach … Minuten (0 = nie),
 # gedimmt wird nach der halben Zeit.
 ENERGIE_PROFILE = [("sparen", "Sparen"), ("ausgeglichen", "Ausgeglichen"), ("leistung", "Leistung")]
@@ -89,6 +90,8 @@ def pruefe(obj):
         raise ValueError("bildschirm_aus: eine von %s Minuten" % (BILDSCHIRM_AUS_MINUTEN,))
     if "stromsparen" in obj and obj["stromsparen"] not in STROMSPAREN:
         raise ValueError("stromsparen: aus, an oder automatisch")
+    if "groesse" in obj and not anzeige.gueltig(obj["groesse"]):
+        raise ValueError("groesse: auto, 100, 125, 150 oder 200")
     aus = dict(obj)
     if "leiste" in obj:
         aus["leiste"] = LEISTE.pruefe(obj["leiste"])
@@ -276,6 +279,7 @@ class Einstellungen:
         self._lock = threading.Lock()
         self.werte = {}              # nur gesetzte Werte; fehlende = Standard
         self.fehler = None
+        self._auto = {}              # Größe: {Ausgabe: Automatik in Prozent}, beim Setzen der Skalierung bestimmt
         self._laden()
         # Stärkere Maßnahmen (S5): Nur der Thread des Gerätestatus schaltet um (_stark_pruefen). Profil und Helligkeit
         # setzt ein eigener Thread, der immer den neuesten Stand umsetzt (_stark_dienst).
@@ -353,8 +357,7 @@ class Einstellungen:
 
     def anwenden(self):
         """Beim Start: gespeicherte Darstellung und Tastatur an Core und Compositor geben.
-        (Skalierung gibt es bewusst nicht: cog/WPE, Shell und Ebene folgen einem Sway-"scale" nicht –
-        in der VM geprüft, siehe docs/webview.md.)"""
+        (Die Größe der Anzeige holt sich der Core selbst über skala_fuer, bevor er Leiste und Fenster startet.)"""
         w = self.werte
         if any(k in w for k in ("hintergrund", "akzent", "abstand")):
             self.core.set_darstellung(w.get("hintergrund"), w.get("akzent"), w.get("abstand"))
@@ -596,6 +599,48 @@ class Einstellungen:
     def darstellung(self):
         return {"hintergrund": self.core.bg, "akzent": self.core.akzent, "abstand": self.core.gap}
 
+    # --- Größe der Anzeige (Skalierung, anzeige.py) -----------------------------------
+    @property
+    def groesse(self):
+        return self.werte.get("groesse", anzeige.STANDARD)
+
+    def skala_fuer(self, name, px, basis=anzeige.DRM):
+        """Für core.skala: Faktor der Ausgabe nach der Einstellung „Größe“. Die Automatik rechnet mit der Auflösung
+        (px, vom Compositor) und der Bildgröße aus dem EDID; ohne beides 100 %."""
+        auto = anzeige.auto_stufe(px, anzeige.edid_mm(anzeige.edid_lesen(name, basis)))
+        self._auto[name] = auto
+        return anzeige.faktor(self.groesse, auto)
+
+    def groesse_setzen(self, groesse):
+        """Größe der Anzeige: auto, 100, 125, 150 oder 200. Sofort, wenn jede Ausgabe ihre ganze Stufe behält;
+        sonst ab dem nächsten Start (anzeige_zustand()["neustart"])."""
+        if isinstance(groesse, str) and groesse.isdigit():
+            groesse = int(groesse)
+        if not anzeige.gueltig(groesse):
+            raise ApiError(400, "bad_params", "groesse: auto, 100, 125, 150 oder 200")
+        self._setzen({"groesse": groesse})
+        ist = self.core.skalen()
+        if anzeige.sofort_moeglich(ist, self._soll(ist)):
+            self.core.skalen_neu()
+        self.core.notify()
+        return self.anzeige_zustand()
+
+    def _soll(self, ist):
+        """Faktoren nach einem Neustart mit diesen Ausgaben (wie core._skalen_setzen beim Start)."""
+        return anzeige.angleichen({name: anzeige.faktor(self.groesse, self._auto.get(name, 1.0)) for name in ist})
+
+    def anzeige_zustand(self):
+        """Für die Einstellungs-Kachel: Einstellung und je Ausgabe Automatik, gesetzter Wert und Wert nach einem
+        Neustart (Prozent). neustart: Mindestens ein Wert gilt erst nach dem nächsten Start (geänderte Größe, die die
+        ganze Stufe wechselt, oder ein neu angesteckter Bildschirm, der die Stufe der anderen übernommen hat)."""
+        ist = self.core.skalen()
+        soll = self._soll(ist)
+        ausgaben = [{"name": name, "auto": anzeige.prozent(self._auto.get(name, 1.0)),
+                     "aktuell": anzeige.prozent(ist[name]), "soll": anzeige.prozent(soll[name])}
+                    for name in sorted(ist)]
+        return {"groesse": self.groesse, "groessen": list(anzeige.GROESSEN), "ausgaben": ausgaben,
+                "neustart": any(a["soll"] != a["aktuell"] for a in ausgaben)}
+
     # --- Leiste ------------------------------------------------------------------
     def leiste(self):
         """Wirksame Einstellung der Leiste (Standard + gespeicherte Werte); Teil von GET /api/state."""
@@ -732,6 +777,7 @@ class Einstellungen:
                 "suchmaschinen": [{"name": k, "titel": v[0]} for k, v in suche.SUCHMASCHINEN.items()],
                 "darstellung": dict(self.darstellung(), hintergruende=farben(HINTERGRUENDE), akzente=farben(AKZENTE),
                                     abstaende=list(ABSTAENDE)),
+                "anzeige": self.anzeige_zustand(),
                 "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
                 "sprache": self.sprache, "sprachen": liste(SPRACHEN),
                 "leiste": dict(self.leiste(), **LEISTE.katalog()),

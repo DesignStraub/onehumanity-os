@@ -86,6 +86,11 @@
         <div class="zeile"><div class="z-text"><div class="t" data-t="darst.helligkeit">Helligkeit</div><div class="d" id="hell-info"></div></div></div>
         <div class="zeile regler-zeile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/></svg><input id="hell-regler" type="range" min="5" max="100" step="1" data-t-label="darst.helligkeit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg></div>
       </div>
+      <div class="gruppe" id="g-groesse" hidden>
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.groesse">Größe</div><div class="d" data-t="darst.groesse_text">Wie groß alles auf dem Bildschirm erscheint</div></div>
+          <div id="groessen" class="segmente" role="radiogroup" data-t-label="darst.groesse"></div></div>
+        <div class="zeile" id="groesse-z-neustart" hidden><div class="z-text"><div class="t" data-t="darst.groesse_neustart">Gilt nach dem Neustart</div><div class="d" id="groesse-neustart-text"></div></div><button id="groesse-neustart" type="button" class="klein" data-t="updates.neustart">Jetzt neu starten</button></div>
+      </div>
       <div class="gruppe">
         <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.hintergrund">Hintergrund</div></div>
           <div class="z-wert"><div id="hintergruende" class="farben" role="radiogroup" data-t-label="darst.hintergrund"></div>

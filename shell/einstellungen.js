@@ -38,6 +38,9 @@
     "darst.hintergrund": "Hintergrund", "darst.eigene_farbe": "Eigene Farbe als #rrggbb",
     "darst.akzent": "Fokusrahmen", "darst.akzent_text": "Rahmen um die aktive Kachel", "darst.abstand": "Abstand",
     "darst.ohne": "Ohne", "darst.kein_licht": "Nur auf Geräten mit regelbarer Beleuchtung",
+    "darst.groesse": "Größe", "darst.groesse_text": "Wie groß alles auf dem Bildschirm erscheint",
+    "darst.auto": "Automatisch", "darst.auto_wert": "Automatisch ({p} %)", "darst.groesse_neustart": "Gilt nach dem Neustart",
+    "darst.groesse_wechsel": "Jetzt {jetzt} %, danach {dann} %", "darst.groesse_wechsel_von": "{name}: jetzt {jetzt} %, danach {dann} %",
     "leiste.text": "Farbe, Form und was die Leiste unten zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
     "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
@@ -166,6 +169,9 @@
     "darst.hintergrund": "Background", "darst.eigene_farbe": "Custom colour as #rrggbb",
     "darst.akzent": "Focus ring", "darst.akzent_text": "Ring around the active tile", "darst.abstand": "Gap",
     "darst.ohne": "None", "darst.kein_licht": "Only on devices with adjustable backlight",
+    "darst.groesse": "Size", "darst.groesse_text": "How large everything on the screen appears",
+    "darst.auto": "Automatic", "darst.auto_wert": "Automatic ({p} %)", "darst.groesse_neustart": "Applies after a restart",
+    "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
     "leiste.text": "Colour, shape and what the bar at the bottom shows", "leiste.farbe": "Colour",
     "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
     "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
@@ -288,7 +294,8 @@
     netz: "wlan wifi wi-fi lan ethernet kabel cable internet netz network verbindung connection",
     bluetooth: "bluetooth kopfhörer headphones maus mouse lautsprecher speaker tastatur keyboard koppeln pair",
     ton: "ton lautstärke stumm sound volume mute audio",
-    darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit background colour color accent focus gap brightness",
+    darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit größe groesse skalierung zoom schrift " +
+      "background colour color accent focus gap brightness size scale scaling text",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
     sperre: "sperren sperrbildschirm passwort hintergrundbild bild automatisch lock password wallpaper image automatic",
     energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
@@ -641,6 +648,7 @@
       (e) => setzeDarstellung({ akzent: e.wert }, T("darst.akzent") + ": " + e.titel));
     knopfgruppe("abstaende", d.abstaende.map((a) => ({ wert: a, titel: a ? a + " px" : T("darst.ohne") })), d.abstand,
       textknopf, (e) => setzeDarstellung({ abstand: e.wert }));
+    renderGroesse(z.anzeige || {});
     if (document.activeElement !== $("hex")) $("hex").value = d.hintergrund;
     $("hex-vorschau").style.background = d.hintergrund;
     // Vorschau: Hintergrund, Fokusrahmen, Leiste, Abstand (halb so groß wie echt)
@@ -650,6 +658,22 @@
     v.style.setProperty("--vorschau-leiste", (z.leiste || {}).farbe || "#000000");
     v.style.setProperty("--abstand", Math.max(0, d.abstand / 2) + "px");
   }
+  // Größe der Anzeige (Skalierung): Die Automatik nennt ihren Wert, wenn es nur einen Bildschirm gibt. Gilt eine
+  // Änderung erst nach dem Neustart, steht darunter, was sich ändert (keine Erfolgsmeldung).
+  function renderGroesse(an) {
+    const ausg = an.ausgaben || [];
+    $("g-groesse").hidden = !an.groessen;
+    if (!an.groessen) return;
+    knopfgruppe("groessen", an.groessen.map((g) => ({ wert: g, titel: g !== "auto" ? g + " %"
+      : ausg.length === 1 ? T("darst.auto_wert", { p: ausg[0].auto }) : T("darst.auto") })),
+    an.groesse, textknopf, (e) => tun(() => befehl("darstellung.groesse", { groesse: String(e.wert) })));
+    const wechsel = ausg.filter((a) => a.soll !== a.aktuell);
+    $("groesse-z-neustart").hidden = !an.neustart;
+    $("groesse-neustart-text").textContent = ausg.length === 1
+      ? wechsel.map((a) => T("darst.groesse_wechsel", { jetzt: a.aktuell, dann: a.soll })).join("")
+      : wechsel.map((a) => T("darst.groesse_wechsel_von", { name: a.name, jetzt: a.aktuell, dann: a.soll })).join(" · ");
+  }
+  zweiSchritte($("groesse-neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
   // Eigene Farbe (Hintergrund, Leiste): Enter übernimmt, ungültige Eingabe wird rot markiert
   function hexFeld(prefix, aktuell, setzen) {
     const form = $(prefix + "-form"), feld = $(prefix), vorschau = $(prefix + "-vorschau");
