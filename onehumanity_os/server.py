@@ -108,8 +108,9 @@ STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "store.updates", "ap
                            "app.entfernen", "app.oeffnen"])
 # Nur diese Befehle darf die Inbox ausführen (Updater U6b): lesen, gelesen, entfernen; dazu „Jetzt neu starten“
 # bei „Neustart empfohlen“ und der Weg in Einstellungen › Updates. Nachrichten schreibt nur der Daemon selbst.
+# App-Updates (U7b): „Alle installieren“ und „Ansehen“ (Store-Kachel mit dem Repo, bei neuen Rechten).
 INBOX_BEFEHLE = frozenset(["inbox.liste", "inbox.gelesen", "inbox.entfernen", "energie.neustart",
-                           "einstellungen.oeffnen"])
+                           "einstellungen.oeffnen", "update.apps_installieren", "store.oeffnen"])
 # Der Hinweis „Was ist neu?“ (Updater U6b) darf nur die Inbox öffnen.
 HINWEIS_BEFEHLE = frozenset(["inbox.oeffnen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen.
@@ -125,7 +126,8 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "sperre.sperren", "sperre.automatisch", "sperre.hintergrund", "sperre.bild",
                                    "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren",
                                    "einrichtung.starten", "update.zuruecksetzen", "update.verlauf",
-                                   "update.pruefen", "update.kanal"])
+                                   "update.pruefen", "update.kanal", "update.apps_installieren",
+                                   "update.apps_automatisch", "store.oeffnen"])
 
 
 class Roh:

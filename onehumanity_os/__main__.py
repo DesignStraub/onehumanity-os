@@ -407,6 +407,16 @@ def main():
     sprung.waechter_starten()
     core.extra_state["inbox"] = inbox.ungelesen
     inbox.waechter_starten()
+    # Updater U7b: gesammelte App-Updates. Nach jeder vollständigen Prüfung des Stores die Automatik (Option, Standard
+    # aus; nie mit neuen Rechten, nie im Akkubetrieb unter 30 %, nie bei offener App), dann die Inbox (höchstens
+    # einmal je Woche eine neue Nachricht). Jedes Update einer App steht im Verlauf der Updates.
+    from .appupdates import ZUSTAND_DATEI as APP_UPDATES_DATEI, AppUpdates
+    appupdates = AppUpdates(store, core.apps, inbox=inbox, darf_laden=osupdate.darf_laden,
+                            offen=lambda: {t["app"] for t in core.tile_list() if t.get("art") == "app"},
+                            zustand_pfad=os.path.join(state_dir, APP_UPDATES_DATEI))
+    inbox.apps_liste = core.apps.liste
+    store.bei_update = osupdate.app_eintragen
+    store.nach_pruefung = appupdates.nach_pruefung
     # Hinweis „Was ist neu?“: einmal je OS-Version, wartet auf einen ruhigen Moment (hinweis.py)
     from .hinweis import Hinweis
     core.hinweis_url = lambda version: seite("/hinweis", hinweis_token, "&version=" + quote(version, safe=""))
@@ -446,7 +456,7 @@ def main():
         log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
-                              sprung=sprung)
+                              sprung=sprung, appupdates=appupdates)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,

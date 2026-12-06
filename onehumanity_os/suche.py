@@ -70,7 +70,8 @@ EINSTELLUNGS_BEREICHE = [
     ("Energie und Akku", "energie akku batterie neustart ausschalten stromsparen", "energie"),
     ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
     ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),
-    ("Updates", "updates update aktualisierung aktualisieren version neustart zurück kanal verlauf", "updates"),
+    ("Updates", "updates update aktualisierung aktualisieren version neustart zurück kanal verlauf apps "
+     "app-updates automatisch", "updates"),
     ("Über dieses Gerät", "info system version speicher kernel gerät", "info"),
 ]
 SYSTEM += [("Einstellungen: " + titel, "einstellungen " + stichwoerter, "einstellungen.oeffnen", {"bereich": bereich})

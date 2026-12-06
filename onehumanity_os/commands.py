@@ -18,7 +18,7 @@ from . import layout as L
 from . import suche
 from .core import MAX_TILES, ApiError
 
-NAME_RE = re.compile(r"^[a-z]+\.[a-z]+$")
+NAME_RE = re.compile(r"^[a-z]+\.[a-z]+(?:_[a-z]+)*$")   # z. B. update.apps_installieren (Auftrag U7b)
 TYPES = ("text", "zahl", "wahl")
 
 
@@ -165,7 +165,7 @@ MAX_FAV_NUMMER = 50
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
           einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None,
-          sprung=None):
+          sprung=None, appupdates=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -375,24 +375,44 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         if osupdate is None:
             raise ApiError(501, "not_available", "OS-Updates nicht verfügbar")
         return osupdate
+    def update_verlauf():
+        erg = osupdate.verlauf() if osupdate is not None else ein().dienst("update.stand")
+        if appupdates is not None and isinstance(erg, dict):
+            erg = dict(erg, apps=appupdates.stand())    # App-Updates (U7b): Option und wie viele warten
+        return erg
     reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version, Kanal, letzte Prüfung und den "
-                 "Verlauf (Wechsel, geladene Updates, Fehler).", [],
-                 lambda: osupdate.verlauf() if osupdate is not None else ein().dienst("update.stand"))
+                 "Verlauf (Wechsel, geladene Updates, App-Updates, Fehler); dazu, wie viele App-Updates warten.", [],
+                 update_verlauf)
 
     def update_pruefen(hintergrund=None):
         if sprung is not None:
             sprung.pruefen_starten()        # neue Debian-Hauptversion? Im Hintergrund, Angebot in der Inbox (U7a)
+        if appupdates is not None:
+            appupdates.pruefen_starten()    # App-Updates (U7b): im Hintergrund, danach Inbox und Automatik
         return osu().pruefen_starten() if hintergrund == "ja" else osu().pruefen()
     reg.register("update.pruefen", "Sucht jetzt nach einer neuen OS-Version (Releases auf GitHub), lädt sie und lässt "
-                 "sie prüfen; sie wird beim nächsten Neustart aktiv. Dazu im Hintergrund: Ist eine neue "
-                 "Debian-Hauptversion erschienen (Angebot in der Inbox)? hintergrund=ja kehrt sofort zurück, den "
-                 "Stand zeigt update.verlauf.",
+                 "sie prüfen; sie wird beim nächsten Neustart aktiv. Dazu im Hintergrund: neue Debian-Hauptversion "
+                 "(Angebot in der Inbox) und App-Updates. hintergrund=ja kehrt sofort zurück, den Stand zeigt "
+                 "update.verlauf.",
                  [Param("hintergrund", "wahl", "ja: sofort zurück, die Prüfung läuft weiter", pflicht=False,
                         werte=["ja", "nein"])],
                  update_pruefen)
     reg.register("update.kanal", "Wählt den Kanal für OS-Updates: stabil oder vorschau (Vorschau nur im Profil dev).",
                  [Param("kanal", "wahl", "Kanal für OS-Updates", werte=["stabil", "vorschau"])],
                  lambda kanal: osu().kanal_setzen(kanal))
+
+    # Gesammelte App-Updates (Updater U7b)
+    def apu():
+        if appupdates is None:
+            raise ApiError(501, "not_available", "App-Updates nicht verfügbar")
+        return appupdates
+    reg.register("update.apps_installieren", "Installiert alle App-Updates ohne neue Rechte (sieht vorher bei GitHub "
+                 "nach); die bisherige Version bleibt für Zurücksetzen. Updates mit neuen Rechten (Domains, "
+                 "WebAssembly) bestätigt man einzeln im App-Store.", [], lambda: apu().alle_installieren())
+    reg.register("update.apps_automatisch", "Schaltet „App-Updates automatisch installieren“ ein oder aus. Auch "
+                 "eingeschaltet nie mit neuen Rechten, nie im Akkubetrieb unter 30 % und nie, solange die App offen "
+                 "ist.", [Param("an", "wahl", "an oder aus", werte=["an", "aus"])],
+                 lambda an: apu().automatisch_setzen(an == "an"))
     from .einstellungen import ENERGIE_PROFILE, BILDSCHIRM_AUS_MINUTEN, STROMSPAREN
     reg.register("energieprofil.setzen", "Wählt das Energieprofil (nur wenn das Gerät eines anbietet).",
                  [Param("profil", "wahl", "Energieprofil", werte=[p for p, _ in ENERGIE_PROFILE])],

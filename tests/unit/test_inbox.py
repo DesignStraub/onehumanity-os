@@ -514,14 +514,19 @@ class Rolle(Base):
     def test_rolle_und_befehle(self):
         self.assertIn("inbox", ROLES)
         self.assertEqual(INBOX_BEFEHLE, {"inbox.liste", "inbox.gelesen", "inbox.entfernen", "energie.neustart",
-                                         "einstellungen.oeffnen"})
+                                         "einstellungen.oeffnen", "update.apps_installieren", "store.oeffnen"})
         self.assertNotIn("inbox.oeffnen", INBOX_BEFEHLE)
+        self.assertNotIn("update.apps_automatisch", INBOX_BEFEHLE)          # die Option gibt es nur in Einstellungen
 
     def test_darf(self):
         self.assertEqual(self.st("POST", "/api/befehle/inbox.liste", {}), (200, {"befehl": "inbox.liste", "ergebnis": {
             "nachrichten": [], "ungelesen": 0}}))
         self.assertEqual(self.st("POST", "/api/befehle/inbox.gelesen", {})[0], 200)
         self.assertEqual(self.st("POST", "/api/befehle/inbox.entfernen", {"kennung": "os-1.0.0"})[0], 404)
+        # App-Updates (U7b): erlaubt, hier ohne App-Updates und Store – also 501 statt 403
+        self.assertEqual(self.st("POST", "/api/befehle/update.apps_installieren", {})[0], 501)
+        self.assertEqual(self.st("POST", "/api/befehle/store.oeffnen", {"repo": "max/rechner"})[0], 501)
+        self.assertEqual(self.st("POST", "/api/befehle/update.apps_automatisch", {"an": "an"})[0], 403)
 
     def test_darf_nicht(self):
         for method, path, body in (("POST", "/api/befehle/kachel.oeffnen", {"url": "https://a.example/"}),
