@@ -156,11 +156,10 @@ class SwayCompositor(Compositor):
         return self.proc is not None and self.proc.poll() is None
 
     def stop(self):
+        # SIGTERM statt IPC "exit": Sway beendet sich darauf genauso selbst (in der VM Code 0). Nach dem geordneten
+        # Beenden (alle Fenster zu, Ebene weg) stürzte Sway 1.10.1 bei "exit" jedes Mal ab (Code -11, 6 von 6).
         if self.proc and self.proc.poll() is None:
-            try:
-                self.ipc.command("exit")
-            except (OSError, IpcError):
-                self.proc.terminate()
+            self.proc.terminate()
 
     def client_env(self):
         # Absoluter Pfad: Clients brauchen keinen Zugriff auf unser XDG_RUNTIME_DIR.
