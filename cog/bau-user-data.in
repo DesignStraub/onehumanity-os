@@ -1,0 +1,98 @@
+#cloud-config
+# Bau-VM für das eigene cog-Paket (cog/bauen.sh, PLAN.md 3k K1). Nicht im Produkt, wird weggeworfen.
+# Sicher wie die Dev-VM: nur SSH mit Schlüssel (admin), kein Root-Login, kein Passwort, nftables mit policy drop
+# eingehend. Netz nur User-NAT von QEMU, SSH-Weiterleitung nur auf 127.0.0.1 (vm/qemu-up.sh).
+
+hostname: onehumanity-bau
+preserve_hostname: false
+
+ssh_pwauth: false
+disable_root: true
+
+users:
+  - name: admin
+    shell: /bin/bash
+    lock_passwd: true
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - @SSH_PUBKEY@
+
+package_update: true
+package_upgrade: false
+packages:
+  - nftables
+  # Quelle holen und ihre Signatur prüfen (dscverify gegen den Debian-Schlüsselring), Paket bauen.
+  # Die Bauabhängigkeiten von cog holt cog/bauen.sh aus trixie.
+  - build-essential
+  - dpkg-dev
+  - devscripts
+  - debian-keyring
+  - gpgv
+  - fakeroot
+  - quilt
+
+write_files:
+  - path: /etc/apt/apt.conf.d/90-onehumanity-os-schlank
+    owner: root:root
+    permissions: "0644"
+    content: |
+      APT::Install-Recommends "false";
+      APT::Install-Suggests "false";
+  # Nur Quellpakete aus forky (cog 0.18.5-1 gibt es als Quelle nicht in trixie). Binärpakete kommen nur aus trixie.
+  - path: /etc/apt/sources.list.d/onehumanity-os-forky-quellen.sources
+    owner: root:root
+    permissions: "0644"
+    content: |
+      Types: deb-src
+      URIs: mirror+file:///etc/apt/mirrors/debian.list
+      Suites: forky
+      Components: main
+      Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+  - path: /etc/ssh/sshd_config.d/10-onehumanity-os.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      PubkeyAuthentication yes
+      AuthenticationMethods publickey
+      AllowUsers admin
+      X11Forwarding no
+  - path: /etc/systemd/resolved.conf.d/10-onehumanity-os.conf
+    owner: root:root
+    permissions: "0644"
+    content: |
+      [Resolve]
+      LLMNR=no
+      MulticastDNS=no
+  # defer: erst nach der Paketinstallation schreiben (sonst überschreibt die Vorlage des Pakets die Datei)
+  - path: /etc/nftables.conf
+    owner: root:root
+    permissions: "0644"
+    defer: true
+    content: |
+      #!/usr/sbin/nft -f
+      flush ruleset
+
+      table inet filter {
+        chain input {
+          type filter hook input priority filter; policy drop;
+          ct state established,related accept
+          ct state invalid drop
+          iif "lo" accept
+          icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert, nd-router-advert } accept
+          tcp dport 22 accept
+        }
+        chain forward {
+          type filter hook forward priority filter; policy drop;
+        }
+        chain output {
+          type filter hook output priority filter; policy accept;
+        }
+      }
+
+runcmd:
+  - [systemctl, enable, --now, nftables.service]
+  - [nft, -f, /etc/nftables.conf]
+  - [systemctl, restart, systemd-resolved.service]

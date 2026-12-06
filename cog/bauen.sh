@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Eigenes cog-Paket bauen (PLAN.md 3k, K1–K3). Alles in einer Wegwerf-VM (build/vm-bau, SSH 127.0.0.1:2225),
+# nicht im Produkt und nicht in der Dev-VM:
+#   - Quelle cog 0.18.5-1 aus forky (nur deb-src; trixie hat die Quelle nicht), apt prüft sie gegen den signierten
+#     Index, dscverify die Signatur des Hochladers gegen den Debian-Schlüsselring.
+#   - Bauabhängigkeiten nur aus trixie (Binärpakete aus forky sind in der Bau-VM gar nicht eingetragen).
+#   - Patches aus cog/patches, Version 0.18.5-1+onehumanity1.
+#
+#   cog/bauen.sh vm                  Bau-VM anlegen bzw. starten (cloud-init: cog/bau-user-data.in)
+#   cog/bauen.sh quelle              Quelle frisch holen, prüfen, entpacken
+#   cog/bauen.sh bauen [ohne-patch]  Bauabhängigkeiten, Patches, Version, dpkg-buildpackage
+#   cog/bauen.sh holen               gebaute Pakete nach build/cog/
+#   cog/bauen.sh aus                 Bau-VM anhalten
+#   cog/bauen.sh weg                 Bau-VM anhalten und löschen (Image und Schlüssel der Dev-VM bleiben)
+# Aufruf aus einem Checkout oder Worktree; die VM-Dateien liegen immer in build/ des Haupt-Checkouts.
+set -euo pipefail
+
+QUELLE="0.18.5-1"
+VERSION="0.18.5-1+onehumanity1"
+HIER="$(cd "$(dirname "$0")" && pwd)"            # cog/ dieses Checkouts: Vorlage und Patches
+HAUPT="$(cd "$HIER" && git worktree list --porcelain | sed -n '1s/^worktree //p')"
+[ -d "$HAUPT/build/vm" ] || { echo "Haupt-Checkout mit build/vm nicht gefunden" >&2; exit 1; }
+cd "$HAUPT"                                       # kurze relative Pfade: der QMP-Socket darf 104 Zeichen haben
+export OUT="${OUT:-build/vm-bau}" SSH_PORT="${SSH_PORT:-2225}"
+ZIEL="build/cog"
+
+vm() {
+  mkdir -p "$OUT" && chmod 700 "$OUT"
+  # Dasselbe geprüfte Basis-Image wie die Dev-VM (vm/fetch-image.sh: cloud.debian.org, SHA512)
+  [ -e "$OUT/base.qcow2" ] || ln -s "../vm/$(readlink build/vm/base.qcow2)" "$OUT/base.qcow2"
+  if [ ! -f "$OUT/seed.iso" ]; then
+    [ -f "$OUT/id_ed25519" ] || ssh-keygen -q -t ed25519 -N '' -C 'onehumanity-os-bau-admin' -f "$OUT/id_ed25519"
+    rm -rf "$OUT/seed" && mkdir -p "$OUT/seed"
+    python3 -I - "$OUT/id_ed25519.pub" "$HIER/bau-user-data.in" "$OUT/seed/user-data" <<'PY'
+import sys
+pub, src, dst = sys.argv[1:4]
+key = open(pub).read().strip()
+if not key.startswith("ssh-ed25519 ") or "\n" in key:
+    sys.exit("unerwartetes Schlüsselformat")
+text = open(src).read()
+assert text.count("      - @SSH_PUBKEY@") == 1
+open(dst, "w").write(text.replace("      - @SSH_PUBKEY@", "      - " + key))
+PY
+    printf 'instance-id: onehumanity-bau-%s\nlocal-hostname: onehumanity-bau\n' "$(date +%s)" > "$OUT/seed/meta-data"
+    hdiutil makehybrid -quiet -iso -joliet -default-volume-name cidata -o "$OUT/seed.iso" "$OUT/seed"
+  fi
+  DISK_SIZE=16G VM_MEM=3072 ./vm/qemu-up.sh
+  TIMEOUT=1200 ./vm/wait-ready.sh
+}
+
+quelle() {
+  ./vm/ssh.sh "set -e
+    sudo apt-get update -qq
+    rm -rf ~/cog-bau && mkdir ~/cog-bau && cd ~/cog-bau
+    apt-cache showsrc cog | grep -E '^(Package|Version|Binary):'
+    apt-get source --download-only cog=$QUELLE
+    echo '--- dscverify'
+    dscverify cog_$QUELLE.dsc
+    echo '--- entpacken'
+    dpkg-source -x cog_$QUELLE.dsc cog-src
+  " </dev/null
+}
+
+bauen() {
+  local patch=1
+  [ "${1:-}" = ohne-patch ] && patch=0
+  COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$HIER" patches | \
+    ./vm/ssh.sh "rm -rf ~/cog-bau/patches && tar -xzf - -C ~/cog-bau"
+  ./vm/ssh.sh "set -e
+    cd ~/cog-bau
+    rm -rf bau ./*.deb ./*.buildinfo ./*.changes
+    cp -a cog-src bau && cd bau
+    sudo apt-get build-dep -y -qq ./
+    if [ $patch = 1 ]; then
+      mkdir -p debian/patches
+      for p in ../patches/*.patch; do cp \"\$p\" debian/patches/; basename \"\$p\" >> debian/patches/series; done
+      QUILT_PATCHES=debian/patches quilt push -a
+      DEBFULLNAME='One Humanity OS' DEBEMAIL='bau@onehumanity.invalid' \
+        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2).'
+    fi
+    dpkg-buildpackage -us -uc -b -j4
+    ls -la ..
+  " </dev/null
+}
+
+holen() {
+  mkdir -p "$ZIEL"
+  ./vm/ssh.sh "cd ~/cog-bau && tar -cf - ./*.deb ./*.buildinfo" </dev/null | tar -xf - -C "$ZIEL"
+  ls -la "$ZIEL"
+}
+
+case "${1:-}" in
+  vm) vm ;;
+  quelle) quelle ;;
+  bauen) bauen "${2:-}" ;;
+  holen) holen ;;
+  aus) ./vm/qemu-down.sh ;;
+  weg) ./vm/qemu-down.sh; rm -rf "$OUT" ;;
+  *) sed -n '2,17p' "$0"; exit 2 ;;
+esac
