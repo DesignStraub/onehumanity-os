@@ -760,13 +760,138 @@ class Stark(MitKern):
         self.assertEqual(self.e._vor_dimmen, 60)
 
     def test_ohne_dienst_nur_warnung(self):
+        versuche = []
+
         def kaputt(befehl, args=None):
+            versuche.append(befehl)
             raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
         self.e.dienst = kaputt
         self.e.stark = True
         with self.assertLogs("onehumanity_os.einstellungen", "WARNING") as logs:
-            self.e._stark_dienst()
+            self.e._stark_dienst(pause=0)
         self.assertIn("nicht erreichbar", logs.output[0])
+        self.assertEqual(len(versuche), 6)                     # wartet auf den Dienst (startet unabhängig)
+
+    def test_dienst_kommt_spaeter(self):
+        stand, _ = self.falscher_dienst()
+        echt, fehlt = self.e.dienst, [2]
+
+        def dienst(befehl, args=None):
+            if fehlt[0]:
+                fehlt[0] -= 1
+                raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+            return echt(befehl, args)
+        self.e.dienst = dienst
+        self.e.stark = True
+        self.e._stark_dienst(pause=0)
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 40})
+
+    def test_neuer_stand_beim_warten(self):
+        stand, _ = self.falscher_dienst()
+
+        def dienst(befehl, args=None):
+            self.e.stark = False                               # inzwischen wieder am Netzteil
+            raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+        self.e.dienst = dienst
+        self.e.stark = True
+        with self.assertRaises(AssertionError):                # still: den neuen Stand setzt der nächste Thread um
+            with self.assertLogs("onehumanity_os.einstellungen", "WARNING"):
+                self.e._stark_dienst(pause=0)
+        self.assertEqual((stand, self.e._vor_stark_profil, self.e._vor_stark_hell),
+                         ({"profil": "ausgeglichen", "prozent": 60}, None, None))
+
+    # --- Neustart des Daemons oder des Geräts mitten im Akkubetrieb -------------------------------------------
+    def _warte_auf_stark(self):
+        for t in threading.enumerate():
+            if t.name == "stark":
+                t.join(5)
+
+    def _neustart(self):
+        self.e = Einstellungen(self.core, self.tmp, socket_pfad=self.sock, timeout=2)
+
+    def test_neustart_am_akku_nicht_doppelt(self):
+        stand, _ = self.falscher_dienst()
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 40})
+        pfad = os.path.join(self.tmp, "stromsparen-stark.json")
+        with open(pfad) as f:
+            self.assertEqual(json.load(f), {"profil": "ausgeglichen", "helligkeit": [60, 40]})
+        self.assertEqual(os.stat(pfad).st_mode & 0o777, 0o600)
+        # Neustart des Geräts: systemd-backlight bringt 40 zurück, das Profil hat sysfs vergessen
+        self._neustart()
+        stand, _ = self.falscher_dienst(profil="ausgeglichen", prozent=40)
+        self.assertEqual((self.e._vor_stark_profil, self.e._vor_stark_hell), ("ausgeglichen", (60, 40)))
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 40})      # wieder Sparen, aber nicht noch dunkler
+        self.e.stark = False
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "ausgeglichen", "prozent": 60})
+        self.assertFalse(os.path.exists(pfad))
+
+    def test_erster_takt_am_netzteil_nimmt_zurueck(self):
+        self.falscher_dienst()
+        self.e.stark = True
+        self.e._stark_dienst()                                 # am Akku umgestellt, dann Neustart am Netzteil
+        self._neustart()
+        stand, _ = self.falscher_dienst(profil="sparen", prozent=40)
+        self.lage("Charging", 9, mains=True)
+        with self.assertRaises(AssertionError):                # kein "aus" im Journal: es war hier nie "an"
+            with self.assertLogs("onehumanity_os.einstellungen", "INFO"):
+                self.e._stark_pruefen()
+        self._warte_auf_stark()
+        self.assertIs(self.e.stark, False)
+        self.assertEqual(stand, {"profil": "ausgeglichen", "prozent": 60})
+
+    def test_erster_takt_ohne_gemerktes_ruehrt_nichts_an(self):
+        stand, aufrufe = self.falscher_dienst(profil="sparen", prozent=30)     # so vorgefunden
+        self.lage("Charging", 9, mains=True)
+        self.e._stark_pruefen()
+        self._warte_auf_stark()
+        self.assertIs(self.e.stark, False)
+        self.assertEqual(aufrufe, [])                          # nicht einmal gefragt
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 30})
+
+    def test_start_profil_nicht_zwischen_die_staerkeren(self):
+        stand, aufrufe = self.falscher_dienst()
+        self.e._setzen({"energie_profil": "leistung"})
+        self.e.stark = True                                    # am Akku: "Sparen" kommt von _stark_dienst
+        self.e._profil_anwenden(versuche=1, pause=0)
+        self.assertEqual(aufrufe, [])
+        self.e.stark = None                                    # noch nicht geprüft: das gespeicherte
+        self.e._profil_anwenden(versuche=1, pause=0)
+        self.assertEqual(stand["profil"], "leistung")
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual(stand["profil"], "sparen")
+        self.e.stark = False                                   # Netzteil: das gespeicherte
+        self.e._stark_dienst()
+        self.assertEqual(stand["profil"], "leistung")
+
+    def test_gemerkte_datei_kaputt(self):
+        pfad = os.path.join(self.tmp, "stromsparen-stark.json")
+        for inhalt in ('{"profil": "turbo"}', '{"helligkeit": [60]}', '{"helligkeit": [60, true]}',
+                       '{"helligkeit": [60, 140]}', '{"helligkeit": "60"}', '{"x": 1}', '[]', 'kaputt',
+                       '{"profil": "sparen"' + " " * 2000 + '}'):
+            with open(pfad, "w") as f:
+                f.write(inhalt)
+            with self.assertLogs("onehumanity_os.einstellungen", "WARNING"):
+                self._neustart()
+            self.assertEqual((self.e._vor_stark_profil, self.e._vor_stark_hell), (None, None), inhalt)
+        os.unlink(pfad)
+        andere = os.path.join(self.tmp, "andere.json")
+        with open(andere, "w") as f:
+            f.write('{"profil": "leistung"}')
+        os.symlink(andere, pfad)                               # kein Verweis
+        with self.assertLogs("onehumanity_os.einstellungen", "WARNING"):
+            self._neustart()
+        self.assertEqual(self.e._vor_stark_profil, None)
+        os.unlink(pfad)
+        with open(pfad, "w") as f:
+            f.write('{"profil": "leistung", "helligkeit": [70, 50]}')
+        self._neustart()
+        self.assertEqual((self.e._vor_stark_profil, self.e._vor_stark_hell), ("leistung", (70, 50)))
 
 
 class Darstellung(MitKern):

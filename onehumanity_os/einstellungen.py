@@ -112,6 +112,44 @@ def stark_helligkeit(prozent):
     return max(5, int(prozent) - STARK_HELLIGKEIT)
 
 
+# Was die stärkeren Maßnahmen umgestellt und noch nicht zurückgenommen haben. Überlebt einen Neustart des Daemons
+# und des Geräts (sysfs und systemd-backlight behalten die Helligkeit): sonst würde sie nach jedem Neustart am Akku
+# noch einmal sinken, und am Netzteil käme der eigene Wert nicht zurück.
+STARK_DATEI = "stromsparen-stark.json"
+MAX_STARK_DATEI = 1024
+
+
+def stark_laden(pfad):
+    """(Profil vorher oder None, (Helligkeit vorher, gesetzt) oder None) aus STARK_DATEI. Fehlt die Datei oder ist
+    sie ungültig: (None, None), ungültig mit Warnung."""
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        return None, None
+    except OSError as e:
+        log.warning("%s nicht lesbar: %s", STARK_DATEI, e.strerror)
+        return None, None
+    with os.fdopen(fd, "rb") as f:
+        raw = f.read(MAX_STARK_DATEI + 1)
+    try:
+        obj = json.loads(raw.decode("utf-8")) if len(raw) <= MAX_STARK_DATEI else None
+        if not isinstance(obj, dict) or set(obj) - {"profil", "helligkeit"}:
+            raise ValueError("unbekannter Inhalt")
+        profil = obj.get("profil")
+        if profil is not None and profil not in dict(ENERGIE_PROFILE):
+            raise ValueError("profil")
+        hell = obj.get("helligkeit")
+        if hell is not None:
+            if not (isinstance(hell, list) and len(hell) == 2
+                    and all(isinstance(x, int) and not isinstance(x, bool) and 0 <= x <= 100 for x in hell)):
+                raise ValueError("helligkeit")
+            hell = (hell[0], hell[1])
+        return profil, hell
+    except (ValueError, UnicodeDecodeError) as e:
+        log.warning("%s ungültig, nicht beachtet: %s", STARK_DATEI, e)
+        return None, None
+
+
 def stromsparen_stand(modus, strom):
     """Reine Funktion (3f): Einstellung und Stromlage (geraete.stromlage) -> Stand fürs Stromsparen.
     wirksam: "an", oder "automatisch" auf einem Laptop. stark: wirksam und Akkubetrieb (die stärkeren
@@ -240,9 +278,10 @@ class Einstellungen:
         self._laden()
         # Stärkere Maßnahmen (S5): Nur der Thread des Gerätestatus schaltet um (_stark_pruefen). Profil und Helligkeit
         # setzt ein eigener Thread, der immer den neuesten Stand umsetzt (_stark_dienst).
-        self.stark = False
-        self._vor_stark_profil = None   # Profil vor "Sparen" (None: nicht umgestellt)
-        self._vor_stark_hell = None     # (Helligkeit vorher, gesetzt) oder None
+        self.stark = None               # None: noch nicht geprüft, der erste Takt entscheidet immer
+        self.stark_pfad = os.path.join(state_dir, STARK_DATEI)
+        # Profil vor "Sparen" und (Helligkeit vorher, gesetzt), je None: nicht umgestellt (gemerkt in STARK_DATEI)
+        self._vor_stark_profil, self._vor_stark_hell = stark_laden(self.stark_pfad)
         self._stark_lock = threading.Lock()
         # Gerätestatus für die Leiste (Akku, Netz, Bluetooth, Ton); starten() erst, wenn der Daemon läuft.
         # strom_pfade: nur Testschalter (Profil dev), Stromquellen und Gehäuse aus einem Ordner der Tests.
@@ -367,16 +406,20 @@ class Einstellungen:
 
     def _profil_anwenden(self, versuche=6, pause=5.0):
         """Gespeichertes Energie-Profil nach dem Start setzen (sysfs vergisst es beim Neustart). Der Einstellungs-
-        Dienst startet unabhängig vom Daemon: bis zu versuche-mal warten. Ohne Profil auf dem Gerät: nichts."""
+        Dienst startet unabhängig vom Daemon: bis zu versuche-mal warten. Ohne Profil auf dem Gerät: nichts. Gelten
+        gerade die stärkeren Maßnahmen, setzen sie "Sparen" (_stark_profil); das gespeicherte kommt am Netzteil."""
         for i in range(versuche):
-            try:
-                self.dienst("energie.profil", {"profil": self.werte["energie_profil"]})
-                return
-            except ApiError as e:
-                if e.code != "service_unavailable":
-                    if e.code != "not_available":
-                        log.warning("Energie-Profil nicht gesetzt: %s", e.message)
+            with self._stark_lock:          # nie zwischen die stärkeren Maßnahmen (_stark_dienst)
+                if self.stark:
                     return
+                try:
+                    self.dienst("energie.profil", {"profil": self.werte["energie_profil"]})
+                    return
+                except ApiError as e:
+                    if e.code != "service_unavailable":
+                        if e.code != "not_available":
+                            log.warning("Energie-Profil nicht gesetzt: %s", e.message)
+                        return
             time.sleep(pause)
         log.warning("Energie-Profil nicht gesetzt: Einstellungs-Dienst nicht erreichbar")
 
@@ -417,25 +460,42 @@ class Einstellungen:
     # --- Stärkere Maßnahmen im Akkubetrieb (S5) --------------------------------------------------------------
     def _stark_pruefen(self):
         """Im Takt des Gerätestatus, nur dieser Thread schaltet um: stärkere Maßnahmen an oder aus. "Bildschirm aus"
-        gleich hier (Kern), Profil und Helligkeit im eigenen Thread (Einstellungs-Dienst, kann dauern)."""
+        gleich hier (Kern), Profil und Helligkeit im eigenen Thread (Einstellungs-Dienst, kann dauern). Der erste Takt
+        nach dem Start entscheidet immer: Am Netzteil nimmt er zurück, was vor dem Neustart umgestellt war."""
         stark = bool(self.stromsparen_zustand()["stark"])
         if stark == self.stark:
             return
-        self.stark = stark
-        log.info("Stärkere Maßnahmen (Stromsparen im Akkubetrieb): %s", "an" if stark else "aus")
-        self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(self.bildschirm_aus, stark))
+        vorher, self.stark = self.stark, stark
+        if stark or vorher:
+            log.info("Stärkere Maßnahmen (Stromsparen im Akkubetrieb): %s", "an" if stark else "aus")
+        minuten = self.bildschirm_aus
+        if bildschirm_aus_wirksam(minuten, stark) != bildschirm_aus_wirksam(minuten, vorher):
+            self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(minuten, stark))
         threading.Thread(target=self._stark_dienst, name="stark", daemon=True).start()
 
-    def _stark_dienst(self):
+    def _stark_dienst(self, versuche=6, pause=5.0):
         """Profil "Sparen" und Helligkeit −20 setzen oder zurücknehmen, immer für den neuesten Stand. Was der Nutzer
-        inzwischen selbst geändert hat, bleibt. Auf echter Hardware UNGETESTET (die VM hat weder Profile noch
-        Hintergrundbeleuchtung)."""
+        inzwischen selbst geändert hat, bleibt. Der Einstellungs-Dienst startet unabhängig vom Daemon: bis zu
+        versuche-mal warten. Auf echter Hardware UNGETESTET (die VM hat weder Profile noch Hintergrundbeleuchtung)."""
         with self._stark_lock:
             soll = self.stark
-            try:
-                st = self.dienst("status")
-            except ApiError as e:
-                log.warning("Stärkere Maßnahmen: Einstellungs-Dienst nicht erreichbar (%s)", e.message)
+            if not soll and self._vor_stark_profil is None and self._vor_stark_hell is None:
+                return                                  # nichts umgestellt, nichts zurückzunehmen
+            st = fehler = None
+            for i in range(versuche):
+                if i:
+                    time.sleep(pause)
+                if self.stark != soll:
+                    return                              # neuer Stand: den setzt der nächste Thread um
+                try:
+                    st = self.dienst("status")
+                    break
+                except ApiError as e:
+                    fehler = e
+                    if e.code != "service_unavailable":
+                        break
+            if st is None:
+                log.warning("Stärkere Maßnahmen: %s", fehler.message)
                 return
             for teil, f in (("profil", self._stark_profil), ("helligkeit", self._stark_helligkeit)):
                 try:
@@ -444,18 +504,27 @@ class Einstellungen:
                     log.warning("Stärkere Maßnahmen, %s: %s", teil, e)
 
     def _stark_profil(self, soll, p):
+        """Am Akku "Sparen", auch nach einem Neustart (sysfs vergisst das Profil). Am Netzteil zurück: das gespeicherte
+        Profil, sonst das von vorher. Hat der Nutzer inzwischen selbst eins gewählt, bleibt es."""
         if not p.get("verfuegbar") or "sparen" not in (p.get("profile") or []):
             return
-        if soll and self._vor_stark_profil is None:
-            self._vor_stark_profil = p.get("profil") or self.werte.get("energie_profil") or "ausgeglichen"
-            if p.get("profil") != "sparen":
+        jetzt = p.get("profil")
+        if soll:
+            if self._vor_stark_profil is None:
+                self._vor_stark_profil = jetzt if jetzt in dict(ENERGIE_PROFILE) else "ausgeglichen"
+                self._stark_merken()
+            if jetzt != "sparen":
                 self.dienst("energie.profil", {"profil": "sparen"})
-        elif not soll and self._vor_stark_profil is not None:
-            zurueck, self._vor_stark_profil = self._vor_stark_profil, None
-            if p.get("profil") == "sparen" and zurueck != "sparen":     # sonst inzwischen selbst gewählt: so lassen
+        elif self._vor_stark_profil is not None:
+            zurueck = self.werte.get("energie_profil") or self._vor_stark_profil
+            self._vor_stark_profil = None
+            self._stark_merken()
+            if jetzt == "sparen" and zurueck != "sparen":     # sonst inzwischen selbst gewählt: so lassen
                 self.dienst("energie.profil", {"profil": zurueck})
 
     def _stark_helligkeit(self, soll, h):
+        """Am Akku −20 Prozentpunkte, einmal je Akkubetrieb, auch über einen Neustart hinweg (STARK_DATEI). Am
+        Netzteil der Wert von vorher, außer der Nutzer hat inzwischen selbst etwas eingestellt."""
         if not h.get("verfuegbar"):
             return
         with self._dimm_lock:
@@ -465,8 +534,10 @@ class Einstellungen:
             if soll and self._vor_stark_hell is None:
                 neu = stark_helligkeit(jetzt)
                 self._vor_stark_hell = (jetzt, neu)
+                self._stark_merken()
             elif not soll and self._vor_stark_hell is not None:
                 (vorher, gesetzt), self._vor_stark_hell = self._vor_stark_hell, None
+                self._stark_merken()
                 if jetzt != gesetzt:
                     return                    # inzwischen selbst eingestellt: so lassen
                 neu = vorher
@@ -476,6 +547,26 @@ class Einstellungen:
                 self._vor_dimmen = neu
             else:
                 self.dienst("helligkeit.setzen", {"prozent": neu})
+
+    def _stark_merken(self):
+        """Umstellungen der stärkeren Maßnahmen in STARK_DATEI festhalten (0600); nichts mehr umgestellt: Datei weg."""
+        daten = {}
+        if self._vor_stark_profil is not None:
+            daten["profil"] = self._vor_stark_profil
+        if self._vor_stark_hell is not None:
+            daten["helligkeit"] = list(self._vor_stark_hell)
+        try:
+            if not daten:
+                if os.path.lexists(self.stark_pfad):
+                    os.unlink(self.stark_pfad)
+                return
+            tmp = self.stark_pfad + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(json.dumps(daten, sort_keys=True).encode("utf-8"))
+            os.replace(tmp, self.stark_pfad)
+        except OSError as e:
+            log.warning("Stärkere Maßnahmen nicht gemerkt: %s", e)
 
     def suchmaschine_setzen(self, name):
         if name not in suche.SUCHMASCHINEN:
