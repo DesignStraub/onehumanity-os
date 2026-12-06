@@ -33,18 +33,18 @@ class Rein(unittest.TestCase):
         w = L.wirksam({"elemente": [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"}]})
         # suche vor energie (Nachfolger am selben Ort), desktops … hinter suche; rechts der Rest der Reihe nach
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "suche:links,desktops:links,layouts:links,anpassen:links,energie:links,uhr:aus,"
+                         "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,uhr:aus,"
                          "favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,inbox:rechts,"
                          "einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
 
     def test_neue_elemente_nach_einem_update(self):
-        # gespeichert mit einer früheren Version (ohne anpassen und Gerätesymbole)
+        # gespeichert mit einer früheren Version (ohne Neues Fenster, anpassen und Gerätesymbole)
         alt = L.elemente_aus_text("suche:links,desktops:links,layouts:links,favoriten:mitte,uhr:rechts,"
                                   "einstellungen:rechts,energie:rechts")
         w = L.wirksam({"elemente": alt})
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "suche:links,desktops:links,layouts:links,anpassen:links,favoriten:mitte,netz:rechts,"
+                         "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,favoriten:mitte,netz:rechts,"
                          "bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,einstellungen:rechts,"
                          "energie:rechts")
         # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
@@ -156,7 +156,7 @@ class MitEinstellungen(Base):
     def test_elemente(self):
         r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
         self.assertTrue(L.elemente_als_text(r["elemente"]).startswith(
-            "suche:links,desktops:links,layouts:links,anpassen:links,energie:links,favoriten:aus,"))
+            "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,favoriten:aus,"))
         self.assertIn({"name": "favoriten", "ort": "aus"}, r["elemente"])
         for bad in ({"elemente": "uhr:oben"}, {"elemente": "uhr"}, {"elemente": "uhr:links,uhr:aus"},
                     {"farbe": "rot"}, {"farbe": "#12345"}, {"form": "rund"}, {"datum": "ja"}, {}, {"x": 1}):

@@ -509,17 +509,20 @@ class Core(EventHandler):
         6.12.). Nach Shift+Enter (suche_ins_freie_feld) bleibt sie, und das Neue kommt ins nächste freie Feld.
         Über einem Plus geöffnet (plus_klick): genau dieses freie Feld; ist es inzwischen belegt, das nächste.
         Ohne Suche oder ohne aktive Kachel auf dieser Ausgabe: (None, None), also das nächste freie Feld.
-        Ist bei Shift+Enter (oder Super+N, neues_fenster) kein Feld frei, wächst die Ansicht um eins (_wachsen)."""
+        Ist bei Shift+Enter (oder Super+N, neues_fenster) kein Feld frei, wächst die Ansicht um eins (_wachsen).
+        Ziel (Ausgabe, None): „+“ in der Leiste dieser Ausgabe ohne freies Feld (neues_fenster mit Ausgabe)."""
         if not self._suche_offen():
             return None, None
         frei, self._suche_frei = self._suche_frei, False
         z = self._suche_ziel
-        if z is not None:
+        if z is not None and z[1] is not None:
             if z[0] == name and z[1] in [f for f, _r in self._freie_felder(name)]:
                 return z[1], None
             return None, None
-        if frei:
+        if frei and (z is None or z[0] == name):
             self._wachsen(name)
+            return None, None
+        if z is not None:
             return None, None
         t = self.tiles.get(self.focused_tile)
         if t is None or t.output != name:
@@ -1927,12 +1930,31 @@ class Core(EventHandler):
         with self.lock:
             return {"offen": False, "geschlossen": self._close_suche()}
 
-    def neues_fenster(self):
+    def neues_fenster(self, ausgabe=None):
         """Super+N: Suche öffnen; was sie dann öffnet, kommt als weiteres Fenster in die Ansicht – ins nächste freie
-        Feld, ist keins frei, wächst die Aufteilung um eins (_wachsen). Wie Shift+Enter, nur schon beim Öffnen."""
+        Feld, ist keins frei, wächst die Aufteilung um eins (_wachsen). Wie Shift+Enter, nur schon beim Öffnen.
+        Mit ausgabe („+“ in der Leiste eines Bildschirms): auf dieser Ausgabe. Die Suche liegt dann über ihrem
+        nächsten freien Feld (wie ein Klick auf dessen Plus), sonst über der aktiven Kachel, wenn die dort liegt,
+        sonst über der Fläche der Ausgabe."""
         with self.lock:
-            res = {"offen": True} if self._suche_offen() else self.open_search()
-            self._suche_frei = True
+            if ausgabe in (None, "", "focused"):
+                res = {"offen": True} if self._suche_offen() else self.open_search()
+                self._suche_frei = True
+                return dict(res, frei=True)
+            self._nicht_gesperrt()
+            o = self._get_output(ausgabe)
+            a = self.anpassen
+            frei = [] if a is not None and a["ausgabe"] == ausgabe else self._freie_felder(ausgabe)
+            if frei:
+                feld, r = frei[0]
+                gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
+                res = self._suche_zeigen(r if gross else self._area(o), (ausgabe, feld))
+                res["feld"] = feld
+            else:
+                t = self.tiles.get(self.focused_tile)
+                rect = self._suche_rect() if t is not None and t.output == ausgabe else self._area(o)
+                res = self._suche_zeigen(rect, (ausgabe, None))
+            self._suche_frei = True          # die Suche zeigt „als neues Fenster öffnen“ (suche/zustand)
             return dict(res, frei=True)
 
     def suche_ins_freie_feld(self):

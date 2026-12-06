@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Fenster der Ansicht per Tastatur (6.12.): Alt+Tab (Fokus reihum), Super+N (ein weiteres Fenster in die Ansicht,
 die Aufteilung wächst), Super+F (aktives Fenster allein und zurück), Super+E (Dateien), Super+I (Einstellungen).
+Dazu der Knopf „+“ der Leiste: derselbe Befehl mit der Ausgabe der Leiste, hier mit ihrem Token über HTTP geschickt
+(wie ihr Klick-Handler; den Klick selbst prüft dieser Test nicht).
 Gedrückt wird mit wtype wie auf einer Tastatur; geprüft werden Zustand des Daemons und Lage der Fenster in Sway.
 Als root in der VM (Profil dev), headless."""
 import os
@@ -10,6 +12,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (TEST, check, ctl, finish, restart_service, screenshot, start_probe_server,  # noqa: E402
                  state, suche_window, tasten, tiles, wait_painted, wait_tile_rect, wait_until, window_of_tile)
+from test_aufteilung import leiste_api  # noqa: E402
 
 HALF_L = (12, 12, 622, 724)
 HALF_R = (646, 12, 622, 724)
@@ -84,6 +87,23 @@ def main():
           wait_until(lambda: ausgabe()["layout"] == "columns", 5) and wait_tile_rect(b, COLUMNS[1]),
           ausgabe()["layout"])
     check("  B behält den Fokus", fokus() == b, fokus())
+
+    # --- Knopf „+“ der Leiste --------------------------------------------------------------------------
+    st, r = leiste_api("suche.neues_fenster", {"ausgabe": "HEADLESS-1"})
+    erg = (r or {}).get("ergebnis") or {} if isinstance(r, dict) else {}
+    check("Knopf „+“ (Befehl mit dem Token der Leiste): Suche offen im Modus „neues Fenster“",
+          st == 200 and erg.get("frei") is True and wait_until(lambda: suche_offen(), 5), (st, r))
+    time.sleep(0.5)
+    tasten(TEST + "/D.html")
+    time.sleep(0.8)
+    screenshot("fenster-3-plus")
+    tasten("-k", "Return")
+    d = wait_until(lambda: [t["id"] for t in tiles().values() if t["url"].endswith("/D.html")], 10)
+    d = d[0] if d else None
+    o = ausgabe()
+    check("  Enter: D kommt dazu, Spalten werden Viertel, ein Desktop, nichts geschlossen",
+          d and o["layout"] == "quarters" and [s["kacheln"] for s in o["seiten"]] == [[a, b, c, d]],
+          (o["layout"], [s["kacheln"] for s in o["seiten"]]))
 
     # --- Super+E, Super+I --------------------------------------------------------------------------
     tasten("-M", "logo", "-k", "e", "-m", "logo")

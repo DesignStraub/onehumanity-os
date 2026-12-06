@@ -20,8 +20,8 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # akku) erscheinen nur, wenn es das Gerät gibt (geraete.py); ein Klick öffnet den passenden Bereich der
 # Einstellungen.
 ELEMENTE = [("suche", "Suche und Adresse"), ("desktops", "Desktops"), ("layouts", "Aufteilungen"),
-            ("anpassen", "Aufteilung anpassen"), ("favoriten", "Favoriten"), ("netz", "Netzwerk"),
-            ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
+            ("fenster", "Neues Fenster"), ("anpassen", "Aufteilung anpassen"), ("favoriten", "Favoriten"),
+            ("netz", "Netzwerk"), ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
             ("inbox", "Inbox"), ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
 ORTE = ("links", "mitte", "rechts", "aus")
@@ -29,7 +29,7 @@ FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
-STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "anpassen": "links",
+STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "links",
                  "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts", "akku": "rechts",
                  "uhr": "rechts", "inbox": "rechts", "einstellungen": "rechts", "energie": "rechts"}
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol

@@ -4,7 +4,7 @@ rückte sie ans Ende). Shift+Enter (suche.ins_freie_feld): nächstes freies Feld
 Ohne Suche, ohne aktive Kachel, über einem Plus oder mit eigenem Feld (Favorit) wird nichts geschlossen."""
 import unittest
 
-from tests.unit.test_core import ApiError, Base
+from tests.unit.test_core import OUT2, ApiError, Base
 
 LINKS = (0, 0, 640, 748)          # Hälften auf 1280 × 800 (Leiste 52 px)
 RECHTS = (640, 0, 640, 748)
@@ -248,6 +248,77 @@ class SucheFeld(Base):
         n = self.open("https://n.example/")
         self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
         self.assertEqual(self.comp.closed, [])
+
+
+class PlusInDerLeiste(Base):
+    """„+“ in der Leiste (6.12.): suche.neues_fenster mit der Ausgabe dieser Leiste. Die Suche liegt über dem nächsten
+    freien Feld dieser Ausgabe, sonst über der aktiven Kachel oder der Fläche; das Neue kommt auf diese Ausgabe, und
+    ohne freies Feld wächst ihre Aufteilung (wie Super+N)."""
+
+    def setUp(self):
+        Base.setUp(self)
+        self.comp._outputs.append(OUT2)
+        self.core.sync_outputs()
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core._start_suche()
+        self.map_all()
+
+    def seiten(self, ausgabe):
+        o = [x for x in self.core.snapshot()["outputs"] if x["name"] == ausgabe][0]
+        return o["layout"], [s["kacheln"] for s in o["seiten"]]
+
+    def test_freies_feld(self):
+        a = self.open("https://a.example/", output="OUT-1")
+        r = self.core.neues_fenster("OUT-1")
+        self.assertEqual((r["offen"], r["frei"], r["feld"]), (True, True, 1))
+        self.assertEqual(self.core._suche_lage, RECHTS)            # über dem Plus rechts
+        self.assertEqual(self.core.wait_search(-1, timeout=0)["frei"], True)
+        n = self.open("https://n.example/")
+        self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_ohne_freies_feld_waechst_die_ansicht(self):
+        a = self.open("https://a.example/", output="OUT-1")
+        b = self.open("https://b.example/", output="OUT-1")
+        r = self.core.neues_fenster("OUT-1")
+        self.assertNotIn("feld", r)
+        self.assertEqual(self.core._suche_lage, RECHTS)            # über der aktiven Kachel (b)
+        n = self.open("https://n.example/")
+        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, b, n]]))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_auf_der_ausgabe_der_leiste(self):
+        # Aktiv ist eine Kachel links; „+“ auf dem zweiten Bildschirm öffnet dort
+        a = self.open("https://a.example/", output="OUT-1")
+        self.core.focus_tile(a)
+        self.core.neues_fenster("OUT-2")
+        n = self.open("https://n.example/")
+        self.assertEqual(self.core.tiles[n].output, "OUT-2")
+        self.assertEqual(self.seiten("OUT-1"), ("halves", [[a]]))
+
+    def test_zweiter_bildschirm_voll_waechst_dort(self):
+        b = self.open("https://b.example/", output="OUT-2")
+        c = self.open("https://c.example/", output="OUT-2")
+        a = self.open("https://a.example/", output="OUT-1")
+        self.core.focus_tile(a)
+        r = self.core.neues_fenster("OUT-2")
+        self.assertEqual(r["rect"][0] >= 1280, True)                # über der Fläche des zweiten Bildschirms
+        n = self.open("https://n.example/")
+        self.assertEqual(self.seiten("OUT-2"), ("columns", [[b, c, n]]))
+        self.assertEqual(self.seiten("OUT-1"), ("halves", [[a]]))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_focused_wie_super_n(self):
+        a = self.open("https://a.example/", output="OUT-1")
+        b = self.open("https://b.example/", output="OUT-1")
+        self.core.neues_fenster("focused")
+        n = self.open("https://n.example/")
+        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, b, n]]))
+
+    def test_unbekannte_ausgabe(self):
+        with self.assertRaises(ApiError) as cm:
+            self.core.neues_fenster("OUT-9")
+        self.assertEqual(cm.exception.status, 404)
 
 
 if __name__ == "__main__":

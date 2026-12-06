@@ -1,6 +1,6 @@
 "use strict";
 // One-Humanity-Leiste unten – selbst eine Webview. Elemente nach Einstellung (state.leiste) an drei Orten:
-// Suche/Adresse, Desktops, Aufteilungen, Anpassen, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Einstellungen,
+// Suche/Adresse, Desktops, Aufteilungen, Neues Fenster, Anpassen, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Einstellungen,
 // Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das Gerät gibt (state.geraete).
 // Spricht nur mit der System-API des Daemons (gleicher Ursprung). Kein Framework, kein innerHTML.
 // Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API), Texte über texte.js.
@@ -21,6 +21,8 @@
     "leiste.suche_kurz": "Suchen",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Aufteilung",
+    "leiste.fenster": "Neues Fenster in dieser Ansicht (Super+N)",
+    "leiste.fenster_kurz": "Neues Fenster",
     "leiste.anpassen": "Aufteilung anpassen: Ränder ziehen, als eigene speichern (Super+R)",
     "leiste.anpassen_aus": "Anpassen beenden, ohne zu speichern",
     "anpassen.gruppe": "Aufteilung anpassen",
@@ -78,6 +80,8 @@
     "leiste.suche_kurz": "Search",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Layout",
+    "leiste.fenster": "New window in this view (Super+N)",
+    "leiste.fenster_kurz": "New window",
     "leiste.anpassen": "Adjust layout: drag the edges, save as your own (Super+R)",
     "leiste.anpassen_aus": "Stop adjusting without saving",
     "anpassen.gruppe": "Adjust layout",
@@ -139,7 +143,7 @@
   }
 
   // Element -> ID im Dokument
-  const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", anpassen: "anpassen",
+  const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", fenster: "fenster", anpassen: "anpassen",
     favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku", uhr: "uhr",
     inbox: "inbox", einstellungen: "einst", energie: "energie" };
   // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
@@ -770,6 +774,7 @@
 
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
   $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
+  $("fenster").addEventListener("click", () => act(() => befehl("suche.neues_fenster", { ausgabe: output })));
   $("anpassen").addEventListener("click", () => act(() => anpassenAktiv
     ? befehl("aufteilung.abbrechen") : befehl("aufteilung.anpassen", { ausgabe: output })));
   $("anpassen-name").addEventListener("input", nameStatus);
