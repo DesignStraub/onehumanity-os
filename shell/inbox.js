@@ -1,7 +1,7 @@
 "use strict";
 // Inbox (Updater U6b): Nachrichten des Systems. Eigenes Token (Rolle "inbox"): nur inbox.liste, inbox.gelesen,
-// inbox.entfernen, energie.neustart und einstellungen.oeffnen. Nachrichten schreibt nur der Daemon.
-// Alles mit textContent, nie als HTML.
+// inbox.entfernen, energie.neustart und einstellungen.oeffnen; für App-Updates (U7b) dazu update.apps_installieren
+// und store.oeffnen. Nachrichten schreibt nur der Daemon. Alles mit textContent, nie als HTML.
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   history.replaceState(null, "", "/inbox");
@@ -24,6 +24,9 @@
     "inbox.platz": "Freier Speicher: {f} GB (nötig: {n} GB)", "inbox.platz_unbekannt": "Freier Speicher: unbekannt",
     "inbox.netz_ja": "Am Netzteil", "inbox.netz_nein": "Im Akkubetrieb – zum Umsteigen das Netzteil anschließen",
     "inbox.netz_unbekannt": "Netzteil: unbekannt",
+    "inbox.apps": "App-Updates", "inbox.apps_alle": "Alle installieren", "inbox.apps_laeuft": "Wird installiert …",
+    "inbox.apps_rechte": "neue Rechte", "inbox.apps_ansehen": "Ansehen",
+    "inbox.apps_rechte_text": "Updates mit neuen Rechten bestätigst du einzeln im App-Store.",
   }, {
     "inbox.titel": "Inbox", "inbox.unter": "Messages from the system", "inbox.leer": "No messages",
     "inbox.os": "New in version {v}", "inbox.os_ohne": "Version {v} is now active.",
@@ -40,6 +43,9 @@
     "inbox.platz": "Free storage: {f} GB (needed: {n} GB)", "inbox.platz_unbekannt": "Free storage: unknown",
     "inbox.netz_ja": "Connected to power", "inbox.netz_nein": "On battery – connect the power adapter to upgrade",
     "inbox.netz_unbekannt": "Power adapter: unknown",
+    "inbox.apps": "App updates", "inbox.apps_alle": "Install all", "inbox.apps_laeuft": "Installing …",
+    "inbox.apps_rechte": "new permissions", "inbox.apps_ansehen": "View",
+    "inbox.apps_rechte_text": "Confirm updates with new permissions one by one in the App Store.",
   });
   window.Texte.anwenden(document);
 
@@ -89,11 +95,42 @@
     $("fehler").textContent = e ? T("inbox.fehler", { m: e.message || String(e) }) : "";
     $("fehler").hidden = !e;
   }
+  // App-Updates (U7b): je App Name und Versionen; mit neuen Rechten nur „Ansehen“ im App-Store (einzeln bestätigen)
+  let installiere = false;
+  function appZeile(u) {
+    const li = el("li", {}, [el("span", { className: "name" }, [u.titel]),
+      el("span", { className: "version" }, [u.von + " → " + u.auf])]);
+    if (u.rechte) {
+      li.appendChild(el("span", { className: "rechte" }, [T("inbox.apps_rechte")]));
+      const b = el("button", { type: "button", className: "klein leer" }, [T("inbox.apps_ansehen")]);
+      b.addEventListener("click", () => befehl("store.oeffnen", { repo: u.repo }).catch(fehler));
+      li.appendChild(b);
+    }
+    return li;
+  }
+  // Keine Erfolgsmeldung: die Karte schrumpft oder verschwindet. Nur was nicht ging, steht danach oben (ohne die
+  // Updates mit neuen Rechten – die nennt die Karte selbst).
+  function alleInstallieren(b) {
+    installiere = true;
+    b.disabled = true;
+    b.textContent = T("inbox.apps_laeuft");
+    befehl("update.apps_installieren").then(
+      (erg) => (erg.uebrig || []).filter((u) => !u.rechte).map((u) => u.titel + ": " + u.grund).join(" · "),
+      (e) => e.message || String(e)
+    ).then((text) => {
+      installiere = false;
+      key = "";
+      return laden().then(() => {
+        if (text) { $("fehler").textContent = text; $("fehler").hidden = false; }
+      });
+    });
+  }
 
   function karte(n) {
     const titel = n.art === "os" ? T("inbox.os", { v: n.version }) : n.art === "debian" ? T("inbox.debian", { v: n.nach })
       : n.art === "sprung" ? (n.version ? T("inbox.sprung", { v: n.version.split(".")[0], c: gross(n.codename) })
         : T("inbox.sprung_ohne", { c: gross(n.codename) }))
+      : n.art === "apps" ? T("inbox.apps")
       : T("inbox.neustart");
     const li = el("li", { className: "karte" + (n.gelesen ? "" : " neu") + (n.art === "neustart" ? " wichtig" : "") }, [
       el("div", { className: "zeile" }, [el("span", { className: "titel" }, [titel]), el("span", { className: "zeit" }, [datum(n.zeit)])]),
@@ -125,6 +162,16 @@
       const mehr = el("button", { type: "button", className: "klein" }, [T("inbox.updates")]);
       mehr.addEventListener("click", () => befehl("einstellungen.oeffnen", { bereich: "updates" }).catch(fehler));
       aktionen.append(neu, mehr);
+    } else if (n.art === "apps") {
+      li.appendChild(el("ul", { className: "apps" }, n.updates.map(appZeile)));
+      if (n.updates.some((u) => u.rechte)) li.appendChild(el("p", {}, [T("inbox.apps_rechte_text")]));
+      if (n.updates.some((u) => !u.rechte)) {
+        const alle = el("button", { type: "button", className: "klein haupt" },
+          [T(installiere ? "inbox.apps_laeuft" : "inbox.apps_alle")]);
+        alle.disabled = installiere;
+        alle.addEventListener("click", () => alleInstallieren(alle));
+        aktionen.appendChild(alle);
+      }
     }
     if (n.art !== "neustart") {
       const weg = el("button", { type: "button", className: "klein leer" }, [T("inbox.entfernen")]);

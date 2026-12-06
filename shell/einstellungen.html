@@ -212,6 +212,12 @@
         <div class="zeile" id="upd-z-kanal" hidden><div class="z-text"><div class="t" data-t="updates.kanal">Kanal</div><div class="d" data-t="updates.kanal_text">Vorschau bekommt neue Versionen früher (nur im Profil dev)</div></div><div class="segmente klein" id="upd-kanal" role="radiogroup" data-t-label="updates.kanal"></div></div>
         <div class="zeile" id="upd-z-zurueck" hidden><div class="z-text"><div class="t" data-t="updates.vorherige">Vorherige Version</div><div class="d" id="upd-vorherige"></div></div><button id="upd-zurueck" type="button" class="klein" data-t="updates.zurueck">Zurück</button></div>
       </div>
+      <!-- App-Updates (Updater U7b): wie viele warten, „Alle installieren“ (ohne neue Rechte), Option automatisch -->
+      <div class="gruppe" id="upd-apps" hidden>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="updates.apps">App-Updates</div><div class="d" id="upd-apps-text"></div></div><button id="upd-apps-alle" type="button" class="klein" data-t="updates.apps_alle" hidden>Alle installieren</button></div>
+        <div class="zeile" id="upd-z-apps-rechte" hidden><div class="z-text"><div class="t" data-t="updates.apps_rechte">Neue Rechte</div><div class="d" id="upd-apps-rechte"></div></div><button id="upd-apps-store" type="button" class="klein" data-t="updates.apps_store">App-Store</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="updates.apps_auto">Automatisch installieren</div><div class="d" data-t="updates.apps_auto_text">Nie mit neuen Rechten, nie im Akkubetrieb unter 30 % und nie, solange die App offen ist</div></div><button id="upd-apps-auto" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="updates.apps_auto"><span></span></button></div>
+      </div>
       <h2 data-t="updates.verlauf">Verlauf</h2>
       <div class="gruppe"><ul id="upd-verlauf" class="liste verlauf"></ul><p id="upd-verlauf-leer" class="leer-hinweis" data-t="updates.verlauf_leer" hidden>Noch keine Einträge</p></div>
     </section>

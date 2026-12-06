@@ -126,6 +126,16 @@
     "updates.v.unmoeglich": "Version {v} startete nicht richtig, eine vorherige gibt es nicht",
     "updates.v.geladen": "Version {v} geladen", "updates.v.abgelehnt": "Version {v} abgelehnt",
     "updates.v.fehler": "Prüfung fehlgeschlagen", "updates.v.fehler_mal": "Prüfung {n}-mal fehlgeschlagen",
+    "updates.v.app": "{t} auf {v} aktualisiert", "updates.v.app_auto": "{t} automatisch auf {v} aktualisiert",
+    "updates.apps": "App-Updates", "updates.apps_keine": "Alle Apps sind aktuell", "updates.apps_nie": "Noch nicht geprüft",
+    "updates.apps_eins": "1 Update bereit", "updates.apps_n": "{n} Updates bereit",
+    "updates.apps_nur_rechte": "Keine ohne neue Rechte",
+    "updates.apps_alle": "Alle installieren", "updates.apps_laeuft": "Wird installiert …",
+    "updates.apps_rechte": "Neue Rechte", "updates.apps_store": "App-Store",
+    "updates.apps_rechte_eins": "1 App möchte neue Rechte – bitte im App-Store bestätigen",
+    "updates.apps_rechte_n": "{n} Apps möchten neue Rechte – bitte im App-Store bestätigen",
+    "updates.apps_auto": "Automatisch installieren",
+    "updates.apps_auto_text": "Nie mit neuen Rechten, nie im Akkubetrieb unter 30 % und nie, solange die App offen ist",
     "dienst.fehlt": "{meldung} – Ton, Helligkeit, WLAN, Bluetooth, Zeit und Energie gehen gerade nicht.",
     "dienst.nicht_erreichbar": "Einstellungs-Dienst nicht erreichbar", "verbindung": "Verbindung: {fehler}",
   }, {
@@ -244,6 +254,16 @@
     "updates.v.unmoeglich": "Version {v} did not start properly, there is no previous version",
     "updates.v.geladen": "Version {v} downloaded", "updates.v.abgelehnt": "Version {v} rejected",
     "updates.v.fehler": "Check failed", "updates.v.fehler_mal": "Check failed {n} times",
+    "updates.v.app": "{t} updated to {v}", "updates.v.app_auto": "{t} updated automatically to {v}",
+    "updates.apps": "App updates", "updates.apps_keine": "All apps are up to date", "updates.apps_nie": "Not checked yet",
+    "updates.apps_eins": "1 update ready", "updates.apps_n": "{n} updates ready",
+    "updates.apps_nur_rechte": "None without new permissions",
+    "updates.apps_alle": "Install all", "updates.apps_laeuft": "Installing …",
+    "updates.apps_rechte": "New permissions", "updates.apps_store": "App Store",
+    "updates.apps_rechte_eins": "1 app wants new permissions – please confirm in the App Store",
+    "updates.apps_rechte_n": "{n} apps want new permissions – please confirm in the App Store",
+    "updates.apps_auto": "Install automatically",
+    "updates.apps_auto_text": "Never with new permissions, never on battery below 30 %, and never while the app is open",
     "dienst.fehlt": "{meldung} – sound, brightness, Wi-Fi, Bluetooth, time and power are unavailable right now.",
     "dienst.nicht_erreichbar": "Settings service unreachable", "verbindung": "Connection: {fehler}",
     // Namen aus dem Daemon (Farben, Tastaturen) – auf Deutsch geliefert
@@ -1024,6 +1044,7 @@
   // denn Laden und Prüfen können Minuten dauern. Alles als Text, auch Meldungen und Changelogs aus dem Daemon.
   let upd = null;
   let updTimer = 0;
+  let appsLaeuft = false;            // „Alle installieren“ (U7b) wartet auf die Antwort
   function datumZeit(iso) {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? "" : d.toLocaleString(window.Texte.locale(),
@@ -1037,7 +1058,7 @@
       upd = upd || {};
     }
     renderUpdates();
-    if (upd.prueft && aktiv === "updates") updTimer = setTimeout(updatesLaden, 1500);
+    if ((upd.prueft || (upd.apps || {}).laeuft) && aktiv === "updates") updTimer = setTimeout(updatesLaden, 1500);
   }
   async function updTun(f) {
     try {
@@ -1068,6 +1089,7 @@
       case "geladen": return { titel: T("updates.v.geladen", { v: e.version }), detail: ((e.changelog || {}).punkte || []).join(" · ") };
       case "abgelehnt": return { titel: T("updates.v.abgelehnt", { v: e.version }), detail: e.meldung || "" };
       case "fehler": return { titel: e.mal ? T("updates.v.fehler_mal", { n: e.mal }) : T("updates.v.fehler"), detail: e.meldung || "" };
+      case "app": return { titel: T(e.automatisch ? "updates.v.app_auto" : "updates.v.app", { t: e.titel, v: e.nach }), detail: vorher };
       default: return null;
     }
   }
@@ -1109,6 +1131,21 @@
     }
     $("upd-z-zurueck").hidden = !u.vorherige || !!u.zurueck_vorgemerkt;
     $("upd-vorherige").textContent = u.vorherige ? T("updates.vorherige_text", { v: u.vorherige }) : "";
+    // App-Updates (U7b): bereit = ohne neue Rechte; die mit neuen Rechten bestätigt man einzeln im App-Store
+    const a = u.apps;
+    $("upd-apps").hidden = !a;
+    if (a) {
+      const bereit = a.ausstehend - a.rechte;
+      const laeuft = !!a.laeuft || appsLaeuft;
+      $("upd-apps-text").textContent = !a.bekannt ? T("updates.apps_nie") : bereit === 1 ? T("updates.apps_eins")
+        : bereit > 1 ? T("updates.apps_n", { n: bereit }) : a.rechte ? T("updates.apps_nur_rechte") : T("updates.apps_keine");
+      $("upd-apps-alle").hidden = !a.bekannt || (bereit < 1 && !laeuft);
+      $("upd-apps-alle").disabled = laeuft;
+      $("upd-apps-alle").textContent = T(laeuft ? "updates.apps_laeuft" : "updates.apps_alle");
+      $("upd-z-apps-rechte").hidden = !a.bekannt || !a.rechte;
+      $("upd-apps-rechte").textContent = a.rechte === 1 ? T("updates.apps_rechte_eins") : T("updates.apps_rechte_n", { n: a.rechte });
+      schalter("upd-apps-auto", a.automatisch);
+    }
     const ul = $("upd-verlauf");
     ul.replaceChildren();
     (u.verlauf || []).slice().reverse().forEach((e) => {
@@ -1123,6 +1160,23 @@
   $("upd-pruefen").addEventListener("click", () => updTun(() => befehl("update.pruefen", { hintergrund: "ja" })));
   zweiSchritte($("upd-neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
   zweiSchritte($("upd-zurueck"), "updates.wirklich_zurueck", () => updTun(() => befehl("update.zuruecksetzen")));
+  // Keine Erfolgsmeldung; nur was nicht ging (ohne die Updates mit neuen Rechten, die stehen in der Zeile darunter)
+  $("upd-apps-alle").addEventListener("click", () => updTun(async () => {
+    appsLaeuft = true;
+    renderUpdates();
+    try {
+      const erg = (await befehl("update.apps_installieren")).ergebnis || {};
+      const nicht = (erg.uebrig || []).filter((x) => !x.rechte).map((x) => x.titel + ": " + x.grund);
+      if (nicht.length) melden(nicht.join(" · "));
+    } finally {
+      appsLaeuft = false;
+    }
+  }));
+  $("upd-apps-store").addEventListener("click", () => tun(() => befehl("store.oeffnen")));
+  $("upd-apps-auto").addEventListener("click", () => {
+    const an = $("upd-apps-auto").getAttribute("aria-checked") !== "true";
+    updTun(() => befehl("update.apps_automatisch", { an: an ? "an" : "aus" }));
+  });
 
   // --- Ganze Seite -------------------------------------------------------------------------
   function render() {

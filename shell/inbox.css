@@ -23,6 +23,13 @@ body { overflow-y: auto; }
 .karte ul.bereit .zeichen { width: 1em; flex: none; text-align: center; font-weight: 700; }
 .karte ul.bereit li.ok .zeichen { color: var(--ok); }
 .karte ul.bereit li.nein .zeichen { color: var(--warn); }
+.karte ul.apps { list-style: none; padding: 0; margin-top: 6px; }
+.karte ul.apps li { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.karte ul.apps li + li { margin-top: 4px; }
+.karte ul.apps .name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.karte ul.apps .version { color: var(--dim); font-variant-numeric: tabular-nums; }
+.karte ul.apps .rechte { color: var(--warn); font-size: 12px; }
+.karte ul.apps button { margin-left: auto; }
 .karte .aktionen { display: flex; gap: 8px; margin-top: 12px; }
 .leer { color: var(--leise); text-align: center; padding: 28px 0; }
 .fehler { color: var(--gefahr); margin-bottom: 12px; }
