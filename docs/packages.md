@@ -83,7 +83,11 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 Auf dem Mac braucht nur `make release` minisign. **Installiert am 6.12.** nach deinem OK (Host-Installation, ohne sudo): `brew install minisign` brachte minisign 2.0.0 und als Abhängigkeit `libsodium` 1.0.22. minisign 2.0 erzeugt ohne `-E` Schlüssel mit SLH-DSA und schreibt deren Signaturen nach `<datei>.minisig2`. Die Geräte prüfen mit minisign 0.12 und kennen nur Ed25519. Deshalb wird der Schlüssel mit `minisign -G -E` erzeugt; `make release` prüft den öffentlichen Schlüssel wie das Gerät und legt den Namen der Signatur mit `-x` fest.
 
+**Updater U5–U7a (OS-Update laden, Neustart nötig, Inbox, großer Sprung): kein neues Paket.** Laden über `github.py` bzw. `http.client` und `ssl` (`sprung.py`), Lesen von `dpkg.log` und Paketlisten, Inbox und Hinweis als Seiten des Daemons – alles mit der Standardbibliothek; das Prüfen übernimmt `minisign` (U4).
+
 **Updater U7b (gesammelte App-Updates): kein neues Paket.** Die Runde nutzt die Update-Prüfung und den Installer des App-Stores; Inbox-Karte und Einstellungen sind Seiten des Daemons. Alles mit der Standardbibliothek.
+
+**Sauberes Beenden: kein neues Paket.** systemd (`KillMode=mixed`, `TimeoutStopSec=22`), Sway-IPC und Signale mit der Standardbibliothek.
 
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
@@ -99,5 +103,4 @@ Das Cloud-Image enthält Dinge, die ein Endgerät nicht braucht. Sie bleiben vor
 
 - `cloud-init`, `cloud-guest-utils`, `cloud-image-utils`, `cloud-utils`, `cloud-initramfs-growroot`: nur für die VM-Einrichtung
 - `qemu-utils`: nicht zur Laufzeit nötig
-- `unattended-upgrades`: sinnvoll für Sicherheitsupdates, läuft aber als Dienst. Die Entscheidung kommt in `docs/security.md` (M7).
 - `openssh-server`: nur für Tests/Verwaltung, auf einem Endgerät abschaltbar
