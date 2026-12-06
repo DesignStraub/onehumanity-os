@@ -26,6 +26,9 @@ Zeitplan (waechter_starten): erste Prüfung START_PAUSE nach dem Start, dann all
 erst nach dessen Wartezeit; im Akkubetrieb verschoben: wieder nach NACH_VERSCHOBEN. Fehler erzeugen keinen Hinweis, nur einen Eintrag im Verlauf (gleiche Fehler
 hintereinander: ein Eintrag mit Zähler). Zustand (Kanal, letzte Prüfung, Verlauf, abgelehnte Pakete) in
 os-update.json im Zustandsordner: 0600, atomar, beim Laden geprüft.
+
+App-Updates (U7b) stehen im selben Verlauf (art "app": Kennung, Titel, von, nach, automatisch): Der Store meldet
+jedes Update einer installierten App (app_eintragen), aus dem Store, aus der Inbox oder automatisch.
 """
 from __future__ import annotations
 
@@ -38,7 +41,7 @@ import tempfile
 import threading
 import time
 
-from . import ospaket
+from . import apppaket, ospaket
 from .apppaket import PaketFehler, sha256_aus_digest
 from .core import ApiError
 
@@ -63,12 +66,13 @@ MAX_ZUSTAND = 512 * 1024
 MAX_VERLAUF = 50
 MAX_VERWORFEN = 10
 MAX_MELDUNG = 300
-VERLAUF_ARTEN = ("geladen", "abgelehnt", "fehler")
+VERLAUF_ARTEN = ("geladen", "abgelehnt", "fehler", "app")
 ERGEBNISSE = ("aktuell", "wartet", "verschoben", "fehler")
 AKKU_GRUND = "Akkubetrieb unter 30 %: Das Update wird erst ab 30 % oder am Netzteil geladen"
 BESCHAEFTIGT = "Es läuft schon eine Update-Prüfung – bitte warten"
 _ZEIT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ")
 _CODE = re.compile(r"[a-z_]{1,40}")
+_KENNUNG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -188,10 +192,24 @@ def _meldung_ok(m):
     return isinstance(m, str) and 0 < len(m) <= MAX_MELDUNG and m.isprintable()
 
 
+def _app_eintrag(e):
+    """Eintrag "app" (U7b): alle Felder gültig, sonst None."""
+    t = e.get("titel")
+    if not (isinstance(e.get("name"), str) and _KENNUNG.fullmatch(e["name"])
+            and isinstance(t, str) and 0 < len(t) <= apppaket.MAX_NAME and t == t.strip() and t.isprintable()
+            and apppaket.gueltige_version(e.get("von")) and apppaket.gueltige_version(e.get("nach"))
+            and isinstance(e.get("automatisch"), bool)):
+        return None
+    return {"art": "app", "zeit": e["zeit"], "name": e["name"], "titel": t, "von": e["von"], "nach": e["nach"],
+            "automatisch": e["automatisch"]}
+
+
 def pruefe_eintrag(e):
     """Ein Eintrag des Verlaufs -> geprüfte Kopie oder None (reine Funktion). Unbekannte Felder fallen weg."""
     if not isinstance(e, dict) or e.get("art") not in VERLAUF_ARTEN or not _zeit_ok(e.get("zeit")):
         return None
+    if e["art"] == "app":
+        return _app_eintrag(e)
     aus = {"art": e["art"], "zeit": e["zeit"]}
     if ospaket.gueltige_version(e.get("version")):
         aus["version"] = e["version"]
@@ -300,6 +318,18 @@ class OsUpdate:
 
     def _jetzt(self):
         return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.uhr()))
+
+    def app_eintragen(self, name, titel, von, nach, automatisch=False):
+        """Ein App-Update steht im Verlauf (Store, U7b). Ungültige Angaben: nur ins Log."""
+        e = pruefe_eintrag({"art": "app", "zeit": self._jetzt(), "name": name, "titel": titel, "von": von,
+                            "nach": nach, "automatisch": automatisch})
+        if e is None:
+            log.warning("App-Update %s nicht in den Verlauf: Angaben ungültig", ascii(name))
+            return
+        with self._zlock:
+            self._z["verlauf"].append(e)
+            del self._z["verlauf"][:-MAX_VERLAUF]
+            self._speichern()
 
     def _eintragen(self, art, **felder):
         """Eintrag in den Verlauf (Aufrufer hält _zlock). Derselbe Fehler wie zuletzt: nur Zeit und Zähler."""

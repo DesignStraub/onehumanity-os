@@ -539,6 +539,28 @@ class Zustand(unittest.TestCase):
         self.assertNotIn("meldung", O.pruefe_zustand(lang)["verlauf"][0])
 
 
+class AppEintrag(unittest.TestCase):
+    """Updater U7b: App-Updates im Verlauf (art "app")."""
+
+    def eintrag(self, **mehr):
+        return dict({"art": "app", "zeit": "2026-12-06T05:00:00Z", "name": "max-rechner", "titel": "Rechner",
+                     "von": "1.0.0", "nach": "1.1.0-beta", "automatisch": False}, **mehr)
+
+    def test_gueltig(self):
+        self.assertEqual(O.pruefe_eintrag(self.eintrag()), self.eintrag())
+        self.assertEqual(O.pruefe_eintrag(self.eintrag(fremd=1, version="1.0.0")), self.eintrag())   # fällt weg
+        z = O.pruefe_zustand({"verlauf": [self.eintrag(automatisch=True)]})
+        self.assertEqual(z["verlauf"], [self.eintrag(automatisch=True)])
+
+    def test_ungueltig_faellt_weg(self):
+        for k, v in (("name", "Max"), ("name", None), ("titel", ""), ("titel", "x" * 41), ("titel", "a\nb"),
+                     ("titel", " a"), ("von", "1 0"), ("nach", None), ("automatisch", 1), ("zeit", "heute")):
+            self.assertIsNone(O.pruefe_eintrag(self.eintrag(**{k: v})), (k, v))
+        e = self.eintrag()
+        del e["automatisch"]
+        self.assertIsNone(O.pruefe_eintrag(e))
+
+
 class MitZustand(Pruefen):
     """Wie Pruefen, dazu der gespeicherte Zustand (Verlauf, Kanal, letzte Prüfung)."""
 
@@ -562,6 +584,21 @@ class MitZustand(Pruefen):
 
     def verlauf(self):
         return self.osu.verlauf()["verlauf"]
+
+    def test_app_update_im_verlauf(self):
+        self.osu.app_eintragen("max-rechner", "Rechner", "1.0.0", "1.1.0", automatisch=True)
+        e = {"art": "app", "zeit": iso(), "name": "max-rechner", "titel": "Rechner", "von": "1.0.0", "nach": "1.1.0",
+             "automatisch": True}
+        self.assertEqual(self.datei()["verlauf"], [e])
+        self.assertEqual(stat.S_IMODE(os.stat(self.pfad).st_mode), 0o600)
+        self.assertEqual(self.neu().verlauf()["verlauf"], [e])               # gespeichert, im Verlauf
+        with self.assertLogs("onehumanity_os.osupdate", "WARNING"):
+            self.osu.app_eintragen("../x", "Rechner", "1.0.0", "1.1.0")      # ungültig: nur ins Log
+        self.assertEqual(len(self.datei()["verlauf"]), 1)
+        for i in range(O.MAX_VERLAUF + 3):
+            self.osu.app_eintragen("max-rechner", "Rechner", "1.0.%d" % i, "1.0.%d" % (i + 1))
+        self.assertEqual(len(self.datei()["verlauf"]), O.MAX_VERLAUF)
+        self.assertEqual(self.datei()["verlauf"][-1]["nach"], "1.0.%d" % (O.MAX_VERLAUF + 3))
 
     def test_gespeichert_0600_und_wieder_geladen(self):
         self.veroeffentlichen(release("1.0.0"))

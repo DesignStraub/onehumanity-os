@@ -194,6 +194,86 @@ class TestAngebot(UpdateTest):
         self.assertEqual(self.store._updates, {})
 
 
+class TestHakenU7b(UpdateTest):
+    """Updater U7b: bei_update (Verlauf), nach_pruefung (Inbox, Automatik) und nur_gleiche_rechte."""
+
+    def setUp(self):
+        super().setUp()
+        self.updates, self.pruefungen = [], []
+        self.store.bei_update = lambda *a: self.updates.append(a)
+        self.store.nach_pruefung = lambda: self.pruefungen.append(1)
+
+    def test_bei_update_nur_fuer_updates(self):
+        self.installiert("1.0.0")                                           # neu installiert: kein Eintrag
+        self.assertEqual(self.updates, [])
+        self.veroeffentlichen(REPO, "1.1.0")
+        self.store.updates(pruefen=True)
+        self.store.aktualisieren(KENNUNG, automatisch=True)
+        self.assertEqual(self.updates, [(KENNUNG, "Test-App", "1.0.0", "1.1.0", True)])
+        self.apps.zuruecksetzen(KENNUNG)                                    # zurück auf 1.0.0 (kein Eintrag)
+        self.assertEqual(len(self.updates), 1)
+        self.store.aktualisieren(KENNUNG)                                   # Tausch statt Download: auch ein Update
+        self.assertEqual(self.updates[-1], (KENNUNG, "Test-App", "1.0.0", "1.1.0", False))
+
+    def test_fehler_im_haken_laesst_das_update_gelten(self):
+        def kaputt(*a):
+            raise RuntimeError("Verlauf kaputt")
+        self.store.bei_update = kaputt
+        self.installiert("1.0.0")
+        self.veroeffentlichen(REPO, "1.1.0")
+        self.store.updates(pruefen=True)
+        with self.assertLogs("onehumanity_os.store", "ERROR"):
+            self.assertEqual(self.store.aktualisieren(KENNUNG)["version"], "1.1.0")
+
+    def test_nach_pruefung_nur_wenn_vollstaendig(self):
+        self.installiert("1.0.0")
+        self.store.updates(pruefen=True)
+        self.assertEqual(self.pruefungen, [1])
+        self.store.updates()                                                # ohne Prüfung: nichts
+        self.assertEqual(self.pruefungen, [1])
+        self.gh.leeren()
+        self.fake.json(LATEST % REPO, {"message": "API rate limit exceeded"}, 403,
+                       {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(self.jetzt[0]) + 300)})
+        with mock.patch.object(S.log, "warning"):
+            self.assertIn("limit_warten", self.store.updates(pruefen=True))
+        self.assertEqual(self.pruefungen, [1])                              # abgebrochen: keine Runde
+
+    def test_nur_gleiche_rechte(self):
+        self.installiert("1.0.0")
+        for manifest in ({"domains": ["api.example.org", "neu.example"]}, {"domains": []},
+                         {"domains": ["api.example.org"], "wasm": True}):
+            self.gh.leeren()
+            version = "1.%d.0" % (len(self.updates) + 1)
+            self.veroeffentlichen(REPO, version, paket_manifest=manifest)
+            self.store.updates(pruefen=True)
+            with self.assertRaises(ApiError) as cm:
+                self.store.aktualisieren(KENNUNG, nur_gleiche_rechte=True)
+            self.assertEqual((cm.exception.status, cm.exception.code, cm.exception.message),
+                             (409, "new_permissions", S.RECHTE_GRUND), manifest)
+            self.assertEqual(self.apps.liste()[0]["version"], "1.0.0")      # nichts installiert
+            self.assertEqual(self.store.aktualisieren(KENNUNG)["version"], version)   # einzeln bestätigt: geht
+            self.apps.zuruecksetzen(KENNUNG)
+            self.updates.append(manifest)
+        self.gh.leeren()
+        self.veroeffentlichen(REPO, "2.0.0", paket_manifest={"domains": ["api.example.org"], "name": "Neu"})
+        self.store.updates(pruefen=True)
+        self.assertEqual(self.store.aktualisieren(KENNUNG, nur_gleiche_rechte=True)["version"], "2.0.0")
+
+    def test_nur_gleiche_rechte_beim_tausch(self):
+        # 1.0.0 (eine Domain) -> 1.1.0 (zwei Domains, einzeln bestätigt) -> zurück: Der Tausch zu 1.1.0 brächte
+        # wieder neue Rechte gegenüber 1.0.0 – zählt also wie ein Update mit neuen Rechten.
+        self.installiert("1.0.0")
+        self.veroeffentlichen(REPO, "1.1.0", paket_manifest={"domains": ["api.example.org", "neu.example"]})
+        self.store.updates(pruefen=True)
+        self.store.aktualisieren(KENNUNG)
+        self.apps.zuruecksetzen(KENNUNG)
+        downloads = self.fake.anzahl("/web/")
+        with self.assertRaises(ApiError) as cm:
+            self.store.aktualisieren(KENNUNG, nur_gleiche_rechte=True)
+        self.assertEqual(cm.exception.code, "new_permissions")
+        self.assertEqual((self.apps.liste()[0]["version"], self.fake.anzahl("/web/")), ("1.0.0", downloads))
+
+
 class TestFehler(UpdateTest):
     def setUp(self):
         super().setUp()

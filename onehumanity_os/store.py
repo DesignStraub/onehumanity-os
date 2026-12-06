@@ -22,6 +22,10 @@ store.details; installiert wird erst nach der Bestätigung in der Store-Kachel (
 Prüfsumme), die bisherige Version bleibt als vorherige. Geprüft wird beim Öffnen der Store-Kachel (store.updates
 pruefen=ja) und einmal täglich im Hintergrund (waechter_starten); wann zuletzt, steht in store.json, damit ein
 Neustart nicht jedes Mal eine Prüfung auslöst. Älteres als die installierte Version wird nie angeboten.
+
+Gesammelte App-Updates (U7b, appupdates.py) hängen sich an zwei Stellen ein: nach_pruefung() nach jeder
+vollständigen Prüfung (Inbox, Automatik) und bei_update(kennung, titel, von, nach, automatisch) nach jedem Update
+einer installierten App (Verlauf in Einstellungen › Updates). Beide laufen ohne Lock des Stores.
 """
 from __future__ import annotations
 
@@ -54,6 +58,7 @@ TAEGLICH = 24 * 3600.0         # Updates (A6): einmal täglich nachsehen, dazu b
 START_PAUSE = 300.0            # die tägliche Prüfung frühestens so lange nach dem Start des Daemons
 NOCHMAL = 3600.0               # so oft sieht der Wächter nach, ob sie fällig ist; nach einem Fehler so viel später
 STAND = "store.json"           # {"version": 1, "updates_geprueft": <Unix-Zeit>} im Zustandsverzeichnis
+RECHTE_GRUND = "Neue Rechte: bitte einzeln im App-Store bestätigen"
 MAX_STAND = 4096
 _STEUER = frozenset(("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
 _ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -155,6 +160,8 @@ class Store:
         self._geprueft = self._stand_laden()                  # letzte vollständige Prüfung (uhr) oder None
         self._pruefung = threading.Lock()   # eine Update-Prüfung zur Zeit
         self._halt = threading.Event()
+        self.bei_update = None              # U7b: (kennung, titel, von, nach, automatisch) nach einem App-Update
+        self.nach_pruefung = None           # U7b: () nach einer vollständigen Update-Prüfung
         apps.beobachten(self._wecken)       # Apps geändert, auch von außen (onectl, Leiste): die Seite holt neu
 
     def _reste_entfernen(self):
@@ -370,9 +377,10 @@ class Store:
             raise ApiError(409, "changed", "Die Prüfsumme passt nicht zum angezeigten Release")
         return self._aus_angebot(a)
 
-    def aktualisieren(self, name):
+    def aktualisieren(self, name, automatisch=False, nur_gleiche_rechte=False):
         """Installierte App auf das zuletzt gezeigte Release ihres Repos bringen, wenn es neuer ist; die bisherige
-        Version bleibt."""
+        Version bleibt. automatisch: ohne Zutun (U7b), steht so im Verlauf. nur_gleiche_rechte (U7b: Automatik und
+        „Alle installieren“): ändert das Update die Rechte (apppaket.rechte_geaendert), 409 new_permissions."""
         e = self.apps.eintrag(name)
         a = self._angebot(e["repo"])
         if a is None:
@@ -380,13 +388,16 @@ class Store:
         m = e["aktuell"]["manifest"]
         if a["tag"] == e["aktuell"]["tag"] or not apppaket.neuer(a["manifest"]["version"], m["version"]):
             raise ApiError(409, "up_to_date", "%s ist aktuell (Version %s)" % (m["name"], m["version"]))
-        return self._aus_angebot(a)
+        return self._aus_angebot(a, automatisch, nur_gleiche_rechte)
 
-    def _aus_angebot(self, a):
+    def _aus_angebot(self, a, automatisch=False, nur_gleiche_rechte=False):
         besitzer, name = apppaket.repo_teile(a["repo"])
         k = apppaket.kennung(besitzer, name)
         m = a["manifest"]
         stand = self.apps.vorab(a["repo"], a["tag"], a["sha256"])
+        alt = self._version_von(k)
+        if nur_gleiche_rechte:
+            self._rechte_pruefen(k, stand, m)
         if stand == "aktuell":
             raise ApiError(409, "already_installed", "%s %s ist schon installiert" % (m["name"], m["version"]))
         if stand == "vorher":
@@ -394,6 +405,7 @@ class Store:
             erg = self.apps.zuruecksetzen(k)
             erg.update(titel=m["name"], getauscht=True, neu_gestartet=self._neu_starten(k))
             self._melden()
+            self._update_melden(k, m, alt, automatisch)
             return erg
         update = self.apps.installiert(k)
         if not self._laden.acquire(blocking=False):
@@ -417,7 +429,33 @@ class Store:
             self._laden.release()
         erg["neu_gestartet"] = self._neu_starten(k) if update else 0
         self._melden()
+        self._update_melden(k, m, alt, automatisch)
         return erg
+
+    def _rechte_pruefen(self, kennung, stand, m):
+        """Ohne neue Rechte? Verglichen wird das Manifest, das danach gilt: beim Tausch das der vorherigen Version,
+        sonst das gezeigte (das Paket muss ihm beim Installieren gleichen). So zählt das, was wirklich installiert
+        wird, auch wenn der Store inzwischen ein anderes Release gezeigt hat als das, was die Inbox nannte."""
+        e = self.apps.eintrag(kennung)
+        neu = e["vorher"]["manifest"] if stand == "vorher" else m
+        if apppaket.rechte_geaendert(e["aktuell"]["manifest"], neu):
+            raise ApiError(409, "new_permissions", RECHTE_GRUND)
+
+    def _version_von(self, kennung):
+        """Installierte Version einer App oder None."""
+        try:
+            return self.apps.eintrag(kennung)["aktuell"]["manifest"]["version"]
+        except ApiError:
+            return None
+
+    def _update_melden(self, kennung, m, alt, automatisch):
+        """Verlauf (U7b): nur für ein Update – die App war installiert, und die neue Version ist höher."""
+        if self.bei_update is None or alt is None or not apppaket.neuer(m["version"], alt):
+            return
+        try:
+            self.bei_update(kennung, m["name"], alt, m["version"], automatisch)
+        except Exception:                               # der Verlauf darf ein Update nie scheitern lassen
+            log.exception("Verlauf: App-Update %s", kennung)
 
     # --- Updates (A6) --------------------------------------------------------------------------------------
     def updates(self, pruefen=False):
@@ -458,6 +496,11 @@ class Store:
             self._wecken()                                  # die Store-Seite holt die Liste neu
             if fehler is None:
                 self._stand_schreiben(geprueft)
+        if fehler is None and self.nach_pruefung is not None:
+            try:
+                self.nach_pruefung()                        # U7b: Inbox und Automatik (eigener Thread)
+            except Exception:
+                log.exception("Nach der Update-Prüfung")
         erg = self._updates_liste()
         if fehler is not None:
             if fehler.code == "rate_limited":

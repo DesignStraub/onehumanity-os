@@ -199,6 +199,19 @@ def gueltiges_tag(tag):
     return isinstance(tag, str) and bool(_VERSION.fullmatch(version_aus_tag(tag)))
 
 
+def gueltige_version(version):
+    """Versionsnummer einer App wie im Manifest (1.2.0, 2.0-beta): Text, höchstens 32 Zeichen, ohne Leerzeichen."""
+    return isinstance(version, str) and bool(_VERSION.fullmatch(version))
+
+
+def rechte_geaendert(alt, neu):
+    """Braucht ein Update eine eigene Bestätigung (Updater U7b)? Geprüftes Manifest der installierten und der neuen
+    Version -> True, wenn sich die Domains ändern (jede Änderung, wie die Store-Kachel sie hervorhebt) oder
+    WebAssembly neu dazukommt."""
+    return (set(alt.get("domains") or ()) != set(neu.get("domains") or ())
+            or (bool(neu.get("wasm")) and not alt.get("wasm")))
+
+
 def version_schluessel(version):
     """Sortierschlüssel für Versionen (Updates, A6): Zahlen zählen als Zahlen (1.10.0 nach 1.9.0), eine Vorabversion
     (1.2.0-beta) kommt vor der Version selbst, Angaben nach + (Build) zählen nicht. Geht auch für freiere Formen
