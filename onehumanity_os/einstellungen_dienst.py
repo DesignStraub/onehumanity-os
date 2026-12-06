@@ -15,6 +15,8 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
               sonst energy_performance_preference, sonst scaling_governor. In der VM nichts davon – UNGETESTET.
   Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
+  Konto       Passwort des Geräts (Account-Manager H2): Hash und Fehlversuche nur hier (root, 0600), der Daemon
+              fragt mit festen Befehlen. Kein Netz, kein Prozess.
   Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil, sauber und zurueck für den Starter und
               liest dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
               OS-Pakete (U4): kopiert Paket und Signatur aus dem Download-Ordner des Daemons, prüft nur die Kopie
@@ -37,8 +39,9 @@ import struct
 import subprocess
 import sys
 import threading
+import time
 
-from . import ospaket
+from . import ospaket, passwort
 
 log = logging.getLogger("onehumanity_os.einstellungen_dienst")
 
@@ -863,9 +866,175 @@ class Update:
             shutil.rmtree(pruefung, ignore_errors=True)
 
 
+# --- Konto: Passwort des Geräts (Account-Manager H2) ------------------------------------------------------------
+KONTO_ORDNER = "/var/lib/onehumanity-os/konto"      # StateDirectory der Unit: root, 0700
+KONTO_DATEI = "passwort.json"
+MAX_KONTO = 4096
+
+
+class Konto:
+    """Hash und Fehlversuche des Geräte-Passworts liegen nur hier: root, Ordner 0700, Datei 0600. Der Daemon
+    (Benutzer one), die Kacheln und die Sperr-Seite sehen den Hash nie; sie können nur über die festen Befehle
+    fragen, und jeder Versuch zählt (passwort.Versuche: nach 5 Fehlversuchen 30 s, wachsend bis 5 min, übersteht
+    einen Neustart). Entfernen nur im Profil dev (im Profil user ist das Passwort Pflicht). uebernehmen nimmt ein
+    Passwort aus der Zeit vor H2 (Eintrag aus sperre.json des Daemons), nur solange hier keins gesetzt ist – das
+    gibt dem Daemon nicht mehr Macht als konto.setzen ohne altes Passwort."""
+
+    def __init__(self, ordner=KONTO_ORDNER, profil=None, uhr=time.monotonic, wand=time.time):
+        self.ordner = ordner
+        self.datei = os.path.join(ordner, KONTO_DATEI)
+        self.profil = profil                # None: ONEHUMANITY_PROFIL (EnvironmentFile der Unit)
+        self.versuche = passwort.Versuche(uhr, wand)
+        self.hash = None
+        self.fehler = None
+        self._laden()
+
+    def _profil(self):
+        return self.profil if self.profil is not None else os.environ.get("ONEHUMANITY_PROFIL", "user")
+
+    def _laden(self):
+        try:
+            fd = os.open(self.datei, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return
+        except OSError as e:
+            self.fehler = "Passwort-Datei nicht lesbar: %s" % e.strerror
+            log.error("%s", self.fehler)
+            return
+        with os.fdopen(fd, "rb") as f:
+            st = os.fstat(f.fileno())
+            raw = f.read(MAX_KONTO + 1)
+        try:
+            if not stat.S_ISREG(st.st_mode) or len(raw) > MAX_KONTO:
+                raise ValueError("keine normale Datei oder zu groß")
+            d = json.loads(raw.decode("utf-8"))
+            if not isinstance(d, dict) or type(d.get("version")) is not int or d["version"] != 1 or \
+                    set(d) - {"version", "hash", "fehlversuche", "warten_bis"}:
+                raise ValueError("Aufbau")
+            if d.get("hash") is not None:
+                passwort.pruefe_eintrag(d["hash"])
+            passwort.pruefe_zaehler(d)
+        except (ValueError, UnicodeDecodeError) as e:
+            # Schreiben kann sie nur root. Ohne gültige Datei gilt: kein Passwort – im Profil user verlangt die
+            # Einrichtung dann ein neues. Die kaputte Datei bleibt zur Ansicht liegen.
+            self.fehler = "Passwort-Datei ungültig (%s) – kein Passwort gesetzt" % e
+            log.error("%s", self.fehler)
+            try:
+                os.replace(self.datei, self.datei + ".ungueltig")
+            except OSError:
+                pass
+            return
+        self.hash = d.get("hash")
+        self.versuche.laden(d)
+
+    def _schreiben(self):
+        d = {"version": 1}
+        if self.hash is not None:
+            d["hash"] = self.hash
+        d.update(self.versuche.fuer_datei())
+        try:
+            os.makedirs(self.ordner, mode=0o700, exist_ok=True)
+            tmp = self.datei + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(json.dumps(d, sort_keys=True).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, self.datei)
+        except OSError as e:
+            raise Fehler("not_writable", "Passwort nicht gespeichert: %s" % (e.strerror or type(e).__name__))
+        self.fehler = None
+
+    def _zaehler_merken(self):
+        try:
+            self._schreiben()
+        except Fehler as e:
+            log.error("%s (der Zähler gilt weiter im Speicher)", e.meldung)
+
+    def stand(self):
+        return {"passwort": self.hash is not None, "warten": self.versuche.warten(), "fehler": self.fehler}
+
+    def _pruefen(self, pw):
+        rest = self.versuche.warten()
+        if rest > 0:
+            raise Fehler("too_many_attempts", "Zu viele Versuche – noch %d s warten" % rest)
+        if self.hash is None:
+            return True
+        if passwort.stimmt(pw, self.hash):
+            if self.versuche.erfolg():
+                self._zaehler_merken()
+            return True
+        self.versuche.fehler()
+        log.warning("Falsches Passwort (%d. Fehlversuch in Folge)", self.versuche.fehlversuche)
+        self._zaehler_merken()
+        return False
+
+    def pruefen(self, pw):
+        """Ergebnis: Stand und "stimmt". Ohne Passwort stimmt alles; während der Wartezeit: too_many_attempts."""
+        if pw is not None and not isinstance(pw, str):
+            raise Fehler("bad_params", "passwort: Text erwartet")
+        stimmt = self._pruefen(pw or "")         # zuerst prüfen: der Stand danach enthält die neue Wartezeit
+        return dict(self.stand(), stimmt=stimmt)
+
+    def _neues(self, neu):
+        try:
+            return passwort.neues(neu)
+        except passwort.Ungueltig as e:
+            raise Fehler(e.code, e.meldung)
+
+    def _alt_pruefen(self, alt):
+        if alt is not None and not isinstance(alt, str):
+            raise Fehler("bad_params", "alt: Text erwartet")
+        if self.hash is not None and not self._pruefen(alt):
+            raise Fehler("wrong_password", "Bisheriges Passwort stimmt nicht")
+
+    def setzen(self, neu, alt=None):
+        neu = self._neues(neu)
+        self._alt_pruefen(alt)
+        vorher = self.hash
+        self.hash = passwort.hash_neu(neu)
+        try:
+            self._schreiben()
+        except Fehler:
+            self.hash = vorher
+            raise
+        log.info("Passwort des Geräts %s", "geändert" if vorher else "gesetzt")
+        return self.stand()
+
+    def entfernen(self, alt=None):
+        if self._profil() != "dev":
+            raise Fehler("not_possible", "Im Profil user ist das Passwort Pflicht")
+        self._alt_pruefen(alt)
+        vorher = self.hash
+        self.hash = None
+        try:
+            self._schreiben()
+        except Fehler:
+            self.hash = vorher
+            raise
+        log.info("Passwort des Geräts entfernt")
+        return self.stand()
+
+    def uebernehmen(self, eintrag):
+        try:
+            passwort.pruefe_eintrag(eintrag)
+        except ValueError as e:
+            raise Fehler("bad_params", str(e))
+        if self.hash is not None:
+            return dict(self.stand(), uebernommen=False)
+        self.hash = dict(eintrag)
+        try:
+            self._schreiben()
+        except Fehler:
+            self.hash = None
+            raise
+        log.info("Passwort aus der Zeit vor H2 vom Daemon übernommen")
+        return dict(self.stand(), uebernommen=True)
+
+
 class Dienst:
     def __init__(self, ton=None, helligkeit=None, wlan=None, energie=None, zeit=None, startbild=None,
-                 bluetooth=None, profil=None, update=None):
+                 bluetooth=None, profil=None, update=None, konto=None):
         self.zeit = zeit or Zeit()
         self.ton = ton or Ton()
         self.helligkeit = helligkeit or Helligkeit()
@@ -875,7 +1044,11 @@ class Dienst:
         self.startbild = startbild or Startbild()
         self.bluetooth = bluetooth or Bluetooth()
         self.update = update or Update()
+        self.konto = konto or Konto()
         self._lock = threading.Lock()
+        # Passwort (H2): eigene Sperre – Entsperren wartet nie hinter einem langen Befehl (WLAN verbinden, bis 30 s);
+        # Versuche laufen nacheinander (PBKDF2 im Lock: kein paralleles Raten).
+        self._konto_lock = threading.Lock()
         self._update_lock = threading.Lock()   # Prüfen und Entpacken dauert: hält die anderen Befehle nicht auf
         # Ohne die Sperre: Die Marken für den Starter schreiben nur ihre eigene Datei (atomar). Sie warten so nicht
         # hinter einem langen Befehl (WLAN verbinden, bis 30 s). Die Meldung beim Beenden des Daemons gibt nach 2,5 s
@@ -908,6 +1081,11 @@ class Dienst:
             "update.zurueck": ((), lambda d: self.update.zurueck()),
             "update.stand": ((), lambda d: self.update.stand()),
             "update.installieren": (("kanal",), lambda d: self.update.installieren(d.get("kanal"))),
+            "konto.stand": ((), lambda d: self.konto.stand()),
+            "konto.pruefen": (("passwort",), lambda d: self.konto.pruefen(d.get("passwort"))),
+            "konto.setzen": (("neu", "alt"), lambda d: self.konto.setzen(d.get("neu"), d.get("alt"))),
+            "konto.entfernen": (("alt",), lambda d: self.konto.entfernen(d.get("alt"))),
+            "konto.uebernehmen": (("hash",), lambda d: self.konto.uebernehmen(d.get("hash"))),
         }
 
     def status(self):
@@ -935,7 +1113,9 @@ class Dienst:
                 raise Fehler("bad_params", "unbekannte Argumente")
             if name in self.ohne_sperre:
                 return {"ok": True, "ergebnis": fn(args)}
-            with (self._update_lock if name == "update.installieren" else self._lock):
+            sperre = (self._update_lock if name == "update.installieren" else
+                      self._konto_lock if name.startswith("konto.") else self._lock)
+            with sperre:
                 return {"ok": True, "ergebnis": fn(args)}
         except Fehler as e:
             return {"ok": False, "code": e.code, "meldung": e.meldung}

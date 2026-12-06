@@ -27,7 +27,40 @@ log = logging.getLogger("onehumanity_os.einstellungen")
 
 DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 _CODES = {"not_available": 409, "not_possible": 409, "bad_params": 400, "unknown_command": 400, "bad_request": 400,
-          "bad_peer": 403, "too_large": 400, "failed": 502, "bad_package": 422}
+          "bad_peer": 403, "too_large": 400, "failed": 502, "bad_package": 422,
+          # Passwort des Geräts (H2, Konto im Dienst)
+          "bad_password": 400, "wrong_password": 403, "too_many_attempts": 429, "not_writable": 500}
+
+
+def dienst_befehl(socket_pfad, befehl, args=None, timeout=35.0):
+    """Ein Befehl an den root-Dienst (eine JSON-Zeile hin, eine zurück). Fehler werden zu ApiError; der Dienst prüft
+    jeden Wert selbst noch einmal."""
+    anfrage = json.dumps({"befehl": befehl, "args": args or {}}).encode("utf-8") + b"\n"
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        s.connect(socket_pfad)
+        s.sendall(anfrage)
+        buf = b""
+        while not buf.endswith(b"\n") and len(buf) < 256 * 1024:
+            teil = s.recv(65536)
+            if not teil:
+                break
+            buf += teil
+    except OSError:
+        raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+    finally:
+        s.close()
+    try:
+        antwort = json.loads(buf.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
+    if not isinstance(antwort, dict):
+        raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
+    if not antwort.get("ok"):
+        code = str(antwort.get("code", "failed"))
+        raise ApiError(_CODES.get(code, 502), code, str(antwort.get("meldung", "Fehler"))[:300])
+    return antwort.get("ergebnis")
 
 
 FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
@@ -741,30 +774,7 @@ class Einstellungen:
         """Ein Befehl an den root-Dienst. Fehler werden zu ApiError (der Dienst prüft selbst noch einmal).
         timeout: eigene Wartezeit in Sekunden, sonst self.timeout: länger für update.installieren, kurz beim
         Beenden des Daemons (update.sauber)."""
-        anfrage = json.dumps({"befehl": befehl, "args": args or {}}).encode("utf-8") + b"\n"
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(self.timeout if timeout is None else timeout)
-        try:
-            s.connect(self.socket_pfad)
-            s.sendall(anfrage)
-            buf = b""
-            while not buf.endswith(b"\n") and len(buf) < 256 * 1024:
-                teil = s.recv(65536)
-                if not teil:
-                    break
-                buf += teil
-        except OSError:
-            raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
-        finally:
-            s.close()
-        try:
-            antwort = json.loads(buf.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
-        if not antwort.get("ok"):
-            code = str(antwort.get("code", "failed"))
-            raise ApiError(_CODES.get(code, 502), code, str(antwort.get("meldung", "Fehler"))[:300])
-        return antwort.get("ergebnis")
+        return dienst_befehl(self.socket_pfad, befehl, args, self.timeout if timeout is None else timeout)
 
     def zustand(self):
         """Für die Einstellungs-Kachel: Gerätewerte (soweit der Dienst erreichbar ist) und Suchmaschine."""

@@ -459,11 +459,16 @@ def main():
                   stand_pfad=os.path.join(state_dir, "store.json"))
     store.waechter_starten()                   # Updates: einmal täglich nachsehen (A6)
 
-    # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster)
+    # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster). Das Passwort prüft
+    # seit H2 der Einstellungs-Dienst (root); er startet kurz vor der Sitzung, darum bis zu 5 s auf ihn warten. Antwortet
+    # er nicht, beginnt die Sitzung gesperrt (lieber zu als offen) und entsperrt, sobald er da ist.
+    from .einstellungen import DIENST_SOCKET, dienst_befehl
     from .sperre import Sperre
-    sperre = Sperre(state_dir)
+    sperre = Sperre(state_dir, dienst=lambda befehl, args=None: dienst_befehl(DIENST_SOCKET, befehl, args, timeout=10.0),
+                    pflicht=os.environ.get("ONEHUMANITY_PROFIL", "user") != "dev")
     if sperre.fehler:
         log.error("%s", sperre.fehler)
+    sperre.abgleichen(versuche=10, pause=0.5)
     if sperre.hat_passwort:
         core.start_gesperrt()
     core.auto_sperre_setzen(sperre.auto * 60)

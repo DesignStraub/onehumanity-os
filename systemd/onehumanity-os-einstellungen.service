@@ -1,5 +1,5 @@
 [Unit]
-Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie)
+Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie, Passwort)
 Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/einstellungen_dienst.py
 # Nur der Daemon (Benutzer one) spricht mit ihm: Unix-Socket root:one 0660 + Prüfung der Peer-UID.
 After=sound.target iwd.service
@@ -36,6 +36,10 @@ RestrictAddressFamilies=AF_UNIX AF_NETLINK
 # und die Schlüssel bleiben hier nur lesbar: Code aus versionen/ läuft auch als root ohne Sandbox (ExecStartPre=+).
 ReadWritePaths=-/sys/class/backlight -/sys/devices -/sys/firmware/acpi -/var/lib/iwd -/var/lib/onehumanity-os/update
 ReadWritePaths=-/usr/local/lib/onehumanity-os/eingang
+# Passwort des Geräts (Account-Manager H2): Hash und Fehlversuche nur hier, root 0700/0600. systemd legt den
+# Ordner an und macht ihn trotz ProtectSystem=strict beschreibbar.
+StateDirectory=onehumanity-os/konto
+StateDirectoryMode=0700
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
 # CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.

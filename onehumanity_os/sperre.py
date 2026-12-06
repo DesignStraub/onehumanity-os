@@ -1,30 +1,35 @@
 """Sperrbildschirm: Passwort des Geräts, Fehlversuche, Hintergrundbild, automatisches Sperren.
 
 Rein und ohne Sway: Der Kern (core.py) blendet beim Sperren alle Kacheln, Leisten und die Suche aus und zeigt nur
-die Sperr-Seite (/sperre); diese Klasse prüft Passwörter und verwaltet sperre.json (0600) und das Bild.
+die Sperr-Seite (/sperre); diese Klasse verwaltet sperre.json (0600) und das Bild und lässt Passwörter prüfen.
 Keine Nutzernamen: Das Passwort gehört zum Gerät, nicht zu einem Konto.
+
+Seit Account-Manager H2 prüft der Einstellungs-Dienst (root) das Passwort: Hash und Fehlversuche liegen nur bei ihm
+(Klasse Konto, root 0600). Der Daemon und alles andere als Benutzer one können den Hash nicht lesen, also auch nicht
+offline durchprobieren, und das Passwort nicht durch eine kaputte sperre.json entfernen. Ein Passwort aus der Zeit
+vor H2 (Feld "hash" in sperre.json) übergibt der Daemon beim ersten Kontakt an den Dienst und löscht es danach hier.
+Bis das geklappt hat, prüft er es wie vor H2 selbst – niemand wird ausgesperrt. Ist der Dienst nicht erreichbar und
+kein Passwort mehr hier, gilt das Gerät als gesperrt (lieber zu als offen).
 
 Grenze (siehe docs/security.md): Das ist eine Sperre der Oberfläche – der Daemon zeigt nichts anderes und nimmt
 außer sperre.* keine Befehle an. Es ist keine ext-session-lock des Compositors.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
+import logging
 import math
 import os
-import secrets
 import threading
 import time
-import unicodedata
 
+from . import passwort
 from .core import ApiError
+from .passwort import FREI_VERSUCHE, MAX_LAENGE, MIN_LAENGE, WARTEN_MAX, WARTEN_START  # noqa: F401 (für Befehle)
 
-ITERATIONEN = 200000            # PBKDF2-SHA256; steht mit im Eintrag (später anpassbar)
-MIN_LAENGE, MAX_LAENGE = 4, 128
-FREI_VERSUCHE = 5               # danach Wartezeit: 30 s, 60 s, 120 s … höchstens 5 min
-WARTEN_START, WARTEN_MAX = 30, 300
+log = logging.getLogger("onehumanity_os.sperre")
+
+ITERATIONEN = passwort.ITERATIONEN
 MAX_BILD = 16 * 1024 * 1024
 MAX_DATEI = 4096
 AUTO_MINUTEN = (0, 1, 5, 10, 15, 30)     # automatisch sperren nach … Minuten ohne Eingabe; 0 = nie
@@ -49,69 +54,49 @@ def bildtyp(data):
 
 def pruefe_passwort(pw):
     """Neues Passwort: Text, 4–128 Zeichen (nach NFC), keine Steuerzeichen. Rückgabe: normalisiert."""
-    if not isinstance(pw, str):
-        raise ApiError(400, "bad_params", "Passwort muss Text sein")
-    pw = unicodedata.normalize("NFC", pw)
-    if not MIN_LAENGE <= len(pw) <= MAX_LAENGE:
-        raise ApiError(400, "bad_password", "Passwort: %d bis %d Zeichen" % (MIN_LAENGE, MAX_LAENGE))
-    if any(unicodedata.category(c) in ("Cc", "Cf") for c in pw):
-        raise ApiError(400, "bad_password", "Passwort: keine Steuerzeichen")
-    return pw
+    try:
+        return passwort.neues(pw)
+    except passwort.Ungueltig as e:
+        raise ApiError(400, e.code, e.meldung)
 
 
 def _hash(pw, salz=None, iterationen=None):
-    salz = salz if salz is not None else secrets.token_bytes(16)
-    iterationen = iterationen or ITERATIONEN
-    wert = hashlib.pbkdf2_hmac("sha256", pw.encode("utf-8"), salz, iterationen)
-    return {"verfahren": "pbkdf2_sha256", "iterationen": iterationen, "salz": salz.hex(), "wert": wert.hex()}
-
-
-def _stimmt(pw, eintrag):
-    if not isinstance(pw, str) or len(pw) > MAX_LAENGE * 4:
-        return False
-    pw = unicodedata.normalize("NFC", pw)
-    soll = _hash(pw, bytes.fromhex(eintrag["salz"]), eintrag["iterationen"])["wert"]
-    return hmac.compare_digest(soll, eintrag["wert"])
+    return passwort.hash_neu(pw, salz, iterationen or ITERATIONEN)
 
 
 def pruefe_datei(d):
-    """sperre.json streng prüfen (unbekannte Schlüssel, falsche Typen: ungültig)."""
+    """sperre.json streng prüfen (unbekannte Schlüssel, falsche Typen: ungültig). "hash" und die Zähler gibt es nur
+    noch für ein Passwort aus der Zeit vor H2, das der Einstellungs-Dienst noch nicht übernommen hat."""
     if not isinstance(d, dict) or set(d) - {"hash", "auto", "bild", "hintergrund", "fehlversuche", "warten_bis"}:
         raise ValueError("unbekannte Schlüssel")
-    h = d.get("hash")
-    if h is not None:
-        if not isinstance(h, dict) or set(h) != {"verfahren", "iterationen", "salz", "wert"}:
-            raise ValueError("hash: Aufbau")
-        if h["verfahren"] != "pbkdf2_sha256" or not isinstance(h["iterationen"], int) or \
-                not 10000 <= h["iterationen"] <= 10000000:
-            raise ValueError("hash: Verfahren")
-        for k, n in (("salz", 32), ("wert", 64)):
-            if not isinstance(h[k], str) or len(h[k]) != n or any(c not in "0123456789abcdef" for c in h[k]):
-                raise ValueError("hash: %s" % k)
+    if d.get("hash") is not None:
+        passwort.pruefe_eintrag(d["hash"])
     if d.get("auto", 0) not in AUTO_MINUTEN or isinstance(d.get("auto"), bool):
         raise ValueError("auto")
     if d.get("bild") not in (None,) + BILD_TYPEN:
         raise ValueError("bild")
     if d.get("hintergrund", "schwarz") not in HINTERGRUENDE + ("bild",):
         raise ValueError("hintergrund")
-    f = d.get("fehlversuche", 0)
-    if not isinstance(f, int) or isinstance(f, bool) or not 0 <= f <= 1000000:
-        raise ValueError("fehlversuche")
-    w = d.get("warten_bis", 0)
-    if not isinstance(w, (int, float)) or isinstance(w, bool) or not 0 <= w < 1e11:
-        raise ValueError("warten_bis")
+    passwort.pruefe_zaehler(d)
     return d
 
 
 class Sperre:
-    def __init__(self, ordner, uhr=time.monotonic, wand=time.time):
+    def __init__(self, ordner, uhr=time.monotonic, wand=time.time, dienst=None, pflicht=False):
         self.datei = os.path.join(ordner, "sperre.json")
         self.bild_datei = os.path.join(ordner, "sperre-bild")
         self.uhr = uhr            # monoton: Wartezeit im laufenden Betrieb
         self.wand = wand          # Wanduhr: nur um eine Wartezeit über einen Neustart zu retten
-        self._lock = threading.Lock()
-        self.fehlversuche = 0
-        self.warten_bis = 0.0
+        # Befehl an den Einstellungs-Dienst: dienst(befehl, args) -> Ergebnis, Fehler als ApiError
+        # (einstellungen.dienst_befehl). None: kein Dienst, das Passwort liegt wie vor H2 in sperre.json (Tests).
+        self.dienst = dienst
+        self.pflicht = pflicht    # Profil user: ein Passwort ist Pflicht, Entfernen geht nicht
+        self._lock = threading.RLock()
+        self._versuche = passwort.Versuche(uhr, wand)     # nur für ein Passwort in sperre.json (vor H2)
+        self._konto = None        # letzter Stand des Dienstes {"passwort": bool, "fehler": str|None}; None: unbekannt
+        self._konto_warten_bis = 0.0                      # monoton: so lange nimmt der Dienst keinen Versuch an
+        self._abgleich_zeit = None                        # monoton: letzter Versuch, den Dienst zu erreichen
+        self.lokal_grund = None   # warum ein Passwort aus der Zeit vor H2 noch hier liegt (Meldung des Dienstes)
         self.fehler = None
         self.daten = {}
         self.bild_nr = 0          # zählt jede Änderung des Hintergrunds (die Sperr-Seite lädt das Bild dann neu)
@@ -133,25 +118,19 @@ class Sperre:
                 raise ValueError("zu groß")
             d = pruefe_datei(json.loads(raw.decode("utf-8")))
         except (ValueError, UnicodeDecodeError) as e:
-            # Lieber ohne Passwort starten als gar nicht – aber laut melden (Journal, Einstellungen)
+            # Hintergrund und Zeit fallen auf den Standard zurück – laut melden (Journal, Einstellungen). Ein Passwort
+            # verliert das Gerät dadurch seit H2 nicht mehr: Das liegt im Einstellungs-Dienst.
             self.fehler = "sperre.json ungültig – %s" % e
             self.daten = {}
             return
         # Fehlversuche überstehen einen Neustart (sonst gäbe es nach jedem Ausschalten 5 freie Versuche).
         # Wurde die Uhr zurückgestellt, wartet man höchstens die längste Wartezeit.
-        self.fehlversuche = d.pop("fehlversuche", 0)
-        rest = d.pop("warten_bis", 0) - self.wand()
-        if rest > 0:
-            self.warten_bis = self.uhr() + min(rest, WARTEN_MAX)
+        self._versuche.laden({"fehlversuche": d.pop("fehlversuche", 0), "warten_bis": d.pop("warten_bis", 0)})
         self.daten = d
 
     def _schreiben(self):
         d = dict(self.daten)
-        if self.fehlversuche:
-            d["fehlversuche"] = self.fehlversuche
-            rest = self.warten_bis - self.uhr()
-            if rest > 0:
-                d["warten_bis"] = round(self.wand() + rest, 3)
+        d.update(self._versuche.fuer_datei())
         self._atomar(self.datei, json.dumps(d, sort_keys=True).encode("utf-8"))
 
     def _zaehler_merken(self):
@@ -170,10 +149,92 @@ class Sperre:
             os.fsync(f.fileno())
         os.replace(tmp, pfad)
 
+    # --- Einstellungs-Dienst (H2) --------------------------------------------------
+    @property
+    def im_dienst(self):
+        """Prüft der Einstellungs-Dienst das Passwort? Nicht ohne Dienst und nicht, solange ein Passwort aus der Zeit
+        vor H2 noch in sperre.json liegt."""
+        return self.dienst is not None and not self.daten.get("hash")
+
+    def _an_dienst(self, befehl, args=None):
+        """Befehl an den Dienst; jede Antwort enthält seinen Stand (passwort, warten, fehler) und wird gemerkt."""
+        z = self.dienst(befehl, args or {})
+        if not isinstance(z, dict) or not isinstance(z.get("passwort"), bool):
+            raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
+        w = z.get("warten")
+        w = w if type(w) is int and 0 <= w <= WARTEN_MAX else 0
+        f = z.get("fehler")
+        self._konto = {"passwort": z["passwort"], "fehler": f[:300] if isinstance(f, str) else None}
+        self._konto_warten_bis = self.uhr() + w
+        return z
+
+    def _stand_nach_fehler(self):
+        """Nach einer Ablehnung (Wartezeit, falsches Passwort): Stand neu holen, damit die Seite die Wartezeit sieht."""
+        try:
+            self._an_dienst("konto.stand")
+        except ApiError:
+            pass
+
+    def _abgleichen(self, nur_wenn_faellig=False):
+        """Stand vom Dienst holen; ein Passwort aus sperre.json (vor H2) dabei übergeben und hier löschen.
+        False: Dienst nicht erreicht (oder er konnte das Passwort nicht übernehmen – dann bleibt es hier)."""
+        if self.dienst is None:
+            return False
+        jetzt = self.uhr()
+        if nur_wenn_faellig and self._abgleich_zeit is not None and jetzt - self._abgleich_zeit < 1.0:
+            return False
+        self._abgleich_zeit = jetzt
+        alt = self.daten.get("hash")
+        try:
+            if not alt:
+                self._an_dienst("konto.stand")
+                return True
+            z = self._an_dienst("konto.uebernehmen", {"hash": alt})
+        except ApiError as e:
+            if alt:
+                self.lokal_grund = e.message
+            return False
+        if z.get("uebernommen") is True:
+            log.info("Passwort aus sperre.json an den Einstellungs-Dienst übergeben")
+        else:
+            log.warning("Der Einstellungs-Dienst hat schon ein Passwort; das aus sperre.json verfällt")
+        self.daten.pop("hash", None)
+        self._versuche = passwort.Versuche(self.uhr, self.wand)
+        self.lokal_grund = None
+        try:
+            self._schreiben()
+        except OSError as e:
+            log.error("sperre.json nicht geschrieben (%s): das alte Passwort steht dort noch", e.strerror)
+        return True
+
+    def abgleichen(self, versuche=1, pause=0.5, schlafen=time.sleep):
+        """Beim Start des Daemons: den Dienst bis zu versuche-mal fragen (er startet kurz vor der Sitzung).
+        True: Stand bekannt bzw. Passwort übergeben."""
+        for i in range(max(1, versuche)):
+            with self._lock:
+                if self._abgleichen():
+                    return True
+            if i + 1 < versuche:
+                schlafen(pause)
+        if self.dienst is not None:
+            log.warning("Einstellungs-Dienst nicht erreicht: %s", "Passwort wie vor H2 im Daemon geprüft"
+                        if self.daten.get("hash") else "Gerät bleibt gesperrt, bis er antwortet")
+        return False
+
     # --- Abfragen ----------------------------------------------------------------
     @property
     def hat_passwort(self):
-        return bool(self.daten.get("hash"))
+        if not self.im_dienst:
+            return bool(self.daten.get("hash"))
+        with self._lock:
+            if self._konto is None:
+                self._abgleichen(nur_wenn_faellig=True)
+            return True if self._konto is None else self._konto["passwort"]    # unbekannt: lieber gesperrt
+
+    @property
+    def fehlversuche(self):
+        """Fehlversuche eines Passworts in sperre.json (vor H2); die des Dienstes kennt der Daemon nicht."""
+        return self._versuche.fehlversuche
 
     @property
     def auto(self):
@@ -189,54 +250,106 @@ class Sperre:
 
     def warten(self):
         """Sekunden bis zum nächsten erlaubten Versuch (0 = jetzt)."""
-        return max(0, int(math.ceil(self.warten_bis - self.uhr())))
+        if self.im_dienst:
+            return max(0, int(math.ceil(self._konto_warten_bis - self.uhr())))
+        return self._versuche.warten()
+
+    def _meldung(self):
+        if self.fehler:
+            return self.fehler
+        if self.lokal_grund:
+            return "Passwort noch nicht im Einstellungs-Dienst (%s) – der Daemon prüft es wie bisher" % self.lokal_grund
+        if self.im_dienst and self._konto is None:
+            return "Einstellungs-Dienst nicht erreichbar – das Passwort lässt sich gerade nicht prüfen"
+        if self.im_dienst and self._konto.get("fehler"):
+            return self._konto["fehler"]
+        return None
 
     def zustand(self):
-        return {"passwort": self.hat_passwort, "auto": self.auto, "auto_werte": list(AUTO_MINUTEN),
+        pw = self.hat_passwort
+        return {"passwort": pw, "pflicht": self.pflicht, "auto": self.auto, "auto_werte": list(AUTO_MINUTEN),
                 "hintergrund": self.hintergrund, "hintergruende": list(HINTERGRUENDE),
                 "bild": bool(self.daten.get("bild")), "bild_nr": self.bild_nr, "warten": self.warten(),
-                "fehler": self.fehler}
+                "fehler": self._meldung()}
 
     # --- Prüfen (zählt Fehlversuche, auch beim Ändern in den Einstellungen) ---------------------------
-    def _pruefen(self, pw):
-        rest = self.warten()
+    def _lokal_pruefen(self, pw):
+        """Passwort aus sperre.json (vor H2) selbst prüfen; Wartezeit: ApiError 429."""
+        rest = self._versuche.warten()
         if rest > 0:
             raise ApiError(429, "too_many_attempts", "Zu viele Versuche – noch %d s warten" % rest)
-        if not self.hat_passwort:
+        if not self.daten.get("hash"):
             return True
-        if _stimmt(pw, self.daten["hash"]):
-            if self.fehlversuche:
-                self.fehlversuche = 0
+        if passwort.stimmt(pw, self.daten["hash"]):
+            if self._versuche.erfolg():
                 self._zaehler_merken()
             return True
-        self.fehlversuche += 1
-        if self.fehlversuche >= FREI_VERSUCHE:
-            stufe = self.fehlversuche - FREI_VERSUCHE
-            self.warten_bis = self.uhr() + min(WARTEN_MAX, WARTEN_START * (2 ** min(stufe, 10)))
+        self._versuche.fehler()
         self._zaehler_merken()
         return False
 
-    def pruefen(self, pw):
-        """True, wenn entsperrt werden darf (ohne Passwort immer). Wartezeit: ApiError 429."""
-        with self._lock:          # Versuche nacheinander (PBKDF2 im Lock: kein paralleles Raten)
-            return self._pruefen(pw)
+    def _vorbereiten(self):
+        """Vor jedem Prüfen und Ändern: ein Passwort aus der Zeit vor H2 an den Dienst übergeben, wenn er antwortet."""
+        if self.dienst is not None and self.daten.get("hash"):
+            self._abgleichen()
 
-    def _alt_pruefen(self, alt):
-        if self.hat_passwort and not self._pruefen(alt):
+    def pruefen(self, pw):
+        """True, wenn entsperrt werden darf (ohne Passwort immer). Wartezeit: ApiError 429; Dienst nicht erreichbar:
+        ApiError 503 (dann bleibt es gesperrt)."""
+        with self._lock:          # Versuche nacheinander (PBKDF2 im Lock: kein paralleles Raten)
+            self._vorbereiten()
+            if not self.im_dienst:
+                return self._lokal_pruefen(pw)
+            try:
+                z = self._an_dienst("konto.pruefen", {"passwort": pw if isinstance(pw, str) else ""})
+            except ApiError as e:
+                if e.code == "too_many_attempts":
+                    self._stand_nach_fehler()
+                raise
+            return z.get("stimmt") is True
+
+    def _alt_lokal(self, alt):
+        if self.daten.get("hash") and not self._lokal_pruefen(alt):
             raise ApiError(403, "wrong_password", "Bisheriges Passwort stimmt nicht")
 
     # --- Ändern ----------------------------------------------------------------------
     def passwort_setzen(self, neu, alt=None):
         neu = pruefe_passwort(neu)
+        alt = alt if isinstance(alt, str) else None
         with self._lock:
-            self._alt_pruefen(alt)
+            self._vorbereiten()
+            if self.im_dienst:
+                try:
+                    self._an_dienst("konto.setzen", {"neu": neu, "alt": alt})
+                    return self.zustand()
+                except ApiError as e:
+                    self._stand_nach_fehler()
+                    # Der Dienst kann nicht speichern (Unit von vor H2 ohne Zustandsordner) und hat kein Passwort:
+                    # dann wie vor H2 hier – sonst bliebe ein Gerät im Profil user in der Einrichtung hängen.
+                    if e.code != "not_writable" or self._konto is None or self._konto["passwort"]:
+                        raise
+                    log.warning("Einstellungs-Dienst kann das Passwort nicht speichern (%s): es liegt im Daemon",
+                                e.message)
+                    self.lokal_grund = e.message
+            self._alt_lokal(alt)
             self.daten["hash"] = _hash(neu)
             self._schreiben()
         return self.zustand()
 
     def passwort_entfernen(self, alt=None):
+        if self.pflicht:
+            raise ApiError(409, "not_possible", "Im Profil user ist das Passwort Pflicht")
+        alt = alt if isinstance(alt, str) else None
         with self._lock:
-            self._alt_pruefen(alt)
+            self._vorbereiten()
+            if self.im_dienst:
+                try:
+                    self._an_dienst("konto.entfernen", {"alt": alt})
+                except ApiError:
+                    self._stand_nach_fehler()
+                    raise
+                return self.zustand()
+            self._alt_lokal(alt)
             self.daten.pop("hash", None)
             self._schreiben()
         return self.zustand()
