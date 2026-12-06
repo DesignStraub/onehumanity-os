@@ -297,6 +297,16 @@ class CgexecTest(unittest.TestCase):
             self.assertIn("nicht direkt in der Web-cgroup", err, ziel)
             self.assertEqual(geschrieben, 0, ziel)          # gar nicht erst eingetreten
 
+    def test_oom_vorrang(self):
+        from onehumanity_os import cgexec
+        with tempfile.TemporaryDirectory() as d:
+            pfad = os.path.join(d, "oom_score_adj")
+            self.assertTrue(cgexec.oom_vorrang(pfad))
+            with open(pfad) as f:
+                self.assertEqual(f.read(), "500")
+            # nicht schreibbar (z. B. ohne /proc): Kachel startet trotzdem, nur ohne Vorrang
+            self.assertFalse(cgexec.oom_vorrang(os.path.join(d, "fehlt", "oom_score_adj")))
+
     def test_unter_web_aber_keine_echte_cgroup(self):
         rc, err, gestartet, _ = self.lauf("web/tile-t1.1")
         self.assertEqual(rc, 126)

@@ -11,6 +11,21 @@ import os
 import sys
 
 WEB = "web"
+# Vorrang beim OOM-Killer (Befund vom 6.12.): Wird der Speicher knapp, soll der Kernel eine Web-Kachel beenden, nie Sway
+# oder den Daemon. Sway blendet alle Bildpuffer ein und hätte sonst die meisten Punkte (574 MB bei 4K und 125 %), dann
+# endet die ganze Sitzung. Erhöhen darf jeder Prozess den eigenen Wert; cog und WebKit erben ihn.
+WEB_OOM = 500
+
+
+def oom_vorrang(pfad="/proc/self/oom_score_adj"):
+    """Setzt WEB_OOM für diesen Prozess. Schlägt das fehl, startet die Kachel trotzdem (nur ohne Vorrang)."""
+    try:
+        with open(pfad, "w") as f:
+            f.write(str(WEB_OOM))
+        return True
+    except OSError as e:
+        sys.stderr.write("cgexec: oom_score_adj nicht gesetzt: %s\n" % e)
+        return False
 
 
 def main(argv):
@@ -31,6 +46,7 @@ def main(argv):
     except OSError as e:
         sys.stderr.write("cgexec: Netzsperre nicht aktiv, Kachel wird nicht gestartet: %s\n" % e)
         return 126
+    oom_vorrang()
     os.execvp(prog[0], prog)
     return 127
 

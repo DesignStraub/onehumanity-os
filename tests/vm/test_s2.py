@@ -5,6 +5,8 @@
   web ohne eigene Prozesse; der cpu-Regler an kern, web und die Kacheln weitergegeben (cpu.max je Kachel)
 - jede Web-Kachel in ihrer eigenen cgroup web/tile-<id>.<n>, mit allen ihren WebKit-Prozessen; zwei Kacheln, zwei
   cgroups; jeder WebKit-Prozess liegt in derselben cgroup wie sein cog; System-Kacheln (Einstellungen) in kern
+- OOM-Killer (Befund vom 6.12.): cog und WebKit jeder Web-Kachel mit oom_score_adj 500, alles in kern mit 0
+  (sonst traf es bei Speichermangel Sway, und die ganze Sitzung startete neu)
 - Schließen: cgroup und Profil der Kachel sind weg, kein Prozess bleibt übrig
 - cog stirbt (SIGKILL): der Daemon räumt die cgroup samt WebKit-Kindern ab
 - Neustart des Dienstes: derselbe Aufbau, keine alte Kachel-cgroup übrig (systemd legt die cgroup neu an)
@@ -101,6 +103,12 @@ def aufbau(nach):
     return kern, web
 
 
+def oom(p):
+    """oom_score_adj eines Prozesses als Text, None wenn er inzwischen weg ist."""
+    t = lesen("/proc/%d/oom_score_adj" % p)
+    return t.strip() if t is not None else None
+
+
 def main():
     print("S2 – eine cgroup je Web-Kachel, der Rest in kern")
     restart_service()
@@ -149,6 +157,14 @@ def main():
     neu = lambda: [p for p in set(pids_von_one()) - vorher if comm(p) == "cog"]   # noqa: E731
     check("Einstellungen (System-Kachel) laufen in kern",
           wait_until(lambda: neu(), 15) and all(cgroup_of(p) == kern for p in neu()), [cgroup_of(p) for p in neu()])
+
+    # --- OOM-Killer: zuerst Web-Kacheln, nie Sway, Daemon oder System-Seiten ----------------------------------------
+    web_oom = sorted({(comm(p), oom(p)) for g in (g1, g2) for p in procs(g) or [] if oom(p) is not None})
+    check("Web-Kacheln: cog und WebKit mit oom_score_adj 500 (gehen bei Speichermangel zuerst)",
+          web_oom and all(o == "500" for _n, o in web_oom), web_oom)
+    kern_oom = sorted({(comm(p), oom(p)) for p in procs(kern) or [] if oom(p) is not None})
+    check("kern (Daemon, Sway, Shell, Suche, Einstellungen): oom_score_adj 0",
+          kern_oom and all(o == "0" for _n, o in kern_oom), kern_oom)
 
     # --- Schließen: cgroup und Profil weg -----------------------------------------------------------------------
     alt = procs(g1) or []
