@@ -1130,19 +1130,24 @@ Stand 6.12. nachmittags: **Plan freigegeben am 6.12. („Ja, freigeben“), mit 
 
 ## 3k. Befunde aus deinem Test in 4K und Datei-Upload (6.12. abends)
 
-Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle größeren Themen gestellt.
+Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle größeren Themen gestellt. **Deine Entscheidungen vom 6.12.:** Suche „Ersetzen und schließen“, Upload „C: cog patchen“, Anzeige-VM „Full HD im Vollbild“.
 
-**1. Symbole überdecken in der Suche den Text – behoben** (Branch `suche-fehler`, 6fba4e4). Ursache: Die Knöpfe im Apps-Raster hatten die Klasse `app`, und jede Trefferzeile trägt ihre Art als Klasse. Treffer der Art App (z. B. Wikipedia) erbten deshalb die Spalten-Stile der Knöpfe: Symbol oben, Text darunter. Die Knöpfe heißen jetzt `rasterapp`. Ein Unit-Test prüft, dass keine Trefferart ohne `.v` als Klasse in `suche.css` vorkommt; ohne den Fix schlägt er fehl. In der 4K-VM vorher und nachher fotografiert. Den VM-Test `test_suche` habe ich mit diesem Stand noch nicht laufen lassen.
+**1. Symbole überdecken in der Suche den Text – behoben** (6fba4e4, auf main). Ursache: Die Knöpfe im Apps-Raster hatten die Klasse `app`, und jede Trefferzeile trägt ihre Art als Klasse. Treffer der Art App (z. B. Wikipedia) erbten deshalb die Spalten-Stile der Knöpfe: Symbol oben, Text darunter. Die Knöpfe heißen jetzt `rasterapp`. Ein Unit-Test prüft, dass keine Trefferart ohne `.v` als Klasse in `suche.css` vorkommt; ohne den Fix schlägt er fehl. In der 4K-VM vorher und nachher fotografiert.
 
-**2. Die Suche führte nach Enter beim nächsten Öffnen von selbst etwas aus.** Das behebt die Sitzung „test_suche“ auf `claude/changes`. Ursache: Mit echter Tastatur geht das Loslassen von Enter an die Kachel, und cog wiederholt die Taste in der versteckten Suche. In meiner 4K-VM mit main nachgestellt: Nach einem gehaltenen Enter sprang das nächste Öffnen von selbst auf einen anderen Desktop. Mit ihrem Stand passiert das nicht mehr.
+**2. Die Suche führte nach Enter beim nächsten Öffnen von selbst etwas aus.** Das behebt die Sitzung „test_suche“ auf `claude/changes`. Ursache: Mit echter Tastatur geht das Loslassen von Enter an die Kachel, und cog wiederholt die Taste in der versteckten Suche. In meiner 4K-VM mit main nachgestellt: Nach einem gehaltenen Enter sprang das nächste Öffnen von selbst auf einen anderen Desktop. Mit ihrem Stand passiert das nicht mehr. Der Zweig ist fertig; auf main kommt er mit deiner Freigabe.
 
-**3. Was die Suche öffnet, landet nie im aktuellen Fenster.** Das ist die Regel vom 5.12.: Das Neue nimmt das Feld der aktiven Kachel, die alte Kachel rückt ans Ende. In der Aufteilung „Voll“ entsteht dabei jedes Mal ein neuer Desktop. In der VM nachgestellt: Rechner öffnen, Excalidraw rückt auf Desktop 3. Zusammen mit Punkt 2 sah das aus, als öffneten sich ständig Fenster von selbst. **Frage an dich:** ersetzen oder so lassen (siehe unten).
+**3. Was die Suche öffnet, ersetzt jetzt die aktive Kachel – umgesetzt** (Branch `suche-ersetzen`). Bis zum 6.12. galt die Regel vom 5.12.: Das Neue nahm das Feld der aktiven Kachel, die alte rückte ans Ende. In der Aufteilung „Voll“ entstand dabei jedes Mal ein neuer Desktop (in der VM nachgestellt: Rechner öffnen, Excalidraw rückt auf Desktop 3). Zusammen mit Punkt 2 sah das aus, als öffneten sich ständig Fenster von selbst.
+- Jetzt kommt das Neue ins Feld der aktiven Kachel, und die alte wird geschlossen wie ein Browser-Tab, erst wenn die neue gestartet ist.
+- **Shift+Enter** oder Shift+Klick öffnet im nächsten freien Feld, ohne freies Feld auf einem weiteren Desktop; die aktive Kachel bleibt. Das stand schon in deinem Auftrag zu Erweiterung 2.
+- Über einem Plus und für einen Favoriten mit eigenem Feld wird nichts geschlossen.
+- Was eine Web-Kachel nur im Browser-Speicher hatte, ist mit dem Schließen weg (Profil auf tmpfs). Installierte Apps behalten ihre Daten in ihrem Ordner.
+- Geprüft: 1413 Unit-Tests grün (Python 3.9 und 3.12). Der VM-Test `test_suche` ist mit den Punkten 1 bis 3 zusammen grün (33 von 33, in meiner Anzeige-VM in Full HD).
 
 **4. Ruckeln (gefühlt 10 Bilder pro Sekunde).** Gemessen mit einer Testseite, die jedes Bild neu zeichnet, während die Test-VM daneben lief: **3840 × 2160: 12,9 Bilder/s, 1920 × 1080: 47,9 Bilder/s.** Die Seite belegte 3,2 bzw. 2,9 der 4 Kerne der VM. Ursache: Das QEMU aus Homebrew kann der VM keine 3D-Grafik geben (es gibt nur `virtio-gpu-pci`, kein `virtio-gpu-gl`). Webseiten rechnet deshalb die CPU, und Sway setzt mit pixman ebenfalls in Software zusammen. 4K hat viermal so viele Pixel wie Full HD.
-- Zum Testen am 4K-Bildschirm nehme ich deshalb Full HD im Vollbild. macOS zieht das Bild auf die doppelte Größe; Leiste und Texte haben dann die richtige Größe, sind aber etwas weicher.
+- Zum Testen am 4K-Bildschirm nehme ich deshalb Full HD im Vollbild (deine Wahl vom 6.12.). macOS zieht das Bild auf die doppelte Größe; Leiste und Texte haben dann die richtige Größe, sind aber etwas weicher.
 - **Befund für echte Geräte:** `WLR_RENDERER=pixman` steht fest in `onehumanity-os-session.service`. Auf einem Gerät mit GPU sollte Sway den GPU-Renderer nehmen; sonst bleibt auch dort alles in Software. Ungetestet, weil die VM keine GPU hat. Das gehört zur Frage nach dem Zielgerät.
 
-### Datei-Upload über die Dateien-Kachel – Plan, wartet auf dein OK
+### Datei-Upload über die Dateien-Kachel – entschieden: C, cog patchen
 
 **Wunsch** (deine Nachricht vom 6.12.): Datei-Upload in allen Web-Kacheln über unsere Dateien-Kachel. Die Auswahl liegt ganz über der Kachel; nach dem Bestätigen ist die Kachel wieder normal da, und die Seite hat die Dateien.
 
@@ -1155,35 +1160,21 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - WebKitGTK 6.0 mit Python (`python3-gi`, `gir1.2-webkit-6.0`, `gir1.2-gtk-4.0`): 86 neue Pakete, alle aus trixie bzw. trixie-security. Nichts zu kompilieren.
 - cog selbst bauen: Die Quelle von 0.18.5 gibt es nur in forky (deb-src ist nur für trixie eingetragen). Möglich wäre es, aber dann ist cog ein eigenes Paket statt eines Debian-Pakets, und die Engine bliebe ohne Sicherheitsupdates.
 
-**Vorschlag A: eigener Kachel-Starter mit WebKitGTK statt cog**
-- Ein kleines Python-Programm mit GTK 4 und WebKitGTK 6.0 (über PyGObject) ersetzt cog, wie heute ein Prozess je Kachel. Der Daemon bleibt bei der Standardbibliothek, der Starter ist ein eigener Prozess. Die Sandbox der Engine bleibt an.
-- **Gewinne:**
-  - Sicherheitsupdates der Engine über Debian.
-  - Upload über die Dateien-Kachel.
-  - Downloads nach „Eingang“ werden möglich (F6).
-  - Die Adresse kommt als Signal statt aus cogs Ausgabe, auch bei `pushState`. Damit entfallen die zerrissenen Zeilen.
-  - Berechtigungen „none“ werden per Signal verweigert.
-  - Skalierung für 4K kommt vermutlich über GTK (ungeprüft).
-- **Ablauf beim Upload:**
-  - Die Seite fordert Dateien an, der Starter meldet das dem Daemon.
-  - Der Daemon legt die Dateien-Seite im Modus „Auswählen“ genau über die Kachel, wie die Suche.
-  - Beim Bestätigen kopiert er die gewählten Dateien in einen Upload-Ordner der Kachel (tmpfs, nur dieser Ordner ist für die Sandbox lesbar) und gibt die Pfade an den Starter. Abbrechen bricht auch die Anfrage der Seite ab.
-  - Nur Dateien aus `~/Dateien`, Pfad-Prüfung wie in F6.
-- **Kosten:** großer Umbau. Alle Kacheln und System-Seiten nutzen heute cog, und viele Tests werten cogs Ausgabe aus. RAM und Bildrate muss ich erst messen.
+**Deine Entscheidung (6.12.): C.** cog bleibt. Ein Patch von etwa 100 Zeilen C reicht die Dateiauswahl an den Daemon weiter, dazu kommt ein eigenes cog-Paket. Bewusst in Kauf genommen: Die Engine bleibt ohne Sicherheitsupdates (`docs/security.md`, Punkt 29). Vorschlag A (eigener Starter mit WebKitGTK) ist damit vom Tisch.
 
-**Alternative C: cog behalten und patchen.** Etwa 100 Zeilen C in cog reichen die Dateiauswahl an den Daemon weiter, dazu ein eigenes cog-Paket. Das ist kleiner, aber ein eigener Build, und die Engine bliebe ohne Sicherheitsupdates.
+**Ablauf beim Upload**
+- Die Seite fordert Dateien an, der Patch in cog meldet das dem Daemon.
+- Der Daemon legt die Dateien-Seite im Modus „Auswählen“ genau über die Kachel, wie die Suche.
+- Beim Bestätigen kopiert er die gewählten Dateien in einen Upload-Ordner der Kachel und gibt cog die Pfade. Der Ordner liegt auf tmpfs, und nur er ist für die Sandbox lesbar. Abbrechen bricht auch die Anfrage der Seite ab.
+- Nur Dateien aus `~/Dateien`, Pfad-Prüfung wie in F6.
 
-**Schritte für A** (jeder mit Tests, eigenem Commit und Meldung)
-- **K1 – Probe in einer Wegwerf-VM:** Der Starter zeigt eine Seite unter Sway. Eine Upload-Testseite (Formular und FileReader) bekommt eine gewählte Datei. Ich messe RAM und Bildrate gegen cog und prüfe, ob die Sandbox die kopierte Datei lesen kann. **Danach halte ich an und berichte.**
-- **K2 – Starter für Web-Kacheln:** Adresse, Berechtigungen, Profil auf tmpfs, Cache je Website, Popups, Web-cgroup mit Netzsperre.
-- **K3 – Dateiauswahl:** Modus „Auswählen“ der Dateien-Seite, Überlagerung über die Kachel, Kopie in den Upload-Ordner. Tests auch mit bösartigen Pfaden.
-- **K4 – App-Kacheln und System-Seiten:** zuerst `oneapp://` mit CSP und Inhaltsfilter, dann die System-Seiten. Am Ende fällt cog weg.
-- **K5 – Downloads nach „Eingang“:** optional, als eigener Schritt.
-- **K6 – Abschluss:** Doku, alle Tests.
-
-**Fragen an dich**
-1. Upload und Engine: A (Vorschlag) oder C?
-2. Öffnen aus der Suche: Soll das Neue die aktive Kachel ersetzen (die alte schließt sich wie ein Browser-Tab) oder bleibt die Regel vom 5.12.? Ersetzen ist schlank, aber was eine Seite nur im Browser-Speicher hatte (z. B. eine Excalidraw-Zeichnung), ist dann weg.
+**Schritte für C** (jeder mit Tests, eigenem Commit und Meldung)
+- **K1 – Quelle und Bau:** Quellpaket cog 0.18.5-1 aus forky in einer eigenen Wegwerf-VM (`build/vm-bau`, nicht im Produkt), Signatur mit `dscverify` gegen den Debian-Schlüsselring prüfen. Bauabhängigkeiten nur aus trixie; reicht das nicht, halte ich an. Zuerst ungepatcht bauen und prüfen, dass es sich wie das Debian-Paket verhält.
+- **K2 – Patch:** cog behandelt `run-file-chooser`. Es meldet die Anfrage dem Daemon (Zeile in seiner Ausgabe, wie heute die Adresse, mit Kennung, Dateitypen und Mehrfachauswahl) und wartet auf die Antwort über einen eigenen Kanal vom Daemon: Pfade oder Abbruch. Pfade nimmt cog nur aus dem Upload-Ordner der Kachel. Den Ordner gibt cog beim Start mit `webkit_web_context_add_path_to_sandbox` nur lesend für die Sandbox frei. Der Patch liegt im Repo.
+- **K3 – Probe:** Paket bauen (Version `0.18.5-1+onehumanity1`), in der Dev-VM installieren. Eine Upload-Testseite (Formular und FileReader) bekommt eine Datei. Prüfen: Die Sandbox liest die Kopie und sonst nichts außerhalb. **Danach halte ich an und berichte.**
+- **K4 – Daemon und Dateien-Kachel:** Modus „Auswählen“, Überlagerung über die Kachel, Kopie in den Upload-Ordner, Abbrechen. Unit-Tests auch mit bösartigen Pfaden und Namen, VM-Test.
+- **K5 – Paket ins System:** Wie das Gerät unser cog bekommt (im signierten OS-Paket statt aus Debian), Pin, `vm/install.sh`, `docs/packages.md`, `docs/security.md`. Für echte Geräte braucht es später auch amd64 (hängt am Zielgerät).
+- **K6 – Abschluss:** Doku, alle Tests (Unit, VM, Profil user).
 
 ## 4. Repo-Struktur (geplant)
 
