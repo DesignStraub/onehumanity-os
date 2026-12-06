@@ -39,7 +39,9 @@ EVENT_NAMES = {
 
 
 class IpcError(Exception):
-    pass
+    def __init__(self, message, fehler=None):
+        Exception.__init__(self, message)
+        self.fehler = list(fehler or [])     # nur Sways Fehlertexte (ohne den Befehl selbst)
 
 
 def encode(msg_type, payload=b""):
@@ -99,7 +101,7 @@ class SwayIPC:
         results = self.request(RUN_COMMAND, cmd)
         errors = [r.get("error", "?") for r in results if not r.get("success")]
         if errors:
-            raise IpcError("Sway-Befehl fehlgeschlagen: %s: %s" % (cmd, "; ".join(errors)))
+            raise IpcError("Sway-Befehl fehlgeschlagen: %s: %s" % (cmd, "; ".join(errors)), errors)
         return results
 
     def get_tree(self):

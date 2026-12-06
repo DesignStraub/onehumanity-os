@@ -68,7 +68,11 @@ class SwayCompositor(Compositor):
             "focus_follows_mouse no",
             "focus_on_window_activation none",
             "mouse_warping none",
-            "for_window [all] floating enable, border none",
+            # Neue Fenster legt Sway schwebend in die Mitte der Ausgabe. Erst danach setzt der Daemon sie an ihren Platz;
+            # bei langsamem Zeichnen (4K) sah man sie von der Mitte dorthin "fliegen" (Befund vom 6.12.). Deshalb geht
+            # jedes neue Fenster schon beim Erscheinen unsichtbar in den Scratchpad, und show() zeigt es in einem
+            # Schritt an seinem Platz.
+            "for_window [all] floating enable, border none, move scratchpad",
             # Hintergrund zwischen den Kacheln (Abstände). Ecken runden kann Debians Sway nicht.
             "output * bg %s solid_color" % self.bg,
             # Rahmen nur für Kacheln (show(..., frame=True), ohne System-Ebene): aktive Kachel in Akzentfarbe,
@@ -219,19 +223,20 @@ class SwayCompositor(Compositor):
         border = "border pixel %d" % FRAME if frame else "border none"
         # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
         place = "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y)
+        # Ein verstecktes Fenster zeigen und platzieren in EINEM Befehl: Sway wendet die ganze Liste in einem Schritt an,
+        # das Fenster erscheint nie an seiner alten Stelle (ein neues nie in der Mitte der Ausgabe).
+        zeigen = "scratchpad show, " + place
         with self._lock:
-            if win in self._hidden:
-                self._cmd(win, "scratchpad show")
-                self._hidden.discard(win)
+            versteckt = win in self._hidden
             try:
-                self._cmd(win, place)
+                self._cmd(win, zeigen if versteckt else place)
             except IpcError as e:
-                # Sway hat das Fenster selbst wieder versteckt (scratchpad show schaltet um, wenn es
-                # schon sichtbar war). Einmal zeigen und erneut platzieren.
-                if "scratchpad" not in str(e):
+                # Sway hat das Fenster selbst gezeigt oder versteckt (scratchpad show schaltet um): Die Annahme stimmte
+                # nicht. Einmal umschalten und erneut platzieren, wieder in einem Befehl.
+                if not any("scratchpad" in f for f in e.fehler):
                     raise
-                self._cmd(win, "scratchpad show")
-                self._cmd(win, place)
+                self._cmd(win, zeigen)
+            self._hidden.discard(win)
 
     def hide(self, win):
         with self._lock:
@@ -259,6 +264,22 @@ class SwayCompositor(Compositor):
             pass
 
     # --- Ereignisse ----------------------------------------------------
+    def _fenster_ereignis(self, obj, handler):
+        con = obj.get("container") or {}
+        change = obj.get("change")
+        if change == "new" and con.get("pid"):
+            with self._lock:
+                # for_window hat es schon in den Scratchpad gelegt (Sway führt die Regel beim Erscheinen aus, bevor ein
+                # Befehl des Daemons ankommt): show() zeigt es von dort aus
+                self._hidden.add(con["id"])
+            handler.on_window_new(con["id"], con["pid"])
+        elif change == "close":
+            with self._lock:
+                self._hidden.discard(con.get("id"))
+            handler.on_window_close(con.get("id"))
+        elif change == "focus":
+            handler.on_window_focus(con.get("id"))
+
     def run_events(self, handler):
         ev = SwayIPC(self.socket_path)
         try:
@@ -268,16 +289,7 @@ class SwayCompositor(Compositor):
                         handler.on_drag_start()
                     continue
                 if name == "window":
-                    con = obj.get("container") or {}
-                    change = obj.get("change")
-                    if change == "new" and con.get("pid"):
-                        handler.on_window_new(con["id"], con["pid"])
-                    elif change == "close":
-                        with self._lock:
-                            self._hidden.discard(con.get("id"))
-                        handler.on_window_close(con.get("id"))
-                    elif change == "focus":
-                        handler.on_window_focus(con.get("id"))
+                    self._fenster_ereignis(obj, handler)
                 elif name == "output":
                     handler.on_outputs_changed()
                 elif name == "shutdown":
