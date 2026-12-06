@@ -20,6 +20,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Shell und Apps sprechen nur mit der System-API des Daemons. Nur der Daemon spricht mit Sway oder Linux.
 - Was root braucht (Ton, Helligkeit, WLAN, Energie), macht nur der Einstellungs-Dienst (`einstellungen_dienst.py`): feste Befehle, Unix-Socket, nur der Daemon (UID `one`) darf verbinden.
 - System-Kacheln (Vorlage, Dateien, Einstellungen, Notizen, Rechner, App-Store) sind Seiten des Daemons mit eigenem Token und eigener Rolle; sie liegen nicht in der Web-cgroup.
+- Stromsparen: Jede Web- und App-Kachel hat ihre eigene cgroup `web/tile-<id>.<n>` (`cgroups.py`), alles andere liegt in `kern`. Nur der Daemon friert ein (`cgroup.freeze`) und drosselt (`cpu.max`, `einfrieren.py`). Nie betroffen: die Kachel mit Fokus (nie gedrosselt), Kacheln mit Ton, Mikrofon oder Kamera und alles in `kern` (Leiste, Suche, Einstellungen, Dialoge, System-Kacheln). Die Entscheidungen sind reine Funktionen mit Unit-Tests.
 - Sämtlicher Sway-Code liegt in `compositor_sway.py` hinter einer kleinen Schnittstelle.
 - App-Store: Nur der Daemon spricht mit GitHub (`github.py`: nur HTTPS zu festen Hosts, keine Anmeldung). Installierte Apps sind Web-Kacheln (Web-cgroup) unter `oneapp://<kennung>/` über `cog --dir-handler`, eigener Origin je App. Regeln für Pakete: `docs/app-paket.md`.
 - Die Layout-Logik ist eine reine Funktion (Layout, Bildschirmgröße, Kacheln → Rechtecke), kennt Sway nicht, hat Unit-Tests.
@@ -40,6 +41,7 @@ Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen 
 - Seiten bekommen keine Berechtigungen (Kamera, Mikrofon, Standort, Benachrichtigungen): cog startet immer mit `--set-permissions=none` (dafür gibt es einen Test).
 - Arbeitsraum-JSON vor dem Laden gegen das Schema prüfen; ungültige Dateien mit klarer Meldung ablehnen.
 - App-Pakete: nur das angezeigte Release (Tag und SHA-256 aus GitHubs `digest`), nur nach Bestätigung; sicher entpacken (`apppaket.py`, Tests für bösartige Archive sind Pflicht). CSP und Inhaltsfilter aus dem Manifest. Daten von GitHub sind nicht vertrauenswürdig: prüfen, nur als Text zeigen, keine READMEs. Testschalter nur im Profil dev.
+- Testschalter (`ONEHUMANITY_TESTSCHALTER_*`, nur per Drop-in von root) wirken nur im Profil dev; sonst ignoriert sie der Daemon. Jeder neue Schalter prüft das selbst und steht in `docs/api.md`.
 - Nur Debian-Pakete, keine `curl | bash`-Installationen. Images nur von cloud.debian.org mit SHA512-Prüfung.
 
 ## Befehle

@@ -431,6 +431,28 @@ Geprüft:
   - Screenshot: `artifacts/s4-1-gedrosselt.png`.
 - S4 kam nach dem vollen VM-Lauf dazu. Der nächste volle Lauf prüft es mit.
 
+**Stand 6.12. früh: S5 fertig (stärkere Maßnahmen im Akkubetrieb).**
+- **Regel:** Solange Stromsparen wirkt und das Gerät am Akku läuft (`stark`), gilt „Bildschirm aus“ nach höchstens 2 min, gedimmt nach 1 min, auch statt „nie“; eine kürzere eigene Einstellung bleibt. Dazu Profil „Sparen“ und Helligkeit −20 Prozentpunkte (mindestens 5 %), beides nur, wenn das Gerät es hat. Am Netzteil kommt zurück: das gespeicherte Profil (sonst das von vorher) und die Helligkeit von vorher. Was der Nutzer inzwischen selbst geändert hat, bleibt. `einstellungen.json` ändert sich dabei nicht.
+- **Umschalten:** im 3-s-Takt des Gerätestatus und sofort nach `stromsparen.setzen`. Profil und Helligkeit setzt ein eigener Thread über den Einstellungs-Dienst; beim Start wartet er bis zu 30 s auf den Dienst.
+- **Neustart mitten im Akkubetrieb** (beim Schreiben der Doku selbst gefunden, eigener Commit): Was umgestellt ist, merkt sich der Daemon jetzt in `stromsparen-stark.json` (`0600`, geprüft). Vorher hätte jeder Neustart am Akku die Helligkeit noch einmal um 20 Punkte gesenkt, und am Netzteil wäre der eigene Wert nicht zurückgekommen. Außerdem konnte beim Start das gespeicherte Profil das „Sparen“ gleich wieder überschreiben.
+- **Testschalter** `ONEHUMANITY_TESTSCHALTER_STROM` (nur Profil dev, absoluter Pfad): Akku, Netzteil und Gehäusetyp aus einem Ordner. So spielt die VM einen Laptop am Akku.
+
+Geprüft:
+- `make test`: 1041 grün (Python 3.9 und 3.12), davon 16 neu für S5:
+  - Regeln;
+  - Umschalten am Akku und zurück, nur solange Stromsparen wirkt;
+  - Profil und Helligkeit mit einem falschen Dienst: selbst geändert bleibt, gedimmt ändert nur den Wert fürs Wecken;
+  - Dienst fehlt, kommt später, neuer Stand beim Warten;
+  - Neustart am Akku (nicht doppelt) und am Netzteil (nimmt zurück), Startreihenfolge des Profils, kaputte Merk-Datei.
+  - Sieben davon scheitern am Code vor der Korrektur.
+- VM `test_s5.py` 16/16 (Laptop am Akku über den Testschalter):
+  - Stromsparen wirkt, die stärkeren Maßnahmen sind an (Zustand und Journal).
+  - Eigene Einstellung 10 min: gedimmt nach 61 s, aus nach 121 s; die Maus weckt.
+  - Netzteil eingesteckt: stärkere Maßnahmen aus, Stromsparen wirkt weiter; nach 70 s ohne Eingabe noch hell und an.
+  - Keine Warnung zu Profil oder Helligkeit; aufgeräumt.
+  - Screenshots: `artifacts/s5-strom-1-akku-gedimmt.png`, `artifacts/s5-strom-2-netzteil-hell.png` (die Leiste zeigt den gespielten Akku mit 60 %).
+- **Nur auf einem echten Laptop testbar:** Profil, Helligkeit und Akku. Die VM hat nichts davon; geprüft ist das nur mit dem falschen Dienst.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
 - **Akku:** `geraete.akku()` liest `/sys/class/power_supply` schon alle 3 s und zählt nur `type=Battery` ohne `scope=Device` (Funkmaus usw.) – genau die Regel des Auftrags. Es fehlen `chassis_type` und das Netzteil als eigener Wert. VM: `/sys/class/power_supply` ist leer, `chassis_type` = 1 („Other“), keine Hintergrundbeleuchtung, kein cpufreq, kein `platform_profile`.

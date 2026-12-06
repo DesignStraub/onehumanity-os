@@ -67,6 +67,8 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Stromsparen S1 (Erkennung, Einstellung, Variablen): kein neues Paket.** Akku, Netzteil und Gehäusetyp liest der Daemon ohne root aus sysfs (`/sys/class/power_supply`, `/sys/class/dmi/id/chassis_type`), mit der Standardbibliothek.
 
+**Stromsparen S2–S5 (cgroup je Kachel, Einfrieren, Drosseln, stärkere Maßnahmen): kein neues Paket.** cgroup v2 (`cgroup.freeze`, `cpu.max`, `cgroup.kill`) bringt der Kernel mit; die Ton-Erkennung liest `/proc`; Profil und Helligkeit setzt der vorhandene Einstellungs-Dienst. Alles mit der Standardbibliothek. Ton in Kacheln bräuchte `gstreamer1.0-plugins-good` (mit base und alsa 40 Pakete, rund 31 MB). Das ist Frage 5 in `PLAN.md` 3f und **nicht installiert**.
+
 **Updater U1 (Debian-Updates, Timer, Sitzung schützen): kein neues Paket.** `unattended-upgrades` kommt schon mit dem Debian-Cloud-Image; dazu nur eine apt-Datei, systemd-Drop-ins, ein kleines `policy-rc.d` (sh) und `onehumanity_os/apt_bedingung.py` (Standardbibliothek).
 
 **Updater U2 (Netz von apt und Daemon): kein neues Paket.** nftables und dnsmasq (mit `nftset`) sind seit A4 da; dazu nur eine weitere Kette je apt-Dienst und zwei Sets.
