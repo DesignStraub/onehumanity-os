@@ -42,14 +42,18 @@ fi
 mv "$NEU" "$LIB/versionen/$VERSION"
 # Eine Installation von Hand ersetzt, was für den Starter vorgemerkt war (wartende Version, „zurück“); sonst
 # spränge er beim nächsten Gerätestart von der frisch installierten Version weg.
+install -d -o root -g root -m 0755 /var/lib/onehumanity-os /var/lib/onehumanity-os/update
 rm -f /var/lib/onehumanity-os/update/wartend /var/lib/onehumanity-os/update/zurueck
+# Marke 'extern': install.sh setzt den Verweis auf diese Version. Der Starter übernimmt ihn, und die bisher aktive
+# Version wird die vorherige. Die Marke kommt vor dem Verweis, damit der Starter ihn nie ohne sie sieht.
+printf '%s\n' "$VERSION" > "/var/lib/onehumanity-os/update/.extern-$$"
+mv -f "/var/lib/onehumanity-os/update/.extern-$$" /var/lib/onehumanity-os/update/extern
 ln -s "versionen/$VERSION" "$LIB/.aktuell-$$"
 mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"
 [ -z "$ALT" ] || rm -rf "$ALT"
 # Bis U3 lag der Code flach in $LIB.
 rm -rf "$LIB/onehumanity_os" "$LIB/shell"
 install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"
-install -d -o root -g root -m 0755 /var/lib/onehumanity-os /var/lib/onehumanity-os/update
 # Updater U4: Paket und Signatur lädt der Daemon (one) hierher; der Einstellungs-Dienst liest nur und prüft eine Kopie
 install -d -o one -g one -m 0755 /var/lib/onehumanity-os/download
 # Öffentlicher Schlüssel für OS-Updates: fest eingebaut, nie Teil einer Version (test.pub legt nur der VM-Test ab)

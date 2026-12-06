@@ -12,12 +12,14 @@ Ordner:
                                         darf er schreiben, nie in versionen/. Beim Gerätestart holt der Starter die
                                         wartende Version nach versionen/ und räumt den Rest weg.
   BASIS/aktuell -> versionen/<version>  relativer Verweis; alle Units starten von hier.
-  ZUSTAND/zustand.json                  gehört dem Starter: aktiv, vorherige, probe, abgelehnt.
+  ZUSTAND/zustand.json                  gehört dem Starter: aktiv, vorherige, probe, abgelehnt; während eines
+                                        Wechsels dazu der Vermerk „Wechsel läuft“ (wechsel, siehe unten).
   ZUSTAND/verlauf.json                  gehört dem Starter: Wechsel und Rücksprünge (die letzten 50).
   ZUSTAND/wartend, zurueck, stabil      schreibt der Einstellungs-Dienst (versionierter Code), der Starter liest sie:
                                         wartend = Version, die beim nächsten Start aktiv werden soll;
                                         zurueck = „zur vorherigen Version zurück“ ist vorgemerkt;
                                         stabil  = Version, die die Regel des sicheren Starts erfüllt hat.
+  ZUSTAND/extern                       schreibt install.sh: die Version, auf die er 'aktuell' von Hand setzt.
   Der versionierte Code schreibt nie zustand.json oder verlauf.json; er liest sie nur (unbekannte Felder übergehen).
 
 Aufrufe:
@@ -27,8 +29,13 @@ Aufrufe:
   sitzung  vor jedem Start der Sitzung (ExecStartPre=+): zählt die Starts einer neuen Version (Probe). Ist sie nach
            2 Starts nicht stabil: zurück zur vorherigen, Einstellungs-Dienst neu starten, Eintrag im Verlauf.
 
-Die Entscheidungen sind reine Funktionen (boot_schritt, sitzung_schritt, aufzuraeumen, aus_eingang) mit Unit-Tests. Der Starter
-hält die Sitzung nie auf: Fehler stehen im Journal, der Rückgabewert ist immer 0.
+Wechsel: Bevor ein Lauf 'aktuell' umsetzt, speichert er die Entscheidung mit dem Vermerk „Wechsel läuft“ (von, nach,
+Verlaufseinträge) in zustand.json. Fällt danach der Strom aus, schließt der nächste Lauf den Wechsel ab oder holt
+ihn nach (abschluss_schritt); er muss nicht raten. Eine Installation von Hand erkennt er an der Marke 'extern'.
+
+Die Entscheidungen sind reine Funktionen (boot_schritt, sitzung_schritt, abschluss_schritt, von_hand, aufzuraeumen,
+aus_eingang) mit Unit-Tests. Der Starter hält die Sitzung nie auf: Fehler stehen im Journal, der Rückgabewert ist
+immer 0.
 """
 import datetime
 import json
@@ -47,6 +54,8 @@ MAX_STARTS = 2          # so viele Starts bekommt eine neue Version, um stabil z
 MAX_VERLAUF = 50
 MAX_ABGELEHNT = 10
 _VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[a-z0-9]{1,24}(?:\.[a-z0-9]{1,24}){0,3})?")
+_ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
+VERLAUF_ARTEN = ("wechsel", "zurueck", "verworfen", "ruecksprung", "ruecksprung_unmoeglich")
 
 
 def gueltige_version(v):
@@ -90,14 +99,81 @@ def pruefe_zustand(d):
     return z
 
 
+def pruefe_vermerk(w):
+    """Geprüfter Vermerk „Wechsel läuft“ aus zustand.json oder None (ungültig). Form:
+    {"von": Version oder None (Verweis fehlte), "nach": Version, "lauf": "boot" | "sitzung", "zeit": UTC,
+     "eintraege": [{"art", "von"?, "nach"?, "version"?, "starts"?}]} – die Einträge für verlauf.json."""
+    if not isinstance(w, dict) or any(k not in w for k in ("von", "nach", "lauf", "zeit", "eintraege")):
+        return None
+    if (not gueltige_version(w["nach"]) or not (w["von"] is None or gueltige_version(w["von"]))
+            or w["lauf"] not in ("boot", "sitzung") or not isinstance(w["zeit"], str)
+            or _ZEIT.fullmatch(w["zeit"]) is None or not isinstance(w["eintraege"], list)
+            or len(w["eintraege"]) > 4):
+        return None
+    eintraege = []
+    for e in w["eintraege"]:
+        if not isinstance(e, dict) or e.get("art") not in VERLAUF_ARTEN:
+            return None
+        neu = {"art": e["art"]}
+        for k in ("von", "nach", "version"):
+            if k in e:
+                if not gueltige_version(e[k]):
+                    return None
+                neu[k] = e[k]
+        if "starts" in e:
+            if type(e["starts"]) is not int or not 0 <= e["starts"] <= 100:
+                return None
+            neu["starts"] = e["starts"]
+        eintraege.append(neu)
+    return {"von": w["von"], "nach": w["nach"], "lauf": w["lauf"], "zeit": w["zeit"], "eintraege": eintraege}
+
+
 def _ablehnen(z, version):
     if version and version not in z["abgelehnt"]:
         z["abgelehnt"] = (z["abgelehnt"] + [version])[-MAX_ABGELEHNT:]
 
 
-def _abgleich(z, ist, vorhanden, wartend):
-    """Zeigt 'aktuell' woandershin, als zustand.json sagt, gilt der Verweis. Das passiert nach install.sh/deploy.sh
-    und wenn der Strom zwischen Umsetzen und Speichern ausfiel; dann steht die Version noch in 'wartend'."""
+def abschluss_schritt(vermerk, ist, vorhanden, extern=None):
+    """Ein Lauf wurde zwischen dem Vermerk „Wechsel läuft“ und seinem Abschluss unterbrochen (rein). zustand.json
+    enthält die Entscheidung schon; offen sind höchstens der Verweis, die Marken und der Verlauf.
+    ist: Version hinter 'aktuell' oder None; extern: Version aus der Marke 'extern' oder None.
+    Ergebnis: (was, Meldung). was = 'fertig' (Verweis steht schon), 'nachholen' (Verweis zeigt noch auf die alte
+    Version oder fehlt: jetzt umsetzen) oder 'verwerfen' (install.sh oder jemand anderes hat 'aktuell' inzwischen
+    gesetzt, oder die Version fehlt; dann gilt der Verweis)."""
+    von, nach = vermerk["von"], vermerk["nach"]
+    text = "Wechsel %s -> %s war unterbrochen" % (von or "(kein Verweis)", nach)
+    if ist == nach:
+        return "fertig", text + " – abgeschlossen"
+    if extern is not None and extern == ist:
+        return "verwerfen", text + " – verworfen: danach wurde %s von Hand installiert" % ist
+    if ist in (von, None) and nach in vorhanden:
+        return "nachholen", text + " – nachgeholt"
+    return "verwerfen", text + " – verworfen: 'aktuell' zeigt auf %s" % (ist or "nichts")
+
+
+def von_hand(zustand, ist, extern):
+    """install.sh hat 'aktuell' von Hand gesetzt und dazu die Marke 'extern' mit dieser Version geschrieben (rein).
+    Passt sie zum Verweis, gilt er: Die bisher aktive Version wird die vorherige (wie beim Wechsel: War sie noch in
+    Probe, bleibt die vorherige die letzte bewährte), eine Probe endet. Passt sie nicht (alte Marke, oder install.sh
+    ist noch nicht fertig), ändert sich nichts. Ergebnis: (neuer Zustand, Meldungen)."""
+    z = _kopie(zustand)
+    if extern is None or extern != ist:
+        return z, ["Marke 'extern' (%s) passt nicht zu 'aktuell' (%s) – übergangen"
+                   % (extern or "ungültig", ist or "fehlt")]
+    if z["aktiv"] == ist:
+        return z, ["Version %s von Hand neu installiert (install.sh)" % ist]
+    if z["aktiv"] and not (z["probe"] and z["vorherige"]):
+        z["vorherige"] = z["aktiv"]
+    if z["vorherige"] == ist:
+        z["vorherige"] = None
+    z["aktiv"], z["probe"] = ist, None
+    return z, ["Version %s von Hand installiert (install.sh), vorherige: %s" % (ist, z["vorherige"] or "keine")]
+
+
+def _abgleich(z, ist, vorhanden):
+    """Zeigt 'aktuell' woandershin, als zustand.json sagt, gilt der Verweis. Einen eigenen, unterbrochenen Wechsel
+    erkennt der Starter am Vermerk (abschluss_schritt), install.sh an der Marke 'extern' (von_hand). Was dann noch
+    abweicht, hat jemand anderes gesetzt: Es gilt nur der Verweis, sonst nimmt der Starter nichts an."""
     meldungen = []
     if ist is None:
         # Ohne Verweis startet nichts. Lieber die bekannte, sonst die höchste benutzbare Version als gar keine.
@@ -108,21 +184,12 @@ def _abgleich(z, ist, vorhanden, wartend):
         meldungen.append("Verweis 'aktuell' fehlt oder ist ungültig, keine benutzbare Version vorhanden")
         return None, meldungen
     if z["aktiv"] != ist:
-        if wartend == ist and z["aktiv"]:
-            # Wechsel war schon umgesetzt, aber nicht gespeichert: jetzt nachholen (mit Probe). Wie beim Wechsel
-            # selbst: war die bisherige noch in Probe, bleibt die vorherige die letzte bewährte.
-            if not (z["probe"] and z["vorherige"]):
-                z["vorherige"] = z["aktiv"]
-            z["aktiv"] = ist
-            z["probe"] = {"version": ist, "starts": 0}
-            meldungen.append("Wechsel auf %s nachgetragen" % ist)
-        else:
-            z["aktiv"] = ist
-            if z["probe"] and z["probe"]["version"] != ist:
-                z["probe"] = None
-            if z["vorherige"] == ist:
-                z["vorherige"] = None
-            meldungen.append("Version %s von außen gesetzt (install.sh/deploy.sh)" % ist)
+        z["aktiv"] = ist
+        if z["probe"] and z["probe"]["version"] != ist:
+            z["probe"] = None
+        if z["vorherige"] == ist:
+            z["vorherige"] = None
+        meldungen.append("Version %s von außen gesetzt (ohne Marke 'extern')" % ist)
     return None, meldungen
 
 
@@ -142,7 +209,7 @@ def boot_schritt(zustand, ist, vorhanden, wartend, zurueck, stabil=None):
     eintraege = []
     if z["probe"] and stabil == z["probe"]["version"]:
         z["probe"] = None                               # in der letzten Sitzung stabil geworden
-    reparatur, meldungen = _abgleich(z, ist, vorhanden, wartend)
+    reparatur, meldungen = _abgleich(z, ist, vorhanden)
     if reparatur:
         z["aktiv"] = reparatur
         if z["vorherige"] == reparatur:
@@ -368,7 +435,7 @@ def eingang_uebernehmen(basis, wartend, uid=0):
 
 
 def lies_version(pfad):
-    """Inhalt von ZUSTAND/wartend oder ZUSTAND/stabil: gültige Version oder None."""
+    """Inhalt einer Marke (wartend, stabil, sauber, extern): gültige Version oder None."""
     text = _lies(pfad, 256)
     if text is None:
         return None
@@ -377,16 +444,30 @@ def lies_version(pfad):
 
 
 def lies_zustand(ordner):
+    """(geprüfter Zustand, geprüfter Vermerk „Wechsel läuft“ oder None, Meldungen)."""
     text = _lies(os.path.join(ordner, "zustand.json"))
     if text is None:
-        return leer(), []
+        return leer(), None, []
     try:
-        return pruefe_zustand(json.loads(text)), []
+        d = json.loads(text)
     except ValueError:
-        return leer(), ["zustand.json ist kein gültiges JSON – neu angelegt"]
+        return leer(), None, ["zustand.json ist kein gültiges JSON – neu angelegt"]
+    if not isinstance(d, dict) or "wechsel" not in d:
+        return pruefe_zustand(d), None, []
+    vermerk = pruefe_vermerk(d["wechsel"])
+    return pruefe_zustand(d), vermerk, [] if vermerk else ["Vermerk „Wechsel läuft“ ist ungültig – übergangen"]
 
 
-def verlauf_anhaengen(ordner, eintraege, jetzt):
+def speichere_zustand(ordner, zustand, vermerk=None):
+    d = dict(zustand)
+    if vermerk:
+        d["wechsel"] = vermerk
+    _schreibe(os.path.join(ordner, "zustand.json"), json.dumps(d, ensure_ascii=False, indent=1) + "\n")
+
+
+def verlauf_anhaengen(ordner, eintraege, zeit):
+    """Einträge mit Zeit (UTC) an verlauf.json anhängen. Stehen genau diese Einträge schon am Ende (ein Lauf wurde
+    nach dem Anhängen unterbrochen und wird jetzt abgeschlossen), bleibt die Datei, wie sie ist."""
     if not eintraege:
         return
     text = _lies(os.path.join(ordner, "verlauf.json"))
@@ -396,10 +477,22 @@ def verlauf_anhaengen(ordner, eintraege, jetzt):
         alt = []
     if not isinstance(alt, list):
         alt = []
-    zeit = jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
     neu = [dict(e, zeit=zeit, quelle="starter") for e in eintraege]
+    if alt[-len(neu):] == neu:
+        return
     _schreibe(os.path.join(ordner, "verlauf.json"),
               json.dumps((alt + neu)[-MAX_VERLAUF:], ensure_ascii=False, indent=1) + "\n")
+
+
+def _wechsel_beenden(ordner, zustand, vermerk):
+    """Was nach dem Umsetzen von 'aktuell' noch fehlt: die gelesenen Marken eines Gerätestarts weg, die Einträge in
+    den Verlauf. Darf mehrmals laufen (Abschluss nach einer Unterbrechung)."""
+    if vermerk["lauf"] == "boot":
+        if zustand["probe"] and zustand["probe"]["starts"] == 0:
+            _weg(os.path.join(ordner, "stabil"))      # eine alte Marke darf die neue Probe nicht bestehen
+        _weg(os.path.join(ordner, "wartend"))
+        _weg(os.path.join(ordner, "zurueck"))
+    verlauf_anhaengen(ordner, vermerk["eintraege"], vermerk["zeit"])
 
 
 def _systemctl(args):
@@ -408,12 +501,24 @@ def _systemctl(args):
 
 
 def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_systemctl, log=None):
-    """Ein Lauf (boot oder sitzung) mit Dateien. Gibt die Meldungen zurück; Ausnahmen gehen an den Aufrufer."""
+    """Ein Lauf (boot oder sitzung) mit Dateien. Gibt die Meldungen zurück; Ausnahmen gehen an den Aufrufer.
+
+    Reihenfolge, damit ein Stromausfall an jeder Stelle nichts verliert: einen unterbrochenen Wechsel abschließen,
+    eine Installation von Hand übernehmen, entscheiden. Soll 'aktuell' umgesetzt werden: erst die Entscheidung mit
+    dem Vermerk „Wechsel läuft“ speichern, dann den Verweis setzen, Marken löschen und den Verlauf schreiben, zuletzt
+    den Vermerk entfernen. Gelesene Marken verschwinden erst, wenn der Zustand gespeichert ist."""
+    if modus not in ("boot", "sitzung"):
+        raise ValueError("unbekannter Aufruf: %r" % (modus,))
     log = log if log is not None else []
-    jetzt = jetzt or datetime.datetime.now(datetime.timezone.utc)
+    zeit = (jetzt or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
     os.makedirs(ordner, mode=0o755, exist_ok=True)
-    zustand, meldungen = lies_zustand(ordner)
+
+    def datei(name):
+        return os.path.join(ordner, name)
+
+    zustand, vermerk, meldungen = lies_zustand(ordner)
     log.extend(meldungen)
+    schreiben = vermerk is not None or bool(meldungen) or not os.path.exists(datei("zustand.json"))
     if modus == "boot":
         try:
             log.extend(eingang_uebernehmen(basis, lies_version(os.path.join(ordner, "wartend")), uid))
@@ -421,33 +526,56 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
             log.append("eingang/: %s" % e)
     ist = ist_version(basis)
     vorhanden, namen = versionen_auf_platte(basis, uid)
+    if modus == "boot" and ist is not None and not os.path.lexists(os.path.join(basis, "versionen", ist)):
+        # Verweis ins Leere: jede Unit scheitert an ihrem Arbeitsordner, auch der Starter vor der Sitzung. Wie
+        # ein fehlender Verweis behandeln (reparieren). Ein vorhandener, aber unsicherer Ordner bleibt, wie er ist.
+        log.append("Verweis 'aktuell' zeigt auf versionen/%s, den es nicht gibt" % ist)
+        ist = None
+    extern_da = os.path.lexists(datei("extern"))
+    extern = lies_version(datei("extern")) if extern_da else None
+    dienst_neu = False
+
+    if vermerk:
+        was, meldung = abschluss_schritt(vermerk, ist, vorhanden, extern)
+        log.append(meldung)
+        if was == "nachholen":
+            setze_aktuell(basis, vermerk["nach"])
+            ist = vermerk["nach"]
+            log.append("'aktuell' zeigt jetzt auf %s" % ist)
+        if was != "verwerfen":
+            _wechsel_beenden(ordner, zustand, vermerk)
+            dienst_neu = modus == "sitzung"         # läuft womöglich noch aus der verlassenen Version
+    z = zustand
+    if extern_da:
+        z, meldungen = von_hand(z, ist, extern)
+        log.extend(meldungen)
+
     if modus == "boot":
-        if ist is not None and not os.path.lexists(os.path.join(basis, "versionen", ist)):
-            # Verweis ins Leere: jede Unit scheitert an ihrem Arbeitsordner, auch der Starter vor der Sitzung. Wie
-            # ein fehlender Verweis behandeln (reparieren). Ein vorhandener, aber unsicherer Ordner bleibt, wie er ist.
-            log.append("Verweis 'aktuell' zeigt auf versionen/%s, den es nicht gibt" % ist)
-            ist = None
-        wartend = lies_version(os.path.join(ordner, "wartend"))
-        zurueck = os.path.lexists(os.path.join(ordner, "zurueck"))
-        stabil = lies_version(os.path.join(ordner, "stabil"))
-        neu, ziel, eintraege, meldungen = boot_schritt(zustand, ist, vorhanden, wartend, zurueck, stabil)
-    elif modus == "sitzung":
-        stabil = lies_version(os.path.join(ordner, "stabil"))
-        neu, ziel, eintraege, meldungen = sitzung_schritt(zustand, ist, vorhanden, stabil)
+        wartend = lies_version(datei("wartend"))
+        zurueck = os.path.lexists(datei("zurueck"))
+        stabil = lies_version(datei("stabil"))
+        neu, ziel, eintraege, meldungen = boot_schritt(z, ist, vorhanden, wartend, zurueck, stabil)
     else:
-        raise ValueError("unbekannter Aufruf: %r" % (modus,))
+        stabil = lies_version(datei("stabil"))
+        neu, ziel, eintraege, meldungen = sitzung_schritt(z, ist, vorhanden, stabil)
     log.extend(meldungen)
     if ziel:
-        setze_aktuell(basis, ziel)
+        wechsel = {"von": ist, "nach": ziel, "lauf": modus, "zeit": zeit, "eintraege": eintraege}
+        speichere_zustand(ordner, neu, wechsel)        # erst die Entscheidung …
+        setze_aktuell(basis, ziel)                      # … dann der Verweis
         log.append("'aktuell' zeigt jetzt auf %s" % ziel)
-    if neu != zustand or not os.path.exists(os.path.join(ordner, "zustand.json")):
-        _schreibe(os.path.join(ordner, "zustand.json"), json.dumps(neu, ensure_ascii=False, indent=1) + "\n")
+        _wechsel_beenden(ordner, neu, wechsel)
+        speichere_zustand(ordner, neu)                  # Wechsel abgeschlossen: Vermerk weg
+    else:
+        if schreiben or neu != zustand:
+            speichere_zustand(ordner, neu)
+        verlauf_anhaengen(ordner, eintraege, zeit)
     if modus == "boot":
-        if neu["probe"] and neu["probe"]["starts"] == 0 and ziel:
-            _weg(os.path.join(ordner, "stabil"))      # eine alte Marke darf die neue Probe nicht bestehen
-        _weg(os.path.join(ordner, "wartend"))
-        _weg(os.path.join(ordner, "zurueck"))
-    verlauf_anhaengen(ordner, eintraege, jetzt)
+        _weg(datei("wartend"))
+        _weg(datei("zurueck"))
+    if extern_da and (modus == "boot" or extern == ist):
+        # Beim Gerätestart ist eine Marke, die nicht passt, alt; vor der Sitzung kann install.sh noch laufen.
+        _weg(datei("extern"))
     if modus == "boot":
         aktiv = ist_version(basis)
         if aktiv not in vorhanden:                      # nur aufräumen, wenn 'aktuell' sicher auf etwas zeigt
@@ -456,7 +584,7 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
         for n in aufzuraeumen(namen, aktiv, neu["vorherige"]):
             _wegraeumen(os.path.join(basis, "versionen", n))
             log.append("weggeräumt: versionen/%s" % n)
-    if modus == "sitzung" and ziel:
+    if modus == "sitzung" and (ziel or dienst_neu):
         # Nicht blockierend: der Starter läuft selbst als Teil eines Startauftrags.
         rc = systemctl(["--no-block", "restart", EINSTELLUNGS_DIENST])
         log.append("Einstellungs-Dienst neu gestartet (rc %s)" % rc)

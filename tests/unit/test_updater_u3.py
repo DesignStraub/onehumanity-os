@@ -79,7 +79,14 @@ class Installation(unittest.TestCase):
         self.assertIn('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"', t)
         # Vorgemerktes für den Starter fällt weg, bevor der Verweis umgesetzt wird
         marken = t.index("rm -f /var/lib/onehumanity-os/update/wartend /var/lib/onehumanity-os/update/zurueck")
-        self.assertLess(marken, t.index('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"'))
+        verweis = t.index('mv -T "$LIB/.aktuell-$$" "$LIB/aktuell"')
+        self.assertLess(marken, verweis)
+        # Marke 'extern' mit der installierten Version, atomar und vor dem Verweis: Der Starter sieht ihn nie ohne sie
+        self.assertIn("printf '%s\\n' \"$VERSION\" > \"/var/lib/onehumanity-os/update/.extern-$$\"", t)
+        extern = t.index('mv -f "/var/lib/onehumanity-os/update/.extern-$$" /var/lib/onehumanity-os/update/extern')
+        self.assertLess(extern, verweis)
+        self.assertLess(t.index("install -d -o root -g root -m 0755 /var/lib/onehumanity-os "
+                                "/var/lib/onehumanity-os/update"), extern)
         self.assertIn('install -o root -g root -m 0644 "$SRC/starter/starter.py" "$LIB/starter.py"', t)
         self.assertIn("onehumanity-os-starter.service", re.search(r"systemctl enable seatd[^\n]*", t).group(0))
         self.assertNotIn('cp -r "$SRC/onehumanity_os" "$SRC/shell" "$LIB/"', t)

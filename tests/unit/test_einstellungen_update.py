@@ -49,6 +49,7 @@ class Update(unittest.TestCase):
         self.assertEqual(D._VERSION.pattern, S._VERSION.pattern)
         self.assertEqual(set(D.VERLAUF_ARTEN), {"wechsel", "zurueck", "verworfen", "ruecksprung",
                                                 "ruecksprung_unmoeglich"})
+        self.assertEqual(D.VERLAUF_ARTEN, S.VERLAUF_ARTEN)
 
     def test_aktiv(self):
         self.assertEqual(self.u.aktiv(), "0.1.0")
