@@ -156,6 +156,7 @@ def stabil_melden(einstellungen, version, versuche=6, pause=5.0):
 def main():
     logging.basicConfig(level=logging.INFO, format="%(name)s %(levelname)s: %(message)s", stream=sys.stderr)
     meine_version = eigene_version()        # Updater U3: gleich beim Start, bevor sich 'aktuell' ändern kann
+    meine_ordner = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))   # dort liegt CHANGELOG.json (U6b)
     # Eigene Variable: in der tty-Sitzung setzt PAM XDG_RUNTIME_DIR auf /run/user/UID.
     rt = os.environ.get("ONEHUMANITY_RUNTIME_DIR") or os.environ.get("XDG_RUNTIME_DIR")
     if not rt or not os.path.isdir(rt):
@@ -213,6 +214,8 @@ def main():
     einrichtung_token = secrets.token_urlsafe(32)
     # Eigenes Token für die Store-Kachel (A5): installierte Apps, Anfrage, nur server.STORE_BEFEHLE.
     store_token = secrets.token_urlsafe(32)
+    # Eigenes Token für die Inbox (Updater U6b): nur server.INBOX_BEFEHLE.
+    inbox_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -289,6 +292,7 @@ def main():
                     "notizen": lambda: seite("/notizen", notizen_token),
                     "rechner": lambda: seite("/rechner", rechner_token),
                     "store": lambda: seite("/store", store_token),
+                    "inbox": lambda: seite("/inbox", inbox_token),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
@@ -376,12 +380,22 @@ def main():
     from . import apt_bedingung
     from .neustart import Neustart, testbasis as neustart_testbasis
     from .osupdate import ZUSTAND_DATEI, OsUpdate
+    neustart = Neustart(neustart_testbasis(os.environ))                        # U6a: Neustart nötig/empfohlen
     osupdate = OsUpdate(gh, einstellungen, zustand_pfad=os.path.join(state_dir, ZUSTAND_DATEI),
-                        neustart=Neustart(neustart_testbasis(os.environ)),     # U6a: Neustart nötig/empfohlen
+                        neustart=neustart,
                         profil=os.environ.get("ONEHUMANITY_PROFIL", "user"),
                         darf_laden=lambda: apt_bedingung.darf_laden(einstellungen.geraete.wert()["akku"],
                                                                     einstellungen.geraete.gehaeuse))
     osupdate.waechter_starten()                # erste Prüfung nach 5 min, dann alle 6 h
+    # Updater U6b: Inbox – neue OS-Version (mit Changelog aus dem eigenen Versionsordner), Debian-Punkt-Update,
+    # „Neustart empfohlen“; die Leiste zeigt ihr Symbol mit Punkt, solange etwas ungelesen ist
+    from .inbox import ZUSTAND_DATEI as INBOX_DATEI, Inbox
+    inbox = Inbox(os.path.join(state_dir, INBOX_DATEI), os_version=meine_version,
+                  changelog_pfad=os.path.join(meine_ordner, "CHANGELOG.json") if meine_version else None,
+                  neustart=neustart, bei_aenderung=core.notify)
+    inbox.beim_start()
+    core.extra_state["inbox"] = inbox.ungelesen
+    inbox.waechter_starten()
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache
@@ -416,13 +430,14 @@ def main():
         core.einrichtung_beginnen()
         log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen, sperre, einrichtung, store, osupdate=osupdate)
+                              notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,
-                           "einrichtung": einrichtung_token, "store": store_token}, api, shell_dir)
+                           "einrichtung": einrichtung_token, "store": store_token, "inbox": inbox_token}, api,
+                    shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):
         threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -1,0 +1,21 @@
+/* Inbox (Updater U6b): eine ruhige Liste von Karten, wie die Gruppen der Einstellungen. */
+body { overflow-y: auto; }
+#inbox { max-width: 640px; margin: 0 auto; padding: 28px 20px 40px; }
+.kopf { margin-bottom: 18px; }
+.kopf h1 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; }
+.kopf .unter { color: var(--dim); margin-top: 4px; }
+.nachrichten { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.karte { background: var(--flaeche); border-radius: var(--r); padding: 14px 16px; }
+.karte .zeile { display: flex; align-items: baseline; gap: 10px; }
+.karte .titel { font-size: 14px; font-weight: 600; flex: 1; min-width: 0; }
+.karte.neu .titel::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--fg); margin-right: 8px; vertical-align: 1px; }
+.karte.wichtig .titel::before { background: var(--warn); }
+.karte .zeit { color: var(--leise); font-size: 12px; white-space: nowrap; }
+.karte p, .karte ul.punkte { color: var(--dim); margin-top: 6px; }
+.karte ul.punkte { padding-left: 18px; }
+.karte ul.punkte li + li { margin-top: 3px; }
+.karte .details { white-space: pre-line; }
+.karte .aktionen { display: flex; gap: 8px; margin-top: 12px; }
+.leer { color: var(--leise); text-align: center; padding: 28px 0; }
+.fehler { color: var(--gefahr); margin-bottom: 12px; }

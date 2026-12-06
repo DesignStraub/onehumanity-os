@@ -29,10 +29,12 @@ EINSTELLUNGEN_URL = "einstellungen:"   # interne Kennung der Einstellungs-Kachel
 # System-Kacheln: Seite vom Daemon, eigenes Token, nicht in der Web-cgroup
 # Mitgelieferte Apps (G): Notizen (offline, ~/Dateien/Notizen) und Rechner – ebenfalls Seiten des Daemons.
 # App-Store (A5): Store-Kachel, spricht nur mit dem Daemon (nur der Daemon spricht mit GitHub).
+# Inbox (Updater U6b): Nachrichten des Systems.
 SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen": EINSTELLUNGEN_URL,
-                "notizen": "notizen:", "rechner": "rechner:", "store": "store:"}
+                "notizen": "notizen:", "rechner": "rechner:", "store": "store:",
+                "inbox": "inbox:"}
 SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen",
-                "notizen": "Notizen", "rechner": "Rechner", "store": "App-Store"}
+                "notizen": "Notizen", "rechner": "Rechner", "store": "App-Store", "inbox": "Inbox"}
 DIRECTIONS = ("next", "prev", "other-output")
 SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
 ANS_ENDE = 10 ** 6              # Position "hinten anhängen" (wird von _ordnen auf n-1 gezogen)

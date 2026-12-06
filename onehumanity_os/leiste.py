@@ -22,7 +22,7 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 ELEMENTE = [("suche", "Suche und Adresse"), ("desktops", "Desktops"), ("layouts", "Aufteilungen"),
             ("anpassen", "Aufteilung anpassen"), ("favoriten", "Favoriten"), ("netz", "Netzwerk"),
             ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
-            ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
+            ("inbox", "Inbox"), ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
@@ -31,7 +31,7 @@ FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), 
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
 STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "anpassen": "links",
                  "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts", "akku": "rechts",
-                 "uhr": "rechts", "einstellungen": "rechts", "energie": "rechts"}
+                 "uhr": "rechts", "inbox": "rechts", "einstellungen": "rechts", "energie": "rechts"}
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
             "prozent": True}

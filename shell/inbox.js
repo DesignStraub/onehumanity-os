@@ -1,0 +1,123 @@
+"use strict";
+// Inbox (Updater U6b): Nachrichten des Systems. Eigenes Token (Rolle "inbox"): nur inbox.liste, inbox.gelesen,
+// inbox.entfernen, energie.neustart und einstellungen.oeffnen. Nachrichten schreibt nur der Daemon.
+// Alles mit textContent, nie als HTML.
+(function () {
+  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  history.replaceState(null, "", "/inbox");
+  const $ = (id) => document.getElementById(id);
+  const T = (k, w) => window.Texte.t(k, w);
+
+  window.Texte.dazu({
+    "inbox.titel": "Inbox", "inbox.unter": "Nachrichten des Systems", "inbox.leer": "Keine Nachrichten",
+    "inbox.os": "Neu in Version {v}", "inbox.os_ohne": "Version {v} ist jetzt aktiv.",
+    "inbox.debian": "Debian {v}",
+    "inbox.debian_text": "Debian wurde von {von} auf {v} aktualisiert: Fehlerbehebungen und Sicherheitsupdates.",
+    "inbox.neustart": "Neustart empfohlen",
+    "inbox.neustart1": "Ein Sicherheitsupdate wartet seit {d} Tagen. Es wirkt erst nach einem Neustart.",
+    "inbox.neustart_n": "{n} Sicherheitsupdates warten seit {d} Tagen. Sie wirken erst nach einem Neustart.",
+    "inbox.jetzt": "Jetzt neu starten", "inbox.wirklich": "Wirklich neu starten?",
+    "inbox.updates": "Updates", "inbox.entfernen": "Entfernen", "inbox.fehler": "Inbox nicht erreichbar: {m}",
+  }, {
+    "inbox.titel": "Inbox", "inbox.unter": "Messages from the system", "inbox.leer": "No messages",
+    "inbox.os": "New in version {v}", "inbox.os_ohne": "Version {v} is now active.",
+    "inbox.debian": "Debian {v}",
+    "inbox.debian_text": "Debian was updated from {von} to {v}: bug fixes and security updates.",
+    "inbox.neustart": "Restart recommended",
+    "inbox.neustart1": "A security update has been waiting for {d} days. It takes effect after a restart.",
+    "inbox.neustart_n": "{n} security updates have been waiting for {d} days. They take effect after a restart.",
+    "inbox.jetzt": "Restart now", "inbox.wirklich": "Really restart?",
+    "inbox.updates": "Updates", "inbox.entfernen": "Remove", "inbox.fehler": "Inbox not reachable: {m}",
+  });
+  window.Texte.anwenden(document);
+
+  function el(tag, props, kinder) {
+    const e = document.createElement(tag);
+    Object.assign(e, props || {});
+    (kinder || []).forEach((k) => e.appendChild(typeof k === "string" ? document.createTextNode(k) : k));
+    return e;
+  }
+  async function befehl(name, args) {
+    const r = await fetch("/api/befehle/" + name, { method: "POST", cache: "no-store",
+      headers: { "X-OneHumanity-Token": token, "Content-Type": "application/json" }, body: JSON.stringify(args || {}) });
+    let d = null;
+    try { d = await r.json(); } catch (e) { /* leer */ }
+    if (!r.ok) throw new Error((d && d.error && d.error.message) || "HTTP " + r.status);
+    return d.ergebnis;
+  }
+  // Knopf mit Rückfrage: erst nach einem zweiten Klick innerhalb von 4 s
+  function zweiSchritte(b, frage, aktion) {
+    let scharf = 0;
+    const text = b.textContent;
+    b.addEventListener("click", () => {
+      if (scharf) {
+        clearTimeout(scharf);
+        scharf = 0;
+        b.textContent = text;
+        b.classList.remove("bestaetigen");
+        aktion();
+        return;
+      }
+      b.textContent = T(frage);
+      b.classList.add("bestaetigen");
+      scharf = setTimeout(() => { scharf = 0; b.textContent = text; b.classList.remove("bestaetigen"); }, 4000);
+    });
+  }
+  function datum(sek) {
+    return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
+  }
+  function fehler(e) {
+    $("fehler").textContent = e ? T("inbox.fehler", { m: e.message || String(e) }) : "";
+    $("fehler").hidden = !e;
+  }
+
+  function karte(n) {
+    const titel = n.art === "os" ? T("inbox.os", { v: n.version }) : n.art === "debian" ? T("inbox.debian", { v: n.nach })
+      : T("inbox.neustart");
+    const li = el("li", { className: "karte" + (n.gelesen ? "" : " neu") + (n.art === "neustart" ? " wichtig" : "") }, [
+      el("div", { className: "zeile" }, [el("span", { className: "titel" }, [titel]), el("span", { className: "zeit" }, [datum(n.zeit)])]),
+    ]);
+    const aktionen = el("div", { className: "aktionen" });
+    if (n.art === "os") {
+      if ((n.punkte || []).length) li.appendChild(el("ul", { className: "punkte" }, n.punkte.map((p) => el("li", {}, [p]))));
+      else li.appendChild(el("p", {}, [T("inbox.os_ohne", { v: n.version })]));
+      if (n.details) li.appendChild(el("p", { className: "details" }, [n.details]));
+    } else if (n.art === "debian") {
+      li.appendChild(el("p", {}, [T("inbox.debian_text", { von: n.von, v: n.nach })]));
+    } else if (n.art === "neustart") {
+      const tage = Math.max(0, Math.floor((Date.now() / 1000 - n.zeit) / 86400));
+      li.appendChild(el("p", {}, [n.sicherheit === 1 ? T("inbox.neustart1", { d: tage }) : T("inbox.neustart_n", { n: n.sicherheit, d: tage })]));
+      const neu = el("button", { type: "button", className: "klein haupt" }, [T("inbox.jetzt")]);
+      zweiSchritte(neu, "inbox.wirklich", () => befehl("energie.neustart").catch(fehler));
+      const mehr = el("button", { type: "button", className: "klein" }, [T("inbox.updates")]);
+      mehr.addEventListener("click", () => befehl("einstellungen.oeffnen", { bereich: "updates" }).catch(fehler));
+      aktionen.append(neu, mehr);
+    }
+    if (n.art !== "neustart") {
+      const weg = el("button", { type: "button", className: "klein leer" }, [T("inbox.entfernen")]);
+      weg.addEventListener("click", () => befehl("inbox.entfernen", { kennung: n.id }).then(zeigen, fehler));
+      aktionen.appendChild(weg);
+    }
+    li.appendChild(aktionen);
+    return li;
+  }
+
+  let key = "";
+  function zeigen(stand) {
+    fehler(null);
+    const k = JSON.stringify([stand.nachrichten, window.Texte.sprache()]);
+    if (k !== key) {
+      key = k;
+      $("liste").replaceChildren(...stand.nachrichten.map(karte));
+      $("leer").hidden = stand.nachrichten.length > 0;
+    }
+    // Gezeigt = gelesen; der Punkt bleibt bis zum nächsten Laden sichtbar (die Leiste verliert ihren sofort)
+    if (stand.ungelesen > 0 && !document.hidden) befehl("inbox.gelesen").catch(fehler);
+  }
+  function laden() {
+    return befehl("inbox.liste").then(zeigen, fehler);
+  }
+  laden();
+  setInterval(() => { if (!document.hidden) laden(); }, 10000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
+})();

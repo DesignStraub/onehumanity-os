@@ -54,8 +54,9 @@
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
     "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
-    "system.store": "App-Store",
+    "system.store": "App-Store", "system.inbox": "Inbox",
     "geraet.klick": "Klick: Einstellungen",
+    "leiste.inbox1": "Inbox: 1 neue Nachricht", "leiste.inbox": "Inbox: {n} neue Nachrichten",
     "geraet.wlan": "WLAN verbunden, Empfang {s} von 4",
     "geraet.lan": "LAN verbunden",
     "geraet.lan_ohne": "LAN: Kabel steckt, keine Verbindung",
@@ -110,8 +111,9 @@
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
     "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
-    "system.store": "App Store",
+    "system.store": "App Store", "system.inbox": "Inbox",
     "geraet.klick": "Click: settings",
+    "leiste.inbox1": "Inbox: 1 new message", "leiste.inbox": "Inbox: {n} new messages",
     "geraet.wlan": "Wi-Fi connected, signal {s} of 4",
     "geraet.lan": "Ethernet connected",
     "geraet.lan_ohne": "Ethernet: cable plugged in, not connected",
@@ -139,7 +141,7 @@
   // Element -> ID im Dokument
   const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", anpassen: "anpassen",
     favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku", uhr: "uhr",
-    einstellungen: "einst", energie: "energie" };
+    inbox: "inbox", einstellungen: "einst", energie: "energie" };
   // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
   const STANDARD = { farbe: "#000000", form: "schwebend", datum: true, sekunden: false, animationen: true,
     prozent: true,
@@ -515,6 +517,13 @@
     b.title = text;
     b.setAttribute("aria-label", text);
   }
+  // Inbox (Updater U6b): Symbol nur, solange etwas ungelesen ist (wie Gerätesymbole nur mit Gerät)
+  function renderInbox() {
+    const n = ((state.inbox || {}).ungelesen) | 0;
+    const b = $("inbox");
+    b.hidden = n < 1;
+    if (n > 0) titel(b, n === 1 ? T("leiste.inbox1") : T("leiste.inbox", { n: n }));
+  }
   function renderGeraete() {
     const g = state.geraete || {};
     const k = JSON.stringify([g, leiste.prozent]);
@@ -748,6 +757,7 @@
       renderAnpassen(o);
       fehler = renderFavoriten();
       renderGeraete();
+      renderInbox();
       renderUhr();
       zonenPflegen();
       energieNachfuehren();
@@ -771,6 +781,7 @@
   $("anpassen-abbrechen").addEventListener("click", () => act(() => befehl("aufteilung.abbrechen")));
   $("merken").addEventListener("click", () => act(() => befehl("favorit.hinzufuegen")));
   $("einst").addEventListener("click", () => act(() => befehl("einstellungen.oeffnen")));
+  $("inbox").addEventListener("click", () => act(() => befehl("inbox.oeffnen")));
   // Gerätesymbole: Klick öffnet den passenden Bereich der Einstellungen
   ["netz", "bluetooth", "ton", "akku"].forEach((id) => {
     $(id).addEventListener("click", () => act(() => befehl("einstellungen.oeffnen", { bereich: $(id).dataset.bereich })));

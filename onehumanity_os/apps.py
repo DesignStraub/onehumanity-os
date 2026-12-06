@@ -72,6 +72,9 @@ APPS = [
     {"name": "store", "titel": "App-Store", "art": "store", "farbe": "#5e5ce6", "zeichen": "↓",
      "beschreibung": "Web-Apps aus GitHub finden und installieren",
      "stichwoerter": "app store appstore apps installieren herunterladen github programme erweitern"},
+    {"name": "inbox", "titel": "Inbox", "art": "inbox", "farbe": "#30b0c7", "zeichen": "✉",
+     "beschreibung": "Nachrichten des Systems: Neues, Neustart",
+     "stichwoerter": "inbox nachrichten mitteilungen posteingang neuigkeiten neues changelog was ist neu neustart"},
 ]
 NAMEN = tuple(a["name"] for a in APPS)
 _NACH_NAME = {a["name"]: a for a in APPS}

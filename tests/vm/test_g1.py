@@ -29,7 +29,7 @@ DOCK_Y = H - 52 + 4 + 19        # Mitte der Form "schwebend" (4 px Luft oben, 38
 WEISS = (255, 255, 255)
 GRAU_BG = "#e8e8ed"              # Hintergrund, falls eingestellt Weiß ist (die Leiste wird weiß gefunden)
 # Standard der Leiste ist Schwarz auf schwarzem Grund. Für die Pixelprüfungen färbt der Test sie weiß.
-ELEMENTE = 12
+ELEMENTE = 13                       # seit Updater U6b mit der Inbox (nur sichtbar, solange etwas ungelesen ist)
 
 
 def zeiger(art, x, y):

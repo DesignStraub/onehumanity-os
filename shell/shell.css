@@ -140,6 +140,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 #netz[data-art="keins"] { color: var(--dim); }
 #netz .keins .dim { opacity: .4; }
 #bluetooth .punkt { display: none; fill: currentColor; stroke: none; }
+#inbox { color: var(--fg); }
+#inbox .punkt { fill: var(--akzent-leiste); stroke: var(--leiste, #000); stroke-width: 1.6; }
 #bluetooth[data-verbunden="1"] .punkt { display: inline; }
 #bluetooth[data-an="0"] { color: var(--dim); }
 #bluetooth[data-an="0"] svg { opacity: .55; }

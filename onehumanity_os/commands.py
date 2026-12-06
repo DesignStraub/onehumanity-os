@@ -164,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None):
+          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -349,6 +349,25 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("energie.ausschalten", "Schaltet das Gerät aus.", [], lambda: ein().dienst("energie.ausschalten"))
     reg.register("update.zuruecksetzen", "Merkt die Rückkehr zur vorherigen OS-Version vor; sie wirkt beim nächsten "
                  "Neustart.", [], lambda: ein().dienst("update.zurueck"))
+
+    # Inbox (Updater U6b): Nachrichten des Systems; hinein schreibt nur der Daemon selbst
+    def inb():
+        if inbox is None:
+            raise ApiError(501, "not_available", "Inbox nicht verfügbar")
+        return inbox
+
+    def inbox_oeffnen(ausgabe=None):
+        inb()
+        from . import apps as apps_katalog
+        return apps_katalog.oeffnen(core, "inbox", ausgabe)
+    reg.register("inbox.oeffnen", "Öffnet die Inbox mit den Nachrichten des Systems (oder holt sie nach vorn).",
+                 [ausgabe], inbox_oeffnen)
+    reg.register("inbox.liste", "Zeigt die Nachrichten des Systems, neueste zuerst, und wie viele ungelesen sind.",
+                 [], lambda: inb().liste())
+    reg.register("inbox.gelesen", "Markiert alle Nachrichten als gelesen.", [], lambda: inb().gelesen())
+    reg.register("inbox.entfernen", "Entfernt eine Nachricht; „Neustart empfohlen“ bleibt bis zum Neustart.",
+                 [Param("kennung", "text", "Kennung der Nachricht (aus inbox.liste)", max_len=70)],
+                 lambda kennung: inb().entfernen(kennung))
 
     def osu():
         if osupdate is None:

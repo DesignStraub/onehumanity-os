@@ -23,7 +23,7 @@ class Rein(unittest.TestCase):
                          ("#000000", "schwebend", True, False, True, True))      # Standard: Schwarz
         # Akku, Bluetooth, Ton, Netz rechts neben der Uhr; Anpassen links bei den Aufteilungen
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "einstellungen", "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "einstellungen", "energie"])
         self.assertEqual(L.wirksam({}), L.wirksam(None))
         self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
         for _t, f in L.FARBEN:
@@ -34,7 +34,8 @@ class Rein(unittest.TestCase):
         # suche vor energie (Nachfolger am selben Ort), desktops … hinter suche; rechts der Rest der Reihe nach
         self.assertEqual(L.elemente_als_text(w["elemente"]),
                          "suche:links,desktops:links,layouts:links,anpassen:links,energie:links,uhr:aus,"
-                         "favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,einstellungen:rechts")
+                         "favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,inbox:rechts,"
+                         "einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
 
     def test_neue_elemente_nach_einem_update(self):
@@ -44,11 +45,12 @@ class Rein(unittest.TestCase):
         w = L.wirksam({"elemente": alt})
         self.assertEqual(L.elemente_als_text(w["elemente"]),
                          "suche:links,desktops:links,layouts:links,anpassen:links,favoriten:mitte,netz:rechts,"
-                         "bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,einstellungen:rechts,energie:rechts")
+                         "bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,einstellungen:rechts,"
+                         "energie:rechts")
         # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
         w = L.wirksam({"elemente": [dict(e, ort="links") if e["name"] == "uhr" else e for e in alt]})
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "einstellungen", "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "inbox", "einstellungen", "energie"])
         # Elemente vom Nutzer ausgeblendet: bleiben aus
         w = L.wirksam({"elemente": [{"name": "akku", "ort": "aus"}]})
         self.assertIn({"name": "akku", "ort": "aus"}, w["elemente"])

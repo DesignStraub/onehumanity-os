@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Inbox</title>
+<link rel="stylesheet" href="/basis.css">
+<link rel="stylesheet" href="/inbox.css">
+<script src="/texte.js" defer></script>
+<script src="/inbox.js" defer></script>
+</head>
+<body>
+<!-- Inbox (Updater U6b): Nachrichten des Systems, neueste zuerst. Alles nur als Text (textContent). -->
+<main id="inbox">
+  <header class="kopf">
+    <h1 data-t="inbox.titel">Inbox</h1>
+    <p class="unter" data-t="inbox.unter">Nachrichten des Systems</p>
+  </header>
+  <p id="fehler" class="fehler" hidden></p>
+  <ul id="liste" class="nachrichten"></ul>
+  <p id="leer" class="leer" data-t="inbox.leer" hidden>Keine Nachrichten</p>
+</main>
+</body>
+</html>
