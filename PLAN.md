@@ -374,7 +374,7 @@ Geprüft:
 - Alle Netzsperre-Proben auf die neuen cgroups umgestellt und grün: `test_e2` 64/64 (rohe Sockets aus einer Kachel-cgroup; ein Ziel außerhalb von `web` ergibt Exit 126), `test_a4` 28/28, `test_a2` 70/70, `test_u2`.
 - `make vm-test` komplett grün: 1090 Prüfungen, 0 fehlgeschlagen.
 
-**Noch offen:** Das Profil user (`make vm-test-user`) habe ich mit S2 noch nicht neu gebaut; das hole ich nach, sobald die VM frei ist. Ohne cpu-Regler im Kernel läuft alles weiter, nur ohne Drosseln – das ist nur im Unit-Test geprüft.
+**Noch offen:** Das Profil user (`make vm-test-user`) habe ich mit S2 noch nicht neu gebaut; das hole ich nach, sobald die VM frei ist (erledigt am 6.12. früh, siehe S6). Ohne cpu-Regler im Kernel läuft alles weiter, nur ohne Drosseln – das ist nur im Unit-Test geprüft.
 
 **Stand 6.12. nachts: S3a fertig (Einfrieren), S3b (Ton) wartet auf Frage 5.**
 - **Einfrieren** (`einfrieren.py`, Takt in eigenem Thread): jede Sekunde, solange Stromsparen wirkt, sonst alle 5 s. Eine Web- oder App-Kachel, die seit 30 s nicht sichtbar ist, bekommt `cgroup.freeze = 1`; im Journal steht „tile-… eingefroren (seit N s nicht sichtbar)“. Nicht sichtbar: anderer Desktop, gesperrt, unter der Einrichtung, Bildschirm aus. Leiste, Suche und System-Kacheln liegen in `kern` und frieren nie ein.
@@ -404,7 +404,7 @@ Geprüft:
 **Noch offen:**
 - Der VM-Test „Kachel mit Ton wird nicht eingefroren“ braucht Ton (Frage 5). Bis dahin decken Unit-Tests mit nachgebautem `/proc` die Ausnahme ab.
 - Kamera: ungetestet, die VM hat keine.
-- `make vm-test-user` mit S2 und S3 folgt.
+- `make vm-test-user` mit S2 und S3 folgt (erledigt am 6.12. früh, siehe S6).
 
 `make vm-test` komplett grün mit S2, S3 und den neuen Einrichtungs-Änderungen aus main zusammen: 1155 Prüfungen, 0 fehlgeschlagen.
 
@@ -452,6 +452,21 @@ Geprüft:
   - Keine Warnung zu Profil oder Helligkeit; aufgeräumt.
   - Screenshots: `artifacts/s5-strom-1-akku-gedimmt.png`, `artifacts/s5-strom-2-netzteil-hell.png` (die Leiste zeigt den gespielten Akku mit 60 %).
 - **Nur auf einem echten Laptop testbar:** Profil, Helligkeit und Akku. Die VM hat nichts davon; geprüft ist das nur mit dem falschen Dienst.
+
+**Stand 6.12. früh: S6 fertig – Stromsparen ist komplett, soweit es ohne Ton und ohne Zielgerät geht.**
+- **Doku (989a90f):**
+  - `CLAUDE.md`: Regel zum Stromsparen bei der Architektur, Testschalter nur im Profil dev.
+  - `docs/api.md`: was Stromsparen tut, dazu eine Tabelle aller Testschalter.
+  - `docs/security.md`: Einfrieren und Drosseln sind keine Sicherheitsgrenze.
+  - `docs/packages.md`: kein neues Paket; Ton bräuchte `gstreamer1.0-plugins-good`.
+- **Alle Tests:**
+  - `make test`: 1041 grün (Python 3.9 und 3.12).
+  - `make vm-test` komplett mit S0–S5: 38 Testskripte, 1160 Prüfungen, 0 fehlgeschlagen, kein Traceback im Journal. Davon S0 24, S1 17, S2 27, S3 32, S4 20, S5 16.
+  - `make vm-test-user` (frische VM im Profil user, ohne SSH) mit S2–S5: 0 Fehler, 18/18 in beiden Starts. Der offene Punkt aus S2 und S3 ist damit erledigt.
+- **Bleibt offen:**
+  - **Ton in Kacheln (Frage 5, `gstreamer1.0-plugins-good`):** Erst damit lässt sich in der VM zeigen, dass eine Kachel mit Ton weder einfriert noch gedrosselt wird. Bis dahin prüfen das Unit-Tests mit nachgebautem `/proc`.
+  - **Anzeigen und Ruhebildschirm** (Uhr ohne Sekunden, Intervalle × 2) kommen mit Erweiterung 3. Die Uhr der Leiste zeigt schon heute keine Sekunden.
+  - **Zielgerät (Frage 3):** Hardware-Videodekodierung, Akku, Helligkeit, Energie-Profile und Kamera sind nur in Unit-Tests oder über den Testschalter geprüft.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).
