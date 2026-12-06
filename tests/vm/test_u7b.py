@@ -202,8 +202,9 @@ def ablauf():
     steuer("neu?repo=%s&version=1.0.0&name=U7b%%20Uhr" % UHR_REPO)
     ok1, r1 = installieren(REPO)
     ok2, r2 = installieren(UHR_REPO)
-    check("Ausgangslage: %s und %s mit 1.0.0, Inbox leer" % (RECHNER, UHR), ok1 and ok2
-          and version(RECHNER) == "1.0.0" and version(UHR) == "1.0.0" and inbox().get("nachrichten") == [], (r1, r2))
+    check("Ausgangslage: %s und %s mit 1.0.0, Inbox leer, kein Verlauf der Test-Apps" % (RECHNER, UHR), ok1 and ok2
+          and version(RECHNER) == "1.0.0" and version(UHR) == "1.0.0" and inbox().get("nachrichten") == []
+          and app_eintraege() == [], (r1, r2, app_eintraege()))
     check("Option „automatisch installieren“: Standard aus", (verlauf_apps() or {}).get("automatisch") is False,
           verlauf_apps())
 

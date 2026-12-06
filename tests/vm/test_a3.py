@@ -27,6 +27,7 @@ UNIT = "onehumanity-os-github-test"
 DROPIN_DIR = "/etc/systemd/system/%s.service.d" % SERVICE
 DROPIN = os.path.join(DROPIN_DIR, "a3-github.conf")
 RECHNER = "a3-test-rechner"
+TEST_APPS = ("a3-test-", "u7b-test-")      # Kennungen der Test-Apps (A3–A6, U7b)
 
 
 def steuer(pfad):
@@ -61,6 +62,34 @@ def aufraeumen():
             os.unlink(os.path.join(STATE_DIR, n))
         except FileNotFoundError:
             pass
+    verlauf_ohne_testapps()
+
+
+def verlauf_ohne_testapps():
+    """Seit U7b schreibt jedes App-Update einen Eintrag "app" in den Verlauf (os-update.json). Die Einträge der
+    Test-Apps wieder entfernen, damit Einstellungen › Updates und spätere Tests nur echte Einträge sehen. Nur bei
+    angehaltenem Daemon aufrufen (wie aufraeumen)."""
+    pfad = os.path.join(STATE_DIR, "os-update.json")
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            z = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return
+    v = z.get("verlauf") if isinstance(z, dict) else None
+    if not isinstance(v, list):
+        return
+    rest = [e for e in v if not (isinstance(e, dict) and e.get("art") == "app"
+                                 and str(e.get("name", "")).startswith(TEST_APPS))]
+    if len(rest) == len(v):
+        return
+    z["verlauf"] = rest
+    st = os.stat(STATE_DIR)
+    tmp = pfad + ".test-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(z, f, ensure_ascii=False)
+    os.chown(tmp, st.st_uid, st.st_gid)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, pfad)
 
 
 def befehl(name, *werte):
