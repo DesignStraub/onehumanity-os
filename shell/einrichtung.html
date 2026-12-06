@@ -60,10 +60,10 @@
       <p id="wlan-status" class="status" role="status" aria-live="polite"></p>
     </section>
 
-    <!-- Passwort für den Sperrbildschirm (freiwillig; nur, solange keins gesetzt ist) -->
+    <!-- Passwort für den Sperrbildschirm (nur, solange keins gesetzt ist; freiwillig nur im Profil dev) -->
     <section class="schritt" data-schritt="passwort" hidden>
       <h1 data-t="e.passwort">Gerät schützen</h1>
-      <p class="unter" data-t="e.passwort_text">Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.</p>
+      <p class="unter" id="pw-text" data-t="e.passwort_text">Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.</p>
       <div class="pw-felder">
         <input id="pw1" type="password" maxlength="128" autocomplete="off" spellcheck="false"
                data-t-placeholder="e.pw1" placeholder="Passwort" data-t-label="e.pw1">

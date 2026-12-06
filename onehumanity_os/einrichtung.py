@@ -1,7 +1,8 @@
 """Einrichtung beim ersten Start (Schritt 10): so wenig fragen wie möglich.
 
 Schritte: sprache (dazu Tastatur und Zeitzone auf derselben Seite, beide passend vorgeschlagen), wlan (nur ohne
-Kabel und mit WLAN-Gerät), passwort (nur, solange keins gesetzt ist), fertig. Die Uhrzeit hat keinen eigenen Schritt:
+Kabel und mit WLAN-Gerät), passwort (nur, solange keins gesetzt ist; im Profil user Pflicht, Account-Manager H2),
+fertig. Die Uhrzeit hat keinen eigenen Schritt:
 Die Seite holt sie beim ersten Start und nach jeder WLAN-Verbindung einmal aus dem Netz. Die Darstellung bleibt
 schwarz/weiß (Standard); ändern lässt sie sich in den Einstellungen.
 
@@ -10,7 +11,8 @@ Sperr-Seite ("Vorhang" im Kern). Sie nutzt die Befehle der Einstellungen (sprach
 wlan.verbinden, zeit.synchronisieren, zeitzone.setzen, passwort.setzen) und einen eigenen: einrichtung.abschliessen.
 
 Merker: ~/.local/state/onehumanity-os/einrichtung.json = {"version": 1, "fertig": true} (0600, atomar, kein
-Symlink). Fehlt er oder ist er ungültig, beginnt die Sitzung mit der Einrichtung. Erneut starten lässt sie sich aus
+Symlink). Fehlt er oder ist er ungültig, beginnt die Sitzung mit der Einrichtung – im Profil user auch dann, wenn das
+Gerät kein Passwort hat (etwa eine Installation von vor H2, als es dort noch freiwillig war). Erneut starten lässt sie sich aus
 den Einstellungen (einrichtung.starten); der Merker bleibt dabei stehen.
 
 Kein Netzdienst für Standort oder Zeitzone: Die Zone schlägt die Tastatur vor (de → Europe/Berlin …), der Nutzer
@@ -123,6 +125,17 @@ class Einrichtung:
             os.fsync(f.fileno())
         os.replace(tmp, self.pfad)
 
+    # --- Passwort-Pflicht (Profil user, H2) -------------------------------------------------------------
+    @property
+    def passwort_pflicht(self):
+        return bool(getattr(self.sperre, "pflicht", False))
+
+    @property
+    def noetig(self):
+        """Beginnt die Sitzung mit der Einrichtung? Ohne Merker immer; im Profil user auch ohne Passwort. Ist der
+        Einstellungs-Dienst nicht erreichbar, gilt ein Passwort als gesetzt (die Sitzung beginnt dann gesperrt)."""
+        return not self.fertig or (self.passwort_pflicht and not self.sperre.hat_passwort)
+
     # --- Zustand für die Seite ---------------------------------------------------------------------------
     def lan_verbunden(self):
         return False if self.ohne_lan else bool(self._lan())
@@ -155,12 +168,15 @@ class Einrichtung:
             "zeit": {"zone": zone, "vorschlag": zone_vorschlag(tastatur or tastatur_fuer(sprache), zone, zonen),
                      "abgleich": self._abgleich(), "jetzt": int(time.time())},
             "passwort": passwort,
+            "passwort_pflicht": self.passwort_pflicht,
             "passwort_laenge": [SP.MIN_LAENGE, SP.MAX_LAENGE],
         }
 
     # --- Befehle ---------------------------------------------------------------------------------------
     def abschliessen(self):
-        """Merker schreiben, dann den Desktop zeigen (die Seite beendet der Kern)."""
+        """Merker schreiben, dann den Desktop zeigen (die Seite beendet der Kern). Im Profil user erst mit Passwort."""
+        if self.passwort_pflicht and not self.sperre.hat_passwort:
+            raise ApiError(409, "password_required", "Im Profil user braucht das Gerät ein Passwort")
         try:
             self._schreiben()
         except OSError as e:

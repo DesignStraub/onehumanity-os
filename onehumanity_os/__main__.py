@@ -601,9 +601,10 @@ def main():
     einrichtung = Einrichtung(core, state_dir, einstellungen, sperre, ohne_lan=ohne_lan)
     if einrichtung.fehler:
         log.error("%s", einrichtung.fehler)
-    if not einrichtung.fertig:
+    if einrichtung.noetig:
         core.einrichtung_beginnen()
-        log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
+        log.info("%s: Einrichtung%s", "Erster Start" if not einrichtung.fertig else "Profil user ohne Passwort",
+                 " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
                               sprung=sprung, appupdates=appupdates)

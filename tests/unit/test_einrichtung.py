@@ -612,5 +612,45 @@ class Tor(EinrichtungApi):
         self.assertEqual(api.handle("GET", "/api/einrichtung", {}, None, "einrichtung")[0], 501)
 
 
+class PflichtImProfilUser(EinrichtungApi):
+    """Account-Manager H2: Im Profil user ist das Passwort Pflicht – kein Überspringen, kein Abschließen ohne,
+    kein Entfernen; ein eingerichtetes Gerät ohne Passwort beginnt wieder mit der Einrichtung."""
+
+    def setUp(self):
+        EinrichtungApi.setUp(self)
+        self.sperre.pflicht = True
+
+    def test_zustand_nennt_die_pflicht(self):
+        z = self.req("GET", "/api/einrichtung", EINR)[1]
+        self.assertEqual((z["passwort"], z["passwort_pflicht"], z["schritte"][-2]), (False, True, "passwort"))
+
+    def test_abschliessen_erst_mit_passwort(self):
+        st, out = self.befehl("einrichtung.abschliessen")
+        self.assertEqual((st, out["error"]["code"]), (409, "password_required"))
+        self.assertTrue(self.core.einrichtung)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "einrichtung.json")))
+        self.assertEqual(self.befehl("passwort.setzen", neu="geheim1")[0], 200)
+        self.assertEqual(self.befehl("einrichtung.abschliessen")[0], 200)
+        self.assertFalse(self.einr.noetig)
+
+    def test_entfernen_geht_nicht(self):
+        self.befehl("passwort.setzen", neu="geheim1")
+        self.befehl("einrichtung.abschliessen")
+        st, out = self.befehl("passwort.entfernen", EINST, alt="geheim1")
+        self.assertEqual((st, out["error"]["code"]), (409, "not_possible"))
+        self.assertTrue(self.sperre.hat_passwort)
+
+    def test_eingerichtet_ohne_passwort_beginnt_mit_der_einrichtung(self):
+        self.sperre.pflicht = False
+        self.befehl("einrichtung.abschliessen")                       # z. B. eingerichtet vor H2
+        einr = EIN.Einrichtung(self.core, self.tmp, self.ein, self.sperre)
+        self.assertTrue(einr.fertig)
+        self.assertFalse(einr.noetig)                                 # Profil dev: bleibt freiwillig
+        self.sperre.pflicht = True
+        self.assertTrue(einr.noetig)
+        self.sperre.passwort_setzen("geheim1")
+        self.assertFalse(einr.noetig)
+
+
 if __name__ == "__main__":
     unittest.main()

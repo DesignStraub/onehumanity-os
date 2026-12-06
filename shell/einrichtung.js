@@ -2,7 +2,7 @@
 // Einrichtung beim ersten Start (eigene Seite des Daemons, eigenes Token, Rolle "einrichtung").
 // Welche Schritte es gibt, sagt GET /api/einrichtung: sprache, [wlan], [passwort], fertig. So wenig fragen wie
 // möglich: Tastatur und Zeitzone stehen passend vorgeschlagen auf der ersten Seite und lassen sich dort ändern;
-// WLAN nur ohne Kabel; Passwort nur, solange keins gesetzt ist. Die Uhrzeit holt die Seite ohne eigenen Schritt und
+// WLAN nur ohne Kabel; Passwort nur, solange keins gesetzt ist (im Profil user Pflicht: kein Überspringen). Die Uhrzeit holt die Seite ohne eigenen Schritt und
 // ohne Meldung aus dem Netz: beim ersten Start und nach jeder WLAN-Verbindung.
 // Die Seite spricht nur mit GET /api/einrichtung, GET /api/einstellungen/wlan, GET /api/einstellungen/zeitzonen und
 // POST /api/befehle/<name> (nur die Befehle der Einrichtung). Nach einrichtung.abschliessen nimmt der Daemon den
@@ -30,8 +30,10 @@
     "e.wlan_pw_laenge": "Ein WLAN-Passwort hat 8 bis 63 Zeichen.",
     "e.passwort": "Gerät schützen",
     "e.passwort_text": "Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.",
+    "e.passwort_text_pflicht": "Mit diesem Passwort entsperrst du das Gerät.",
     "e.pw1": "Passwort", "e.pw2": "Passwort wiederholen",
     "e.pw_kurz": "Mindestens {n} Zeichen", "e.pw_ungleich": "Die beiden Passwörter sind verschieden",
+    "e.pw_pflicht": "Bitte ein Passwort festlegen",
     "e.fertig": "Alles bereit", "e.leertaste": "Leertaste", "e.k_suche": "Suchen und öffnen",
     "e.zurueck": "Zurück", "e.weiter": "Weiter", "e.ueberspringen": "Überspringen", "e.los": "Los geht’s",
     "e.verbindung": "Keine Verbindung zum System – gleich noch einmal",
@@ -49,8 +51,10 @@
     "e.wlan_pw_laenge": "A Wi-Fi password has 8 to 63 characters.",
     "e.passwort": "Protect your device",
     "e.passwort_text": "A password for the lock screen. Without one, a click unlocks.",
+    "e.passwort_text_pflicht": "You unlock the device with this password.",
     "e.pw1": "Password", "e.pw2": "Repeat password",
     "e.pw_kurz": "At least {n} characters", "e.pw_ungleich": "The two passwords are different",
+    "e.pw_pflicht": "Please choose a password",
     "e.fertig": "All set", "e.leertaste": "Space", "e.k_suche": "Search and open",
     "e.zurueck": "Back", "e.weiter": "Next", "e.ueberspringen": "Skip", "e.los": "Get started",
     "e.verbindung": "No connection to the system – try again in a moment",
@@ -156,6 +160,11 @@
   function rendern() {
     if (!z) return;
     if (schritte[nr] === "sprache") renderSprache();
+    const pwText = $("pw-text"), k = z.passwort_pflicht ? "e.passwort_text_pflicht" : "e.passwort_text";
+    if (pwText.dataset.t !== k) {
+      pwText.dataset.t = k;
+      pwText.textContent = T(k);
+    }
     punkte();
     fuss();
   }
@@ -189,7 +198,9 @@
     let k = "e.weiter";
     if (name === "fertig") k = "e.los";
     else if (name === "wlan" && !wlanOk()) k = "e.ueberspringen";
-    else if (name === "passwort" && !$("pw1").value && !$("pw2").value) k = "e.ueberspringen";
+    else if (name === "passwort" && !(z && z.passwort_pflicht) && !$("pw1").value && !$("pw2").value) {
+      k = "e.ueberspringen";
+    }
     $("weiter").dataset.t = k;
     $("weiter").textContent = T(k);
   }
@@ -227,7 +238,12 @@
     passwort: async () => {
       if (z.passwort) return true;
       const a = $("pw1").value, b = $("pw2").value;
-      if (!a && !b) return true;                         // überspringen
+      if (!a && !b && !z.passwort_pflicht) return true;  // überspringen (nur Profil dev)
+      if (!a && !b) {
+        status("pw-status", T("e.pw_pflicht"), "fehler");
+        $("pw1").focus();
+        return false;
+      }
       const min = (z.passwort_laenge || [4])[0];
       if (a.length < min) {
         status("pw-status", T("e.pw_kurz", { n: min }), "fehler");

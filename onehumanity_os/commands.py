@@ -720,7 +720,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("passwort.setzen", "Setzt oder ändert das Passwort des Geräts (für den Sperrbildschirm).",
                  [Param("neu", "text", pw, max_len=SP.MAX_LAENGE), alt],
                  lambda neu, alt=None: spr().passwort_setzen(neu, alt))
-    reg.register("passwort.entfernen", "Entfernt das Passwort: Entsperren geht dann ohne.", [alt],
+    reg.register("passwort.entfernen", "Entfernt das Passwort: Entsperren geht dann ohne (nur Profil dev; im Profil "
+                 "user ist es Pflicht).", [alt],
                  lambda alt=None: spr().passwort_entfernen(alt))
 
     # Einrichtung beim ersten Start (Schritt 10): Seite mit eigener Rolle; erneut starten aus den Einstellungen.
