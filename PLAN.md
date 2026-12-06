@@ -404,7 +404,32 @@ Geprüft:
 **Noch offen:**
 - Der VM-Test „Kachel mit Ton wird nicht eingefroren“ braucht Ton (Frage 5). Bis dahin decken Unit-Tests mit nachgebautem `/proc` die Ausnahme ab.
 - Kamera: ungetestet, die VM hat keine.
-- `make vm-test` komplett und `make vm-test-user` mit S2 und S3 folgen.
+- `make vm-test-user` mit S2 und S3 folgt.
+
+`make vm-test` komplett grün mit S2, S3 und den neuen Einrichtungs-Änderungen aus main zusammen: 1155 Prüfungen, 0 fehlgeschlagen.
+
+**Stand 6.12. nachts: S4 fertig (Drosseln).**
+- **Regel:** Derselbe Takt wie das Einfrieren (`einfrieren.py`). Solange Stromsparen wirkt, bekommt jede Web- oder App-Kachel ohne Fokus `cpu.max = 25000 100000`: Alle Prozesse der Kachel zusammen bekommen höchstens ein Viertel eines Kerns.
+- **Fokus:** Die Kachel mit Fokus (`core.focused_tile`, auch während die Suche offen ist) hat nie eine Grenze. Der Kern hebt sie beim Fokuswechsel sofort auf, bei Wahl wie bei Klick. Die vorige Kachel drosselt der Takt nach höchstens 1 s. Vorher prüft er unter dem Lock des Kerns den Fokus neu.
+- **Ausnahmen:** Ton, Mikrofon oder Kamera schützen. Es ist dieselbe Prüfung wie beim Einfrieren, jetzt auch für sichtbare Kacheln ohne Fokus.
+- **Weiteres:** Beenden hebt die Grenze auf. Ohne cpu-Regler (`cgroups.einrichten`) wird nie gedrosselt, `kern` nie.
+- **Abweichung vom Plan:** Auch unsichtbare Kacheln ohne Fokus werden gedrosselt, bis sie nach 30 s einfrieren. Sonst bekäme eine Kachel beim Verstecken 30 s lang wieder volle CPU.
+- **CPU-Messung** (VM, Tabelle in `docs/webview.md`): Die Dauer-Animation ohne Fokus braucht ohne Stromsparen 144 % eines Kerns, mit Stromsparen 24 % (57,8 statt 3,8 Bilder/s). Eine gedrosselte leichte Seite läuft normal. **Der Wert 25 % bleibt.**
+
+Geprüft:
+- `make test`: 1020 grün (Python 3.9 und 3.12). Davon 19 neu für S4:
+  - Regel und Schreiben von `cpu.max`;
+  - Takt: Fokuswechsel, nur solange Stromsparen wirkt, Ton schützt, Ton eben erst begonnen, inzwischen Fokus oder beim Beenden, unsichtbar erst gedrosselt und dann eingefroren, ohne cpu-Regler nie;
+  - Kern: Fokus in den Kandidaten, Wahl und Klick heben die Grenze sofort auf;
+  - Beenden hebt sie auf.
+- VM `test_s4.py` 20/20:
+  - Zwei Kacheln: die Animation ohne Fokus, die Zähler-Seite mit Fokus.
+  - Ohne Stromsparen 144 %. Mit „An“ nach 1,1 s gedrosselt, dann 24 %. Der Kernel hat in jeder Periode gedrosselt, die Animation läuft weiter.
+  - Fokus auf die Animation: Ihre Grenze ist sofort weg, die Zähler-Seite ist nach 1,0 s gedrosselt und läuft normal weiter (5 Meldungen, Zähler +20 in 5 s). Mit Fokus wieder 145 %.
+  - Stromsparen aus: Grenze weg nach 1,0 s.
+  - `kern` nie begrenzt. Das Journal nennt beide Richtungen.
+  - Screenshot: `artifacts/s4-1-gedrosselt.png`.
+- S4 kam nach dem vollen VM-Lauf dazu. Der nächste volle Lauf prüft es mit.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Lücke aus Erweiterung 2:** Energie-Profile (Sparen, Ausgeglichen, Leistung) und „Bildschirm aus nach X Minuten“ standen im Auftrag zu Erweiterung 2 (Abschnitt 5), gebaut wurden sie nicht. Der Bereich Energie hat nur Akku-Anzeige, Sperren, Neu starten und Ausschalten; der Einstellungs-Dienst kennt nur `energie.neustart` und `energie.ausschalten`. Dimmen gibt es auch nicht. Die stärkeren Maßnahmen bauen auf beidem auf (Frage 1).

@@ -42,6 +42,34 @@ Die +144 MiB ohne Kachel sind die zwei Prozesse, die seit F4 bzw. „System-Eben
 
 G (Leiste mit Uhr und eigener Animations-Hilfe, Desktops, App-Katalog, weitere Einstellungen) kostet etwa 10 MiB mehr, je Kachel bleibt es bei etwa 130–140 MiB. Die Startzeit schwankt zwischen zwei Läufen um etwa 0,5 s (4,53 s und 4,95 s); eine Änderung durch G ist darin nicht erkennbar.
 
+## Drosseln ohne Fokus (Stromsparen S4, `test_s4.py`, 6.12.2026)
+
+VM: 4 vCPU, Sway headless mit pixman, also alles in Software.
+
+Testseite `last.html`:
+- Dauer-Animation mit `requestAnimationFrame`;
+- in jedem Bild 10 ms Rechenarbeit und eine gedrehte Fläche auf einem Canvas 600×700.
+
+Gemessen wurde `cpu.stat` der Kachel-cgroup (alle Prozesse der Kachel), je 10 s. Die Kachel war dabei sichtbar.
+
+| | CPU (% eines Kerns) | Bilder/s | gedrosselte Perioden in 10 s |
+|---|---|---|---|
+| ohne Stromsparen, ohne Fokus | 144 % | 57,8 | 0 |
+| Stromsparen an, ohne Fokus (`cpu.max 25000 100000`) | 24,0 % | 3,8 | 100 (jede) |
+| Stromsparen an, mit Fokus | 145 % | 57,8 | 0 |
+
+**Ergebnis:**
+- Die Grenze hält: 24 % statt 144 %.
+- Die Animation läuft gedrosselt weiter, aber nur mit knapp 4 Bildern je Sekunde.
+- Eine leichte Seite läuft gedrosselt ganz normal. Geprüft mit einem Zähler alle 250 ms und einer Meldung jede Sekunde: In 5 s kamen 20 von 20 Zählerschritten und 5 von 5 Meldungen.
+- Umschalten beim Fokuswechsel: Die Grenze der neuen Kachel fällt im selben Schritt. Die vorige Kachel wird nach einem Takt gedrosselt (1,0 s).
+- Stromsparen an: gedrosselt nach 1,1 s. Stromsparen aus: Grenze weg nach 1,0 s.
+- **Der Wert 25 % bleibt.**
+
+Grenze: Ein Video ohne Ton in einer sichtbaren Kachel ohne Fokus würde gedrosselt ruckeln (ohne ALSA-Strom keine Ausnahme). Heute gibt es in Kacheln ohnehin keine Video-Wiedergabe (PLAN 3f, Frage 5).
+
+Messwerte: `artifacts/s4-cpu.json`. Screenshot: `artifacts/s4-1-gedrosselt.png`.
+
 ## Popups, neue Fenster und Dateiauswahl (F3)
 
 Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, echte Mausklicks):

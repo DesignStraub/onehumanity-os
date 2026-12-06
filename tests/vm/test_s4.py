@@ -113,8 +113,8 @@ def ablauf():
     # --- nachher: Stromsparen an ---------------------------------------------------------------------------------
     check("Stromsparen an", stromsparen("an") is True)
     t_an = time.time()
-    check("Animation (ohne Fokus) gedrosselt nach %.1f s" % (time.time() - t_an),
-          wait_until(lambda: cpu_max(last) == DROSSEL, 5, step=0.1), cpu_max(last))
+    gedrosselt = wait_until(lambda: cpu_max(last) == DROSSEL, 5, step=0.1)
+    check("Animation (ohne Fokus) gedrosselt nach %.1f s" % (time.time() - t_an), gedrosselt, cpu_max(last))
     check("Zähler-Seite (Fokus) nicht gedrosselt", cpu_max(zaehler) == FREI, cpu_max(zaehler))
     time.sleep(1)
     nachher = messen(last)
@@ -132,8 +132,8 @@ def ablauf():
     ctl("focus", last)
     check("Fokus auf die Animation: Grenze sofort weg (%s)" % cpu_max(last), cpu_max(last) == FREI, cpu_max(last))
     t_f = time.time()
-    check("die Zähler-Seite ist jetzt gedrosselt (nach %.1f s)" % (time.time() - t_f),
-          wait_until(lambda: cpu_max(zaehler) == DROSSEL, 5, step=0.1), cpu_max(zaehler))
+    gedrosselt = wait_until(lambda: cpu_max(zaehler) == DROSSEL, 5, step=0.1)
+    check("die Zähler-Seite ist jetzt gedrosselt (nach %.1f s)" % (time.time() - t_f), gedrosselt, cpu_max(zaehler))
     z0 = berichte("zaehler")[-1]
     time.sleep(5)
     z1 = berichte("zaehler")
@@ -149,8 +149,8 @@ def ablauf():
     # --- Stromsparen aus: keine Grenze mehr; kern nie ------------------------------------------------------------
     stromsparen("automatisch")
     t_aus = time.time()
-    check("Stromsparen aus: Grenze weg nach %.1f s" % (time.time() - t_aus),
-          wait_until(lambda: cpu_max(zaehler) == FREI, 4, step=0.1), cpu_max(zaehler))
+    frei = wait_until(lambda: cpu_max(zaehler) == FREI, 4, step=0.1)
+    check("Stromsparen aus: Grenze weg nach %.1f s" % (time.time() - t_aus), frei, cpu_max(zaehler))
     with open(os.path.join(dienst_dir(), "kern", "cpu.max")) as f:
         kern = f.read().strip()
     check("kern (Daemon, Leiste, System-Kacheln) nie begrenzt (%s)" % kern, kern == FREI)
