@@ -647,7 +647,7 @@ Geprüft:
 - Klarere Meldungen: „ist ein Verweis“, und eine nicht lesbare Datei heißt „der Daemon muss Downloads mit 0644 ablegen“ (root hat im Dienst kein `CAP_DAC_OVERRIDE`).
 - Versionsnummern im signierten Kommentar und in `make release` ohne führende Nullen. Sonst hätten `1.2.3` und `1.02.3` dieselbe Reihenfolge, aber verschiedene Namen; die Liste `abgelehnt` vergleicht Namen.
 - `make release` prüft gegen `schluessel/onehumanity-os.pub`, den Schlüssel der Geräte, und bricht ab, wenn er im Repo fehlt. Im Profil user erwartet der VM-Test `bad_package`, sobald der echte Schlüssel eingebaut ist.
-- **Merkposten für U5:**
+- **Merkposten für U5 (erledigt in U5a):**
   - Der Daemon legt Downloads mit 0644 ab. Sitzung und Headless brauchen dafür `ReadWritePaths=/var/lib/onehumanity-os/download`.
   - Prüfen und Entpacken kann länger dauern als die 35 s, die der Daemon heute auf den Dienst wartet. `update.installieren` braucht eine eigene, längere Wartezeit, und „wartet schon“ für dieselbe Version gilt als Erfolg.
 - **Offen (Grenze, in `docs/security.md`):** Ein übernommener Einstellungs-Dienst könnte eine eigene Version nach `eingang/` legen; aktiv würde sie erst beim nächsten Gerätestart, sichtbar im Verlauf. Dagegen hilft nur eine zweite Signaturprüfung im Starter. Der Dienst steuert systemd ohnehin (Neustart, Ausschalten, Zeit). Seine Sandbox schützt deshalb vor Fehlern, nicht vor einem Angreifer im Dienst; der Schutz ist, dass nur der Daemon ihn erreicht und er nur feste Befehle annimmt.
@@ -656,6 +656,20 @@ Geprüft nach der Durchsicht:
 - `make test`: 1102 grün (Python 3.9 und 3.12), 13 neu (Starter: `eingang/`; Dienst: älter als die wartende, Marke scheitert, Platte voll, nicht lesbar; ospaket: führende Nullen, Platte voll, `make release`).
 - Voller `make vm-test` mit U4 vor den Fixes: alle Reihen bis einschließlich U3 ohne Fehler. U4 brach nach 9 Prüfungen ab: systemd sperrte den Einstellungs-Dienst nach vielen schnellen Neustarts (Startsperre `start-limit-hit`, kein Fehler im Code). U3 und U4 setzen die Sperre jetzt vor jedem Neustart zurück (`systemctl reset-failed`).
 - VM mit den Fixes: `test_u3.py` 23/23, `test_u4.py` 19/19 (neu: Sandbox des Dienstes; entpackt nach `eingang/`, `versionen/` unverändert; beim Gerätestart geholt), `test_m7.sh` 15/15. Die Reihen vor U3 liefen im vollen Lauf davor grün; die Fixes berühren sie nicht.
+
+**Stand 6.12. früh: U5a fertig (OS-Update suchen und laden im Daemon).** Neues Modul `osupdate.py`, neuer Befehl `update.pruefen` (Rolle `einstellungen`):
+- Der Daemon fragt die letzten 10 Releases von `DesignStraub/onehumanity-os` ab (eine API-Abfrage, nie aus dem Zwischenspeicher) und prüft jedes streng (reine Funktion `pruefe_release`): kein Entwurf; Tag `v<Version>` ohne führende Nullen; beide Dateien fertig hochgeladen, Größe in den Grenzen, SHA-256 aus `digest`. Vorabversionen zählen nur im Kanal Vorschau. Er wählt die höchste Version, die neuer ist als die aktive und nicht abgelehnt (`waehle`).
+- Er lädt Paket und Signatur in den Download-Ordner (Rechte `0644`, SHA-256 verglichen) und ruft `update.installieren` mit 300 s Wartezeit. Danach räumt er immer auf. Wartet die Version schon, lädt er nichts.
+- Dafür: `github.py` lädt die Release-Liste (`releases`, wahlweise `frisch`) und beliebige Dateien eines Releases (`datei_laden`). `Einstellungen.dienst` nimmt eine eigene Wartezeit. Sitzung und Headless dürfen in den Download-Ordner schreiben. App-Store und OS-Updates teilen sich einen GitHub-Client (ein Limit je Gerät). Der Testserver der VM kennt jetzt OS-Releases.
+- **Selbst entschieden:** Die Merkposten aus der Durchsicht sind damit erledigt. „Wartet schon“ und eine verlorene Antwort des Dienstes zählen als Erfolg, wenn der Dienst die Version danach als wartend nennt. Der Befehl wartet, bis alles fertig ist (wie `app.installieren`).
+- **Merkposten:** Ein Paket, das der Dienst ablehnt (Signatur, Kanal), lädt der Daemon sonst bei jeder Prüfung neu: SHA-256 merken (U5b). Ein echtes Paket über ein langsames Netz kann länger brauchen als die 30 s von `onectl`; die Einstellungs-Kachel muss das abwarten können (U5c).
+
+Geprüft: `make test` 1141 grün (Python 3.9 und 3.12), davon 39 neu in `test_osupdate.py`. VM: `test_u5.py` 15/15 gegen den Testserver:
+- Ohne Release und mit nur einer älteren Version: aktuell, nichts geladen.
+- Falsche Prüfsumme: abgelehnt, bevor der Dienst etwas sieht. Fremder Schlüssel: geladen, vom Dienst abgelehnt. Beide Male nichts entpackt, Download-Ordner leer.
+- Gültig, daneben eine höhere Vorabversion, die im Kanal Stabil liegen bleibt: geladen, geprüft, nach `eingang/` entpackt, Download-Ordner leer. Ein zweites `update.pruefen` lädt nichts. Nach dem Gerätestart ist die Version aktiv, danach meldet `update.pruefen` „aktuell“.
+
+Weiter grün: `test_a3.py` 26/26 und `test_a6.py` 21/21 (geänderter GitHub-Client), `test_u3.py` 23/23, `test_u4.py` 19/19, `test_m7.sh` 15/15.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
