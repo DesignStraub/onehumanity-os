@@ -104,8 +104,13 @@ def main():
     key(TEST + "/D.html")
     time.sleep(0.8)
     key("-k", "Return")
-    d = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/D.html")], 10)
-    check("URL in der Suche eingetippt -> Kachel D geöffnet", d and len(tiles()) == n_before + 1, tiles())
+    # Regel vom 6.12. (PLAN 3k, Punkt 3): Enter ersetzt die aktive Kachel; die alte schließt, sobald die neue läuft.
+    def d_ersetzt():
+        alle = tiles()
+        d = [t for t in alle.values() if t["url"].endswith("/D.html")]
+        return d if d and len(alle) == n_before else None
+    d = wait_until(d_ersetzt, 10)
+    check("URL in der Suche eingetippt -> Kachel D ersetzt die aktive Kachel", d and len(tiles()) == n_before, tiles())
     if d:
         check("Kachel D ist sichtbar platziert", wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10))
     check("nach Shell-Eingabe: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
