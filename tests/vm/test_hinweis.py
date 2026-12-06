@@ -101,6 +101,12 @@ def pruefen():
         screenshot("u6b-4-hinweis", output=ausgabe or "HEADLESS-1")
         check("Sway gibt ihm keinen Fokus: die Zähler-Seite hat ihn", b"/zaehler.html" in fokus_cmdline(),
               fokus_cmdline()[:120])
+        # Er liegt trotzdem über ihr (er überdeckt ihren unteren Rand): in Sways Baum kommt er später (6.12.)
+        sichtbar = [w for w in windows() if not w["scratch"]]
+        ids = [w["id"] for w in sichtbar]
+        zw = [w["id"] for w in sichtbar if b"/zaehler.html" in cmdline(w["pid"])]
+        check("  und liegt über ihr", bool(hw and zw) and hw[0]["id"] in ids and
+              ids.index(hw[0]["id"]) > ids.index(zw[0]), (ids, zw))
         tasten("neu")
         getippt = wait_until(lambda: any(r.get("eingabe") == "neu" for r in zaehler(lade)), 5, step=0.2)
         check("Tippen kommt in der Seite an, während der Hinweis zu sehen ist",

@@ -28,6 +28,7 @@ _XKB_RE = re.compile(r"^[a-z]{2,3}$")
 
 DRAG_NOP = "onehumanity-ziehen"
 FRAME = 2  # Rahmenbreite der Kacheln in Pixeln (liegt innerhalb des Rechtecks)
+SCHLUCKEN_S = 2.0  # so lange gelten die Fokus-Ereignisse, die show() eines Fensters ohne Fokus erwartet
 
 HEADLESS_OUTPUTS = [
     ("HEADLESS-1", 1280, 800, 0, 0),
@@ -52,6 +53,11 @@ class SwayCompositor(Compositor):
         self.socket_path = None
         self.wayland_display = None
         self._hidden = set()
+        self._ohne_fokus_pids = set()   # kein_fokus(pid): Fenster dieser Prozesse zeigt show() ohne Fokus
+        self._ohne_fokus = set()        # ... ihre Fenster (con_id)
+        self._schlucken = []            # Fokus-Ereignisse, die show() dabei selbst auslöst (Fenster in Reihenfolge)
+        self._schlucken_erst = False    # noch keins davon gesehen: ältere Ereignisse davor gehen durch
+        self._schlucken_bis = 0.0
         self.bg = bg                 # Hintergrund zwischen den Kacheln (set_appearance)
         self.akzent = akzent
         self._lock = threading.Lock()
@@ -225,18 +231,66 @@ class SwayCompositor(Compositor):
         place = "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y)
         # Ein verstecktes Fenster zeigen und platzieren in EINEM Befehl: Sway wendet die ganze Liste in einem Schritt an,
         # das Fenster erscheint nie an seiner alten Stelle (ein neues nie in der Mitte der Ausgabe).
-        zeigen = "scratchpad show, " + place
         with self._lock:
+            ohne_fokus = win in self._ohne_fokus
+            # scratchpad show gibt dem Fenster immer den Fokus (Sway 1.10, root_scratchpad_show). Ein Fenster ohne Fokus
+            # (Hinweis „Was ist neu?“) zeigt "move container to workspace current": genauso oben auf, aber Sway gibt den
+            # Fokus im selben Befehl an das vorher fokussierte Fenster zurück, ohne dieses anzuheben (cmd_move_container;
+            # anheben tut nur der Befehl focus). Die zwei Fokus-Ereignisse dazwischen sieht der Daemon nicht.
+            zeigen = ("move container to workspace current, " if ohne_fokus else "scratchpad show, ") + place
             versteckt = win in self._hidden
             try:
-                self._cmd(win, zeigen if versteckt else place)
+                if versteckt:
+                    self._zeigen(win, zeigen, ohne_fokus)
+                else:
+                    self._cmd(win, place)
             except IpcError as e:
                 # Sway hat das Fenster selbst gezeigt oder versteckt (scratchpad show schaltet um): Die Annahme stimmte
                 # nicht. Einmal umschalten und erneut platzieren, wieder in einem Befehl.
                 if not any("scratchpad" in f for f in e.fehler):
                     raise
-                self._cmd(win, zeigen)
+                self._zeigen(win, zeigen, ohne_fokus)
             self._hidden.discard(win)
+
+    def _zeigen(self, win, befehl, ohne_fokus):
+        """Befehl, der ein verstecktes Fenster zeigt (unter self._lock). Ohne Fokus: vorher merken, welche
+        Fokus-Ereignisse er auslöst (erst das Fenster selbst, dann das bisher fokussierte), damit
+        _fenster_ereignis sie schluckt."""
+        if ohne_fokus:
+            vorher = self._fokussiert()
+            self._schlucken = [win] + ([vorher] if vorher is not None and vorher != win else [])
+            self._schlucken_erst = True
+            self._schlucken_bis = time.monotonic() + SCHLUCKEN_S
+        try:
+            self._cmd(win, befehl)
+        except IpcError:
+            self._schlucken = []
+            raise
+
+    def _fokussiert(self):
+        """con_id des Fensters mit Tastaturfokus, sonst None (Fokus auf einem leeren Arbeitsbereich)."""
+        for n in walk(self.ipc.get_tree()):
+            if n.get("focused"):
+                return n["id"] if n.get("pid") and n.get("type") in ("con", "floating_con") else None
+        return None
+
+    def _eigenes_fokus_ereignis(self, win):
+        """True für ein Fokus-Ereignis, das _zeigen() erwartet: der Daemon sieht es nicht, für ihn hat sich der Fokus
+        nie bewegt. Ältere Ereignisse vor dem ersten erwarteten gehen durch. Kommt danach ein anderes (Klick genau in
+        diesem Moment), gilt die Erwartung nicht mehr; nach SCHLUCKEN_S ebenso."""
+        with self._lock:
+            if not self._schlucken:
+                return False
+            if time.monotonic() > self._schlucken_bis:
+                self._schlucken = []
+                return False
+            if win == self._schlucken[0]:
+                self._schlucken.pop(0)
+                self._schlucken_erst = False
+                return True
+            if not self._schlucken_erst:
+                self._schlucken = []
+            return False
 
     def hide(self, win):
         with self._lock:
@@ -255,7 +309,12 @@ class SwayCompositor(Compositor):
     def kein_fokus(self, pid):
         # Sway 1.10: no_focus gilt für Fenster, die danach erscheinen (nur nicht für das erste eines Arbeitsbereichs;
         # die Leiste ist immer schon da). Die Regel bleibt bis zum Ende der Sitzung, PIDs kehren so bald nicht wieder.
-        self.ipc.command("no_focus [pid=%d]" % int(pid))
+        # Neue Fenster erscheinen unsichtbar im Scratchpad: Den Fokus gäbe ihnen erst show(), das zeigt sie deshalb
+        # ohne (Befund vom 6.12.: der Hinweis nahm der Kachel das Tippen weg).
+        pid = int(pid)
+        self.ipc.command("no_focus [pid=%d]" % pid)
+        with self._lock:
+            self._ohne_fokus_pids.add(pid)
 
     def close(self, win):
         try:
@@ -272,12 +331,17 @@ class SwayCompositor(Compositor):
                 # for_window hat es schon in den Scratchpad gelegt (Sway führt die Regel beim Erscheinen aus, bevor ein
                 # Befehl des Daemons ankommt): show() zeigt es von dort aus
                 self._hidden.add(con["id"])
+                if con["pid"] in self._ohne_fokus_pids:
+                    self._ohne_fokus.add(con["id"])
             handler.on_window_new(con["id"], con["pid"])
         elif change == "close":
             with self._lock:
                 self._hidden.discard(con.get("id"))
+                self._ohne_fokus.discard(con.get("id"))
             handler.on_window_close(con.get("id"))
         elif change == "focus":
+            if self._eigenes_fokus_ereignis(con.get("id")):
+                return
             handler.on_window_focus(con.get("id"))
 
     def run_events(self, handler):

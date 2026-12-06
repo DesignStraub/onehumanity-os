@@ -12,6 +12,16 @@ class FakeIpc:
     def __init__(self, fehler=()):
         self.befehle = []
         self.fehler = list(fehler)      # je Aufruf: None oder Fehlertext von Sway
+        self.fokus = None               # con_id des fokussierten Fensters in get_tree (None: Arbeitsbereich)
+
+    def get_tree(self):
+        def fenster(i):
+            return {"id": i, "type": "floating_con", "pid": 1000 + i, "focused": i == self.fokus, "nodes": [],
+                    "floating_nodes": []}
+        ws = {"id": 2, "type": "workspace", "name": "1", "focused": self.fokus is None, "nodes": [],
+              "floating_nodes": [fenster(i) for i in (3, 4, 5)]}
+        return {"id": 1, "type": "root", "nodes": [{"id": 9, "type": "output", "nodes": [ws], "floating_nodes": []}],
+                "floating_nodes": []}
 
     def command(self, c):
         self.befehle.append(c)
@@ -132,6 +142,110 @@ class Zeigen(unittest.TestCase):
             c.show(5, (10, 20, 300, 400))
         self.assertEqual(len(c.ipc.befehle), 1)
         self.assertIn(5, c._hidden)
+
+
+ZEIGEN_OHNE_FOKUS = "move container to workspace current, " + PLATZ
+
+
+def hinweis(fokus=4):
+    """Compositor mit dem Fenster 7 eines Prozesses ohne Fokus (kein_fokus wie beim Hinweis), Fokus auf fokus."""
+    c, h = compositor(), Handler()
+    c.ipc.fokus = fokus
+    c.kein_fokus(4321)
+    c._fenster_ereignis({"change": "new", "container": {"id": 7, "pid": 4321}}, h)
+    return c, h
+
+
+def fokus(c, h, win):
+    c._fenster_ereignis({"change": "focus", "container": {"id": win}}, h)
+
+
+class OhneFokus(unittest.TestCase):
+    """Hinweis „Was ist neu?“ (Befund vom 6.12.): scratchpad show gibt jedem Fenster den Fokus, die Kachel verlor das
+    Tippen. Fenster eines Prozesses ohne Fokus zeigt show() mit move container to workspace current: Sway gibt den
+    Fokus im selben Befehl zurück und hebt die Kachel dabei nicht über den Hinweis."""
+
+    def test_zeigen_ohne_scratchpad_show(self):
+        c, h = hinweis()
+        c.show(7, (10, 20, 300, 400))
+        self.assertEqual(c.ipc.befehle, ["no_focus [pid=4321]", "[con_id=7] " + ZEIGEN_OHNE_FOKUS])
+        self.assertNotIn(7, c._hidden)
+
+    def test_eigene_fokus_ereignisse_sieht_der_daemon_nicht(self):
+        c, h = hinweis(fokus=4)
+        c.show(7, (10, 20, 300, 400))
+        fokus(c, h, 7)                      # Sway: erst der Hinweis (root_scratchpad_show) ...
+        fokus(c, h, 4)                      # ... dann zurück an die Kachel
+        self.assertEqual(h.ereignisse, [("neu", 7, 4321)])
+        fokus(c, h, 5)                      # danach wieder alles
+        self.assertEqual(h.ereignisse[-1], ("fokus", 5))
+
+    def test_aeltere_ereignisse_davor_gehen_durch(self):
+        # Ein Fokuswechsel kurz vor dem Zeigen, dessen Ereignis noch unterwegs war
+        c, h = hinweis(fokus=4)
+        c.show(7, (10, 20, 300, 400))
+        fokus(c, h, 4)
+        fokus(c, h, 7)
+        fokus(c, h, 4)
+        self.assertEqual(h.ereignisse[1:], [("fokus", 4)])
+
+    def test_klick_genau_dazwischen(self):
+        # Statt der Kachel kommt ein anderes Fenster: die Erwartung gilt nicht mehr, alles geht durch
+        c, h = hinweis(fokus=4)
+        c.show(7, (10, 20, 300, 400))
+        fokus(c, h, 7)
+        fokus(c, h, 5)
+        fokus(c, h, 4)
+        self.assertEqual(h.ereignisse[1:], [("fokus", 5), ("fokus", 4)])
+
+    def test_ohne_fokussiertes_fenster(self):
+        # Fokus auf dem leeren Arbeitsbereich: Sway meldet nur den Hinweis selbst
+        c, h = hinweis(fokus=None)
+        c.show(7, (10, 20, 300, 400))
+        fokus(c, h, 7)
+        fokus(c, h, 5)
+        self.assertEqual(h.ereignisse[1:], [("fokus", 5)])
+
+    def test_erwartung_verfaellt(self):
+        c, h = hinweis(fokus=4)
+        c.show(7, (10, 20, 300, 400))
+        c._schlucken_bis = 0.0
+        fokus(c, h, 7)
+        self.assertEqual(h.ereignisse[1:], [("fokus", 7)])
+
+    def test_fehler_vergisst_die_erwartung(self):
+        c, h = hinweis(fokus=4)
+        c.ipc.fehler = ["No matching node."]
+        with self.assertRaises(IpcError):
+            c.show(7, (10, 20, 300, 400))
+        fokus(c, h, 7)
+        self.assertEqual(h.ereignisse[1:], [("fokus", 7)])
+
+    def test_sichtbar_nur_platzieren(self):
+        c, h = hinweis()
+        c.show(7, (10, 20, 300, 400))
+        c.show(7, (10, 20, 300, 400))
+        self.assertEqual(c.ipc.befehle[-1], "[con_id=7] " + PLATZ)
+
+    def test_sway_hatte_es_versteckt(self):
+        c, h = hinweis()
+        c.show(7, (10, 20, 300, 400))
+        c.ipc.fehler = ["Can't do that with a hidden scratchpad container"]
+        c.show(7, (10, 20, 300, 400))
+        self.assertEqual(c.ipc.befehle[-2:], ["[con_id=7] " + PLATZ, "[con_id=7] " + ZEIGEN_OHNE_FOKUS])
+
+    def test_andere_fenster_wie_bisher(self):
+        c, h = hinweis()
+        c._fenster_ereignis({"change": "new", "container": {"id": 8, "pid": 1234}}, h)
+        c.show(8, (10, 20, 300, 400))
+        self.assertEqual(c.ipc.befehle[-1], "[con_id=8] scratchpad show, " + PLATZ)
+        fokus(c, h, 8)
+        self.assertEqual(h.ereignisse[-1], ("fokus", 8))
+
+    def test_schliessen_vergisst_das_fenster(self):
+        c, h = hinweis()
+        c._fenster_ereignis({"change": "close", "container": {"id": 7}}, h)
+        self.assertNotIn(7, c._ohne_fokus)
 
 
 if __name__ == "__main__":
