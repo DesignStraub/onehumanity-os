@@ -15,6 +15,7 @@
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
 /last.html          S4: Dauer-Animation (requestAnimationFrame, je Bild 10 ms Rechenarbeit); meldet jede Sekunde die
                     Zahl der Bilder und einen 250-ms-Zähler
+/skala.html         Skalierung: Text, 1-px-Linien, 200 x 100 CSS-px; meldet jede Sekunde devicePixelRatio und Größe
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -226,6 +227,24 @@ CACHE_HTML = ('<!DOCTYPE html><html><body style="margin:0;background:#246;color:
 CACHE_PNG = _png(64, 64, (240, 180, 40))
 
 
+SKALA_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/skala.js" defer></script></head>
+<body style="margin:0;background:#fff;color:#111;font:16px/1.4 sans-serif"><div style="padding:16px">
+<h1 style="font-size:32px;margin:0 0 8px">Skalierung: 32 px</h1><p id="info" style="font:bold 18px monospace">…</p>
+<p style="font-size:12px">12 px: Der schnelle braune Fuchs springt über den faulen Hund.</p>
+<p style="font-size:16px">16 px: Der schnelle braune Fuchs springt über den faulen Hund.</p>
+<div style="display:flex;gap:4px;margin:12px 0">%s</div>
+<div style="width:200px;height:100px;border:1px solid #000;box-sizing:border-box">200 × 100 CSS-px</div>
+</div></body></html>""" % ('<i style="display:block;width:1px;height:40px;background:#000"></i>' * 8)
+SKALA_JS = """const melden = () => {
+  const d = {seite: "skala", dpr: String(devicePixelRatio), w: String(innerWidth), h: String(innerHeight)};
+  document.getElementById("info").textContent = "dpr=" + d.dpr + " " + d.w + "x" + d.h;
+  fetch("/report?" + new URLSearchParams(d));
+};
+melden();
+setInterval(melden, 1000);
+"""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -287,6 +306,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, TON_HTML, "text/html")
         elif u.path == "/ton.js":
             self._send(200, TON_JS, "text/javascript")
+        elif u.path == "/skala.html":
+            self._send(200, SKALA_HTML, "text/html")
+        elif u.path == "/skala.js":
+            self._send(200, SKALA_JS, "text/javascript")
         elif u.path == "/last.html":
             self._send(200, LAST_HTML, "text/html")
         elif u.path == "/last.js":
