@@ -17,6 +17,11 @@ zuerst) und Downloads wie oben. Nur für den Test: /_steuer/os?version=…&ordne
 (neues Release aus ordner/onehumanity-os-<version>.zip und .minisig; ordner nur unter /run/onehumanity-os-test/;
 digest: falsche Prüfsumme des Pakets melden), /_steuer/os_leeren.
 
+Debian (großer Sprung, Updater U7a; Testschalter ONEHUMANITY_TESTSCHALTER_DEBIAN): /debian/dists/stable/Release mit
+einem Kopf wie bei deb.debian.org und 300 Zeilen Prüfsummen dahinter (größer als die 8 KB, die der Daemon liest);
+eine Range-Anfrage bekommt 206. Nur für den Test: /_steuer/debian?codename=…&version=… oder ?roh=<Text> (statt der
+Datei), /_steuer/debian_abfragen (Range-Kopf jeder Abfrage).
+
 Aufruf: github_server.py PORT
 """
 import hashlib
@@ -46,6 +51,16 @@ ASSETS = {}         # sha256 -> Bytes
 OS_REPO = "DesignStraub/onehumanity-os"
 OS_ORDNER = "/run/onehumanity-os-test/"
 OS_RELEASES = []    # neueste zuerst: {"tag", "prerelease", "assets": [{"name", "sha", "digest", "groesse"}]}
+DEBIAN = {"datei": None}
+DEBIAN_ABFRAGEN = []
+
+
+def debian_release(codename, version):
+    kopf = ("Origin: Debian\nLabel: Debian\nSuite: stable\nVersion: %s\nCodename: %s\n"
+            "Date: Sat, 05 Dec 2026 10:00:00 UTC\nArchitectures: all amd64 arm64\nComponents: main contrib\n"
+            "Description: Debian %s (Test)\nMD5Sum:\n" % (version, codename, version))
+    zeilen = "".join(" %032x %8d main/binary-arm64/Packages-%d\n" % (i * 7919, 1000 + i, i) for i in range(300))
+    return (kopf + zeilen).encode()
 
 
 def manifest(name, version, domains=()):
@@ -156,6 +171,26 @@ class Handler(BaseHTTPRequestHandler):
             except (KeyError, OSError, ValueError) as e:
                 return self.json({"ok": False, "fehler": str(e)}, 400)
             return self.json({"ok": True})
+        if pfad == "/_steuer/debian":
+            with LOCK:
+                DEBIAN["datei"] = (q["roh"][0].encode() if "roh" in q
+                                   else debian_release(q["codename"][0], q.get("version", ["14.0"])[0]))
+            return self.json({"ok": True})
+        if pfad == "/_steuer/debian_abfragen":
+            with LOCK:
+                return self.json(list(DEBIAN_ABFRAGEN))
+        if pfad == "/debian/dists/stable/Release":
+            rng = self.headers.get("Range")
+            with LOCK:
+                DEBIAN_ABFRAGEN.append(rng)
+                datei = DEBIAN["datei"]
+            if datei is None:
+                return self.json({"message": "Not Found"}, 404)
+            if rng and rng.startswith("bytes=0-") and rng[8:].isdigit():
+                teil = datei[:int(rng[8:]) + 1]
+                return self.antwort(206, teil, {"Content-Range": "bytes 0-%d/%d" % (len(teil) - 1, len(datei)),
+                                                "Content-Type": "text/plain"})
+            return self.antwort(200, datei, {"Content-Type": "text/plain"})
         if pfad == "/_steuer/os_leeren":
             with LOCK:
                 del OS_RELEASES[:]

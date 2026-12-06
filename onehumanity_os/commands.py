@@ -164,7 +164,8 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None):
+          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None,
+          sprung=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -377,12 +378,18 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version, Kanal, letzte Prüfung und den "
                  "Verlauf (Wechsel, geladene Updates, Fehler).", [],
                  lambda: osupdate.verlauf() if osupdate is not None else ein().dienst("update.stand"))
+
+    def update_pruefen(hintergrund=None):
+        if sprung is not None:
+            sprung.pruefen_starten()        # neue Debian-Hauptversion? Im Hintergrund, Angebot in der Inbox (U7a)
+        return osu().pruefen_starten() if hintergrund == "ja" else osu().pruefen()
     reg.register("update.pruefen", "Sucht jetzt nach einer neuen OS-Version (Releases auf GitHub), lädt sie und lässt "
-                 "sie prüfen; sie wird beim nächsten Neustart aktiv. hintergrund=ja kehrt sofort zurück, den Stand "
-                 "zeigt update.verlauf.",
+                 "sie prüfen; sie wird beim nächsten Neustart aktiv. Dazu im Hintergrund: Ist eine neue "
+                 "Debian-Hauptversion erschienen (Angebot in der Inbox)? hintergrund=ja kehrt sofort zurück, den "
+                 "Stand zeigt update.verlauf.",
                  [Param("hintergrund", "wahl", "ja: sofort zurück, die Prüfung läuft weiter", pflicht=False,
                         werte=["ja", "nein"])],
-                 lambda hintergrund=None: osu().pruefen_starten() if hintergrund == "ja" else osu().pruefen())
+                 update_pruefen)
     reg.register("update.kanal", "Wählt den Kanal für OS-Updates: stabil oder vorschau (Vorschau nur im Profil dev).",
                  [Param("kanal", "wahl", "Kanal für OS-Updates", werte=["stabil", "vorschau"])],
                  lambda kanal: osu().kanal_setzen(kanal))

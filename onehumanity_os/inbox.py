@@ -8,10 +8,13 @@ Nur der Daemon schreibt hinein, nie eine Seite:
   13.9). Den kurzen Text dazu hat die Kachel fest, auf Deutsch und Englisch.
 - "neustart": „Neustart empfohlen“ (neustart.py). Nicht gespeichert, sondern bei jeder Abfrage aus dem Stand
   abgeleitet: Die Nachricht bleibt bis zum Neustart und lässt sich nicht entfernen.
+- "sprung": Eine neue Debian-Hauptversion ist erschienen (sprung.py, Updater U7a), einmal je Codename
+  (sprung_angeboten). Ob das Gerät bereit wäre (freier Platz, Netzteil), steht nicht im Zustand: liste() rechnet es
+  bei jeder Abfrage neu (bereitschaft). Das Upgrade selbst gibt es nicht.
 Beim allerersten Start merkt sich die Inbox nur die Versionen: kein „Was ist neu?“ direkt nach der Installation.
 Nach einem Rücksprung auf eine ältere Version kommt keine Nachricht (das steht im Verlauf der Updates).
 Den Hinweis „Was ist neu?“ (hinweis.py) gibt es einmal je OS-Version: hinweis_faellig und hinweis_gemerkt.
-Später (U7): gebündelte App-Updates und das Angebot einer neuen Debian-Hauptversion.
+Später (U7b): gebündelte App-Updates.
 
 Zustand inbox.json im Zustandsverzeichnis: 0600, atomar, ohne Verweisen zu folgen, beim Laden streng geprüft
 (kaputt: beginnt leer). Höchstens 50 Nachrichten; die ältesten fallen weg. Die Kachel zeigt alles nur als Text.
@@ -36,10 +39,12 @@ DEBIAN_VERSION = "/etc/debian_version"
 MAX_NACHRICHTEN = 50
 MAX_ZUSTAND = 256 * 1024
 TAKT = 300.0            # so oft prüft der Wächter, ob sich die Zahl der ungelesenen geändert hat (Punkt in der Leiste)
-ARTEN = ("os", "debian")
+ARTEN = ("os", "debian", "sprung")
 _DEBIAN = re.compile(r"[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}")
-_ID = re.compile(r"(?:os|debian)-[0-9a-z.+~-]{1,60}")
-_SCHLUESSEL = ("nachrichten", "os_version", "debian_version", "neustart_gelesen", "hinweis_gezeigt")
+_CODENAME = re.compile(r"[a-z]{2,24}")
+_ID = re.compile(r"(?:os|debian|sprung)-[0-9a-z.+~-]{1,60}")
+_SCHLUESSEL = ("nachrichten", "os_version", "debian_version", "neustart_gelesen", "hinweis_gezeigt",
+               "sprung_angeboten")
 
 
 def lies_debian(text):
@@ -54,7 +59,7 @@ def debian_ordnung(v):
 
 def leerer_zustand():
     return {"nachrichten": [], "os_version": None, "debian_version": None, "neustart_gelesen": None,
-            "hinweis_gezeigt": None}
+            "hinweis_gezeigt": None, "sprung_angeboten": None}
 
 
 def _zahl_ok(z):
@@ -64,10 +69,12 @@ def _zahl_ok(z):
 def pruefe_nachricht(n):
     """Gespeicherte Nachricht -> geprüfte Kopie; ValueError, wenn etwas nicht passt (reine Funktion)."""
     if not isinstance(n, dict) or n.get("art") not in ARTEN:
-        raise ValueError("Nachricht: art muss os oder debian sein")
+        raise ValueError("Nachricht: art muss os, debian oder sprung sein")
     gemeinsam = {"id", "art", "zeit", "gelesen"}
     if n["art"] == "os":
         erlaubt, pflicht = gemeinsam | {"version", "punkte", "details"}, gemeinsam | {"version", "punkte"}
+    elif n["art"] == "sprung":
+        erlaubt = pflicht = gemeinsam | {"codename", "version", "von"}
     else:
         erlaubt = pflicht = gemeinsam | {"von", "nach"}
     if set(n) - erlaubt or not pflicht <= set(n):
@@ -93,6 +100,15 @@ def pruefe_nachricht(n):
             aus.update(cl)
         else:
             aus.update(version=n["version"], punkte=[])
+    elif n["art"] == "sprung":
+        for k in ("codename", "von"):
+            if not (isinstance(n[k], str) and _CODENAME.fullmatch(n[k])):
+                raise ValueError("Nachricht sprung: %s ungültig" % k)
+        if n["version"] is not None and not (isinstance(n["version"], str) and _DEBIAN.fullmatch(n["version"])):
+            raise ValueError("Nachricht sprung: version ungültig")
+        if n["id"] != "sprung-" + n["codename"] or n["codename"] == n["von"]:
+            raise ValueError("Nachricht sprung: id oder von passt nicht")
+        aus.update(codename=n["codename"], version=n["version"], von=n["von"])
     else:
         for k in ("von", "nach"):
             if not (isinstance(n[k], str) and _DEBIAN.fullmatch(n[k])):
@@ -126,7 +142,10 @@ def pruefe_zustand(obj):
     h = obj.get("hinweis_gezeigt")
     if h is not None and not ospaket.gueltige_version(h):
         raise ValueError("hinweis_gezeigt ungültig")
-    z.update(os_version=v, debian_version=d, neustart_gelesen=g, hinweis_gezeigt=h)
+    s = obj.get("sprung_angeboten")
+    if s is not None and not (isinstance(s, str) and _CODENAME.fullmatch(s)):
+        raise ValueError("sprung_angeboten ungültig")
+    z.update(os_version=v, debian_version=d, neustart_gelesen=g, hinweis_gezeigt=h, sprung_angeboten=s)
     return z
 
 
@@ -153,10 +172,11 @@ def _klein_lesen(pfad, grenze):
 class Inbox:
     """pfad: inbox.json (None: nur im Speicher). os_version: Version, aus der der Daemon läuft (None in der
     Entwicklung). changelog_pfad: CHANGELOG.json dieser Version. neustart: neustart.Neustart oder None.
-    bei_aenderung: wird ohne Lock aufgerufen, wenn sich die Zahl der ungelesenen ändern kann (core.notify)."""
+    bei_aenderung: wird ohne Lock aufgerufen, wenn sich die Zahl der ungelesenen ändern kann (core.notify).
+    bereitschaft: Funktion ohne Argumente -> sprung.bereitschaft(...) für das Angebot eines Sprungs (None: ohne)."""
 
     def __init__(self, pfad=None, os_version=None, changelog_pfad=None, debian_pfad=DEBIAN_VERSION, neustart=None,
-                 uhr=time.time, bei_aenderung=None):
+                 uhr=time.time, bei_aenderung=None, bereitschaft=None):
         self.pfad = pfad
         self.os_version = os_version
         self.changelog_pfad = changelog_pfad
@@ -164,6 +184,7 @@ class Inbox:
         self.neustart = neustart
         self.uhr = uhr
         self.bei_aenderung = bei_aenderung
+        self.bereitschaft = bereitschaft
         self._lock = threading.Lock()
         self._z = self._laden()
         self._zuletzt_gemeldet = None
@@ -271,12 +292,27 @@ class Inbox:
             return None
         return st if st.get("empfohlen") and st.get("seit") is not None else None
 
+    def _bereit(self):
+        if self.bereitschaft is None:
+            return None
+        try:
+            return self.bereitschaft()
+        except Exception as e:                    # lesen darf die Inbox nie lahmlegen
+            log.warning("Inbox: Bereitschaft für den Sprung nicht lesbar (%s)", e)
+            return None
+
     def liste(self):
-        """-> {"nachrichten": neueste zuerst, „Neustart empfohlen“ ganz oben, "ungelesen": Zahl}"""
+        """-> {"nachrichten": neueste zuerst, „Neustart empfohlen“ ganz oben, "ungelesen": Zahl}. Das Angebot eines
+        Sprungs bekommt "bereit" (sprung.bereitschaft), jedes Mal neu gerechnet."""
         st = self._neustart()
         with self._lock:
             alle = [dict(n) for n in reversed(self._z["nachrichten"])]
             gelesen_bis = self._z["neustart_gelesen"]
+        if any(n["art"] == "sprung" for n in alle):
+            bereit = self._bereit()
+            for n in alle:
+                if n["art"] == "sprung":
+                    n["bereit"] = bereit
         if st:
             alle.insert(0, {"id": "neustart", "art": "neustart", "zeit": st["seit"], "gelesen": gelesen_bis == st["seit"],
                             "sicherheit": st["sicherheit"], "pakete": st["pakete"], "system": st["system"]})
@@ -313,6 +349,26 @@ class Inbox:
             self._speichern()
         self._melden()
         return self.liste()
+
+    # --- Großer Sprung (sprung.py) ----------------------------------------------------------------------------
+    def sprung_anbieten(self, codename, version, von):
+        """Angebot einer neuen Debian-Hauptversion: einmal je Codename, auch wenn die Nachricht entfernt wurde.
+        -> True, wenn die Nachricht neu ist."""
+        n = {"id": "sprung-%s" % codename, "art": "sprung", "zeit": int(self.uhr()), "gelesen": False,
+             "codename": codename, "version": version, "von": von}
+        try:
+            pruefe_nachricht(n)
+        except ValueError as e:
+            log.warning("Inbox: Angebot für %s ungültig (%s)", ascii(codename), e)
+            return False
+        with self._lock:
+            if self._z["sprung_angeboten"] == codename:
+                return False
+            self._hinzu(n)
+            self._z["sprung_angeboten"] = codename
+            self._speichern()
+        self._melden()
+        return True
 
     # --- Hinweis „Was ist neu?“ (hinweis.py) -------------------------------------------------------------
     def hinweis_faellig(self):

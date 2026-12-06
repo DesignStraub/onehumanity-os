@@ -16,6 +16,13 @@ body { overflow-y: auto; }
 .karte ul.punkte { padding-left: 18px; }
 .karte ul.punkte li + li { margin-top: 3px; }
 .karte .details { white-space: pre-line; }
+.karte p.frage { color: var(--fg); font-size: 13px; font-weight: 600; margin-top: 10px; }
+.karte ul.bereit { list-style: none; padding: 0; margin-top: 6px; color: var(--dim); }
+.karte ul.bereit li { display: flex; gap: 8px; align-items: baseline; }
+.karte ul.bereit li + li { margin-top: 3px; }
+.karte ul.bereit .zeichen { width: 1em; flex: none; text-align: center; font-weight: 700; }
+.karte ul.bereit li.ok .zeichen { color: var(--ok); }
+.karte ul.bereit li.nein .zeichen { color: var(--warn); }
 .karte .aktionen { display: flex; gap: 8px; margin-top: 12px; }
 .leer { color: var(--leise); text-align: center; padding: 28px 0; }
 .fehler { color: var(--gefahr); margin-bottom: 12px; }

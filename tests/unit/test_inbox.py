@@ -57,11 +57,11 @@ class Rein(unittest.TestCase):
     def test_zustand(self):
         self.assertEqual(I.pruefe_zustand({}), I.leerer_zustand())             # fehlende Schlüssel: Standard
         z = {"nachrichten": [os_nachricht()], "os_version": "0.2.0", "debian_version": "13.8", "neustart_gelesen": 7,
-             "hinweis_gezeigt": "0.2.0"}
+             "hinweis_gezeigt": "0.2.0", "sprung_angeboten": "forky"}
         self.assertEqual(I.pruefe_zustand(z), z)
         alt = dict(z)
-        del alt["hinweis_gezeigt"]                                           # inbox.json von vor dem Hinweis
-        self.assertEqual(I.pruefe_zustand(alt), dict(z, hinweis_gezeigt=None))
+        del alt["hinweis_gezeigt"], alt["sprung_angeboten"]                  # inbox.json von vor Hinweis und Sprung
+        self.assertEqual(I.pruefe_zustand(alt), dict(z, hinweis_gezeigt=None, sprung_angeboten=None))
         for falsch in ({"fremd": 1}, {"nachrichten": {}}, {"nachrichten": [os_nachricht()] * 2},
                        {"nachrichten": [os_nachricht(version="0.%d.0" % i) for i in range(I.MAX_NACHRICHTEN + 1)]},
                        {"os_version": "x"}, {"debian_version": "sid"}, {"neustart_gelesen": "1"},
@@ -98,7 +98,8 @@ class MitDateien(unittest.TestCase):
     def test_erster_start_nur_merken(self):
         self.assertEqual(self.inbox().beim_start(), [])
         self.assertEqual(self.gespeichert(), {"nachrichten": [], "os_version": "0.1.0", "debian_version": "13.8",
-                                              "neustart_gelesen": None, "hinweis_gezeigt": None})
+                                              "neustart_gelesen": None, "hinweis_gezeigt": None,
+                                              "sprung_angeboten": None})
         self.assertEqual(stat.S_IMODE(os.stat(self.pfad).st_mode), 0o600)
         self.assertEqual(self.inbox().beim_start(), [])                         # gleiche Versionen: nichts
         self.assertEqual(self.inbox().liste(), {"nachrichten": [], "ungelesen": 0})

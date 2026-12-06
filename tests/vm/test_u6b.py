@@ -100,7 +100,7 @@ def pruefen():
         z = lies_json(INBOX) if os.path.exists(INBOX) else None
         check("Erster Start: nur Versionen gemerkt (%s, Debian %s), keine Nachricht, kein Symbol" % (v, debian),
               z == {"nachrichten": [], "os_version": v, "debian_version": debian, "neustart_gelesen": None,
-                    "hinweis_gezeigt": None}
+                    "hinweis_gezeigt": None, "sprung_angeboten": None}
               and liste() == {"nachrichten": [], "ungelesen": 0} and ungelesen() == 0
               and oct(os.stat(INBOX).st_mode & 0o777) == "0o600", (z, liste()))
 

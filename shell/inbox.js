@@ -18,6 +18,12 @@
     "inbox.neustart_n": "{n} Sicherheitsupdates warten seit {d} Tagen. Sie wirken erst nach einem Neustart.",
     "inbox.jetzt": "Jetzt neu starten", "inbox.wirklich": "Wirklich neu starten?",
     "inbox.updates": "Updates", "inbox.entfernen": "Entfernen", "inbox.fehler": "Inbox nicht erreichbar: {m}",
+    "inbox.sprung": "Debian {v} „{c}“ ist erschienen", "inbox.sprung_ohne": "Debian „{c}“ ist erschienen",
+    "inbox.sprung_text": "Dieses Gerät bleibt bei Debian „{von}“ und bekommt dort weiter Sicherheitsupdates. Der Umstieg ist auf diesem Gerät noch nicht möglich.",
+    "inbox.bereit_frage": "Wäre dieses Gerät bereit?",
+    "inbox.platz": "Freier Speicher: {f} GB (nötig: {n} GB)", "inbox.platz_unbekannt": "Freier Speicher: unbekannt",
+    "inbox.netz_ja": "Am Netzteil", "inbox.netz_nein": "Im Akkubetrieb – zum Umsteigen das Netzteil anschließen",
+    "inbox.netz_unbekannt": "Netzteil: unbekannt",
   }, {
     "inbox.titel": "Inbox", "inbox.unter": "Messages from the system", "inbox.leer": "No messages",
     "inbox.os": "New in version {v}", "inbox.os_ohne": "Version {v} is now active.",
@@ -28,6 +34,12 @@
     "inbox.neustart_n": "{n} security updates have been waiting for {d} days. They take effect after a restart.",
     "inbox.jetzt": "Restart now", "inbox.wirklich": "Really restart?",
     "inbox.updates": "Updates", "inbox.entfernen": "Remove", "inbox.fehler": "Inbox not reachable: {m}",
+    "inbox.sprung": "Debian {v} “{c}” is out", "inbox.sprung_ohne": "Debian “{c}” is out",
+    "inbox.sprung_text": "This device stays on Debian “{von}” and keeps getting security updates there. Upgrading is not possible on this device yet.",
+    "inbox.bereit_frage": "Would this device be ready?",
+    "inbox.platz": "Free storage: {f} GB (needed: {n} GB)", "inbox.platz_unbekannt": "Free storage: unknown",
+    "inbox.netz_ja": "Connected to power", "inbox.netz_nein": "On battery – connect the power adapter to upgrade",
+    "inbox.netz_unbekannt": "Power adapter: unknown",
   });
   window.Texte.anwenden(document);
 
@@ -66,6 +78,13 @@
   function datum(sek) {
     return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
+  const gross = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");
+  const gb = (b) => (b / 1e9).toLocaleString(window.Texte.locale(), { maximumFractionDigits: 1 });
+  // Ein Punkt der Bereitschaft: ok true ✓, false ✗, null unbekannt
+  function punkt(ok, text) {
+    return el("li", { className: ok === true ? "ok" : ok === false ? "nein" : "" }, [
+      el("span", { className: "zeichen" }, [ok === true ? "✓" : ok === false ? "✗" : "–"]), el("span", {}, [text])]);
+  }
   function fehler(e) {
     $("fehler").textContent = e ? T("inbox.fehler", { m: e.message || String(e) }) : "";
     $("fehler").hidden = !e;
@@ -73,6 +92,8 @@
 
   function karte(n) {
     const titel = n.art === "os" ? T("inbox.os", { v: n.version }) : n.art === "debian" ? T("inbox.debian", { v: n.nach })
+      : n.art === "sprung" ? (n.version ? T("inbox.sprung", { v: n.version.split(".")[0], c: gross(n.codename) })
+        : T("inbox.sprung_ohne", { c: gross(n.codename) }))
       : T("inbox.neustart");
     const li = el("li", { className: "karte" + (n.gelesen ? "" : " neu") + (n.art === "neustart" ? " wichtig" : "") }, [
       el("div", { className: "zeile" }, [el("span", { className: "titel" }, [titel]), el("span", { className: "zeit" }, [datum(n.zeit)])]),
@@ -84,6 +105,18 @@
       if (n.details) li.appendChild(el("p", { className: "details" }, [n.details]));
     } else if (n.art === "debian") {
       li.appendChild(el("p", {}, [T("inbox.debian_text", { von: n.von, v: n.nach })]));
+    } else if (n.art === "sprung") {
+      // Großer Sprung (U7a): nur ein Angebot zum Lesen; die Bereitschaft rechnet der Daemon bei jeder Abfrage neu
+      li.appendChild(el("p", {}, [T("inbox.sprung_text", { von: gross(n.von) })]));
+      const b = n.bereit;
+      if (b) {
+        li.appendChild(el("p", { className: "frage" }, [T("inbox.bereit_frage")]));
+        li.appendChild(el("ul", { className: "bereit" }, [
+          b.platz_frei == null ? punkt(null, T("inbox.platz_unbekannt"))
+            : punkt(b.platz_ok, T("inbox.platz", { f: gb(b.platz_frei), n: gb(b.platz_noetig) })),
+          punkt(b.netzteil, b.netzteil == null ? T("inbox.netz_unbekannt") : T(b.netzteil ? "inbox.netz_ja" : "inbox.netz_nein")),
+        ]));
+      }
     } else if (n.art === "neustart") {
       const tage = Math.max(0, Math.floor((Date.now() / 1000 - n.zeit) / 86400));
       li.appendChild(el("p", {}, [n.sicherheit === 1 ? T("inbox.neustart1", { d: tage }) : T("inbox.neustart_n", { n: n.sicherheit, d: tage })]));

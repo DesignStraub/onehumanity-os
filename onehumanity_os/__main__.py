@@ -14,6 +14,9 @@ Umgebung:
   ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL
                             nur Tests (Profil dev, Drop-in des headless-Dienstes): der Daemon beendet sich
                             hart, wenn er beim Wiederherstellen eine Kachel mit dieser URL öffnet
+  ONEHUMANITY_TESTSCHALTER_DEBIAN
+                            nur Tests (Profil dev, Drop-in): http://127.0.0.1:<port> statt deb.debian.org für die
+                            Release-Datei von Debian stable (großer Sprung, Updater U7a)
   ONEHUMANITY_TESTSCHALTER_STROM
                             nur Tests (Profil dev, Drop-in): absoluter Ordner, der /sys/class/power_supply ersetzt
                             (dazu die Datei chassis_type); so spielt der VM-Test einen Laptop am Akku (Stromsparen S5)
@@ -395,6 +398,13 @@ def main():
                   changelog_pfad=os.path.join(meine_ordner, "CHANGELOG.json") if meine_version else None,
                   neustart=neustart, bei_aenderung=core.notify)
     inbox.beim_start()
+    # Updater U7a: großer Sprung – neue Debian-Hauptversion? Angebot einmal in der Inbox, mit der Bereitschaft des
+    # Geräts (freier Platz auf /, Netzteil), bei jeder Abfrage neu gerechnet; erste Prüfung nach 5 min, dann alle 6 h
+    from . import sprung as sprung_mod
+    sprung = sprung_mod.Sprung(inbox, basis=sprung_mod.testbasis(os.environ))
+    inbox.bereitschaft = lambda: sprung_mod.bereitschaft(sprung_mod.freier_platz("/"),
+                                                         einstellungen.geraete.wert()["strom"]["netzteil"])
+    sprung.waechter_starten()
     core.extra_state["inbox"] = inbox.ungelesen
     inbox.waechter_starten()
     # Hinweis „Was ist neu?“: einmal je OS-Version, wartet auf einen ruhigen Moment (hinweis.py)
@@ -435,7 +445,8 @@ def main():
         core.einrichtung_beginnen()
         log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox)
+                              notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
+                              sprung=sprung)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
