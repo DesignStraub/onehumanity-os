@@ -220,14 +220,22 @@ class Core(EventHandler):
         """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung). Dazu die Zeit bis
         zum automatischen Sperren (Ebene meldet Leerlauf, ext-idle-notify-v1). Gesperrt: keine Ecken, kein Rahmen."""
         sichtbar = [t for t in self.tiles.values() if t.win is not None and t.applied and t.applied[1]]
+        s = self._suche_lage if self._suche_offen() else None
         ausgaben = {}
         for o in self.outputs:
             def lokal(r):
                 return [r[0] - o.x, r[1] - o.y, r[2], r[3]]
             mine = [t for t in sichtbar if t.output == o.name]
             fokus = None
+            # Offene Suche auf dieser Ausgabe: Sie hat den Tastaturfokus, die Ebene läge mit dem Rahmen über ihr.
+            # Liegt sie über der ganzen Fläche (kleine oder keine aktive Kachel), malt die Ebene dort gar nichts:
+            # Rahmen und Ecken der Kacheln darunter kreuzten sonst ihre Karte (Befund vom 6.12.).
+            suche_hier = s is not None and o.x <= s[0] < o.x + o.w and o.y <= s[1] < o.y + o.h
+            loecher = []
+            if suche_hier and not any(tuple(t.applied[0]) == tuple(s) for t in mine):
+                loecher.append(lokal(s))
             # Fokusrahmen nur, wenn es mehr als eine sichtbare Kachel gibt (sonst ist klar, wo der Fokus ist)
-            if len(sichtbar) > 1:
+            if len(sichtbar) > 1 and not suche_hier:
                 for t in mine:
                     if t.id == self.focused_tile:
                         fokus = lokal(t.applied[0])
@@ -241,7 +249,9 @@ class Core(EventHandler):
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
             if self._hinweis_ort is not None and self._hinweis_ort[0] == o.name:
-                ausgaben[o.name]["loecher"] = [lokal(self._hinweis_ort[1])]
+                loecher.append(lokal(self._hinweis_ort[1]))
+            if loecher:
+                ausgaben[o.name]["loecher"] = loecher
             if self._vorhang_zu():
                 ausgaben[o.name] = {"kacheln": [], "fokus": None, "felder": [], "plus": []}
         aus = self.bildschirm_aus_s

@@ -10,7 +10,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, check, ctl, finish, restart_service, screenshot, start_probe_server,  # noqa: E402
+from lib import (TEST, _pixels, check, ctl, finish, restart_service, screenshot, start_probe_server,  # noqa: E402
                  state, suche_window, tasten, tiles, wait_painted, wait_tile_rect, wait_until, window_of_tile)
 from test_aufteilung import leiste_api  # noqa: E402
 
@@ -34,6 +34,21 @@ def sichtbar(tid):
 
 def suche_offen():
     return state().get("suche_offen")
+
+
+def rahmen_zeilen(x, nachbar, y0, y1):
+    """Zeilen, in denen Spalte x die Akzentfarbe zeigt (Fokusrahmen der Ebene), Spalte nachbar aber nicht."""
+    akz = state()["darstellung"]["akzent"]
+    a = tuple(int(akz[i:i + 2], 16) for i in (1, 3, 5))
+    w, _h, raw = _pixels()
+
+    def px(xx, yy):
+        i = (yy * w + xx) * 3
+        return tuple(raw[i:i + 3])
+
+    def nah(p):
+        return all(abs(u - v) <= 12 for u, v in zip(p, a))
+    return [y for y in range(y0, y1) if nah(px(x, y)) and not nah(px(nachbar, y))]
 
 
 def main():
@@ -97,6 +112,10 @@ def main():
     tasten(TEST + "/D.html")
     time.sleep(0.8)
     screenshot("fenster-3-plus")
+    # Die Suche liegt über der ganzen Fläche (B ist zu schmal): Der Fokusrahmen der Ebene um B (2 px links neben B)
+    # kreuzte vorher ihre Karte (Befund vom 6.12.). Jetzt malt die Ebene dort nichts.
+    zeilen = rahmen_zeilen(COLUMNS[1][0] - 3, COLUMNS[1][0] - 8, 20, 720)
+    check("  kein Fokusrahmen über der Suche", not zeilen, "%d Zeilen" % len(zeilen))
     tasten("-k", "Return")
     d = wait_until(lambda: [t["id"] for t in tiles().values() if t["url"].endswith("/D.html")], 10)
     d = d[0] if d else None

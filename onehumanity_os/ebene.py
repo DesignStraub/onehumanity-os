@@ -76,7 +76,7 @@ VOLL = ((0, 0, 1 << 15, 1 << 15),)
 
 # Plus in freien Feldern (Maße und Deckkraft wie die Kacheln und die Leiste)
 MAX_PLUS = 64
-MAX_LOECHER = 4                 # Aussparungen je Ausgabe (Hinweis „Was ist neu?“)
+MAX_LOECHER = 4                 # Aussparungen je Ausgabe (Hinweis „Was ist neu?“, offene Suche)
 KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % größer
 PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
 PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
@@ -361,7 +361,8 @@ def plus_von(a):
 
 
 def loecher_von(a):
-    """Aussparungen einer Ausgabe (Hinweis „Was ist neu?“) – geprüft; ungültig: keine."""
+    """Aussparungen einer Ausgabe (Hinweis „Was ist neu?“, offene Suche über der ganzen Fläche) – geprüft; ungültig:
+    keine."""
     roh = a.get("loecher") if isinstance(a, dict) else None
     if not isinstance(roh, list) or len(roh) > MAX_LOECHER:
         return ()

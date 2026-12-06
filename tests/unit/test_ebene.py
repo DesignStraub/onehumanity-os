@@ -150,6 +150,43 @@ class KernMitEbene(Base):
         self.assertTrue(self.core.rahmen)
         del a
 
+    def suche_bereit(self):
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core._start_suche()
+        self.map_all()
+
+    def test_offene_suche_ueber_der_kachel_ohne_rahmen(self):
+        # Die Suche liegt genau über der aktiven Kachel: kein Fokusrahmen (die Suche hat den Fokus), Ecken bleiben
+        self.suche_bereit()
+        self.open("https://a.example/")
+        self.open("https://b.example/")
+        e = FakeEbene()
+        self.core.set_ebene(e)
+        self.assertIsNotNone(e.bilder[-1]["ausgaben"]["OUT-1"]["fokus"])
+        self.core.open_search()
+        b = e.bilder[-1]["ausgaben"]["OUT-1"]
+        self.assertIsNone(b["fokus"])
+        self.assertNotIn("loecher", b)
+        self.assertEqual(len(b["kacheln"]), 2)
+        self.core.close_search()
+        b = e.bilder[-1]["ausgaben"]["OUT-1"]
+        self.assertIsNotNone(b["fokus"])
+
+    def test_offene_suche_ueber_der_flaeche_ausgespart(self):
+        # Viertel: die Kachel ist zu klein, die Suche liegt über der ganzen Fläche. Dort malt die Ebene nichts:
+        # weder Rahmen noch Ecken über ihrer Karte (Befund vom 6.12.: der Rahmen kreuzte die Karte)
+        self.suche_bereit()
+        self.core.set_layout(None, "quarters")
+        self.open("https://a.example/")
+        self.open("https://b.example/")
+        e = FakeEbene()
+        self.core.set_ebene(e)
+        self.core.open_search()
+        b = e.bilder[-1]["ausgaben"]["OUT-1"]
+        self.assertEqual((b["fokus"], b["loecher"]), (None, [[0, 0, 1280, 748]]))
+        self.core.close_search()
+        self.assertNotIn("loecher", e.bilder[-1]["ausgaben"]["OUT-1"])
+
     def test_drag_start(self):
         e = FakeEbene()
         self.core.set_ebene(e)
