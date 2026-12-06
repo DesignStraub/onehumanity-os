@@ -103,7 +103,7 @@ Ein Gerät installiert ein OS-Update nur, wenn das Paket mit dem eingebauten Sch
 
 ### Hosts, die das System erreicht
 
-Ermittelt aus Code und Units; die Ziele von Daemon und apt sind in der VM geprüft (`test_a4.py`, `test_u2.py`). Für ausgehende Verbindungen gilt im ganzen System `policy accept`. Begrenzt ist nur, was in der Spalte „Durchgesetzt“ eine Regel in nftables hat.
+Ermittelt aus Code und Units; die Ziele von Daemon und apt sind in der VM geprüft (`test_a4.py`, `test_u2.py`). Die Dienste des Systems (resolved, timesyncd, networkd, iwd) am 6.12. in der VM nachgesehen. Für ausgehende Verbindungen gilt im ganzen System `policy accept`. Begrenzt ist nur, was in der Spalte „Durchgesetzt“ eine Regel in nftables hat.
 
 | Wer | Ziel | Wozu | Durchgesetzt |
 |---|---|---|---|
@@ -117,6 +117,11 @@ Ermittelt aus Code und Units; die Ziele von Daemon und apt sind in der VM geprü
 | Web-Kacheln und App-Kacheln | alle öffentlichen Adressen | Webseiten; App-Kacheln laden nur von den Domains aus ihrem Manifest | nftables: keine privaten Adressen, Loopback nur zum Resolver (im Profil dev dazu der Testserver `127.0.0.1:8099`); App-Kacheln dazu CSP und Inhaltsfilter von WebKit |
 | Werbeblocker (`onehumanity-os-werbeblocker.service`, Benutzer `onehumanity-filter`) | `ublockorigin.github.io`, `malware-filter.gitlab.io`, `pgl.yoyo.org` | Sperrlisten, einmal am Tag | nur im Code (feste Adressen, nur HTTPS, auch nach Weiterleitungen); keine Regel in nftables |
 | GitHub-Instanz von dnsmasq (`127.0.0.4`) | nur `systemd-resolved` (`127.0.0.3`) | löst die erlaubten Namen auf und füllt die Sets | beantwortet nur diese Namen, sonst NXDOMAIN |
+| dnsmasq mit Werbeblocker (`127.0.0.53`, `onehumanity-os-dns.service`) | nur `systemd-resolved` (`127.0.0.3`) | DNS für alle Programme; gesperrte Domains bekommen NXDOMAIN | nur in der Konfiguration |
+| `systemd-resolved` | die DNS-Server, die das Netz per DHCP meldet (VM: `10.0.2.3`) | löst für beide dnsmasq auf | keine Regel in nftables. Kein DNSSEC, kein DNS über TLS, LLMNR und mDNS aus. Eingebaute Ersatz-Server gibt es keine (`resolvectl` zeigt in der VM keine) |
+| `systemd-timesyncd` | `0.debian.pool.ntp.org` bis `3.debian.pool.ntp.org` (NTP, UDP 123): Debians Rückfall-Liste, eigene Server sind nicht eingetragen. Meldet das Netz per DHCP NTP-Server, nimmt timesyncd diese | Uhrzeit (Einrichtung, `zeit.synchronisieren`) | keine Regel in nftables. Das VM-Netz meldet keine NTP-Server; dieser Fall ist ungetestet |
+| `systemd-networkd` | DHCP-Server und Router im lokalen Netz | Adresse, Gateway, DNS- und NTP-Server | keine Regel in nftables. In der VM richtet cloud-init das ein (netplan, nur die Ethernet-Karte). Für echte Geräte ist die Netz-Konfiguration noch nicht festgelegt |
+| `iwd` (startet nur mit WLAN-Hardware) | der gewählte WLAN-Zugangspunkt | WLAN-Verbindung (WPA) | ungetestet, die VM hat kein WLAN. Das Repo legt weder eine iwd-Konfiguration (`EnableNetworkConfiguration`) noch eine networkd-Datei für WLAN an: Wer auf echten Geräten die Adresse per DHCP holt, ist offen |
 | Einstellungs-Dienst | keins | – | kein IP-Netz (`RestrictAddressFamilies=AF_UNIX AF_NETLINK`) |
 | Starter | keins | – | `PrivateNetwork=yes` |
 
