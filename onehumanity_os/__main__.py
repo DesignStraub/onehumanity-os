@@ -14,6 +14,9 @@ Umgebung:
   ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL
                             nur Tests (Profil dev, Drop-in des headless-Dienstes): der Daemon beendet sich
                             hart, wenn er beim Wiederherstellen eine Kachel mit dieser URL öffnet
+  ONEHUMANITY_TESTSCHALTER_STROM
+                            nur Tests (Profil dev, Drop-in): absoluter Ordner, der /sys/class/power_supply ersetzt
+                            (dazu die Datei chassis_type); so spielt der VM-Test einen Laptop am Akku (Stromsparen S5)
   ONEHUMANITY_TESTSCHALTER_OHNE_LAN
                             nur Tests (Profil dev, Drop-in): 1 = die Einrichtung tut so, als hinge kein
                             Kabel und gäbe es WLAN (der WLAN-Schritt erscheint auch in der VM; die
@@ -356,7 +359,14 @@ def main():
             time.sleep(6 * 3600)
     threading.Thread(target=aufraeumen, name="papierkorb", daemon=True).start()
     from .einstellungen import Einstellungen
-    einstellungen = Einstellungen(core, state_dir)
+    # Testschalter nur im Profil dev: Stromquellen und Gehäuse aus einem Ordner der Tests (S5)
+    strom_test = os.environ.get("ONEHUMANITY_TESTSCHALTER_STROM") or None
+    if strom_test and (os.environ.get("ONEHUMANITY_PROFIL") != "dev" or not os.path.isabs(strom_test)
+                       or os.path.normpath(strom_test) != strom_test):
+        log.warning("Testschalter ONEHUMANITY_TESTSCHALTER_STROM ignoriert (nur Profil dev, absoluter Pfad)")
+        strom_test = None
+    einstellungen = Einstellungen(core, state_dir, strom_pfade=strom_test and {
+        "strom": strom_test, "gehaeuse_pfad": os.path.join(strom_test, "chassis_type")})
     zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)

@@ -11,7 +11,7 @@ import unittest
 from onehumanity_os import commands, geraete
 from onehumanity_os import einstellungen_dienst as E
 from onehumanity_os.core import ApiError
-from onehumanity_os.einstellungen import Einstellungen, stromsparen_stand
+from onehumanity_os.einstellungen import Einstellungen, bildschirm_aus_wirksam, stark_helligkeit, stromsparen_stand
 from tests.unit.test_core import Base
 
 AMIXER_SCONTROLS = "Simple mixer control 'PCM',0\nSimple mixer control 'Master',0\n"
@@ -646,6 +646,127 @@ class Stromsparen(MitKern):
         e = Einstellungen(self.core, self.tmp)
         self.assertEqual(e.stromsparen, "automatisch")
         self.assertIn("stromsparen", e.fehler)
+
+
+class StarkeMassnahmen(unittest.TestCase):
+    """S5: reine Regeln der stärkeren Maßnahmen."""
+
+    def test_bildschirm_aus(self):
+        self.assertEqual([bildschirm_aus_wirksam(m, False) for m in (0, 1, 2, 5, 10, 30)], [0, 1, 2, 5, 10, 30])
+        # am Akku höchstens 2 min, auch statt "nie"; kürzer bleibt kürzer
+        self.assertEqual([bildschirm_aus_wirksam(m, True) for m in (0, 1, 2, 5, 10, 30)], [2, 1, 2, 2, 2, 2])
+
+    def test_helligkeit(self):
+        self.assertEqual([stark_helligkeit(p) for p in (100, 50, 25, 20, 5)], [80, 30, 5, 5, 5])
+
+
+class Stark(MitKern):
+    """S5: Umschalten im Takt des Gerätestatus; Profil und Helligkeit über einen falschen Einstellungs-Dienst."""
+
+    lage = Stromsparen.lage
+
+    def falscher_dienst(self, profil="ausgeglichen", prozent=60, profile=("sparen", "ausgeglichen", "leistung"),
+                        hell=True):
+        stand = {"profil": profil, "prozent": prozent}
+        aufrufe = []
+
+        def dienst(befehl, args=None):
+            aufrufe.append((befehl, args))
+            if befehl == "status":
+                return {"profil": {"verfuegbar": bool(profile), "profil": stand["profil"], "profile": list(profile)},
+                        "helligkeit": {"verfuegbar": hell, "prozent": stand["prozent"]}}
+            if befehl == "energie.profil":
+                stand["profil"] = args["profil"]
+            elif befehl == "helligkeit.setzen":
+                stand["prozent"] = args["prozent"]
+            else:
+                raise AssertionError(befehl)
+            return {}
+        self.e.dienst = dienst
+        return stand, aufrufe
+
+    def test_bildschirm_aus_am_akku_und_zurueck(self):
+        self.falscher_dienst(profile=(), hell=False)
+        self.e.bildschirm_aus_setzen(10)
+        self.assertEqual(self.core.bildschirm_aus_s, 600)
+        self.lage("Discharging", 9, mains=False)               # Laptop am Akku
+        with self.assertLogs("onehumanity_os.einstellungen", "INFO") as logs:
+            self.e._stark_pruefen()
+        self.assertTrue(self.e.stark)
+        self.assertEqual(self.core.bildschirm_aus_s, 120)
+        self.assertIn("Stärkere Maßnahmen (Stromsparen im Akkubetrieb): an", "\n".join(logs.output))
+        self.e.bildschirm_aus_setzen(1)                        # kürzer als 2 min: bleibt
+        self.assertEqual(self.core.bildschirm_aus_s, 60)
+        self.e.bildschirm_aus_setzen(0)                        # "nie" gilt am Akku nicht
+        self.assertEqual(self.core.bildschirm_aus_s, 120)
+        self.e.bildschirm_aus_setzen(10)
+        self.e._stark_pruefen()                                # nichts geändert: nichts zu tun
+        self.assertEqual(self.core.bildschirm_aus_s, 120)
+        self.lage("Charging", 9, mains=True)                   # Netzteil: wieder die eigene Einstellung
+        self.e._stark_pruefen()
+        self.assertFalse(self.e.stark)
+        self.assertEqual(self.core.bildschirm_aus_s, 600)
+        self.assertEqual(self.e.bildschirm_aus, 10)            # gespeichert bleibt die eigene Einstellung
+
+    def test_nur_solange_stromsparen_wirkt(self):
+        self.falscher_dienst(profile=(), hell=False)
+        self.lage("Discharging", 9, mains=False)
+        self.reg.call("stromsparen.setzen", {"modus": "aus"})
+        self.e._stark_pruefen()
+        self.assertFalse(self.e.stark)
+        self.reg.call("stromsparen.setzen", {"modus": "an"})    # an: am Akku auch die stärkeren
+        self.e._stark_pruefen()
+        self.assertTrue(self.e.stark)
+        self.lage()                                            # ohne Akku (VM): nie
+        self.e._stark_pruefen()
+        self.assertFalse(self.e.stark)
+
+    def test_profil_und_helligkeit(self):
+        stand, aufrufe = self.falscher_dienst()
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 40})
+        self.e._stark_dienst()                                 # zweimal: nichts Neues
+        self.assertEqual(stand, {"profil": "sparen", "prozent": 40})
+        self.e.stark = False
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "ausgeglichen", "prozent": 60})
+
+    def test_selbst_geaendert_bleibt(self):
+        stand, _ = self.falscher_dienst()
+        self.e.stark = True
+        self.e._stark_dienst()
+        stand.update(profil="leistung", prozent=70)            # am Akku selbst umgestellt
+        self.e.stark = False
+        self.e._stark_dienst()
+        self.assertEqual(stand, {"profil": "leistung", "prozent": 70})
+
+    def test_ohne_profile_und_hintergrundbeleuchtung_nichts(self):
+        stand, aufrufe = self.falscher_dienst(profile=(), hell=False)   # wie in der VM
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual([a[0] for a in aufrufe], ["status"])
+
+    def test_gedimmt_aendert_nur_den_wert_fuers_wecken(self):
+        stand, aufrufe = self.falscher_dienst(prozent=18)      # S0 hat von 60 auf 18 gedimmt
+        self.e._vor_dimmen = 60
+        self.e.stark = True
+        self.e._stark_dienst()
+        self.assertEqual(self.e._vor_dimmen, 40)               # das Wecken bringt 40
+        self.assertEqual(stand["prozent"], 18)
+        self.assertNotIn("helligkeit.setzen", [a[0] for a in aufrufe])
+        self.e.stark = False                                   # Netzteil, noch gedimmt: das Wecken bringt 60
+        self.e._stark_dienst()
+        self.assertEqual(self.e._vor_dimmen, 60)
+
+    def test_ohne_dienst_nur_warnung(self):
+        def kaputt(befehl, args=None):
+            raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+        self.e.dienst = kaputt
+        self.e.stark = True
+        with self.assertLogs("onehumanity_os.einstellungen", "WARNING") as logs:
+            self.e._stark_dienst()
+        self.assertIn("nicht erreichbar", logs.output[0])
 
 
 class Darstellung(MitKern):

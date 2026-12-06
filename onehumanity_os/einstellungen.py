@@ -94,6 +94,24 @@ def pruefe(obj):
     return aus
 
 
+# Stärkere Maßnahmen (3f, S5): nur solange Stromsparen wirkt und das Gerät am Akku läuft
+STARK_BILDSCHIRM_AUS = 2      # Minuten bis "Bildschirm aus", gedimmt nach der halben Zeit
+STARK_HELLIGKEIT = 20         # Prozentpunkte weniger, mindestens 5 % (wie helligkeit.setzen)
+
+
+def bildschirm_aus_wirksam(minuten, stark):
+    """Reine Funktion (S5): Minuten bis "Bildschirm aus" (0 = nie). Mit den stärkeren Maßnahmen höchstens
+    STARK_BILDSCHIRM_AUS, auch statt "nie"; eine kürzere eigene Einstellung bleibt."""
+    if not stark:
+        return minuten
+    return STARK_BILDSCHIRM_AUS if not minuten else min(minuten, STARK_BILDSCHIRM_AUS)
+
+
+def stark_helligkeit(prozent):
+    """Reine Funktion (S5): Helligkeit mit den stärkeren Maßnahmen."""
+    return max(5, int(prozent) - STARK_HELLIGKEIT)
+
+
 def stromsparen_stand(modus, strom):
     """Reine Funktion (3f): Einstellung und Stromlage (geraete.stromlage) -> Stand fürs Stromsparen.
     wirksam: "an", oder "automatisch" auf einem Laptop. stark: wirksam und Akkubetrieb (die stärkeren
@@ -210,7 +228,7 @@ def system_info(heim=None):
 
 
 class Einstellungen:
-    def __init__(self, core, state_dir, socket_pfad=DIENST_SOCKET, timeout=35.0, zone_tab=ZONE_TAB):
+    def __init__(self, core, state_dir, socket_pfad=DIENST_SOCKET, timeout=35.0, zone_tab=ZONE_TAB, strom_pfade=None):
         self.core = core
         self.pfad = os.path.join(state_dir, "einstellungen.json")
         self.socket_pfad = socket_pfad
@@ -220,8 +238,16 @@ class Einstellungen:
         self.werte = {}              # nur gesetzte Werte; fehlende = Standard
         self.fehler = None
         self._laden()
-        # Gerätestatus für die Leiste (Akku, Netz, Bluetooth, Ton); starten() erst, wenn der Daemon läuft
-        self.geraete = geraete.Status(core.notify, dienst=self.dienst)
+        # Stärkere Maßnahmen (S5): Nur der Thread des Gerätestatus schaltet um (_stark_pruefen). Profil und Helligkeit
+        # setzt ein eigener Thread, der immer den neuesten Stand umsetzt (_stark_dienst).
+        self.stark = False
+        self._vor_stark_profil = None   # Profil vor "Sparen" (None: nicht umgestellt)
+        self._vor_stark_hell = None     # (Helligkeit vorher, gesetzt) oder None
+        self._stark_lock = threading.Lock()
+        # Gerätestatus für die Leiste (Akku, Netz, Bluetooth, Ton); starten() erst, wenn der Daemon läuft.
+        # strom_pfade: nur Testschalter (Profil dev), Stromquellen und Gehäuse aus einem Ordner der Tests.
+        self.geraete = geraete.Status(core.notify, dienst=self.dienst, nach_lesen=self._stark_pruefen,
+                                      **(strom_pfade or {}))
         # Sprung in einen Bereich der Kachel (Klick auf ein Symbol der Leiste): Nummer + Name, Long-Poll der Seite
         self._bereich = (0, None)
         self._bereich_cond = threading.Condition()
@@ -294,7 +320,7 @@ class Einstellungen:
             self.core.set_darstellung(w.get("hintergrund"), w.get("akzent"), w.get("abstand"))
         if "tastatur" in w:
             self.core.comp.set_keyboard(w["tastatur"])
-        self.core.bildschirm_aus_setzen(60 * self.bildschirm_aus)
+        self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(self.bildschirm_aus, self.stark))
         self.core.helligkeit_dimmen = self.helligkeit_dimmen
         threading.Thread(target=self._start_energie, name="energie", daemon=True).start()
 
@@ -369,7 +395,7 @@ class Einstellungen:
         if isinstance(minuten, bool) or minuten not in BILDSCHIRM_AUS_MINUTEN:
             raise ApiError(400, "bad_params", "minuten: eine von %s" % (BILDSCHIRM_AUS_MINUTEN,))
         self._setzen({"bildschirm_aus": minuten})
-        self.core.bildschirm_aus_setzen(60 * minuten)
+        self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(minuten, self.stark))
         return {"bildschirm_aus": minuten}
 
     @property
@@ -385,7 +411,71 @@ class Einstellungen:
             raise ApiError(400, "bad_params", "modus: aus, an oder automatisch")
         self._setzen({"stromsparen": modus})
         self.core.notify()
+        self.geraete.wecken()           # stärkere Maßnahmen gleich neu entscheiden (_stark_pruefen)
         return self.stromsparen_zustand()
+
+    # --- Stärkere Maßnahmen im Akkubetrieb (S5) --------------------------------------------------------------
+    def _stark_pruefen(self):
+        """Im Takt des Gerätestatus, nur dieser Thread schaltet um: stärkere Maßnahmen an oder aus. "Bildschirm aus"
+        gleich hier (Kern), Profil und Helligkeit im eigenen Thread (Einstellungs-Dienst, kann dauern)."""
+        stark = bool(self.stromsparen_zustand()["stark"])
+        if stark == self.stark:
+            return
+        self.stark = stark
+        log.info("Stärkere Maßnahmen (Stromsparen im Akkubetrieb): %s", "an" if stark else "aus")
+        self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(self.bildschirm_aus, stark))
+        threading.Thread(target=self._stark_dienst, name="stark", daemon=True).start()
+
+    def _stark_dienst(self):
+        """Profil "Sparen" und Helligkeit −20 setzen oder zurücknehmen, immer für den neuesten Stand. Was der Nutzer
+        inzwischen selbst geändert hat, bleibt. Auf echter Hardware UNGETESTET (die VM hat weder Profile noch
+        Hintergrundbeleuchtung)."""
+        with self._stark_lock:
+            soll = self.stark
+            try:
+                st = self.dienst("status")
+            except ApiError as e:
+                log.warning("Stärkere Maßnahmen: Einstellungs-Dienst nicht erreichbar (%s)", e.message)
+                return
+            for teil, f in (("profil", self._stark_profil), ("helligkeit", self._stark_helligkeit)):
+                try:
+                    f(soll, st.get(teil) or {})
+                except (ApiError, KeyError, TypeError, ValueError) as e:
+                    log.warning("Stärkere Maßnahmen, %s: %s", teil, e)
+
+    def _stark_profil(self, soll, p):
+        if not p.get("verfuegbar") or "sparen" not in (p.get("profile") or []):
+            return
+        if soll and self._vor_stark_profil is None:
+            self._vor_stark_profil = p.get("profil") or self.werte.get("energie_profil") or "ausgeglichen"
+            if p.get("profil") != "sparen":
+                self.dienst("energie.profil", {"profil": "sparen"})
+        elif not soll and self._vor_stark_profil is not None:
+            zurueck, self._vor_stark_profil = self._vor_stark_profil, None
+            if p.get("profil") == "sparen" and zurueck != "sparen":     # sonst inzwischen selbst gewählt: so lassen
+                self.dienst("energie.profil", {"profil": zurueck})
+
+    def _stark_helligkeit(self, soll, h):
+        if not h.get("verfuegbar"):
+            return
+        with self._dimm_lock:
+            # Gedimmt (S0)? Dann zählt die Helligkeit, die das Wecken zurückbringt, und nur die ändert sich.
+            gedimmt = self._vor_dimmen is not None
+            jetzt = self._vor_dimmen if gedimmt else int(self.dienst("status")["helligkeit"]["prozent"])
+            if soll and self._vor_stark_hell is None:
+                neu = stark_helligkeit(jetzt)
+                self._vor_stark_hell = (jetzt, neu)
+            elif not soll and self._vor_stark_hell is not None:
+                (vorher, gesetzt), self._vor_stark_hell = self._vor_stark_hell, None
+                if jetzt != gesetzt:
+                    return                    # inzwischen selbst eingestellt: so lassen
+                neu = vorher
+            else:
+                return
+            if gedimmt:
+                self._vor_dimmen = neu
+            else:
+                self.dienst("helligkeit.setzen", {"prozent": neu})
 
     def suchmaschine_setzen(self, name):
         if name not in suche.SUCHMASCHINEN:

@@ -202,8 +202,9 @@ class Status:
     """
 
     def __init__(self, notify, dienst=None, takt=3.0, dienst_takt=30.0, strom=STROM, netz_wurzel=NETZ,
-                 route=ROUTE, funk=FUNK, bt=BLUETOOTH, gehaeuse_pfad=GEHAEUSE):
+                 route=ROUTE, funk=FUNK, bt=BLUETOOTH, gehaeuse_pfad=GEHAEUSE, nach_lesen=None):
         self.notify, self.dienst = notify, dienst
+        self.nach_lesen = nach_lesen    # nach jedem Lesen im Takt (Stromsparen S5: stärkere Maßnahmen umschalten)
         self.takt, self.dienst_takt = takt, dienst_takt
         self.pfade = dict(strom=strom, netz_wurzel=netz_wurzel, route=route, funk=funk, bt=bt)
         self.gehaeuse = gehaeuse(gehaeuse_pfad)         # ändert sich nicht: einmal lesen
@@ -279,8 +280,17 @@ class Status:
                     self.vom_dienst(bt_da)
             except Exception:
                 log.exception("Gerätestatus")
+            if self.nach_lesen is not None:
+                try:
+                    self.nach_lesen()
+                except Exception:
+                    log.exception("Gerätestatus: nach dem Lesen")
             self._wecken.wait(self.takt)
             self._wecken.clear()
+
+    def wecken(self):
+        """Gleich neu lesen (z. B. nach einer Änderung der Einstellung Stromsparen), ohne den Dienst neu zu fragen."""
+        self._wecken.set()
 
     def starten(self):
         threading.Thread(target=self.lauf, name="geraete", daemon=True).start()
