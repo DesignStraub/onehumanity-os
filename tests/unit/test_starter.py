@@ -262,8 +262,13 @@ class VonHand(unittest.TestCase):
         self.assertEqual((neu["aktiv"], neu["vorherige"], neu["probe"]), ("1.2.0", "1.0.0", None))
 
     def test_gleiche_oder_vorherige_version(self):
+        # Dieselbe Version noch einmal (Deploy in dev): neuer Code, eine Probe endet (ihre Starts galten dem alten)
         z = zustand(aktiv="1.0.0", vorherige="0.9.0", probe={"version": "1.0.0", "starts": 1})
-        self.assertEqual(S.von_hand(z, "1.0.0", "1.0.0")[0], z)                   # neu installiert: nichts ändert sich
+        neu, m = S.von_hand(z, "1.0.0", "1.0.0")
+        self.assertEqual(neu, dict(z, probe=None))
+        self.assertIn("Probe beendet", m[0])
+        z = zustand(aktiv="1.0.0", vorherige="0.9.0")
+        self.assertEqual(S.von_hand(z, "1.0.0", "1.0.0")[0], z)                   # ohne Probe ändert sich nichts
         neu, _ = S.von_hand(zustand(aktiv="1.0.0", vorherige="0.9.0"), "0.9.0", "0.9.0")
         self.assertEqual((neu["aktiv"], neu["vorherige"]), ("0.9.0", "1.0.0"))
         neu, _ = S.von_hand(S.leer(), "1.0.0", "1.0.0")                            # erste Installation
@@ -522,8 +527,9 @@ class Dateien(unittest.TestCase):
         self.assertTrue(any("abgeschlossen" in x for x in log) and not any("von außen" in x for x in log), log)
 
     def test_stromausfall_vor_dem_umsetzen(self):
-        # Strom weg nach dem Speichern, aber vor dem Umsetzen; die Unit des Gerätestarts lief danach nicht mehr. Der
-        # Start der Sitzung holt den Wechsel nach, zählt den ersten Start und startet den Einstellungs-Dienst neu.
+        # Der Lauf beim Gerätestart bricht nach dem Speichern ab, vor dem Umsetzen (eine Ausnahme; nach einem
+        # Stromausfall liefe zuerst wieder der Gerätestart). Der Start der Sitzung holt den Wechsel nach, zählt den
+        # ersten Start und startet den Einstellungs-Dienst neu.
         self.anfang("1.0.0", "1.1.0")
         self.schreibe("wartend", "1.1.0\n")
         self.unterbrochen("boot", "setze_aktuell", vorher=True)
@@ -581,6 +587,54 @@ class Dateien(unittest.TestCase):
         self.lauf("sitzung", SPAETER)
         self.pruefe_ruecksprung()
         self.assertEqual(self.aufrufe, [["--no-block", "restart", "onehumanity-os-einstellungen.service"]])
+
+    def test_stromausfall_ruecksprung_unmoeglich(self):
+        # Eine Entscheidung ohne Umsetzen, aber mit Verlaufseintrag, hängt ebenso am Vermerk (von = nach). Strom weg
+        # vor dem Eintrag: Der nächste Lauf holt ihn mit der Zeit der Entscheidung nach, ohne den Dienst neu zu starten.
+        self.anfang("1.1.0", probe={"version": "1.1.0", "starts": 2})
+        self.unterbrochen("sitzung", "verlauf_anhaengen", vorher=True)
+        z = self.json("zustand.json")
+        self.assertEqual((z["probe"], z["wechsel"]["von"], z["wechsel"]["nach"]), (None, "1.1.0", "1.1.0"))
+        log = self.lauf("sitzung", SPAETER)
+        self.assertEqual(self.json("verlauf.json"), [{"art": "ruecksprung_unmoeglich", "version": "1.1.0",
+                                                     "zeit": "2026-12-05T21:00:00Z", "quelle": "starter"}])
+        self.assertNotIn("wechsel", self.json("zustand.json"))
+        self.assertEqual((S.ist_version(self.basis), self.aufrufe), ("1.1.0", []))
+        self.assertTrue(any("Verlaufseintrag für 1.1.0 war unterbrochen – abgeschlossen" in x for x in log), log)
+
+    def test_marke_extern_und_wechsel_im_selben_lauf(self):
+        # install.sh hat 1.5.0 eingespielt, danach wartet schon 1.6.0. Der Gerätestart übernimmt 1.5.0 und wechselt
+        # auf 1.6.0; Strom weg vor dem Umsetzen. Die Marke ist da schon weg (die Übernahme steht im Zustand): Der
+        # nächste Start holt den Wechsel nach, statt ihn wegen der alten Marke zu verwerfen.
+        self.anfang("1.0.0", "1.5.0", "1.6.0")
+        self.schreibe("extern", "1.5.0\n")
+        S.setze_aktuell(self.basis, "1.5.0")
+        self.schreibe("wartend", "1.6.0\n")
+        self.unterbrochen("boot", "setze_aktuell", vorher=True)
+        self.assertFalse(self.da("extern"))
+        log = self.lauf("boot", SPAETER)
+        self.assertEqual(S.ist_version(self.basis), "1.6.0")
+        z = self.json("zustand.json")
+        self.assertEqual((z["aktiv"], z["vorherige"], z["probe"]),
+                         ("1.6.0", "1.5.0", {"version": "1.6.0", "starts": 0}))
+        self.assertEqual(self.json("verlauf.json"), [{"art": "wechsel", "von": "1.5.0", "nach": "1.6.0",
+                                                     "zeit": "2026-12-05T21:00:00Z", "quelle": "starter"}])
+        self.assertTrue(any("nachgeholt" in x for x in log) and not any("verworfen" in x for x in log), log)
+        self.assertEqual(self.versionen(), ["1.5.0", "1.6.0"])
+
+    def test_neu_installiert_waehrend_probe(self):
+        # install.sh spielt die Version in Probe noch einmal ein (Deploy in dev): kein Rücksprung wegen der Starts,
+        # die dem alten Code galten, und die frische Installation bleibt
+        self.anfang("1.1.0", "1.0.0", vorherige="1.0.0", probe={"version": "1.1.0", "starts": 2})
+        self.schreibe("extern", "1.1.0\n")
+        log = self.lauf("sitzung")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        z = self.json("zustand.json")
+        self.assertEqual((z["aktiv"], z["vorherige"], z["probe"], z["abgelehnt"]), ("1.1.0", "1.0.0", None, []))
+        self.assertFalse(self.da("extern"))
+        self.assertTrue(any("Probe beendet" in x for x in log), log)
+        self.lauf("boot")
+        self.assertEqual(self.versionen(), ["1.0.0", "1.1.0"])
 
     def test_kein_doppelter_eintrag(self):
         # Strom weg nach dem Eintrag in den Verlauf, aber bevor der Vermerk weg ist

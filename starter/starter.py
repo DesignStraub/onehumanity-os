@@ -34,7 +34,8 @@ Aufrufe:
 
 Wechsel: Bevor ein Lauf 'aktuell' umsetzt, speichert er die Entscheidung mit dem Vermerk „Wechsel läuft“ (von, nach,
 Verlaufseinträge) in zustand.json. Fällt danach der Strom aus, schließt der nächste Lauf den Wechsel ab oder holt
-ihn nach (abschluss_schritt); er muss nicht raten. Eine Installation von Hand erkennt er an der Marke 'extern'.
+ihn nach (abschluss_schritt); er muss nicht raten. Ebenso eine Entscheidung, die nur einen Verlaufseintrag schreibt
+(Rücksprung unmöglich: von = nach). Eine Installation von Hand erkennt er an der Marke 'extern'.
 
 Die Entscheidungen sind reine Funktionen (boot_schritt, sitzung_schritt, abschluss_schritt, von_hand, aufzuraeumen,
 aus_eingang) mit Unit-Tests. Der Starter hält die Sitzung nie auf: Fehler stehen im Journal, der Rückgabewert ist
@@ -142,9 +143,13 @@ def abschluss_schritt(vermerk, ist, vorhanden, extern=None):
     ist: Version hinter 'aktuell' oder None; extern: Version aus der Marke 'extern' oder None.
     Ergebnis: (was, Meldung). was = 'fertig' (Verweis steht schon), 'nachholen' (Verweis zeigt noch auf die alte
     Version oder fehlt: jetzt umsetzen) oder 'verwerfen' (install.sh oder jemand anderes hat 'aktuell' inzwischen
-    gesetzt, oder die Version fehlt; dann gilt der Verweis)."""
+    gesetzt, oder die Version fehlt; dann gilt der Verweis). Ein Vermerk mit von = nach gehört zu einer Entscheidung
+    ohne Umsetzen; offen ist dann nur ihr Verlaufseintrag."""
     von, nach = vermerk["von"], vermerk["nach"]
-    text = "Wechsel %s -> %s war unterbrochen" % (von or "(kein Verweis)", nach)
+    if von == nach:
+        text = "Verlaufseintrag für %s war unterbrochen" % nach
+    else:
+        text = "Wechsel %s -> %s war unterbrochen" % (von or "(kein Verweis)", nach)
     if ist == nach:
         return "fertig", text + " – abgeschlossen"
     if extern is not None and extern == ist:
@@ -164,6 +169,10 @@ def von_hand(zustand, ist, extern):
         return z, ["Marke 'extern' (%s) passt nicht zu 'aktuell' (%s) – übergangen"
                    % (extern or "ungültig", ist or "fehlt")]
     if z["aktiv"] == ist:
+        # Neuer Code unter derselben Nummer (Deploy in dev): Die gezählten Starts galten dem alten Code
+        if z["probe"]:
+            z["probe"] = None
+            return z, ["Version %s von Hand neu installiert (install.sh), Probe beendet" % ist]
         return z, ["Version %s von Hand neu installiert (install.sh)" % ist]
     if z["aktiv"] and not (z["probe"] and z["vorherige"]):
         z["vorherige"] = z["aktiv"]
@@ -555,7 +564,8 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
             log.append("'aktuell' zeigt jetzt auf %s" % ist)
         if was != "verwerfen":
             _wechsel_beenden(ordner, zustand, vermerk)
-            dienst_neu = modus == "sitzung"         # läuft womöglich noch aus der verlassenen Version
+            # Der Dienst läuft womöglich noch aus der verlassenen Version
+            dienst_neu = modus == "sitzung" and (was == "nachholen" or vermerk["von"] != vermerk["nach"])
     z = zustand
     if extern_da:
         z, meldungen = von_hand(z, ist, extern)
@@ -571,24 +581,27 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
         sauber = lies_version(datei("sauber"))
         neu, ziel, eintraege, meldungen = sitzung_schritt(z, ist, vorhanden, stabil, sauber)
     log.extend(meldungen)
-    if ziel:
-        wechsel = {"von": ist, "nach": ziel, "lauf": modus, "zeit": zeit, "eintraege": eintraege}
+    # Beim Gerätestart ist eine Marke 'extern', die nicht passt, alt; vor der Sitzung kann install.sh noch laufen.
+    extern_weg = extern_da and (modus == "boot" or extern == ist)
+    if ziel or eintraege:
+        # Ohne Ziel (Rücksprung unmöglich) bleibt der Verweis; der Vermerk trägt dann nur den Verlaufseintrag.
+        wechsel = {"von": ist, "nach": ziel or ist, "lauf": modus, "zeit": zeit, "eintraege": eintraege}
         speichere_zustand(ordner, neu, wechsel)        # erst die Entscheidung …
-        setze_aktuell(basis, ziel)                      # … dann der Verweis
-        log.append("'aktuell' zeigt jetzt auf %s" % ziel)
+        if extern_weg:
+            _weg(datei("extern"))                       # übernommen und gespeichert: nicht noch einmal lesen
+        if ziel:
+            setze_aktuell(basis, ziel)                  # … dann der Verweis
+            log.append("'aktuell' zeigt jetzt auf %s" % ziel)
         _wechsel_beenden(ordner, neu, wechsel)
-        speichere_zustand(ordner, neu)                  # Wechsel abgeschlossen: Vermerk weg
-    else:
-        if schreiben or neu != zustand:
-            speichere_zustand(ordner, neu)
-        verlauf_anhaengen(ordner, eintraege, zeit)
+        speichere_zustand(ordner, neu)                  # abgeschlossen: Vermerk weg
+    elif schreiben or neu != zustand:
+        speichere_zustand(ordner, neu)
     if modus == "boot":
         _weg(datei("wartend"))
         _weg(datei("zurueck"))
     else:
         _weg(datei("sauber"))                           # gilt nur für den Start davor
-    if extern_da and (modus == "boot" or extern == ist):
-        # Beim Gerätestart ist eine Marke, die nicht passt, alt; vor der Sitzung kann install.sh noch laufen.
+    if extern_weg:
         _weg(datei("extern"))
     if modus == "boot":
         aktiv = ist_version(basis)
