@@ -240,7 +240,7 @@ def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, laufende=lambda: 
       2. alle Webviews schließen (höflich, dann SIGTERM) und warten, bis ihre Prozesse weg und die Profile gelöscht
          sind, auch die, die gerade schon enden (laufende: tiles.laufende) – ab hier startet der Kern nichts mehr neu;
       3. die System-Ebene (endet selbst, kein Rückfall, kein Neustart);
-      4. Sway.
+      4. Sway (SIGTERM, siehe SwayCompositor.stop).
     Gibt den Exit-Code von Sway zurück (None, wenn es nach sway_s noch läuft; dann beendet es systemd)."""
     _schritt("Stand sichern", zuletzt.sauber_beenden)
     prozesse = _schritt("Webviews schließen", core.shutdown, True) or []
