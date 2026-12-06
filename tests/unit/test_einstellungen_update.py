@@ -1,4 +1,5 @@
 """Updater U3 Teil 2b (PLAN.md 3g): Marken für den Starter im Einstellungs-Dienst, Stabil-Meldung, Befehle."""
+import errno
 import hashlib
 import importlib.util
 import json
@@ -204,6 +205,7 @@ class Installieren(unittest.TestCase):
         for v in ("0.1.0", "0.0.9"):
             os.makedirs(os.path.join(self.basis, "versionen", v))
         os.symlink("versionen/0.1.0", os.path.join(self.basis, "aktuell"))
+        os.makedirs(os.path.join(self.basis, "eingang"))
         os.makedirs(os.path.join(self.basis, "schluessel"))
         os.makedirs(self.download)
         self.schluessel_ablegen(D.SCHLUESSEL, HAUPT)
@@ -234,12 +236,16 @@ class Installieren(unittest.TestCase):
     def versionen(self):
         return sorted(os.listdir(os.path.join(self.basis, "versionen")))
 
-    def abgelehnt(self, code, teil, kanal="stabil", u=None, versionen=("0.0.9", "0.1.0")):
+    def eingang(self):
+        return sorted(os.listdir(os.path.join(self.basis, "eingang")))
+
+    def abgelehnt(self, code, teil, kanal="stabil", u=None, versionen=("0.0.9", "0.1.0"), eingang=()):
         with self.assertRaises(D.Fehler) as cm:
             (u or self.u).installieren(kanal)
         self.assertEqual(cm.exception.code, code, cm.exception.meldung)
         self.assertIn(teil, cm.exception.meldung)
-        self.assertEqual(self.versionen(), sorted(versionen), "nichts entpackt")
+        self.assertEqual(self.versionen(), sorted(versionen), "versionen/ unverändert")
+        self.assertEqual(self.eingang(), sorted(eingang), "nichts entpackt")
         self.assertFalse(os.path.exists(os.path.join(self.ordner, "wartend")), "keine Marke")
         self.assertFalse(os.path.exists(os.path.join(self.ordner, "pruefung")), "Prüfordner weg")
         return cm.exception.meldung
@@ -249,7 +255,8 @@ class Installieren(unittest.TestCase):
         erg = self.u.installieren("stabil")
         self.assertEqual((erg["version"], erg["kanal"], erg["wirkt"]), ("0.2.0", "stabil", "beim nächsten Neustart"))
         self.assertEqual(erg["changelog"]["punkte"], ["Neue Kacheln", "Schnellere Suche"])
-        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0"])
+        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0"])           # versionen/ fasst nur der Starter an
+        self.assertEqual(self.eingang(), ["0.2.0"])
         self.assertEqual(S.lies_version(os.path.join(self.ordner, "wartend")), "0.2.0")   # so liest es der Starter
         self.assertEqual(self.u.stand()["wartend"], "0.2.0")
         self.assertFalse(os.path.exists(os.path.join(self.ordner, "pruefung")))
@@ -258,7 +265,7 @@ class Installieren(unittest.TestCase):
         self.assertEqual(a[:6], [self.minisign, "-V", "-H", "-Q", "-P", HAUPT])
         self.assertEqual(a[a.index("-m") + 1], os.path.join(self.ordner, "pruefung", D.PAKET_DATEI))
         self.assertEqual(a[a.index("-x") + 1], os.path.join(self.ordner, "pruefung", D.SIGNATUR_DATEI))
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.basis, "versionen", "0.2.0")).st_mode), 0o755)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.basis, "eingang", "0.2.0")).st_mode), 0o755)
 
     def test_ohne_oder_mit_falscher_signatur(self):
         daten = zip_aus(paket())
@@ -349,6 +356,12 @@ class Installieren(unittest.TestCase):
         with self.assertRaises(D.Fehler) as cm:
             self.u.installieren("stabil")
         self.assertIn("wartet schon auf den Neustart", cm.exception.meldung)
+        os.rmdir(os.path.join(self.basis, "versionen", "0.2.0"))
+        os.makedirs(os.path.join(self.basis, "eingang", "0.2.0"))       # wartet im Eingang
+        with self.assertRaises(D.Fehler) as cm:
+            self.u.installieren("stabil")
+        self.assertIn("Version 0.2.0 wartet schon auf den Neustart", cm.exception.meldung)
+        self.assertEqual(self.eingang(), ["0.2.0"])
 
     def test_kaputter_inhalt_trotz_signatur(self):
         self.ablegen(zip_aus(paket(dazu=[("onehumanity_os/boese.so", b"\x7fELF")])))
@@ -363,7 +376,7 @@ class Installieren(unittest.TestCase):
         echt = os.path.join(self.tmp, "echt.zip")
         os.rename(paket_pfad, echt)
         os.symlink(echt, paket_pfad)
-        self.abgelehnt("bad_package", "nicht lesbar (Verweis?)")
+        self.abgelehnt("bad_package", "ist ein Verweis, keine Datei")
         os.unlink(paket_pfad)
         os.mkfifo(paket_pfad)                               # darf den Dienst nicht blockieren
         self.abgelehnt("bad_package", "keine normale Datei des Daemons")
@@ -376,23 +389,50 @@ class Installieren(unittest.TestCase):
         self.u.besitzer = os.getuid()
         with mock.patch.object(D.ospaket, "MAX_PAKET", 100):
             self.abgelehnt("bad_package", "onehumanity-os.zip zu groß")
+        if os.getuid() != 0:                                # wie root ohne CAP_DAC_OVERRIDE im Gerät: nicht lesbar
+            os.chmod(paket_pfad, 0)
+            self.abgelehnt("not_possible", "der Daemon muss Downloads mit 0644 ablegen")
+            os.chmod(paket_pfad, 0o644)
         self.assertEqual(self.u.installieren("stabil")["version"], "0.2.0")
 
     def test_ersetzt_aeltere_wartende_version(self):
         os.makedirs(self.ordner)
-        os.makedirs(os.path.join(self.basis, "versionen", "0.1.5"))
+        os.makedirs(os.path.join(self.basis, "eingang", "0.1.5"))
         with open(os.path.join(self.ordner, "wartend"), "w") as f:
             f.write("0.1.5\n")
         self.ablegen(zip_aus(paket()))
         self.u.installieren("stabil")
-        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0"])
-        self.assertEqual(self.u.wartend(), "0.2.0")
-        # die vorherige Version bleibt, auch wenn sie in 'wartend' stünde
-        with open(os.path.join(self.ordner, "zustand.json"), "w") as f:
-            json.dump({"aktiv": "0.1.0", "vorherige": "0.2.0"}, f)
+        self.assertEqual((self.eingang(), self.u.wartend()), (["0.2.0"], "0.2.0"))
         self.ablegen(zip_aus(paket("0.3.0")), version="0.3.0")
         self.u.installieren("stabil")
-        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0", "0.2.0", "0.3.0"])
+        self.assertEqual((self.eingang(), self.u.wartend()), (["0.3.0"], "0.3.0"))
+        self.assertEqual(self.versionen(), ["0.0.9", "0.1.0"])           # aktive und vorherige: nie angefasst
+
+    def test_nicht_aelter_als_die_wartende(self):
+        os.makedirs(self.ordner)
+        os.makedirs(os.path.join(self.basis, "eingang", "0.3.0"))
+        with open(os.path.join(self.ordner, "wartend"), "w") as f:
+            f.write("0.3.0\n")
+        self.ablegen(zip_aus(paket()))
+        with self.assertRaises(D.Fehler) as cm:
+            self.u.installieren("stabil")
+        self.assertEqual(cm.exception.code, "not_possible")
+        self.assertIn("Version 0.2.0 ist älter als 0.3.0, die schon auf den Neustart wartet", cm.exception.meldung)
+        self.assertEqual((self.eingang(), self.u.wartend()), (["0.3.0"], "0.3.0"))
+
+    def test_ohne_marke_bleibt_nichts_im_eingang(self):
+        self.ablegen(zip_aus(paket()))
+        with mock.patch.object(self.u, "_marke", side_effect=OSError(errno.ENOSPC, "Kein Platz")):
+            with self.assertRaises(OSError):
+                self.u.installieren("stabil")
+        self.assertEqual((self.eingang(), self.versionen()), ([], ["0.0.9", "0.1.0"]))
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "pruefung")))
+
+    def test_platte_voll_ist_kein_paketfehler(self):
+        self.ablegen(zip_aus(paket()))
+        with mock.patch.object(D.ospaket.os, "sync", side_effect=OSError(errno.ENOSPC, "Kein Platz")):
+            meldung = self.abgelehnt("failed", "Speichern fehlgeschlagen")
+        self.assertIn("Kein Platz", meldung)
 
     def test_ueber_den_dienst_ohne_die_anderen_aufzuhalten(self):
         self.ablegen(zip_aus(paket()))

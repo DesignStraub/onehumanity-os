@@ -85,6 +85,7 @@ def geraetestart():
     """Wie beim Gerätestart: zuerst der Starter, danach der Einstellungs-Dienst (aus der dann aktiven Version)."""
     seit = time.strftime("%Y-%m-%d %H:%M:%S")
     rc = sh(["systemctl", "restart", STARTER])[0]
+    sh(["systemctl", "reset-failed", EINST])        # viele Neustarts kurz hintereinander: sonst Startsperre
     sh(["systemctl", "restart", EINST])
     return rc, journal(STARTER, seit)
 
@@ -245,6 +246,7 @@ def main():
             os.unlink(DROPIN)
         sh(["systemctl", "daemon-reload"])
         sh(["systemctl", "stop", SESSION])
+        sh(["systemctl", "reset-failed", EINST])
         sh(["systemctl", "restart", EINST])
         restart_service()
     check("aufgeräumt: nur noch %s, Dateien des Starters wie vorher" % v,

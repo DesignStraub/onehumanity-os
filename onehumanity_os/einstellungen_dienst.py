@@ -23,6 +23,7 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
 """
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -597,8 +598,9 @@ _SCHLUESSEL_ZEILE = re.compile(r"RW[A-Za-z0-9+/]{54}")   # minisign: Base64 von 
 
 class Update:
     """Schnittstelle zum Starter (/usr/local/lib/onehumanity-os/starter.py). Dieser Dienst schreibt nur die Marken
-    'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt) und 'zurueck' (beim nächsten Start zur
-    vorherigen Version); zustand.json und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
+    'stabil' (aktive Version hat die Regel des sicheren Starts erfüllt), 'zurueck' (beim nächsten Start zur
+    vorherigen Version) und 'wartend' (U4), dazu geprüfte Pakete nach eingang/<version>; nach versionen/ holt sie
+    erst der Starter. zustand.json und verlauf.json schreibt nur der Starter, hier werden sie nur gelesen."""
 
     def __init__(self, basis="/usr/local/lib/onehumanity-os", ordner="/var/lib/onehumanity-os/update",
                  download=DOWNLOAD, besitzer=None, profil=None, run=_run_getrennt, minisign=MINISIGN,
@@ -750,7 +752,11 @@ class Update:
         except FileNotFoundError:
             raise Fehler("not_possible", "%s fehlt im Download-Ordner" % name)
         except OSError as e:
-            raise Fehler("bad_package", "%s nicht lesbar (Verweis?): %s" % (name, e.strerror))
+            if e.errno == errno.ELOOP:
+                raise Fehler("bad_package", "%s ist ein Verweis, keine Datei" % name)
+            if e.errno == errno.EACCES:     # root ohne CAP_DAC_OVERRIDE liest nur, was die Rechte erlauben
+                raise Fehler("not_possible", "%s nicht lesbar: der Daemon muss Downloads mit 0644 ablegen" % name)
+            raise Fehler("bad_package", "%s nicht lesbar: %s" % (name, e.strerror))
         try:
             st = os.fstat(fd)
             if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_uid != self._besitzer():
@@ -790,8 +796,9 @@ class Update:
         raise Fehler("bad_package", "Signatur fehlt, ist ungültig oder stammt von keinem vertrauten Schlüssel")
 
     def installieren(self, kanal):
-        """Prüft Paket und Signatur aus dem Download-Ordner und entpackt eine neuere Version nach
-        versionen/<version>; sie wartet auf den nächsten Neustart (Marke wartend für den Starter).
+        """Prüft Paket und Signatur aus dem Download-Ordner und entpackt eine neuere Version nach eingang/<version>;
+        dort wartet sie auf den nächsten Neustart (Marke wartend). Erst der Starter holt sie dann nach versionen/:
+        Dorthin darf dieser Dienst nicht schreiben, denn Code aus versionen/ läuft auch als root ohne Sandbox.
         kanal: eingestellter Kanal; stabil nimmt nur stabil signierte Pakete, vorschau (nur Profil dev) beide."""
         if kanal not in ospaket.KANAELE:
             raise Fehler("bad_params", "kanal: stabil oder vorschau")
@@ -815,19 +822,28 @@ class Update:
             if version in z["abgelehnt"]:
                 raise Fehler("not_possible", "Version %s wurde schon einmal verlassen und wird nicht wieder "
                                              "installiert" % version)
-            versionen = os.path.join(self.basis, "versionen")
+            versionen, eingang = os.path.join(self.basis, "versionen"), os.path.join(self.basis, "eingang")
             alt = self.wartend()
-            if os.path.lexists(os.path.join(versionen, version)):
+            if os.path.lexists(os.path.join(versionen, version)) or os.path.lexists(os.path.join(eingang, version)):
                 raise Fehler("not_possible", "Version %s %s" % (version, "wartet schon auf den Neustart"
                                                                 if alt == version else "liegt schon vor"))
+            if alt and ospaket.ordnung(version) < ospaket.ordnung(alt) and os.path.isdir(os.path.join(eingang, alt)):
+                raise Fehler("not_possible", "Version %s ist älter als %s, die schon auf den Neustart wartet"
+                             % (version, alt))
             try:
-                erg = ospaket.entpacken(paket, versionen, version)
+                erg = ospaket.entpacken(paket, eingang, version)
             except ospaket.PaketFehler as e:
                 raise Fehler("bad_package", str(e)[:300])
-            self._marke("wartend", version + "\n")
-            if alt and alt not in (version, aktiv, z["vorherige"]):
+            except ospaket.SpeichernFehlgeschlagen as e:      # Platte voll, E/A-Fehler: kein Fehler des Pakets
+                raise Fehler("failed", str(e)[:300])
+            try:
+                self._marke("wartend", version + "\n")
+            except BaseException:
+                shutil.rmtree(erg["pfad"], ignore_errors=True)    # ohne Marke holte der Starter sie nie
+                raise
+            if alt and alt != version:
                 # eine ältere, noch nicht aktive Version wartete: sie wird nie mehr gebraucht
-                shutil.rmtree(os.path.join(versionen, alt), ignore_errors=True)
+                shutil.rmtree(os.path.join(eingang, alt), ignore_errors=True)
             log.info("OS-Version %s (Kanal %s) geprüft und entpackt, wartet auf den Neustart", version, signiert)
             return {"version": version, "kanal": signiert, "changelog": erg["changelog"], "dateien": erg["dateien"],
                     "bytes": erg["bytes"], "wirkt": "beim nächsten Neustart"}

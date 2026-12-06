@@ -112,12 +112,14 @@ vm-deploy:
 
 # Baut build/release/onehumanity-os-<VERSION>.zip aus VERSION, CHANGELOG.json, onehumanity_os/ und shell/, prüft es wie
 # das Gerät und signiert mit dem signierten Kommentar "version=<VERSION> kanal=<KANAL>" (minisign fragt nach dem
-# Passwort des Schlüssels). Danach prüft minisign die Signatur mit dem öffentlichen Schlüssel daneben (.pub).
+# Passwort des Schlüssels). Danach prüft minisign die Signatur mit schluessel/onehumanity-os.pub: dem Schlüssel,
+# dem die Geräte vertrauen (install.sh legt ihn ab).
 release:
 	@command -v minisign >/dev/null 2>&1 || { echo "minisign fehlt (Host-Installation: brew install minisign)" >&2; exit 1; }
 	@test -f "$(SCHLUESSEL)" || { echo "Signaturschlüssel fehlt: $(SCHLUESSEL)" >&2; exit 1; }
+	@test -f schluessel/onehumanity-os.pub || { echo "öffentlicher Schlüssel fehlt: schluessel/onehumanity-os.pub (dem vertrauen die Geräte)" >&2; exit 1; }
 	@V=$$(tr -d '\n' < VERSION) && K=$$(python3 -m onehumanity_os.ospaket kommentar "$$V" "$(KANAL)") \
 	  && P=$$(python3 -m onehumanity_os.ospaket bauen . build/release) \
 	  && minisign -S -s "$(SCHLUESSEL)" -m "$$P" -t "$$K" \
-	  && minisign -V -H -p "$(basename $(SCHLUESSEL)).pub" -m "$$P" \
+	  && minisign -V -H -p schluessel/onehumanity-os.pub -m "$$P" \
 	  && echo "fertig: $$P und $$P.minisig ($$K)"

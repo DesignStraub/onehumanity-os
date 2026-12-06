@@ -11,8 +11,8 @@ RemainAfterExit=yes
 # Der Starter liegt fest außerhalb der Versionen; -I: keine Importe aus seinem Ordner, keine Umgebung.
 ExecStart=/usr/bin/python3 -I /usr/local/lib/onehumanity-os/starter.py boot
 WorkingDirectory=/
-# Schreibt nur den Verweis 'aktuell', räumt unter versionen/ auf und führt seinen Zustand (Zustandsordner legt
-# systemd an: root, 0755). Alles gehört root, also braucht er keine Capabilities.
+# Schreibt nur den Verweis 'aktuell', holt geprüfte Versionen aus eingang/ nach versionen/ (U4), räumt dort auf
+# und führt seinen Zustand (Zustandsordner legt systemd an: root, 0755). Alles gehört root, also braucht er keine Capabilities.
 ProtectSystem=strict
 ReadWritePaths=/usr/local/lib/onehumanity-os
 StateDirectory=onehumanity-os/update

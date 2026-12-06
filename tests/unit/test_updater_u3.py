@@ -38,7 +38,8 @@ class Units(unittest.TestCase):
             for z in text.splitlines():
                 if LIB in z and not z.startswith("#"):
                     self.assertTrue(LIB + "/aktuell" in z or LIB + "/starter.py" in z
-                                    or z.startswith("ReadWritePaths=" + LIB), (name, z))
+                                    or z.startswith("ReadWritePaths=" + LIB)
+                                    or z.startswith("ReadWritePaths=-" + LIB), (name, z))
         self.assertEqual(werte(lies("systemd", "apt", "apt-dienst.conf"), "WorkingDirectory"), [LIB + "/aktuell"])
         # Der Starter läuft beim Gerätestart vor allem, was Code aus 'aktuell' startet
         vorher = " ".join(werte(self.units()["onehumanity-os-starter.service"], "Before")).split()

@@ -1,5 +1,6 @@
 """Updater U3 Teil 1 (PLAN.md 3g): Starter der OS-Versionen – Entscheidungen, Verweis, Aufräumen, Läufe."""
 import datetime
+import errno
 import importlib.util
 import io
 import json
@@ -9,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 DATEI = os.path.join(HIER, "..", "..", "starter", "starter.py")
@@ -199,6 +201,19 @@ class Aufraeumen(unittest.TestCase):
         self.assertEqual(S.aufzuraeumen(namen, None, "1.0.0"), [])          # ohne aktive Version: nichts
 
 
+class Eingang(unittest.TestCase):
+    """aus_eingang (rein): was beim Gerätestart mit BASIS/eingang geschieht."""
+
+    def test_nur_die_wartende_version(self):
+        self.assertEqual(S.aus_eingang([], None), (None, []))
+        self.assertEqual(S.aus_eingang(["1.1.0"], "1.1.0"), ("1.1.0", []))
+        self.assertEqual(S.aus_eingang(["notiz", "1.1.0", ".neu-ab", "1.0.5"], "1.1.0"),
+                         ("1.1.0", [".neu-ab", "1.0.5", "notiz"]))
+        self.assertEqual(S.aus_eingang(["1.1.0"], None), (None, ["1.1.0"]))              # ohne Marke: weg
+        self.assertEqual(S.aus_eingang(["1.0.5"], "1.1.0"), (None, ["1.0.5"]))           # die wartende fehlt
+        self.assertEqual(S.aus_eingang(["..", "1.1.0"], ".."), (None, ["..", "1.1.0"]))  # nur gültige Namen
+
+
 class Dateien(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -228,6 +243,21 @@ class Dateien(unittest.TestCase):
         os.makedirs(self.ordner, exist_ok=True)
         with open(os.path.join(self.ordner, name), "w") as f:
             f.write(text)
+
+    def eingang(self, v=None, modus=0o755):
+        e = os.path.join(self.basis, "eingang")
+        if not os.path.isdir(e):
+            os.makedirs(e)
+            os.chmod(e, 0o755)
+        if v is None:
+            return e
+        p = os.path.join(e, v)
+        os.makedirs(os.path.join(p, "onehumanity_os"))
+        os.chmod(p, modus)
+        return p
+
+    def inhalt(self, *teile):
+        return sorted(os.listdir(os.path.join(self.basis, *teile)))
 
     def test_setze_aktuell(self):
         self.version("1.0.0")
@@ -356,6 +386,71 @@ class Dateien(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(os.path.join(self.basis, "versionen"))), ["0.9.0", "1.0.0"])
         self.assertTrue(any("nichts weggeräumt" in z for z in log), log)
         self.assertEqual(S.ist_version(self.basis), "1.0.0")
+
+    def test_boot_holt_die_wartende_version_aus_dem_eingang(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.lauf("boot")
+        self.eingang("1.1.0")
+        self.eingang("1.0.5")                       # ersetzt, aber nicht weggeräumt (etwa Strom weg)
+        os.makedirs(os.path.join(self.eingang(), ".neu-abc", "x"))
+        self.schreibe("wartend", "1.1.0\n")
+        log = self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.1.0")
+        self.assertEqual((self.inhalt("versionen"), self.inhalt("eingang")), (["1.0.0", "1.1.0"], []))
+        self.assertIn("übernommen: eingang/1.1.0 -> versionen/1.1.0", log)
+        self.assertIn("weggeräumt: eingang/.neu-abc", log)
+        z = self.json("zustand.json")
+        self.assertEqual((z["aktiv"], z["vorherige"], z["probe"]), ("1.1.0", "1.0.0", {"version": "1.1.0", "starts": 0}))
+
+    def test_eingang_ohne_marke_kommt_weg(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.eingang("1.1.0")                       # Strom weg zwischen Entpacken und 'wartend'
+        self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertEqual((self.inhalt("versionen"), self.inhalt("eingang")), (["1.0.0"], []))
+
+    def test_eingang_nur_sicher(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.eingang("1.1.0", 0o775)                # für die Gruppe schreibbar
+        self.schreibe("wartend", "1.1.0")
+        log = self.lauf("boot")
+        self.assertEqual(S.ist_version(self.basis), "1.0.0")
+        self.assertEqual((self.inhalt("versionen"), self.inhalt("eingang")), (["1.0.0"], []))
+        self.assertTrue(any("kein sicherer Ordner" in z for z in log), log)
+        # eingang/ selbst unsicher: nichts anfassen
+        self.eingang("1.2.0")
+        os.chmod(self.eingang(), 0o777)
+        self.schreibe("wartend", "1.2.0")
+        log = self.lauf("boot")
+        self.assertEqual((S.ist_version(self.basis), self.inhalt("eingang")), ("1.0.0", ["1.2.0"]))
+        self.assertTrue(any("nicht angefasst" in z for z in log), log)
+
+    def test_vorhandene_version_wird_nicht_ersetzt(self):
+        self.version("1.0.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        open(os.path.join(self.version("1.1.0"), "marke"), "w").close()
+        self.eingang("1.1.0")
+        self.schreibe("wartend", "1.1.0")
+        log = self.lauf("boot")
+        self.assertTrue(any("gibt es schon" in z for z in log), log)
+        self.assertTrue(os.path.exists(os.path.join(self.basis, "versionen", "1.1.0", "marke")))
+        self.assertEqual((S.ist_version(self.basis), self.inhalt("eingang")), ("1.1.0", []))
+
+    def test_fehler_im_eingang_haelt_den_start_nicht_auf(self):
+        self.version("1.0.0")
+        self.version("0.9.0")
+        S.setze_aktuell(self.basis, "1.0.0")
+        self.schreibe("zustand.json", json.dumps(dict(S.leer(), aktiv="1.0.0", vorherige="0.9.0")))
+        self.eingang("1.1.0")
+        self.schreibe("wartend", "1.1.0")
+        self.schreibe("zurueck", "")
+        with mock.patch.object(S.os, "rename", side_effect=OSError(errno.EIO, "E/A-Fehler")):
+            log = self.lauf("boot")
+        self.assertTrue(any(z.startswith("eingang/: ") for z in log), log)
+        self.assertEqual(S.ist_version(self.basis), "0.9.0")            # das vorgemerkte „zurück“ wirkt trotzdem
 
     def test_kaputter_zustand(self):
         self.version("1.0.0")

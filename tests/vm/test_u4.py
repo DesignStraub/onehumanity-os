@@ -10,8 +10,10 @@ Geprüft:
 - Abgelehnt, nichts entpackt (kein neuer Versionsordner, keine Marke wartend): ohne Signatur, Signatur eines anderen
   Schlüssels, nach dem Signieren verändert, ältere Version, falscher Kanal (vorschau signiert, stabil eingestellt),
   Verweis statt Datei im Download-Ordner, Profil user (dort zählt test.pub nicht).
-- Gültig: geprüft und entpackt nach versionen/<T> (root, 0755/0644), Marke wartend. Der nächste Gerätestart macht T
-  aktiv; Sitzung und Einstellungs-Dienst laufen danach aus T.
+- Gültig: geprüft und entpackt nach eingang/<T> (root, 0755/0644), Marke wartend; versionen/ bleibt unverändert. Der
+  nächste Gerätestart holt T nach versionen/ und macht T aktiv; Sitzung und Einstellungs-Dienst laufen danach aus T.
+- Sandbox des Dienstes (Mounts in seinem Namensraum): eingang/ schreibbar; versionen/, aktuell, Starter und
+  Schlüssel nur lesbar.
 Aufräumen (immer): Testversion, Schlüssel und Downloads weg, 'aktuell' auf V, Dateien des Starters wie vorher,
 Drop-in weg, Dienste neu.
 """
@@ -150,12 +152,51 @@ def versionen():
     return sorted(os.listdir(os.path.join(LIB, "versionen")))
 
 
+def eingang():
+    try:
+        return sorted(os.listdir(os.path.join(LIB, "eingang")))
+    except FileNotFoundError:
+        return None
+
+
+def einst_neu():
+    """Einstellungs-Dienst neu starten. reset-failed zuerst: In der ganzen Testreihe startet er oft kurz
+    hintereinander, und systemd sperrte ihn sonst (StartLimitBurst; so geschehen im vollen vm-test am 6.12.)."""
+    sh(["systemctl", "daemon-reload"], check_rc=True)
+    sh(["systemctl", "reset-failed", EINST])
+    sh(["systemctl", "restart", EINST], check_rc=True)
+    wait_until(lambda: os.path.exists(SOCKET), 10)
+
+
+def mount_optionen(pid, pfad):
+    """(Mount-Stelle, Optionen), unter der pfad im Namensraum von pid liegt: die längste passende, bei gleicher
+    die letzte (sie liegt obenauf)."""
+    best = ("", [])
+    with open("/proc/%d/mountinfo" % pid) as f:
+        for z in f:
+            teile = z.split()
+            punkt = teile[4]
+            if (pfad == punkt or pfad.startswith(punkt.rstrip("/") + "/")) and len(punkt) >= len(best[0]):
+                best = (punkt, teile[5].split(","))
+    return best
+
+
+def sandbox(v):
+    pid = int(sh(["systemctl", "show", "-p", "MainPID", "--value", EINST])[1].strip() or 0)
+    pfade = {"eingang/": os.path.join(LIB, "eingang"), "versionen/": os.path.join(LIB, "versionen"),
+             "versionen/" + v: os.path.join(LIB, "versionen", v), "aktuell": os.path.join(LIB, "aktuell"),
+             "starter.py": os.path.join(LIB, "starter.py"), "schluessel/": SCHLUESSEL}
+    rw = {name: "rw" in mount_optionen(pid, p)[1] for name, p in pfade.items()} if pid else {}
+    check("Einstellungs-Dienst: nur eingang/ schreibbar; versionen/, aktuell, Starter und Schlüssel nur lesbar",
+          rw == {name: name == "eingang/" for name in pfade}, rw)
+
+
 def abgelehnt(name, antwort, code, teil, vorher):
     check("%s: abgelehnt (%s), nichts entpackt" % (name, code),
           antwort.get("ok") is False and antwort.get("code") == code and teil in antwort.get("meldung", "")
-          and versionen() == vorher and lies("wartend") is None
+          and versionen() == vorher and eingang() == [] and lies("wartend") is None
           and not os.path.exists(os.path.join(ZUSTAND, "pruefung")),
-          (antwort, versionen(), lies("wartend")))
+          (antwort, versionen(), eingang(), lies("wartend")))
 
 
 def naechste(v, ospaket):
@@ -200,23 +241,22 @@ def ablehnungen(w, t, alt, vorher):
     ablegen(gut, gut_sig, verweis=True)
     abgelehnt("Verweis statt Datei im Download-Ordner", installieren(), "bad_package", "Verweis", vorher)
 
-    # Profil user: nur der eingebaute Schlüssel zählt (den es hier noch nicht gibt), test.pub nicht
+    # Profil user: nur der eingebaute Schlüssel zählt, test.pub nicht
     os.makedirs(os.path.dirname(PROFIL_USER), exist_ok=True)
     with open(PROFIL_USER, "w") as f:
         f.write("ONEHUMANITY_PROFIL=user\n")
     os.makedirs(DROPIN_DIR, exist_ok=True)
     with open(DROPIN, "w") as f:
         f.write("[Service]\nEnvironmentFile=%s\n" % PROFIL_USER)     # später gelesen: gewinnt gegen das echte Profil
-    sh(["systemctl", "daemon-reload"], check_rc=True)
-    sh(["systemctl", "restart", EINST], check_rc=True)
-    wait_until(lambda: os.path.exists(SOCKET), 10)
+    einst_neu()
     ablegen(gut, gut_sig)
-    abgelehnt("Profil user: Wegwerf-Schlüssel zählt nicht", installieren(), "not_available",
-              "kein öffentlicher Schlüssel", vorher)
+    if os.path.exists(os.path.join(SCHLUESSEL, "onehumanity-os.pub")):     # sobald der echte Schlüssel eingebaut ist
+        code, teil = "bad_package", "von keinem vertrauten Schlüssel"
+    else:
+        code, teil = "not_available", "kein öffentlicher Schlüssel"
+    abgelehnt("Profil user: Wegwerf-Schlüssel zählt nicht", installieren(), code, teil, vorher)
     os.unlink(DROPIN)
-    sh(["systemctl", "daemon-reload"], check_rc=True)
-    sh(["systemctl", "restart", EINST], check_rc=True)
-    wait_until(lambda: os.path.exists(SOCKET), 10)
+    einst_neu()
     return gut, gut_sig
 
 
@@ -226,10 +266,10 @@ def gueltig(w, t, v, gut, gut_sig, vorher):
     antwort = installieren()
     dauer = time.monotonic() - t0
     erg = antwort.get("ergebnis") or {}
-    ziel = os.path.join(LIB, "versionen", t)
-    check("gültiges Paket: geprüft und entpackt nach versionen/%s in %.1f s" % (t, dauer),
+    ziel = os.path.join(LIB, "eingang", t)
+    check("gültiges Paket: geprüft und entpackt nach eingang/%s in %.1f s, versionen/ unverändert" % (t, dauer),
           antwort.get("ok") is True and erg.get("version") == t and erg.get("kanal") == "stabil"
-          and versionen() == sorted(vorher + [t]), (antwort, versionen()))
+          and eingang() == [t] and versionen() == vorher, (antwort, eingang(), versionen()))
     check("Changelog aus dem Paket", (erg.get("changelog") or {}).get("punkte") == ["Test U4: signiertes Paket %s" % t],
           erg.get("changelog"))
     rechte = set()
@@ -239,7 +279,7 @@ def gueltig(w, t, v, gut, gut_sig, vorher):
             st = os.lstat(n)
             rechte.add((stat.S_IFMT(st.st_mode), stat.S_IMODE(st.st_mode)))
             besitzer.add((st.st_uid, st.st_gid))
-    check("Versionsordner: root, Ordner 0755, Dateien 0644, keine Links",
+    check("Eingang: root, Ordner 0755, Dateien 0644, keine Links",
           besitzer == {(0, 0)} and rechte == {(stat.S_IFDIR, 0o755), (stat.S_IFREG, 0o644)}, (besitzer, rechte))
     check("Marke wartend = %s, update.stand zeigt sie" % t,
           lies("wartend") == t + "\n" and (dienst("update.stand").get("ergebnis") or {}).get("wartend") == t,
@@ -253,10 +293,13 @@ def gueltig(w, t, v, gut, gut_sig, vorher):
 
     rc, log = geraetestart()
     z = json.loads(lies("zustand.json") or "{}")
-    check("nächster Gerätestart: %s ist aktiv (Probe), %s die vorherige" % (t, v),
-          rc == 0 and aktuell() == "versionen/" + t and lies("wartend") is None
-          and z.get("probe") == {"version": t, "starts": 0} and z.get("vorherige") == v, (aktuell(), z, log[-300:]))
+    check("nächster Gerätestart: %s aus eingang/ nach versionen/ geholt und aktiv (Probe), %s die vorherige" % (t, v),
+          rc == 0 and aktuell() == "versionen/" + t and lies("wartend") is None and eingang() == []
+          and versionen() == sorted(vorher + [t])
+          and z.get("probe") == {"version": t, "starts": 0} and z.get("vorherige") == v,
+          (aktuell(), eingang(), z, log[-300:]))
     restart_service()
+    ziel = os.path.join(LIB, "versionen", t)
     check("Sitzung und Einstellungs-Dienst laufen aus %s" % t,
           cwd(SERVICE) == ziel and cwd(EINST) == ziel and shell_windows(), (cwd(SERVICE), cwd(EINST)))
     st = dienst("update.stand").get("ergebnis") or {}
@@ -277,6 +320,8 @@ def main():
     info("aktive Version %s, Testversionen %s (neu) und %s (alt)" % (v, t, alt))
     try:
         restart_service()
+        einst_neu()
+        sandbox(v)
         w.test_pub_ablegen()
         gut, gut_sig = ablehnungen(w, t, alt, vorher)
         gueltig(w, t, v, gut, gut_sig, vorher)
@@ -284,6 +329,8 @@ def main():
         aufraeumen_download()
         for name in (t, alt):
             shutil.rmtree(os.path.join(LIB, "versionen", name), ignore_errors=True)
+        for name in eingang() or []:
+            shutil.rmtree(os.path.join(LIB, "eingang", name), ignore_errors=True)
         if v and aktuell() != "versionen/" + v:
             setze_aktuell(v)
         for n, inhalt in sicherung.items():
@@ -300,10 +347,12 @@ def main():
         shutil.rmtree(w.dir, ignore_errors=True)
         sh(["systemctl", "daemon-reload"])
         sh(["systemctl", "stop", SESSION])
+        sh(["systemctl", "reset-failed", EINST])
         sh(["systemctl", "restart", EINST])
         restart_service()
-    check("aufgeräumt: nur noch %s, kein Testschlüssel, Download-Ordner leer, Dateien des Starters wie vorher" % v,
-          versionen() == vorher and aktuell() == "versionen/" + v and not os.path.exists(TEST_PUB)
+    check("aufgeräumt: nur noch %s, kein Testschlüssel, Eingang und Download-Ordner leer, Dateien des Starters wie "
+          "vorher" % v,
+          versionen() == vorher and eingang() == [] and aktuell() == "versionen/" + v and not os.path.exists(TEST_PUB)
           and os.listdir(DOWNLOAD) == []
           and all(lies(n) == sicherung[n] for n in DATEIEN if n != "stabil"), (versionen(), os.listdir(DOWNLOAD)))
     finish()

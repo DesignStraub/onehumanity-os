@@ -17,12 +17,13 @@ TESTS=/usr/local/lib/onehumanity-os-tests
 # --- Programm (Updater U3: Versionen) ---------------------------------------
 #   $LIB/versionen/<version>/{onehumanity_os,shell}  Code einer Version (root, nur lesbar)
 #   $LIB/aktuell -> versionen/<version>               von hier starten alle Units
+#   $LIB/eingang/<version>/                           geprüftes OS-Paket (U4); der Starter holt es beim Gerätestart
 #   $LIB/starter.py                                   fest außerhalb der Versionen; ein OS-Update ersetzt ihn nie
 VERSION=$(cat "$SRC/VERSION")
 case "$VERSION" in ""|*[!0-9a-z.-]*) echo "install.sh: ungültige Version in VERSION" >&2; exit 2 ;; esac
 printf '%s\n' "$VERSION" | grep -Eqx '[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(-[a-z0-9]{1,24}(\.[a-z0-9]{1,24}){0,3})?' \
   || { echo "install.sh: ungültige Version in VERSION: $VERSION" >&2; exit 2; }
-install -d -o root -g root -m 0755 "$LIB" "$LIB/versionen"
+install -d -o root -g root -m 0755 "$LIB" "$LIB/versionen" "$LIB/eingang"
 NEU=$(mktemp -d "$LIB/versionen/.neu-XXXXXX")
 cp -r "$SRC/onehumanity_os" "$SRC/shell" "$NEU/"
 # Wie in einem OS-Paket (Updater U4): Version und Changelog liegen im Versionsordner

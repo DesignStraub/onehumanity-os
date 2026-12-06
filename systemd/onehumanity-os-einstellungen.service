@@ -31,10 +31,11 @@ MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 # Schreiben nur: Helligkeit und Energieprofil (sysfs: platform_profile, cpufreq), die Netz-Dateien von iwd,
-# die Marken stabil/zurueck/wartend für den Starter (Updater U3) und neue Versionsordner (U4: geprüftes Paket nach
-# versionen/<version>; den Verweis aktuell setzt nur der Starter, sein Ordner bleibt hier nur lesbar)
+# die Marken stabil/zurueck/wartend für den Starter (Updater U3) und den Eingang für geprüfte Pakete (U4:
+# eingang/<version>; erst der Starter holt sie beim Gerätestart nach versionen/). versionen/, aktuell, der Starter
+# und die Schlüssel bleiben hier nur lesbar: Code aus versionen/ läuft auch als root ohne Sandbox (ExecStartPre=+).
 ReadWritePaths=-/sys/class/backlight -/sys/devices -/sys/firmware/acpi -/var/lib/iwd -/var/lib/onehumanity-os/update
-ReadWritePaths=/usr/local/lib/onehumanity-os/versionen
+ReadWritePaths=-/usr/local/lib/onehumanity-os/eingang
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
 # CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.

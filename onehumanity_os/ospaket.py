@@ -33,7 +33,7 @@ import zipfile
 from .apppaket import (MB, Grenzen, PaketFehler, _ende_pruefen, _fehler, _groesse, _ueberlappung, _zeigen,
                        _ZIP_FEHLER, pruefe_pfad)
 
-ZWISCHEN = ".neu-"            # wie starter.aufzuraeumen: abgebrochene Entpack-Ordner räumt der Starter weg
+ZWISCHEN = ".neu-"            # abgebrochene Entpack-Ordner räumt der Starter weg (starter.aus_eingang, aufzuraeumen)
 CHANGELOG = "CHANGELOG.json"
 VERSION_DATEI = "VERSION"
 KANAELE = ("stabil", "vorschau")
@@ -59,8 +59,24 @@ _KOMMENTAR = re.compile(r"version=(\S{1,80}) kanal=(\S{1,20})")
 _ZEIT = (1980, 1, 1, 0, 0, 0)  # feste Zeit im Archiv: dasselbe Repo ergibt (mit derselben zlib) dasselbe Paket
 
 
+class SpeichernFehlgeschlagen(Exception):
+    """Das Paket war in Ordnung, aber Schreiben ging nicht (Platte voll, E/A-Fehler): kein Fehler des Pakets.
+    Absichtlich weder PaketFehler noch OSError (die fängt _mit_archiv als kaputtes Archiv)."""
+
+
 def gueltige_version(v):
     return isinstance(v, str) and _VERSION.fullmatch(v) is not None
+
+
+def strenge_version(v):
+    """Gültig und wie SemVer ohne führende Null in Zahlen (Kern und rein numerische Teile der Vorabversion). Sonst
+    wären 1.2.3 und 1.02.3 zwei Namen mit derselben Reihenfolge; die Liste 'abgelehnt' vergleicht aber Namen.
+    Gilt für signierte Kommentare und make release; der Name im Starter bleibt bei gueltige_version."""
+    if not gueltige_version(v):
+        return False
+    kern, _, vor = v.partition("-")
+    teile = kern.split(".") + (vor.split(".") if vor else [])
+    return not any(t.isdigit() and len(t) > 1 and t.startswith("0") for t in teile)
 
 
 def ordnung(v):
@@ -131,8 +147,8 @@ def pruefe_changelog(obj, version=None):
 
 def kommentar(version, kanal):
     """Der signierte Kommentar für minisign -t (make release)."""
-    if not gueltige_version(version):
-        raise PaketFehler("Version: keine gültige Versionsnummer: %s" % _zeigen(version, 40))
+    if not strenge_version(version):
+        raise PaketFehler("Version: keine gültige Versionsnummer (ohne führende Nullen): %s" % _zeigen(version, 40))
     if kanal not in KANAELE:
         raise PaketFehler("Kanal: stabil oder vorschau, nicht %s" % _zeigen(kanal, 20))
     return "version=%s kanal=%s" % (version, kanal)
@@ -143,7 +159,7 @@ def lies_kommentar(text):
     if not isinstance(text, str):
         raise PaketFehler("Signatur: kein Kommentar")
     m = _KOMMENTAR.fullmatch(text[:-1] if text.endswith("\n") else text)
-    if not m or not gueltige_version(m.group(1)) or m.group(2) not in KANAELE:
+    if not m or not strenge_version(m.group(1)) or m.group(2) not in KANAELE:
         raise PaketFehler("Signatur: Kommentar ist nicht „version=… kanal=stabil|vorschau“ (%s)" % _zeigen(text, 60))
     return m.group(1), m.group(2)
 
@@ -238,14 +254,15 @@ def pruefen(paket, version, grenzen=None):
     return _mit_archiv(paket, g, lambda zf, f: _inhalt(zf, _eintraege(zf, f, g), version))
 
 
-def entpacken(paket, versionen, version, grenzen=None):
-    """Prüft das Paket und entpackt es nach <versionen>/<version>. version: die signierte Version (lies_kommentar);
-    VERSION und CHANGELOG.json im Paket müssen dazu passen. -> {"version", "pfad", "dateien", "bytes",
-    "changelog"}; wirft PaketFehler. Nichts bleibt liegen, wenn etwas nicht stimmt."""
+def entpacken(paket, ziel_ordner, version, grenzen=None):
+    """Prüft das Paket und entpackt es nach <ziel_ordner>/<version> (im Gerät: eingang/). version: die signierte
+    Version (lies_kommentar); VERSION und CHANGELOG.json im Paket müssen dazu passen. -> {"version", "pfad",
+    "dateien", "bytes", "changelog"}; wirft PaketFehler (Paket) oder SpeichernFehlgeschlagen (Platte). Nichts
+    bleibt liegen, wenn etwas nicht stimmt."""
     if not gueltige_version(version):
         raise PaketFehler("Version: keine gültige Versionsnummer")
     g = grenzen or GRENZEN
-    return _mit_archiv(paket, g, lambda zf, f: _aus_archiv(zf, f, versionen, version, g))
+    return _mit_archiv(paket, g, lambda zf, f: _aus_archiv(zf, f, ziel_ordner, version, g))
 
 
 def _mit_archiv(paket, g, fn):
@@ -263,23 +280,23 @@ def _mit_archiv(paket, g, fn):
             raise PaketFehler("Paket: beschädigtes oder nicht unterstütztes ZIP-Archiv (%s)" % _zeigen(str(e)))
 
 
-def _aus_archiv(zf, f, versionen, version, g):
+def _aus_archiv(zf, f, ziel_ordner, version, g):
     dateien = _eintraege(zf, f, g)
     changelog = _inhalt(zf, dateien, version)
-    ziel = os.path.join(versionen, version)
+    ziel = os.path.join(ziel_ordner, version)
     zwischen = None
     fertig = False
     try:
         if os.path.lexists(ziel):
-            _fehler("Paket", "Version %s liegt schon unter versionen/" % version)
-        zwischen = tempfile.mkdtemp(prefix=ZWISCHEN, dir=versionen)
+            _fehler("Paket", "Version %s liegt schon vor" % version)
+        zwischen = tempfile.mkdtemp(prefix=ZWISCHEN, dir=ziel_ordner)
         summe = _schreiben(zf, dateien, zwischen, g)
         os.chmod(zwischen, 0o755)
         os.sync()                   # erst alles auf der Platte, dann umbenennen: nach Stromausfall ganz oder gar nicht
         os.rename(zwischen, ziel)
         fertig = True
     except OSError as e:
-        raise PaketFehler("Paket: Speichern fehlgeschlagen (%s)" % (e.strerror or e))
+        raise SpeichernFehlgeschlagen("Speichern fehlgeschlagen (%s)" % (e.strerror or e))
     finally:
         if zwischen and not fertig:
             shutil.rmtree(zwischen, ignore_errors=True)
@@ -350,8 +367,8 @@ def bauen(quelle, ziel_ordner):
     es wie das Gerät. -> (Pfad, Version). Die Signatur macht make release danach mit minisign."""
     with open(os.path.join(quelle, VERSION_DATEI), "rb") as f:
         version = f.read(MAX_VERSION_DATEI + 1).decode("ascii", "replace").strip()
-    if not gueltige_version(version):
-        raise PaketFehler("VERSION: keine gültige Versionsnummer: %s" % _zeigen(version, 40))
+    if not strenge_version(version):
+        raise PaketFehler("VERSION: keine gültige Versionsnummer (ohne führende Nullen): %s" % _zeigen(version, 40))
     with open(os.path.join(quelle, CHANGELOG), "rb") as f:
         changelog = f.read(MAX_CHANGELOG + 1)
     lies_changelog(changelog, version)

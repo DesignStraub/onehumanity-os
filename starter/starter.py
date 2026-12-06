@@ -8,6 +8,9 @@ auf Python 3.9 bis 3.13.
 Ordner:
   BASIS/versionen/<version>/            Code einer Version (onehumanity_os/, shell/): echter Ordner, gehört root,
                                         für Gruppe und andere nicht schreibbar – sonst benutzt ihn der Starter nicht.
+  BASIS/eingang/<version>/              geprüfte, entpackte Version vom Einstellungs-Dienst (Updater U4): nur hier
+                                        darf er schreiben, nie in versionen/. Beim Gerätestart holt der Starter die
+                                        wartende Version nach versionen/ und räumt den Rest weg.
   BASIS/aktuell -> versionen/<version>  relativer Verweis; alle Units starten von hier.
   ZUSTAND/zustand.json                  gehört dem Starter: aktiv, vorherige, probe, abgelehnt.
   ZUSTAND/verlauf.json                  gehört dem Starter: Wechsel und Rücksprünge (die letzten 50).
@@ -18,12 +21,13 @@ Ordner:
   Der versionierte Code schreibt nie zustand.json oder verlauf.json; er liest sie nur (unbekannte Felder übergehen).
 
 Aufrufe:
-  boot     einmal je Gerätestart, vor Einstellungs-Dienst und Sitzung: ein vorgemerktes „zurück“ oder eine wartende
-           Version übernehmen; danach alte Versionen und abgebrochene Entpack-Ordner (.neu-*) wegräumen.
+  boot     einmal je Gerätestart, vor Einstellungs-Dienst und Sitzung: die wartende Version aus eingang/ holen,
+           dann ein vorgemerktes „zurück“ oder die wartende Version übernehmen; danach alte Versionen und
+           abgebrochene Entpack-Ordner (.neu-*) wegräumen.
   sitzung  vor jedem Start der Sitzung (ExecStartPre=+): zählt die Starts einer neuen Version (Probe). Ist sie nach
            2 Starts nicht stabil: zurück zur vorherigen, Einstellungs-Dienst neu starten, Eintrag im Verlauf.
 
-Die Entscheidungen sind reine Funktionen (boot_schritt, sitzung_schritt, aufzuraeumen) mit Unit-Tests. Der Starter
+Die Entscheidungen sind reine Funktionen (boot_schritt, sitzung_schritt, aufzuraeumen, aus_eingang) mit Unit-Tests. Der Starter
 hält die Sitzung nie auf: Fehler stehen im Journal, der Rückgabewert ist immer 0.
 """
 import datetime
@@ -213,6 +217,14 @@ def aufzuraeumen(namen, aktiv, vorherige):
                   if (gueltige_version(n) and n not in behalten) or n.startswith(".neu-"))
 
 
+def aus_eingang(namen, wartend):
+    """Was beim Gerätestart mit BASIS/eingang geschieht (rein) -> (zu übernehmende Version oder None, wegzuräumende
+    Namen). Übernommen wird nur die wartende Version. Alles andere (eine ersetzte ältere Version, abgebrochene
+    Entpack-Ordner .neu-*, fremde Namen) kommt weg: eingang/ gehört allein dem Updater."""
+    nehmen = wartend if gueltige_version(wartend) and wartend in namen else None
+    return nehmen, sorted(n for n in namen if n != nehmen)
+
+
 # --- Dateien ---------------------------------------------------------------------------------------------------
 
 def ist_version(basis):
@@ -303,6 +315,58 @@ def _weg(pfad):
         pass
 
 
+def _wegraeumen(pfad):
+    if os.path.islink(pfad) or not os.path.isdir(pfad):
+        _weg(pfad)
+    else:
+        shutil.rmtree(pfad)
+
+
+def _sicherer_ordner(pfad, uid):
+    """Echter Ordner (kein Verweis), gehört uid, für Gruppe und andere nicht schreibbar."""
+    try:
+        st = os.lstat(pfad)
+    except OSError:
+        return False
+    return stat.S_ISDIR(st.st_mode) and st.st_uid == uid and not st.st_mode & 0o022
+
+
+def eingang_uebernehmen(basis, wartend, uid=0):
+    """Beim Gerätestart, vor allem anderen: die wartende Version aus eingang/ nach versionen/ holen (umbenennen im
+    selben Dateisystem) und eingang/ leeren. Der Einstellungs-Dienst darf nur in eingang/ schreiben, nie in
+    versionen/: Code von dort läuft auch als root ohne Sandbox (ExecStartPre=+). Übernommen wird nur ein sicherer
+    Ordner, nie über einen vorhandenen versionen/<version>, und nur, wenn eingang/ und versionen/ selbst sicher
+    sind. -> Meldungen fürs Journal."""
+    eingang, versionen = os.path.join(basis, "eingang"), os.path.join(basis, "versionen")
+    try:
+        namen = os.listdir(eingang)
+    except FileNotFoundError:
+        return []
+    if not namen:
+        return []
+    if not _sicherer_ordner(eingang, uid) or not _sicherer_ordner(versionen, uid):
+        return ["eingang/ nicht angefasst: eingang/ oder versionen/ ist nicht sicher"]
+    meldungen = []
+    nehmen, weg = aus_eingang(namen, wartend)
+    if nehmen is not None:
+        quelle, ziel = os.path.join(eingang, nehmen), os.path.join(versionen, nehmen)
+        if not _sicherer_ordner(quelle, uid):
+            meldungen.append("eingang/%s ist kein sicherer Ordner: nicht übernommen" % nehmen)
+            weg.append(nehmen)
+        elif os.path.lexists(ziel):
+            meldungen.append("versionen/%s gibt es schon: eingang/%s nicht übernommen" % (nehmen, nehmen))
+            weg.append(nehmen)
+        else:
+            os.rename(quelle, ziel)
+            _ordner_sync(versionen)
+            meldungen.append("übernommen: eingang/%s -> versionen/%s" % (nehmen, nehmen))
+    for n in sorted(weg):
+        _wegraeumen(os.path.join(eingang, n))
+        meldungen.append("weggeräumt: eingang/%s" % n)
+    _ordner_sync(eingang)
+    return meldungen
+
+
 def lies_version(pfad):
     """Inhalt von ZUSTAND/wartend oder ZUSTAND/stabil: gültige Version oder None."""
     text = _lies(pfad, 256)
@@ -350,6 +414,11 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
     os.makedirs(ordner, mode=0o755, exist_ok=True)
     zustand, meldungen = lies_zustand(ordner)
     log.extend(meldungen)
+    if modus == "boot":
+        try:
+            log.extend(eingang_uebernehmen(basis, lies_version(os.path.join(ordner, "wartend")), uid))
+        except OSError as e:        # der Rest des Gerätestarts (etwa ein vorgemerktes „zurück“) läuft trotzdem
+            log.append("eingang/: %s" % e)
     ist = ist_version(basis)
     vorhanden, namen = versionen_auf_platte(basis, uid)
     if modus == "boot":
@@ -385,11 +454,7 @@ def lauf(modus, basis=BASIS, ordner=ZUSTAND, uid=0, jetzt=None, systemctl=_syste
             aktiv = None
             log.append("nichts weggeräumt: 'aktuell' zeigt auf keine benutzbare Version")
         for n in aufzuraeumen(namen, aktiv, neu["vorherige"]):
-            pfad = os.path.join(basis, "versionen", n)
-            if os.path.islink(pfad) or not os.path.isdir(pfad):
-                _weg(pfad)
-            else:
-                shutil.rmtree(pfad)
+            _wegraeumen(os.path.join(basis, "versionen", n))
             log.append("weggeräumt: versionen/%s" % n)
     if modus == "sitzung" and ziel:
         # Nicht blockierend: der Starter läuft selbst als Teil eines Startauftrags.

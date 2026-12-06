@@ -4,6 +4,7 @@ Wie bei den App-Paketen entstehen die Archive im Test (zipfile, und roh_zip für
 Jede Ablehnung prüft den Grund in der Meldung und dass danach nichts unter versionen/ liegt.
 """
 import contextlib
+import errno
 import importlib.util
 import io
 import json
@@ -13,6 +14,7 @@ import stat
 import tempfile
 import unittest
 import zipfile
+from unittest import mock
 
 from onehumanity_os import einstellungen_dienst as D
 from onehumanity_os import ospaket as O
@@ -122,6 +124,18 @@ class Kommentar(unittest.TestCase):
         for v, k in (("0.2", "stabil"), ("0.2.0", "beta"), ("0.2.0 kanal=stabil", "stabil")):
             with self.assertRaises(O.PaketFehler):
                 O.kommentar(v, k)
+
+    def test_ohne_fuehrende_nullen(self):
+        for v in ("01.2.0", "1.02.0", "1.2.00", "1.2.0-01", "1.2.0-rc.01"):
+            with self.subTest(v=v):
+                self.assertTrue(O.gueltige_version(v))          # der Starter kennt den Namen …
+                self.assertFalse(O.strenge_version(v))          # … signiert und gebaut wird er nie
+                with self.assertRaises(O.PaketFehler):
+                    O.kommentar(v, "stabil")
+                with self.assertRaises(O.PaketFehler):
+                    O.lies_kommentar("version=%s kanal=stabil\n" % v)
+        for v in ("0.0.0", "1.2.0-0", "1.2.0-0a", "1.2.0-rc.0", "10.20.30"):
+            self.assertTrue(O.strenge_version(v), v)
 
     def test_falsche_kommentare(self):
         for text in ("", "\n", "version=0.2.0", "version=0.2.0  kanal=stabil", "version=0.2.0 kanal=beta",
@@ -288,7 +302,7 @@ class Entpacken(Basis):
 
     def test_version_liegt_schon_vor(self):
         os.makedirs(os.path.join(self.versionen, "0.2.0", "alt"))
-        self.abgelehnt(zip_aus(paket()), "Version 0.2.0 liegt schon unter versionen/", vorher=["0.2.0"])
+        self.abgelehnt(zip_aus(paket()), "Version 0.2.0 liegt schon vor", vorher=["0.2.0"])
         self.assertTrue(os.path.isdir(os.path.join(self.versionen, "0.2.0", "alt")), "die alte bleibt unberührt")
 
     def test_fehler_mittendrin_hinterlaesst_nichts(self):
@@ -301,8 +315,18 @@ class Entpacken(Basis):
         self.abgelehnt(kaputt, "beschädigtes")
 
     def test_zwischenordner_wie_beim_starter(self):
-        # abgebrochene Entpack-Ordner räumt der Starter beim nächsten Start weg
+        # abgebrochene Entpack-Ordner räumt der Starter beim nächsten Start weg (eingang/ und versionen/)
+        self.assertEqual(S.aus_eingang([O.ZWISCHEN + "abc", "0.2.0"], "0.2.0"), ("0.2.0", [O.ZWISCHEN + "abc"]))
         self.assertEqual(S.aufzuraeumen([O.ZWISCHEN + "abc", "0.1.0"], "0.1.0", None), [O.ZWISCHEN + "abc"])
+
+    def test_platte_voll_ist_kein_paketfehler(self):
+        self.assertFalse(issubclass(O.SpeichernFehlgeschlagen, (O.PaketFehler, OSError)))
+        for wo in ("sync", "rename"):
+            with self.subTest(wo=wo), mock.patch.object(O.os, wo, side_effect=OSError(errno.ENOSPC, "Kein Platz")):
+                with self.assertRaises(O.SpeichernFehlgeschlagen) as ctx:
+                    self.entpacken(zip_aus(paket()))
+                self.assertIn("Speichern fehlgeschlagen (Kein Platz)", str(ctx.exception))
+                self.assertEqual(os.listdir(self.versionen), [], "nichts bleibt liegen")
 
     def test_standardgrenzen(self):
         g = O.GRENZEN
@@ -314,6 +338,12 @@ class Bauen(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = tmp.name
+
+    def test_version_ohne_fuehrende_nullen(self):
+        with self.assertRaises(O.PaketFehler) as ctx:
+            O.bauen(self.mini_repo("0.02.0"), os.path.join(self.tmp, "aus"))
+        self.assertIn("ohne führende Nullen", str(ctx.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "aus")))
 
     def mini_repo(self, version="0.2.0", changelog=None):
         q = tempfile.mkdtemp(dir=self.tmp)
@@ -404,16 +434,18 @@ class System(unittest.TestCase):
         t = lies("systemd", "onehumanity-os-einstellungen.service")
         zeilen = [z for z in t.splitlines() if not z.startswith("#")]
         self.assertIn("EnvironmentFile=-/etc/onehumanity-os/profil", zeilen)        # Profil: test.pub nur in dev
-        rw = " ".join(z.split("=", 1)[1] for z in zeilen if z.startswith("ReadWritePaths="))
-        self.assertIn("/usr/local/lib/onehumanity-os/versionen", rw.split())
-        # den Verweis 'aktuell' (und den Starter, den Schlüssel) kann der Dienst nicht ändern
-        self.assertNotIn("/usr/local/lib/onehumanity-os", [p.lstrip("-") for p in rw.split()])
+        rw = [p.lstrip("-") for z in zeilen if z.startswith("ReadWritePaths=") for p in z.split("=", 1)[1].split()]
+        # Nur eingang/. versionen/ (Code von dort läuft auch als root ohne Sandbox), 'aktuell', Starter, Schlüssel:
+        # nur lesbar
+        self.assertEqual([p for p in rw if p.startswith("/usr/local/lib/onehumanity-os")],
+                         ["/usr/local/lib/onehumanity-os/eingang"])
         self.assertIn("ProtectSystem=strict", zeilen)
 
     def test_install_und_pakete(self):
         t = lies("vm", "install.sh")
         self.assertIn("install -d -o one -g one -m 0755 /var/lib/onehumanity-os/download", t)
         self.assertIn('install -d -o root -g root -m 0755 "$LIB/schluessel"', t)
+        self.assertIn('install -d -o root -g root -m 0755 "$LIB" "$LIB/versionen" "$LIB/eingang"', t)
         self.assertIn('cp "$SRC/CHANGELOG.json" "$NEU/CHANGELOG.json"', t)
         self.assertNotIn("test.pub", t.replace("(test.pub legt nur der VM-Test ab)", ""))
         for datei in (("vm", "deploy.sh"), ("vm", "make-seed.sh")):
@@ -422,6 +454,12 @@ class System(unittest.TestCase):
         self.assertIn("  - minisign\n", lies("vm", "cloud-init", "user-data.in"))
         self.assertIn("| `minisign` 0.12-1 | U4 |", lies("docs", "packages.md"))
         self.assertTrue(O.lies_changelog(lies("CHANGELOG.json").encode("utf-8"), lies("VERSION").strip()))
+
+    def test_make_release(self):
+        t = lies("Makefile")
+        # gegengeprüft wird mit dem Schlüssel, dem die Geräte vertrauen
+        self.assertIn("@test -f schluessel/onehumanity-os.pub ||", t)
+        self.assertIn("minisign -V -H -p schluessel/onehumanity-os.pub -m", t)
 
 
 if __name__ == "__main__":
