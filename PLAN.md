@@ -1056,7 +1056,7 @@ Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Upd
 - S3: Session-Bus, Portals, Dateidialog im Teilbereich.
 - S4: Programmfenster als Kachel, Dialoge im Teilbereich, Favoriten, Arbeitsräume, Suche.
 - S5: Grenzen und Einfrieren.
-- S6: Bereich „Desktop-Programme“ in der Store-Kachel (nur bei Option an), Doku.
+- S6: Bereich „Desktop-Programme“ in der Store-Kachel (nur bei Option an), Doku. **Entfällt** (freigegeben am 6.12.): An seine Stelle tritt der gemeinsame Store, 3j G1–G5; die Doku zu S1–S5 kommt mit S5.
 - In der VM nicht realistisch testbar: GPU-Leistung (die VM hat keinen Render-Knoten, nur `card0`) und das Verhalten großer Programme auf dem Pi.
 
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
@@ -1065,7 +1065,7 @@ Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Upd
 
 ## 3j. Gemeinsamer App-Store für Web-Apps und Desktop-Programme (Auftrag: `docs/auftrag/gemeinsamer-store.md`)
 
-Stand 6.12. nachmittags: Plan, gebaut ist nichts. **Die Voraussetzung fehlt noch:** Der Sandbox-Runner (3i, S1–S6) ist erst geplant. Umgesetzt wird dieser Teil also nach ihm, in der Reihenfolge U8 → Account-Manager (3h) → Sandbox-Runner (3i) → gemeinsamer Store → Erweiterung 3 (sobald die Farben da sind). Vor dem ersten Schritt laufen `make test` und `make vm-test`, wie im Auftrag.
+Stand 6.12. nachmittags: **Plan freigegeben am 6.12. („Ja, freigeben“), mit meinen Vorschlägen zu beiden Fragen** (Frage 1: Variante a; Frage 2: S6 wird durch G1–G5 ersetzt). Gebaut ist nichts. **Die Voraussetzung fehlt noch:** Der Sandbox-Runner (3i, S1–S6) ist erst geplant. Umgesetzt wird dieser Teil also nach ihm, in der Reihenfolge U8 → Account-Manager (3h) → Sandbox-Runner (3i) → gemeinsamer Store → Erweiterung 3 (sobald die Farben da sind). Vor dem ersten Schritt laufen `make test` und `make vm-test`, wie im Auftrag.
 
 **Geprüft (nicht geraten), 6.12.**
 - **Heute:** `store.suchen(text)` fragt GitHub nach `<Wörter> topic:onehumanity-app` (20 Treffer; die ersten 5 prüft es gleich mit Release und Manifest) und liefert `{suche, treffer, gesamt, geprueft, limit_warten?}`. Die Store-Kachel hat die Reiter „Entdecken“ (Suchfeld, Treffer, ein Dialog für die Details) und „Installiert“ (Web-Apps mit Update, Zurücksetzen und Entfernen). Angezeigt wird schon heute nur mit `textContent`; `test_a5` prüft das mit Beschreibungen voller Markup (`<img src=…>`, `<script>`) und einer Sonde, die nie aufgerufen werden darf.
@@ -1075,7 +1075,7 @@ Stand 6.12. nachmittags: Plan, gebaut ist nichts. **Die Voraussetzung fehlt noch
 - `einstellungen.oeffnen(bereich)` gibt es schon; der Hinweis kann die Einstellungen also gleich an der richtigen Stelle öffnen.
 - **Dateien in Web-Apps:** cog zeigt für `<input type="file">` keinen Dialog („kein Dialog“, `docs/webview.md`, F3). Web-Apps haben also gar keinen Dateizugriff, auch nicht über einen Auswahl-Dialog.
 
-**Entscheidungen** (Vorschläge, gelten nach deinem OK)
+**Entscheidungen** (freigegeben am 6.12.)
 - **Der Daemon führt zusammen:** `store.suchen` fragt beide Quellen gleichzeitig (je ein Thread) und gibt eine Liste zurück. Das Sortieren und Zusammenführen ist eine reine Funktion (`zusammenfuehren`) mit Unit-Tests. Mit Flathub spricht nur der Daemon (`flathub.py` aus 3i: nur HTTPS zu `flathub.org`, keine Anmeldung, Zwischenspeicher 10 min, eigene Grenze wie bei GitHub).
 - **Regel für „ähnliche Relevanz“:** Der Daemon bewertet jeden Treffer selbst und für beide Quellen gleich, nur nach dem Namen (Groß- und Kleinschreibung egal):
   - Stufe 3: Der Name ist genau der Suchtext.
@@ -1117,7 +1117,7 @@ Stand 6.12. nachmittags: Plan, gebaut ist nichts. **Die Voraussetzung fehlt noch
 
 **Verhältnis zu 3i S6:** S6 plante einen eigenen Bereich „Desktop-Programme“ in der Store-Kachel. Den baue ich nicht erst getrennt und danach um, sondern gleich als gemeinsamen Store: 3i endet mit S5, danach folgen G1–G5 (Frage 2).
 
-**Offene Fragen an dich**
+**Fragen an dich** (beantwortet am 6.12.: beide Vorschläge angenommen)
 1. **Option aus – darf der Daemon Flathub trotzdem fragen?** Der Hinweis „weitere Treffer als Desktop-Programm“ setzt voraus, dass der Daemon Flathub auch bei ausgeschalteter Option fragt; Flathub sähe dann jeden Suchtext. Vorschlag (a): so wie im Auftrag. Nur der Suchtext geht an Flathub, wie heute an GitHub, und der Hinweis erscheint nur, wenn es wirklich Treffer gibt. Alternative (b): Bei ausgeschalteter Option fragt der Daemon Flathub nie. Der Hinweis zeigt dann nur, dass es Desktop-Programme gibt, ohne Zahl, und zwar nur, wenn GitHub nichts findet.
 2. **S6 ersetzen?** Statt des eigenen Bereichs aus 3i S6 kommt gleich der gemeinsame Store (G1–G5). Einverstanden?
 
