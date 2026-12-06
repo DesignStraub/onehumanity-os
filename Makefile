@@ -118,13 +118,16 @@ vm-deploy:
 # Baut build/release/onehumanity-os-<VERSION>.zip aus VERSION, CHANGELOG.json, onehumanity_os/ und shell/, prüft es wie
 # das Gerät und signiert mit dem signierten Kommentar "version=<VERSION> kanal=<KANAL>" (minisign fragt nach dem
 # Passwort des Schlüssels). Danach prüft minisign die Signatur mit schluessel/onehumanity-os.pub: dem Schlüssel,
-# dem die Geräte vertrauen (install.sh legt ihn ab).
+# dem die Geräte vertrauen (install.sh legt ihn ab). Nur Ed25519: Die Geräte haben minisign 0.12 aus Debian.
+# minisign 2.0 auf dem Mac erzeugt ohne -E SLH-DSA-Schlüssel und Signaturen in <datei>.minisig2; deshalb prüft
+# ospaket den öffentlichen Schlüssel wie das Gerät, und -x legt den Namen der Signatur fest.
 release:
 	@command -v minisign >/dev/null 2>&1 || { echo "minisign fehlt (Host-Installation: brew install minisign)" >&2; exit 1; }
-	@test -f "$(SCHLUESSEL)" || { echo "Signaturschlüssel fehlt: $(SCHLUESSEL)" >&2; exit 1; }
+	@test -f "$(SCHLUESSEL)" || { echo "Signaturschlüssel fehlt: $(SCHLUESSEL) (erzeugen: mkdir -p schluessel && minisign -G -E -s $(SCHLUESSEL) -p schluessel/onehumanity-os.pub)" >&2; exit 1; }
 	@test -f schluessel/onehumanity-os.pub || { echo "öffentlicher Schlüssel fehlt: schluessel/onehumanity-os.pub (dem vertrauen die Geräte)" >&2; exit 1; }
+	@python3 -m onehumanity_os.ospaket schluessel schluessel/onehumanity-os.pub
 	@V=$$(tr -d '\n' < VERSION) && K=$$(python3 -m onehumanity_os.ospaket kommentar "$$V" "$(KANAL)") \
 	  && P=$$(python3 -m onehumanity_os.ospaket bauen . build/release) \
-	  && minisign -S -s "$(SCHLUESSEL)" -m "$$P" -t "$$K" \
-	  && minisign -V -H -p schluessel/onehumanity-os.pub -m "$$P" \
+	  && minisign -S -s "$(SCHLUESSEL)" -m "$$P" -x "$$P.minisig" -t "$$K" \
+	  && minisign -V -H -p schluessel/onehumanity-os.pub -m "$$P" -x "$$P.minisig" \
 	  && echo "fertig: $$P und $$P.minisig ($$K)"

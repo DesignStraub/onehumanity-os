@@ -3,6 +3,7 @@
 Wie bei den App-Paketen entstehen die Archive im Test (zipfile, und roh_zip für alles, was zipfile nicht schreibt).
 Jede Ablehnung prüft den Grund in der Meldung und dass danach nichts unter versionen/ liegt.
 """
+import base64
 import contextlib
 import errno
 import importlib.util
@@ -422,6 +423,49 @@ class Bauen(unittest.TestCase):
         self.assertIn("Kanal: stabil oder vorschau", err.getvalue())
 
 
+def pub(kopf, schluessel=bytes(range(32))):
+    """Öffentliche Schlüsseldatei wie von minisign -G: Kommentar, dann Base64 von Kopf + Schlüssel-ID + Schlüssel.
+    minisign 2.0 schreibt "Ed" mit -E (Ed25519), sonst "SL" (SLH-DSA); beide 42 Bytes."""
+    return ("untrusted comment: minisign public key 0706050403020100\n"
+            + base64.b64encode(kopf + bytes(range(8)) + schluessel).decode() + "\n").encode()
+
+
+class Schluessel(unittest.TestCase):
+    """Öffentlicher Schlüssel, wie ihn das Gerät annimmt (Einstellungs-Dienst) und make release prüft: nur Ed25519,
+    weil die Geräte mit minisign 0.12 prüfen."""
+
+    def test_ed25519(self):
+        z = O.schluessel_zeile(pub(b"Ed"))
+        self.assertEqual((z[:2], len(z)), ("RW", 56))
+        self.assertEqual(O.schluessel_zeile(pub(b"Ed").replace(b"\n", b"\r\n")), z)
+
+    def test_abgelehnt(self):
+        for name, text in (("SLH-DSA (minisign 2.0 ohne -E)", pub(b"SL")),
+                           ("zwei Schlüssel", pub(b"Ed") + pub(b"Ed", bytes(32))),
+                           ("zu kurz", pub(b"Ed", bytes(31))),
+                           ("nur der Kommentar", pub(b"Ed").splitlines()[0]),
+                           ("leer", b""),
+                           ("größer als 1 KB", pub(b"Ed") + b"#" * O.MAX_SCHLUESSEL)):
+            with self.subTest(name):
+                self.assertIsNone(O.schluessel_zeile(text))
+
+    def test_kommandozeile(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        for name, kopf in (("ed.pub", b"Ed"), ("slh.pub", b"SL")):
+            with open(os.path.join(tmp, name), "wb") as f:
+                f.write(pub(kopf))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(O.main(["schluessel", os.path.join(tmp, "ed.pub")]), 0)
+            self.assertEqual(err.getvalue(), "")
+            self.assertEqual(O.main(["schluessel", os.path.join(tmp, "slh.pub")]), 1)
+            self.assertIn("slh.pub ist kein öffentlicher Ed25519-Schlüssel", err.getvalue())
+            self.assertIn("minisign -G -E", err.getvalue())
+            self.assertEqual(O.main(["schluessel", os.path.join(tmp, "fehlt.pub")]), 1)
+            self.assertEqual(O.main(["schluessel"]), 2)
+
+
 def lies(*teile):
     with open(os.path.join(REPO, *teile), encoding="utf-8") as f:
         return f.read()
@@ -460,6 +504,11 @@ class System(unittest.TestCase):
         # gegengeprüft wird mit dem Schlüssel, dem die Geräte vertrauen
         self.assertIn("@test -f schluessel/onehumanity-os.pub ||", t)
         self.assertIn("minisign -V -H -p schluessel/onehumanity-os.pub -m", t)
+        # nur Ed25519 wie auf dem Gerät (minisign 2.0 erzeugt sonst SLH-DSA), die Signatur heißt immer <paket>.minisig
+        self.assertIn("\t@python3 -m onehumanity_os.ospaket schluessel schluessel/onehumanity-os.pub\n", t)
+        self.assertIn('minisign -S -s "$(SCHLUESSEL)" -m "$$P" -x "$$P.minisig" -t "$$K"', t)
+        self.assertIn('minisign -V -H -p schluessel/onehumanity-os.pub -m "$$P" -x "$$P.minisig"', t)
+        self.assertIn("minisign -G -E -s $(SCHLUESSEL) -p schluessel/onehumanity-os.pub", t)
 
 
 if __name__ == "__main__":

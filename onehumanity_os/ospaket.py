@@ -57,6 +57,11 @@ PFLICHT = (VERSION_DATEI, CHANGELOG, "onehumanity_os/__init__.py", "onehumanity_
 _VERSION = re.compile(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}(?:-[a-z0-9]{1,24}(?:\.[a-z0-9]{1,24}){0,3})?")
 _KOMMENTAR = re.compile(r"version=(\S{1,80}) kanal=(\S{1,20})")
 _ZEIT = (1980, 1, 1, 0, 0, 0)  # feste Zeit im Archiv: dasselbe Repo ergibt (mit derselben zlib) dasselbe Paket
+# Öffentlicher minisign-Schlüssel, wie ihn das Gerät annimmt (Einstellungs-Dienst und make release): eine Zeile mit
+# Base64 von "Ed" + Schlüssel-ID + 32 Bytes, also Ed25519. Das Gerät prüft mit minisign 0.12 aus Debian, das nur
+# Ed25519 kennt. minisign 2.0 (Homebrew) erzeugt ohne -E Schlüssel mit SLH-DSA (Base64 beginnt mit "U0").
+SCHLUESSEL_ZEILE = re.compile(r"RW[A-Za-z0-9+/]{54}")
+MAX_SCHLUESSEL = 1024
 
 
 class SpeichernFehlgeschlagen(Exception):
@@ -162,6 +167,15 @@ def lies_kommentar(text):
     if not m or not strenge_version(m.group(1)) or m.group(2) not in KANAELE:
         raise PaketFehler("Signatur: Kommentar ist nicht „version=… kanal=stabil|vorschau“ (%s)" % _zeigen(text, 60))
     return m.group(1), m.group(2)
+
+
+def schluessel_zeile(text):
+    """Inhalt einer öffentlichen minisign-Schlüsseldatei (bytes) -> die Schlüssel-Zeile, wenn das Gerät den Schlüssel
+    annimmt: höchstens MAX_SCHLUESSEL Bytes und genau eine Zeile mit einem Ed25519-Schlüssel. Sonst None."""
+    if len(text) > MAX_SCHLUESSEL:
+        return None
+    zeilen = [z for z in text.decode("ascii", "replace").splitlines() if SCHLUESSEL_ZEILE.fullmatch(z)]
+    return zeilen[0] if len(zeilen) == 1 else None
 
 
 # --- Prüfen und Entpacken -------------------------------------------------------------------------------------
@@ -401,7 +415,8 @@ def _info(name):
 
 
 def main(argv=None):
-    """python3 -m onehumanity_os.ospaket bauen QUELLE ZIEL  |  kommentar VERSION KANAL  (für make release)"""
+    """python3 -m onehumanity_os.ospaket bauen QUELLE ZIEL  |  kommentar VERSION KANAL  |  schluessel PUB
+    (für make release)"""
     a = list(sys.argv[1:] if argv is None else argv)
     try:
         if len(a) == 3 and a[0] == "bauen":
@@ -410,6 +425,15 @@ def main(argv=None):
             return 0
         if len(a) == 3 and a[0] == "kommentar":
             print(kommentar(a[1], a[2]))
+            return 0
+        if len(a) == 2 and a[0] == "schluessel":
+            with open(a[1], "rb") as f:
+                text = f.read(MAX_SCHLUESSEL + 1)
+            if schluessel_zeile(text) is None:
+                print("ospaket: %s ist kein öffentlicher Ed25519-Schlüssel von minisign. Die Geräte prüfen mit "
+                      "minisign 0.12 und kennen nur Ed25519. minisign 2.0 erzeugt ihn mit -E: "
+                      "minisign -G -E -s <geheim> -p <öffentlich>" % a[1], file=sys.stderr)
+                return 1
             return 0
     except (PaketFehler, OSError) as e:
         print("ospaket: %s" % e, file=sys.stderr)

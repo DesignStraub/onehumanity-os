@@ -593,7 +593,6 @@ MAX_SIGNATUR = 4096
 MINISIGN = "/usr/bin/minisign"
 SCHLUESSEL = "onehumanity-os.pub"       # fest eingebaut unter <basis>/schluessel/, nie Teil einer Version
 TEST_SCHLUESSEL = "test.pub"            # Wegwerf-Schlüssel der VM-Tests: nur im Profil dev vertraut
-_SCHLUESSEL_ZEILE = re.compile(r"RW[A-Za-z0-9+/]{54}")   # minisign: Base64 von "Ed" + Schlüssel-ID + 32 Bytes
 
 
 class Update:
@@ -728,12 +727,12 @@ class Update:
             if not stat.S_ISREG(st.st_mode) or st.st_uid != self.schluessel_uid or st.st_mode & 0o022:
                 log.warning("Schlüssel %s nicht beachtet: keine normale Datei von root oder für andere schreibbar", name)
                 return None
-            text = f.read(1025)
-        zeilen = [z for z in text.decode("ascii", "replace").splitlines() if _SCHLUESSEL_ZEILE.fullmatch(z)]
-        if len(text) > 1024 or len(zeilen) != 1:
-            log.warning("Schlüssel %s nicht beachtet: kein öffentlicher minisign-Schlüssel", name)
+            text = f.read(ospaket.MAX_SCHLUESSEL + 1)
+        zeile = ospaket.schluessel_zeile(text)          # dieselbe Regel prüft make release auf dem Mac
+        if zeile is None:
+            log.warning("Schlüssel %s nicht beachtet: kein öffentlicher Ed25519-Schlüssel von minisign", name)
             return None
-        return zeilen[0]
+        return zeile
 
     def schluessel(self):
         """Vertraute Schlüssel [(Name, Schlüssel)]: der eingebaute, im Profil dev dazu der Wegwerf-Schlüssel."""

@@ -329,6 +329,11 @@ class Installieren(unittest.TestCase):
                 f.write(inhalt)
             with self.subTest(inhalt=inhalt), self.assertLogs("onehumanity_os.einstellungen_dienst", "WARNING"):
                 self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        with open(pfad, "w") as f:                          # SLH-DSA von minisign 2.0 ohne -E: Base64 von "SL…"
+            f.write("x\n%s\n" % ("U0" + "B" * 54))
+        with self.assertLogs("onehumanity_os.einstellungen_dienst", "WARNING") as logs:
+            self.abgelehnt("bad_package", "von keinem vertrauten Schlüssel")
+        self.assertIn("test.pub nicht beachtet: kein öffentlicher Ed25519-Schlüssel von minisign", logs.output[0])
         os.unlink(pfad)
         os.unlink(os.path.join(self.basis, "schluessel", D.SCHLUESSEL))
         self.abgelehnt("not_available", "kein öffentlicher Schlüssel")
