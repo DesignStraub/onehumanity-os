@@ -280,6 +280,7 @@ def sauberes_ende(v):
     sh(["systemctl", "stop", EINST, SERVICE + ".service"])
     check("Anhalten zusammen mit dem Einstellungs-Dienst (wie beim Herunterfahren): Marke „sauber“ für %s" % T4,
           lies("sauber") == T4 + "\n", (lies("sauber"), journal(EINST, seit)[-300:]))
+    sh(["systemctl", "reset-failed", EINST])        # wie in geraetestart: keine Startsperre
     sh(["systemctl", "start", EINST])
     restart_service()
     check("... und der nächste Start zählt nicht",
