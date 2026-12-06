@@ -35,6 +35,7 @@
     "leiste.favoriten": "Favoriten",
     "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
     "leiste.merken_nicht": "Merken geht bei Webseiten (die aktive Kachel ist keine)",
+    "leiste.gemerkt": "Gemerkt als Favorit {n} – klicken entfernt ihn",
     "leiste.einstellungen": "Einstellungen",
     "leiste.ein_aus": "Ein/Aus",
     "leiste.sperren": "Sperren",
@@ -94,6 +95,7 @@
     "leiste.favoriten": "Favourites",
     "leiste.merken": "Save the active tile as a favourite (Super+M)",
     "leiste.merken_nicht": "Only web pages can be saved (the active tile is not one)",
+    "leiste.gemerkt": "Saved as favourite {n} – click to remove",
     "leiste.einstellungen": "Settings",
     "leiste.ein_aus": "Power",
     "leiste.sperren": "Lock",
@@ -489,9 +491,16 @@
   function renderFavoriten() {
     const aktiv = alleKacheln().find((x) => x.id === state.focused_tile);
     const merkbar = !!aktiv && aktiv.art === "web";
-    $("merken").disabled = !merkbar;
-    $("merken").title = merkbar ? T("leiste.merken") : T("leiste.merken_nicht");
     const f = state.favoriten || { liste: [], fehler: null };
+    // Stern gefüllt, wenn die Adresse der aktiven Kachel schon ein Favorit ist (6.12.); ein Klick entfernt ihn dann
+    // wieder (favorit.umschalten). Der Daemon speichert genau die Adresse, die er als current_url meldet.
+    const url = merkbar ? (aktiv.current_url || aktiv.url) : null;
+    const nr = url ? f.liste.findIndex((x) => x.typ !== "raum" && x.url === url) + 1 : 0;
+    const m = $("merken");
+    m.disabled = !merkbar;
+    m.classList.toggle("an", nr > 0);
+    m.setAttribute("aria-pressed", nr > 0 ? "true" : "false");
+    m.title = !merkbar ? T("leiste.merken_nicht") : nr > 0 ? T("leiste.gemerkt", { n: nr }) : T("leiste.merken");
     const fk = JSON.stringify(f);
     if (fk === favKey && !favNeu) return null;
     const vorher = favKey === "" || favNeu ? null
@@ -784,7 +793,7 @@
   });
   $("anpassen-speichern").addEventListener("click", anpassenSpeichern);
   $("anpassen-abbrechen").addEventListener("click", () => act(() => befehl("aufteilung.abbrechen")));
-  $("merken").addEventListener("click", () => act(() => befehl("favorit.hinzufuegen")));
+  $("merken").addEventListener("click", () => act(() => befehl("favorit.umschalten")));
   $("einst").addEventListener("click", () => act(() => befehl("einstellungen.oeffnen")));
   $("inbox").addEventListener("click", () => act(() => befehl("inbox.oeffnen")));
   // Gerätesymbole: Klick öffnet den passenden Bereich der Einstellungen

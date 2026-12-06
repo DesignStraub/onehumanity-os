@@ -658,6 +658,12 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
         return favs().add_tile(t["current_url"], feld=t["slot"])
 
+    def fav_toggle():
+        t = core.active_tile()
+        if t.get("art", "web") != "web":
+            raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
+        return favs().toggle_tile(t["current_url"], feld=t["slot"])
+
     def fav_open(nummer):
         f = favs().get(nummer)
         if f["typ"] == "raum":
@@ -671,6 +677,9 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "Merkt die aktive Kachel (aktuelle Adresse und Feld) als Favorit, oder einen gespeicherten Arbeitsraum.",
                  [Param("raum", "text", "Name eines gespeicherten Arbeitsraums statt der aktiven Kachel",
                         pflicht=False, max_len=64)], fav_add)
+    reg.register("favorit.umschalten",
+                 "Stern der Leiste: merkt die aktive Kachel als Favorit, oder entfernt ihn, wenn ihre Adresse schon "
+                 "einer ist.", [], fav_toggle)
     reg.register("favorit.oeffnen", "Öffnet einen Favoriten (Kachel oder Arbeitsraum).", [nummer], fav_open)
     reg.register("favorit.entfernen", "Entfernt einen Favoriten aus der Liste.", [nummer],
                  lambda nummer: favs().remove(nummer))

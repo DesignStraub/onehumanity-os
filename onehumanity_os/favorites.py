@@ -157,6 +157,25 @@ class Favorites:
             item["titel"] = _clean_title(titel)
         return self._add(item)
 
+    def toggle_tile(self, url, feld=None):
+        """Stern der Leiste: Ist die Adresse schon ein Favorit (Kachel), wird er entfernt, sonst gemerkt."""
+        try:
+            url = check_url(url, blocked_ports=self.blocked_ports)
+        except UrlError as e:
+            raise ApiError(400, "bad_url", str(e))
+        gone = None
+        with self.lock:
+            favs = self._read()
+            for i, f in enumerate(favs, 1):
+                if f["typ"] == "kachel" and f["url"] == url:
+                    gone = (i, favs.pop(i - 1))
+                    self._write(favs)
+                    break
+        if gone is None:
+            return self.add_tile(url, feld=feld)
+        self.on_change()  # erst nach dem Freigeben des eigenen Locks
+        return {"entfernt": gone[0], "favorit": gone[1]}
+
     def add_workspace(self, name):
         if not schema.valid_name(name):
             raise ApiError(400, "bad_name", "ungültiger Name (A-Z, a-z, 0-9, _ . -, max. 64)")

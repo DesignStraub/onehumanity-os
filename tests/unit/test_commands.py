@@ -137,6 +137,28 @@ class CommandsTest(Base):
         self.assertEqual(self.err("favorit.oeffnen", nummer=1), "not_found")
         self.assertEqual(self.err("favorit.oeffnen", nummer=0), "bad_params")
 
+    def test_favorit_umschalten(self):
+        """Stern der Leiste: merken, noch einmal: entfernen; andere Favoriten behalten ihre Reihenfolge."""
+        self.run_cmd("kachel.oeffnen", url="https://b.example/")
+        self.run_cmd("favorit.hinzufuegen")
+        tid = self.run_cmd("kachel.oeffnen", url="https://a.example/start")["id"]
+        t = self.core.tiles[tid]
+        t.proc.on_url(t.proc, "https://a.example/artikel/7")
+        gemerkt = self.run_cmd("favorit.umschalten")
+        self.assertEqual((gemerkt["nummer"], gemerkt["neu"], gemerkt["favorit"]["url"]),
+                         (2, True, "https://a.example/artikel/7"))
+        self.run_cmd("favorit.hinzufuegen", raum=self.raum_fuer_test())
+        self.assertEqual(self.run_cmd("favorit.umschalten"), {"entfernt": 2, "favorit": gemerkt["favorit"]})
+        self.assertEqual([f.get("url", f.get("name")) for f in self.favs.list()], ["https://b.example/", "t"])
+        self.assertEqual(self.run_cmd("favorit.umschalten")["nummer"], 3)    # wieder gemerkt, jetzt am Ende
+
+    def raum_fuer_test(self):
+        self.run_cmd("raum.speichern", name="t")
+        return "t"
+
+    def test_favorit_umschalten_ohne_web_kachel(self):
+        self.assertEqual(self.err("favorit.umschalten"), "no_tile")
+
     def test_favorit_raum(self):
         self.run_cmd("kachel.oeffnen", url="https://a.example/")
         self.run_cmd("raum.speichern", name="arbeit")

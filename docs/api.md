@@ -333,7 +333,7 @@ Weitere Desktops entstehen von selbst, wenn mehr Kacheln offen sind, als das Lay
 
 ### Leiste (G)
 Die Leiste unten ist selbst eine Webview (Rolle `shell`). Ihre Einstellung steht in `einstellungen.json` unter `"leiste"` und kommt mit `GET /api/state` (Feld `leiste`, wirksame Werte) zur Leiste.
-- `leiste.setzen [farbe=#rrggbb] [form=schwebend|breit] [elemente=NAME:ORT,…] [datum=an|aus] [sekunden=an|aus] [animationen=an|aus]` – setzt nur die genannten Teile. Elemente: `suche` (Suche und Adresse), `desktops`, `layouts`, `fenster` (Knopf „+“: ein weiteres Fenster in diese Ansicht, `suche.neues_fenster` mit der Ausgabe der Leiste; seit 6.12., Standard links hinter den Aufteilungen), `anpassen`, `favoriten`, `netz`, `bluetooth`, `ton`, `akku`, `uhr`, `inbox`, `einstellungen`, `energie` (Ein/Aus); Orte: `links`, `mitte`, `rechts`, `aus`. Die Reihenfolge in `elemente` ist die Reihenfolge innerhalb eines Ortes; nicht genannte Elemente behalten ihren Standardort. Ungültiges: **400**.
+- `leiste.setzen [farbe=#rrggbb] [form=schwebend|breit] [elemente=NAME:ORT,…] [datum=an|aus] [sekunden=an|aus] [animationen=an|aus]` – setzt nur die genannten Teile. Elemente: `suche` (Suche und Adresse), `desktops`, `layouts`, `fenster` (Knopf „+“: ein weiteres Fenster in diese Ansicht, `suche.neues_fenster` mit der Ausgabe der Leiste; seit 6.12., Standard links hinter den Aufteilungen), `anpassen`, `favoriten` (die gemerkten Seiten und der Stern: gefüllt, wenn die Adresse der aktiven Kachel schon ein Favorit ist; ein Klick merkt sie oder entfernt sie wieder, `favorit.umschalten`), `netz`, `bluetooth`, `ton`, `akku`, `uhr`, `inbox`, `einstellungen`, `energie` (Ein/Aus); Orte: `links`, `mitte`, `rechts`, `aus`. Die Reihenfolge in `elemente` ist die Reihenfolge innerhalb eines Ortes; nicht genannte Elemente behalten ihren Standardort. Ungültiges: **400**.
 - `leiste.zuruecksetzen` – Standard: weiß, schwebend, Suche/Desktops/Aufteilungen links, Favoriten Mitte, Uhr/Einstellungen/Ein/Aus rechts, Datum an, Sekunden aus, Animationen an.
 - Nur die Leiste und die Einstellungs-Kachel dürfen das (die Suche nicht).
 - Uhr: Die Leiste formatiert die Zeit mit `Intl.DateTimeFormat` in der Zone aus `uhr.zeitzone` (Ziel des Symlinks `/etc/localtime`). WebKit liest die Zone nur beim Start; so stimmt die Uhr auch direkt nach `zeitzone.setzen`.
@@ -413,6 +413,7 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `raum.laden` | `name` | gespeicherten Arbeitsraum laden |
 | `zustand.laden` | – | nach einem sicheren Start den letzten (gescheiterten) Zustand trotzdem laden |
 | `favorit.hinzufuegen` | `raum`? | ohne Parameter: aktive Kachel (aktuelle URL + Feld) merken; mit `raum`: gespeicherten Arbeitsraum merken |
+| `favorit.umschalten` | – | Stern der Leiste: aktive Kachel merken wie `favorit.hinzufuegen`, ist ihre Adresse schon ein Favorit, ihn entfernen → wie `favorit.hinzufuegen` bzw. `{"entfernt": NUMMER, "favorit"}` |
 | `favorit.oeffnen` | `nummer` (1–50) | Favorit öffnen (Kachel ins gemerkte Feld des sichtbaren Desktops – die Kachel dort rückt ans Ende –, ohne Feld ans Ende; Arbeitsraum laden) |
 | `favorit.entfernen` | `nummer` (1–50) | Favorit aus der Liste entfernen |
 | `vorlage.oeffnen` / `vorlage.setzen` | siehe Vorlagen-Kachel | |

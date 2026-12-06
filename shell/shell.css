@@ -126,6 +126,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .fav .t { overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
 .merken { width: 28px; flex: none; }
 .merken:not(:disabled):hover svg { fill: currentColor; }
+.merken.an { color: var(--fg); }
+.merken.an svg { fill: currentColor; }
 
 /* Gerätestatus: Netz, Bluetooth, Ton, Akku – in Schriftfarbe, Klick öffnet die Einstellungen */
 .stat { width: 30px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--fg); }

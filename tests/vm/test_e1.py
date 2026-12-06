@@ -156,10 +156,23 @@ def main():
           wait_until(lambda: len(favs_file()["favoriten"]) == 3 and favs_file()["favoriten"][2]["url"] == TEST + "/C.html", 5),
           favs_file())
 
-    # Shell-Knopf "Aktive Kachel merken": dieselbe Anfrage wie die Shell (Token)
+    # Stern der Leiste: dieselbe Anfrage wie die Shell (Token). Ein zweiter Klick entfernt den Favoriten (6.12.).
     rc, out = befehl("kachel.oeffnen", TEST + "/D.html")
-    st, _, body = http("POST", "/api/befehle/favorit.hinzufuegen", h, b"{}")
-    check("Shell-API: favorit.hinzufuegen (Knopf 'Aktive Kachel merken')", st == 200 and b"D.html" in body, body)
+
+    def stern():
+        st, _, body = http("POST", "/api/befehle/favorit.umschalten", h, b"{}")
+        try:
+            return st, json.loads(body)["ergebnis"]
+        except (ValueError, KeyError, TypeError):
+            return st, body
+    st, erg = stern()
+    check("Stern der Leiste (favorit.umschalten) merkt D als Favorit 4",
+          st == 200 and isinstance(erg, dict) and erg.get("nummer") == 4 and len(favs_file()["favoriten"]) == 4, erg)
+    st, erg = stern()
+    check("  noch einmal: Favorit 4 entfernt",
+          st == 200 and isinstance(erg, dict) and erg.get("entfernt") == 4 and len(favs_file()["favoriten"]) == 3, erg)
+    st, erg = stern()
+    check("  und noch einmal: wieder Favorit 4", st == 200 and len(favs_file()["favoriten"]) == 4, erg)
 
     rc, out = befehl("favorit.entfernen", "3")
     check("favorit.entfernen 3", rc == 0 and [f.get("url") for f in favs_file()["favoriten"]][2] == TEST + "/D.html")
