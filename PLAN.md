@@ -738,6 +738,27 @@ Geprüft: `make test` 1230 grün (Python 3.9 und 3.12), neu: `test_inbox.py` (26
 
 Weiter grün: `test_u6.py` 8/8, `test_g1.py` 53/53 (die Leiste hat jetzt 13 Elemente), `test_g2.py` 39/39, `test_suche.py` 25/25, `test_s1.py` 17/17, `test_f5.py` 27/27, `test_m7.sh` 15/15.
 
+**Stand 6.12. früh: U6b fertig (Teil 2: Hinweis „Was ist neu?“).** Damit ist U6 komplett.
+- Neues Modul `hinweis.py`. Nach einem OS-Update erscheint einmal eine kleine Karte unten mittig über der Leiste: „Was ist neu? – Version X ist da – ansehen“. Sie bleibt 8 s; ein Klick öffnet die Inbox mit dem Changelog.
+- **Ohne Fokus:** Vor dem Start setzt der Daemon in Sway `no_focus [pid=…]`. Tippen geht in der Kachel weiter. Kann der Compositor das nicht, gibt es keinen Hinweis.
+- **Wartet auf einen ruhigen Moment** (reine Funktion `darf_zeigen`): gesperrt, Einrichtung, eine Kachel mit Ton, Mikrofon oder Kamera (wie freigegeben), dazu: frühestens 10 s nach dem Start der Leiste, alle Kacheln geladen, Bildschirm an und nicht gedimmt, Suche und Anpassen zu.
+- Die System-Ebene spart sein Rechteck aus. Sonst zeichnete sie Fokusrahmen und Plus darüber, und ein Plus-Feld darunter nähme seine Klicks.
+- Die Inbox merkt sich die Version (`hinweis_gezeigt` in `inbox.json`).
+- **Selbst entschieden:**
+  - Er geht früher weg, wenn ein anderes Fenster nach vorn kommt (Klick in eine Kachel, Suche, Sperren). Sway hebt das fokussierte Fenster über ihn; lieber weg als halb verdeckt. Die Nachricht bleibt in der Inbox, das Symbol in der Leiste auch.
+  - „Gezeigt“ heißt: Sein Fenster ist erschienen. Erscheint es nicht in 15 s, versucht es der Daemon später noch einmal, höchstens dreimal je Start.
+  - Hat jemand die Nachricht schon in der Inbox gelesen, kommt kein Hinweis mehr.
+  - Klick öffnet die Inbox, keine eigene Changelog-Seite: Dort steht der Changelog schon.
+  - Grenze: Die `no_focus`-Regeln bleiben bis zum Ende der Sitzung (Sway kann sie nicht entfernen), eine je Hinweis.
+
+Geprüft: `make test` 1259 grün (Python 3.9 und 3.12), neu: `test_hinweis.py` (29 Tests: Regel des ruhigen Moments, Wächter mit Gründen und Versuchen, einmal je Version, gelesen oder Rücksprung ohne Hinweis, ohne Fokus-Sperre kein Hinweis, Platz, Aussparung der Ebene, 8 s, Fenster erscheint nicht, Fokuswechsel, Sperren, Klick über `inbox.oeffnen`, Rolle nur `inbox.oeffnen`, Seite ohne HTML aus Daten). VM: `test_hinweis.py` 18/18:
+- Erscheint 15,9 s nach dem Neustart unten mittig über der Leiste (440, 672, 400, 72), auf der Ausgabe der Kachel. Der Fokus bleibt in der Zähler-Seite, Tippen kommt dort an. Nach 8,1 s ist er weg; `inbox.json` merkt sich die Version; Journal: einmal gestartet, gezeigt, ausgeblendet. Screenshot: `artifacts/u6b-4-hinweis.png`.
+- Nach einem weiteren Neustart kein Hinweis (25 s gewartet).
+- Klick auf die Karte (über dem Plus-Feld): Die Inbox öffnet sich, der Hinweis geht weg. Die Ebene nimmt den Klick nicht (keine Suche).
+- Ton in der Kachel (`aplay` im cgroup der Zähler-Seite): kein Hinweis, solange er läuft (Journal „wartet: Ton, Mikrofon oder Kamera“). 3,8 s nach dem Ende erscheint er.
+
+Weiter grün: `test_u6b.py` 14/14, `test_leer.py` 24/24, `test_ziehen.py` 22/22, `test_aufteilung.py` 31/31, `test_suche.py` 25/25, `test_sperre.py` 56/56, `test_m7.sh` 15/15.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Debian-Updates laufen schon:** `unattended-upgrades` 2.12 kommt mit dem Image und ist aktiv: Paketlisten und Installation einmal am Tag (`apt-daily` 6 und 18 Uhr ± 12 h, `apt-daily-upgrade` 6 Uhr ± 60 min), letzter Lauf heute 7:20. Erlaubt sind `trixie` (Punkt-Updates) und `trixie-security`, nicht `trixie-updates`, `trixie-backports` oder forky. Spiegel: nur `https://deb.debian.org/debian` und `…/debian-security`. Stand Debian 13.8. Bei Kernel-Updates legt ein Hook von unattended-upgrades `/run/reboot-required` an.
 - **Gefahr für die laufende Sitzung:** Das Paket `seatd` startet seinen Dienst bei jedem Update neu (`deb-systemd-invoke restart` im postinst). Sway bekommt Bildschirm und Eingabe über seatd. Ein seatd-Update im Hintergrund beendet deshalb vermutlich die Sitzung (noch nicht ausprobiert, Test in U1).
