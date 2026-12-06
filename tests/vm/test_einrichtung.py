@@ -25,7 +25,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (SERVICE, STATE_DIR, TEST, check, clear_zuletzt, ctl, finish, http, info,  # noqa: E402
+from lib import (SERVICE, STATE_DIR, TEST, check, clear_zuletzt, ctl, finish, http, info, konto,  # noqa: E402
                  leisten, restart_service, screenshot, sh, shell_token, start_probe_server, state,
                  stop_service, swaymsg, tasten, tiles, wait_until, window_of_tile, windows)
 
@@ -268,6 +268,8 @@ def ablauf(alt):
     screenshot("s10-7-passwort-verschieden")
     key(PW, "-k", "Return")                                 # zweites Feld (geleert, mit Fokus)
     check("Passwort gesetzt", wait_until(lambda: zustand(tok)["passwort"], 8))
+    check("Passwort beim Einstellungs-Dienst, nicht in sperre.json",
+          "hash" in (konto() or {}) and "hash" not in (lesen(SPERRE) or {}), lesen(SPERRE))
     check("gesetzt: der Passwort-Schritt fällt weg", zustand(tok)["schritte"] == ["sprache", "wlan", "fertig"],
           zustand(tok)["schritte"])
 
@@ -374,6 +376,7 @@ def aufraeumen(alt):
     e = lesen(EINST) or {}
     check("aufgeräumt: Merker da, kein Passwort, keine Einrichtung, Sprache/Tastatur/Zone wie vorher",
           lesen(MERKER) == {"version": 1, "fertig": True} and not os.path.exists(SPERRE)
+          and not (konto() or {}).get("hash")
           and not (state() or {}).get("einrichtung") and e.get("sprache") == alt["sprache"]
           and e.get("tastatur") == alt["tastatur"] and zone() in (alt["zone"], "Etc/" + alt["zone"]),
           (lesen(MERKER), e, zone()))

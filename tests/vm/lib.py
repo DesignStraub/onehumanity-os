@@ -76,18 +76,42 @@ def wait_until(fn, timeout=20.0, step=0.25):
 
 # --- Dienst ----------------------------------------------------------------
 STATE_DIR = "/home/one/.local/state/onehumanity-os"
-# Schritt 5: auch Passwort, Automatik und Bild des Sperrbildschirms – sonst startet jeder folgende Test gesperrt.
+# Schritt 5: auch Automatik und Bild des Sperrbildschirms – sonst startet jeder folgende Test gesperrt.
 ZUSTAND = ("zuletzt.json", "zuletzt-gescheitert.json", "start.json", "layouts.json", "layouts-ungueltig.json",
            "sperre.json", "sperre-bild")
+# Account-Manager H2: Das Passwort des Geräts (Hash, Fehlversuche) liegt beim Einstellungs-Dienst, nur für root.
+KONTO = "/var/lib/onehumanity-os/konto/passwort.json"
+DIENST = "onehumanity-os-einstellungen"
+DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
+
+
+def konto():
+    """Inhalt der Passwort-Datei des Einstellungs-Dienstes oder None (die Tests laufen als root)."""
+    try:
+        with open(KONTO) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def passwort_weg():
+    """Ein liegen gebliebenes Passwort (abgebrochener Test) samt Fehlversuchen löschen. Der Dienst liest die Datei
+    nur beim Start: danach neu starten (nur dann – sonst bleibt er unberührt)."""
+    if os.path.lexists(KONTO) and konto() != {"version": 1}:
+        os.unlink(KONTO)
+        sh(["systemctl", "restart", DIENST])
+        wait_until(lambda: os.path.exists(DIENST_SOCKET), 10)
 
 
 def clear_zuletzt():
-    """E3/E5/S5: letzten Zustand, Startzähler, eigene Layouts und Sperre löschen, damit jeder Test leer beginnt."""
+    """E3/E5/S5: letzten Zustand, Startzähler, eigene Layouts und Sperre löschen, damit jeder Test leer beginnt;
+    seit H2 auch ein Passwort beim Einstellungs-Dienst."""
     for n in ZUSTAND:
         try:
             os.unlink(os.path.join(STATE_DIR, n))
         except FileNotFoundError:
             pass
+    passwort_weg()
 
 
 def stop_service():

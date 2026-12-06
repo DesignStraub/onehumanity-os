@@ -8,7 +8,8 @@ Geprüft von außen (Sway-Baum, CLI, HTTP, Bildschirmpixel):
   im Scratchpad. Befehle bekommen 423 – über die CLI und von der Leiste –, Sperren und Entsperren gehen weiter.
 - Ohne Passwort entsperrt eine Taste; Kacheln und Leiste stehen danach wieder genau an ihren Plätzen.
 - Mit Passwort (die Leiste sperrt wie ihr Menüpunkt "Sperren"): falsches Passwort getippt → bleibt gesperrt,
-  richtiges → entsperrt.
+  richtiges → entsperrt. Seit H2 liegen Hash und Fehlversuche beim Einstellungs-Dienst (root 0600), nicht in
+  sperre.json; system.sperren sperrt wie sperre.sperren (mehr dazu: test_h2.py).
 - Neustart mit gesetztem Passwort startet gesperrt; auch später erscheinende Fenster bleiben versteckt.
 - Hintergrund: mitgelieferter Verlauf; eigenes Bild aus Dateien (an der Signatur erkannt: SVG mit Endung .png wird
   abgelehnt), auf dem Bildschirm sichtbar, als Datei nur für one lesbar.
@@ -24,9 +25,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (SERVICE, STATE_DIR, TEST, _pixels, check, clear_zuletzt, ctl, finish, http, info, png,  # noqa: E402
-                 restart_service, screenshot, sh, shell_token, leisten, sperre_pid, start_probe_server, state,
-                 swaymsg, tasten, tiles, wait_painted, wait_until, windows)
+from lib import (KONTO, SERVICE, STATE_DIR, TEST, _pixels, check, clear_zuletzt, ctl, finish, http, info,  # noqa: E402
+                 konto, png, restart_service, screenshot, sh, shell_token, leisten, sperre_pid, start_probe_server,
+                 state, swaymsg, tasten, tiles, wait_painted, wait_until, windows)
 
 PW = "sperre5test"              # nur für diesen Test; wird am Ende wieder entfernt
 EINGANG = "/home/one/Dateien/Eingang"
@@ -73,6 +74,14 @@ def sperre_fenster():
 
 def gesperrt():
     return bool(state().get("gesperrt"))
+
+
+def sperre_json():
+    try:
+        with open(os.path.join(STATE_DIR, "sperre.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
 
 
 def api(method, path, tok, body=None):
@@ -196,6 +205,10 @@ def ablauf(sprache_vorher):
     # --- 4. Mit Passwort: die Leiste sperrt (Menüpunkt "Sperren"), falsch/richtig getippt ---------------------
     rc, r = befehl("passwort.setzen", "neu=" + PW)
     check("Passwort setzen", rc == 0 and r["ergebnis"]["passwort"] is True, r)
+    k, st = konto() or {}, os.lstat(KONTO) if os.path.exists(KONTO) else None
+    check("Hash beim Einstellungs-Dienst (root, 0600), nicht in sperre.json",
+          "hash" in k and st and st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600
+          and "hash" not in sperre_json(), (sorted(k), st))
     st, r = api_json("POST", "/api/befehle/sperre.sperren", stok, {})
     check("die Leiste darf sperren (Menüpunkt Sperren)", st == 200 and wait_until(gesperrt, 5), (st, r))
     check("nur die Sperr-Seite ist sichtbar", wait_until(nur_sperre_sichtbar, 10), sichtbar())
@@ -215,9 +228,14 @@ def ablauf(sprache_vorher):
     st, z = api_json("GET", "/api/sperre", tok)
     check("falsches Passwort (getippt): bleibt gesperrt, noch keine Wartezeit",
           gesperrt() and st == 200 and z["gesperrt"] and z["warten"] == 0, z)
+    check("der Fehlversuch zählt beim Einstellungs-Dienst", (konto() or {}).get("fehlversuche") == 1, konto())
     key(PW, "-k", "Return")
     check("richtiges Passwort (getippt): entsperrt", wait_until(lambda: not gesperrt(), 8))
     check("Kacheln und Leiste wieder an ihren Plätzen", wait_until(lambda: sichtbar() == vorher, 10), sichtbar())
+
+    rc, r = befehl("system.sperren")
+    check("system.sperren sperrt wie sperre.sperren", rc == 0 and wait_until(nur_sperre_sichtbar, 10), r)
+    check("entsperren (CLI, mit Passwort)", entsperren_cli())
 
     # --- 5. Neustart mit Passwort: startet gesperrt -----------------------------------------------------------
     restart_service(keep_state=True)
@@ -307,8 +325,9 @@ def aufraeumen(sprache_vorher):
             pass
     clear_zuletzt()
     check("aufgeräumt: nicht gesperrt, kein Passwort, keine Sperr-Dateien",
-          not gesperrt() and not os.path.exists(os.path.join(STATE_DIR, "sperre.json"))
-          and not os.path.exists(os.path.join(STATE_DIR, "sperre-bild")))
+          not gesperrt() and not (konto() or {}).get("hash")
+          and not os.path.exists(os.path.join(STATE_DIR, "sperre.json"))
+          and not os.path.exists(os.path.join(STATE_DIR, "sperre-bild")), konto())
 
 
 def main():
