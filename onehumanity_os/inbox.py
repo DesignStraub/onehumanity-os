@@ -11,11 +11,15 @@ Nur der Daemon schreibt hinein, nie eine Seite:
 - "sprung": Eine neue Debian-Hauptversion ist erschienen (sprung.py, Updater U7a), einmal je Codename
   (sprung_angeboten). Ob das Gerät bereit wäre (freier Platz, Netzteil), steht nicht im Zustand: liste() rechnet es
   bei jeder Abfrage neu (bereitschaft). Das Upgrade selbst gibt es nicht.
+- "apps": Gesammelte App-Updates (appupdates.py, Updater U7b), höchstens eine solche Nachricht. Der Store prüft
+  täglich; eine neue, ungelesene Nachricht gibt es höchstens einmal je WOCHE und nur, wenn etwas dabei ist, das die
+  letzte noch nicht nannte (apps_angeboten: Zeit und kennung@version). Dazwischen ändert sich nur die Liste der
+  vorhandenen Nachricht, still. liste() zeigt nur, was noch neuer ist als die installierte Version (apps_liste);
+  ist alles installiert, verschwindet die Nachricht.
 Beim allerersten Start merkt sich die Inbox nur die Versionen: kein „Was ist neu?“ direkt nach der Installation.
 Nach einem Rücksprung auf eine ältere Version kommt keine Nachricht (das steht im Verlauf der Updates), und
 Nachrichten "os" zu höheren Versionen fallen weg: Sie beschrieben eine Version, die nicht mehr läuft.
 Den Hinweis „Was ist neu?“ (hinweis.py) gibt es einmal je OS-Version: hinweis_faellig und hinweis_gemerkt.
-Später (U7b): gebündelte App-Updates.
 
 Zustand inbox.json im Zustandsverzeichnis: 0600, atomar, ohne Verweisen zu folgen, beim Laden streng geprüft
 (kaputt: beginnt leer). Höchstens 50 Nachrichten; die ältesten fallen weg. Die Kachel zeigt alles nur als Text.
@@ -30,7 +34,7 @@ import stat
 import threading
 import time
 
-from . import ospaket
+from . import apppaket, ospaket
 from .core import ApiError
 
 log = logging.getLogger(__name__)
@@ -40,12 +44,16 @@ DEBIAN_VERSION = "/etc/debian_version"
 MAX_NACHRICHTEN = 50
 MAX_ZUSTAND = 256 * 1024
 TAKT = 300.0            # so oft prüft der Wächter, ob sich die Zahl der ungelesenen geändert hat (Punkt in der Leiste)
-ARTEN = ("os", "debian", "sprung")
+ARTEN = ("os", "debian", "sprung", "apps")
+WOCHE = 7 * 24 * 3600   # App-Updates (U7b): höchstens so oft eine neue Nachricht
+MAX_APP_UPDATES = 50
+APP_FELDER = ("name", "repo", "titel", "von", "auf", "rechte")
 _DEBIAN = re.compile(r"[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}")
 _CODENAME = re.compile(r"[a-z]{2,24}")
-_ID = re.compile(r"(?:os|debian|sprung)-[0-9a-z.+~-]{1,60}")
+_KENNUNG = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_ID = re.compile(r"(?:os|debian|sprung|apps)-[0-9a-z.+~-]{1,60}")
 _SCHLUESSEL = ("nachrichten", "os_version", "debian_version", "neustart_gelesen", "hinweis_gezeigt",
-               "sprung_angeboten")
+               "sprung_angeboten", "apps_angeboten")
 
 
 def lies_debian(text):
@@ -60,22 +68,59 @@ def debian_ordnung(v):
 
 def leerer_zustand():
     return {"nachrichten": [], "os_version": None, "debian_version": None, "neustart_gelesen": None,
-            "hinweis_gezeigt": None, "sprung_angeboten": None}
+            "hinweis_gezeigt": None, "sprung_angeboten": None, "apps_angeboten": None}
 
 
 def _zahl_ok(z):
     return isinstance(z, int) and not isinstance(z, bool) and 0 <= z < 2 ** 40
 
 
+def pruefe_app_update(u):
+    """Ein Eintrag einer Nachricht "apps" -> geprüfte Kopie; ValueError, wenn etwas nicht passt (reine Funktion).
+    {name: Kennung, repo: besitzer/repo (die Kennung muss dazu passen), titel: Name aus dem Manifest der
+    installierten Version, von: installierte Version, auf: neuere Version, rechte: Domains geändert oder
+    WebAssembly neu (dann nur einzeln im App-Store)}."""
+    if not isinstance(u, dict) or set(u) != set(APP_FELDER):
+        raise ValueError("App-Update: falsche Felder")
+    if not (isinstance(u["name"], str) and _KENNUNG.fullmatch(u["name"])):
+        raise ValueError("App-Update: name ungültig")
+    try:
+        besitzer, repo = apppaket.repo_teile(u["repo"])
+    except apppaket.PaketFehler:
+        raise ValueError("App-Update: repo ungültig")
+    if u["repo"] != "%s/%s" % (besitzer, repo) or apppaket.kennung(besitzer, repo) != u["name"]:
+        raise ValueError("App-Update: repo passt nicht zur Kennung")
+    t = u["titel"]
+    if not (isinstance(t, str) and 0 < len(t) <= apppaket.MAX_NAME and t == t.strip() and t.isprintable()):
+        raise ValueError("App-Update: titel ungültig")
+    if not (apppaket.gueltige_version(u["von"]) and apppaket.gueltige_version(u["auf"])):
+        raise ValueError("App-Update: Version ungültig")
+    if not apppaket.neuer(u["auf"], u["von"]):
+        raise ValueError("App-Update: auf ist nicht neuer als von")
+    if not isinstance(u["rechte"], bool):
+        raise ValueError("App-Update: rechte muss true oder false sein")
+    return {k: u[k] for k in APP_FELDER}
+
+
+def _app_stand(s):
+    """"kennung@version" (apps_angeboten) gültig?"""
+    if not isinstance(s, str) or s.count("@") != 1:
+        return False
+    k, v = s.split("@")
+    return bool(_KENNUNG.fullmatch(k)) and apppaket.gueltige_version(v)
+
+
 def pruefe_nachricht(n):
     """Gespeicherte Nachricht -> geprüfte Kopie; ValueError, wenn etwas nicht passt (reine Funktion)."""
     if not isinstance(n, dict) or n.get("art") not in ARTEN:
-        raise ValueError("Nachricht: art muss os, debian oder sprung sein")
+        raise ValueError("Nachricht: art muss os, debian, sprung oder apps sein")
     gemeinsam = {"id", "art", "zeit", "gelesen"}
     if n["art"] == "os":
         erlaubt, pflicht = gemeinsam | {"version", "punkte", "details"}, gemeinsam | {"version", "punkte"}
     elif n["art"] == "sprung":
         erlaubt = pflicht = gemeinsam | {"codename", "version", "von"}
+    elif n["art"] == "apps":
+        erlaubt = pflicht = gemeinsam | {"updates"}
     else:
         erlaubt = pflicht = gemeinsam | {"von", "nach"}
     if set(n) - erlaubt or not pflicht <= set(n):
@@ -110,6 +155,16 @@ def pruefe_nachricht(n):
         if n["id"] != "sprung-" + n["codename"] or n["codename"] == n["von"]:
             raise ValueError("Nachricht sprung: id oder von passt nicht")
         aus.update(codename=n["codename"], version=n["version"], von=n["von"])
+    elif n["art"] == "apps":
+        liste = n["updates"]
+        if not isinstance(liste, list) or not 0 < len(liste) <= MAX_APP_UPDATES:
+            raise ValueError("Nachricht apps: 1 bis %d Updates erwartet" % MAX_APP_UPDATES)
+        updates = [pruefe_app_update(u) for u in liste]
+        if len({u["name"] for u in updates}) != len(updates):
+            raise ValueError("Nachricht apps: App doppelt")
+        if n["id"] != "apps-%d" % n["zeit"]:
+            raise ValueError("Nachricht apps: id passt nicht")
+        aus["updates"] = updates
     else:
         for k in ("von", "nach"):
             if not (isinstance(n[k], str) and _DEBIAN.fullmatch(n[k])):
@@ -131,6 +186,8 @@ def pruefe_zustand(obj):
     z["nachrichten"] = [pruefe_nachricht(n) for n in liste]
     if len({n["id"] for n in z["nachrichten"]}) != len(z["nachrichten"]):
         raise ValueError("nachrichten: id doppelt")
+    if sum(1 for n in z["nachrichten"] if n["art"] == "apps") > 1:
+        raise ValueError("nachrichten: höchstens eine Nachricht apps")
     v = obj.get("os_version")
     if v is not None and not ospaket.gueltige_version(v):
         raise ValueError("os_version ungültig")
@@ -146,7 +203,15 @@ def pruefe_zustand(obj):
     s = obj.get("sprung_angeboten")
     if s is not None and not (isinstance(s, str) and _CODENAME.fullmatch(s)):
         raise ValueError("sprung_angeboten ungültig")
-    z.update(os_version=v, debian_version=d, neustart_gelesen=g, hinweis_gezeigt=h, sprung_angeboten=s)
+    a = obj.get("apps_angeboten")
+    if a is not None:
+        if (not isinstance(a, dict) or set(a) != {"zeit", "updates"} or not _zahl_ok(a["zeit"])
+                or not isinstance(a["updates"], list) or len(a["updates"]) > MAX_APP_UPDATES
+                or not all(_app_stand(x) for x in a["updates"])):
+            raise ValueError("apps_angeboten ungültig")
+        a = {"zeit": a["zeit"], "updates": list(a["updates"])}
+    z.update(os_version=v, debian_version=d, neustart_gelesen=g, hinweis_gezeigt=h, sprung_angeboten=s,
+             apps_angeboten=a)
     return z
 
 
@@ -174,10 +239,12 @@ class Inbox:
     """pfad: inbox.json (None: nur im Speicher). os_version: Version, aus der der Daemon läuft (None in der
     Entwicklung). changelog_pfad: CHANGELOG.json dieser Version. neustart: neustart.Neustart oder None.
     bei_aenderung: wird ohne Lock aufgerufen, wenn sich die Zahl der ungelesenen ändern kann (core.notify).
-    bereitschaft: Funktion ohne Argumente -> sprung.bereitschaft(...) für das Angebot eines Sprungs (None: ohne)."""
+    bereitschaft: Funktion ohne Argumente -> sprung.bereitschaft(...) für das Angebot eines Sprungs (None: ohne).
+    apps_liste: Funktion ohne Argumente -> installierte Apps (meine_apps.liste: name, repo, version), damit die
+    Nachricht "apps" nur zeigt, was noch nicht installiert ist (None: ungefiltert)."""
 
     def __init__(self, pfad=None, os_version=None, changelog_pfad=None, debian_pfad=DEBIAN_VERSION, neustart=None,
-                 uhr=time.time, bei_aenderung=None, bereitschaft=None):
+                 uhr=time.time, bei_aenderung=None, bereitschaft=None, apps_liste=None):
         self.pfad = pfad
         self.os_version = os_version
         self.changelog_pfad = changelog_pfad
@@ -186,6 +253,7 @@ class Inbox:
         self.uhr = uhr
         self.bei_aenderung = bei_aenderung
         self.bereitschaft = bereitschaft
+        self.apps_liste = apps_liste
         self._lock = threading.Lock()
         self._z = self._laden()
         self._zuletzt_gemeldet = None
@@ -310,13 +378,37 @@ class Inbox:
             log.warning("Inbox: Bereitschaft für den Sprung nicht lesbar (%s)", e)
             return None
 
+    def _apps_filtern(self, alle):
+        """Nachricht "apps": nur Updates, die noch neuer sind als die installierte Version (von = installierte);
+        bleibt keins, fällt sie weg. Sind die Apps nicht lesbar, bleibt sie ungefiltert."""
+        if self.apps_liste is None or not any(n["art"] == "apps" for n in alle):
+            return alle
+        try:
+            apps = {a["name"]: a for a in self.apps_liste()}
+        except Exception as e:                    # lesen darf die Inbox nie lahmlegen
+            log.warning("Inbox: installierte Apps nicht lesbar (%s)", e)
+            return alle
+        aus = []
+        for n in alle:
+            if n["art"] == "apps":
+                rest = [dict(u, von=apps[u["name"]]["version"]) for u in n["updates"]
+                        if u["name"] in apps and apps[u["name"]]["repo"].lower() == u["repo"].lower()
+                        and apppaket.neuer(u["auf"], apps[u["name"]]["version"])]
+                if not rest:
+                    continue
+                n = dict(n, updates=rest)
+            aus.append(n)
+        return aus
+
     def liste(self):
         """-> {"nachrichten": neueste zuerst, „Neustart empfohlen“ ganz oben, "ungelesen": Zahl}. Das Angebot eines
-        Sprungs bekommt "bereit" (sprung.bereitschaft), jedes Mal neu gerechnet."""
+        Sprungs bekommt "bereit" (sprung.bereitschaft), jedes Mal neu gerechnet; die Nachricht "apps" nur noch
+        nicht installierte Updates (_apps_filtern)."""
         st = self._neustart()
         with self._lock:
             alle = [dict(n) for n in reversed(self._z["nachrichten"])]
             gelesen_bis = self._z["neustart_gelesen"]
+        alle = self._apps_filtern(alle)
         if any(n["art"] == "sprung" for n in alle):
             bereit = self._bereit()
             for n in alle:
@@ -378,6 +470,58 @@ class Inbox:
             self._speichern()
         self._melden()
         return True
+
+    # --- Gesammelte App-Updates (appupdates.py) ------------------------------------------------------------
+    def apps_melden(self, updates):
+        """Nach einer vollständigen Prüfung: updates = alle App-Updates, die noch warten
+        ([{name, repo, titel, von, auf, rechte}], so gezeigt). Ergebnis:
+        "neu": neue, ungelesene Nachricht (ersetzt die vorige) – nur wenn etwas dabei ist, das die letzte noch nicht
+               nannte (kennung@version), und die letzte mindestens eine WOCHE her ist (Uhr zurückgestellt: auch);
+        "aktualisiert": die vorhandene Nachricht zeigt still diese Liste (bleibt gelesen oder ungelesen);
+        "gleich", "wartet" (Neues, aber noch keine Woche und keine Nachricht da), "bekannt" (nichts Neues, die
+        Nachricht wurde entfernt), "entfernt" (nichts wartet mehr) oder "leer"."""
+        geprueft, namen = [], set()
+        for u in updates:
+            try:
+                u = pruefe_app_update(u)
+            except ValueError as e:
+                log.warning("Inbox: App-Update %s nicht gemeldet (%s)",
+                            ascii(u.get("name") if isinstance(u, dict) else u), e)
+                continue
+            if u["name"] not in namen and len(geprueft) < MAX_APP_UPDATES:
+                namen.add(u["name"])
+                geprueft.append(u)
+        jetzt = max(0, int(self.uhr()))
+        with self._lock:
+            z = self._z
+            alt = next((n for n in z["nachrichten"] if n["art"] == "apps"), None)
+            if not geprueft:
+                if alt is None:
+                    return "leer"
+                z["nachrichten"] = [n for n in z["nachrichten"] if n["art"] != "apps"]
+                ergebnis = "entfernt"
+            else:
+                staende = sorted("%s@%s" % (u["name"], u["auf"]) for u in geprueft)
+                angeboten = z["apps_angeboten"]
+                neues = angeboten is None or bool(set(staende) - set(angeboten["updates"]))
+                faellig = angeboten is None or not 0 <= jetzt - angeboten["zeit"] < WOCHE
+                if neues and faellig:
+                    z["nachrichten"] = [n for n in z["nachrichten"] if n["art"] != "apps"]
+                    self._hinzu({"id": "apps-%d" % jetzt, "art": "apps", "zeit": jetzt, "gelesen": False,
+                                 "updates": geprueft})
+                    z["apps_angeboten"] = {"zeit": jetzt, "updates": staende}
+                    ergebnis = "neu"
+                elif alt is not None and alt["updates"] != geprueft:
+                    alt["updates"] = geprueft
+                    ergebnis = "aktualisiert"
+                elif alt is not None:
+                    return "gleich"
+                else:
+                    return "wartet" if neues else "bekannt"
+            self._speichern()
+        log.info("Inbox: App-Updates %s (%d)", ergebnis, len(geprueft))
+        self._melden()
+        return ergebnis
 
     # --- Hinweis „Was ist neu?“ (hinweis.py) -------------------------------------------------------------
     def hinweis_faellig(self):

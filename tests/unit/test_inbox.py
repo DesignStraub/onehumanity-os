@@ -57,11 +57,13 @@ class Rein(unittest.TestCase):
     def test_zustand(self):
         self.assertEqual(I.pruefe_zustand({}), I.leerer_zustand())             # fehlende Schlüssel: Standard
         z = {"nachrichten": [os_nachricht()], "os_version": "0.2.0", "debian_version": "13.8", "neustart_gelesen": 7,
-             "hinweis_gezeigt": "0.2.0", "sprung_angeboten": "forky"}
+             "hinweis_gezeigt": "0.2.0", "sprung_angeboten": "forky",
+             "apps_angeboten": {"zeit": 5, "updates": ["max-rechner@1.1.0"]}}
         self.assertEqual(I.pruefe_zustand(z), z)
         alt = dict(z)
-        del alt["hinweis_gezeigt"], alt["sprung_angeboten"]                  # inbox.json von vor Hinweis und Sprung
-        self.assertEqual(I.pruefe_zustand(alt), dict(z, hinweis_gezeigt=None, sprung_angeboten=None))
+        del alt["hinweis_gezeigt"], alt["sprung_angeboten"], alt["apps_angeboten"]   # von vor Hinweis, Sprung, U7b
+        self.assertEqual(I.pruefe_zustand(alt), dict(z, hinweis_gezeigt=None, sprung_angeboten=None,
+                                                     apps_angeboten=None))
         for falsch in ({"fremd": 1}, {"nachrichten": {}}, {"nachrichten": [os_nachricht()] * 2},
                        {"nachrichten": [os_nachricht(version="0.%d.0" % i) for i in range(I.MAX_NACHRICHTEN + 1)]},
                        {"os_version": "x"}, {"debian_version": "sid"}, {"neustart_gelesen": "1"},
@@ -115,7 +117,7 @@ class MitDateien(unittest.TestCase):
         self.assertEqual(self.inbox().beim_start(), [])
         self.assertEqual(self.gespeichert(), {"nachrichten": [], "os_version": "0.1.0", "debian_version": "13.8",
                                               "neustart_gelesen": None, "hinweis_gezeigt": None,
-                                              "sprung_angeboten": None})
+                                              "sprung_angeboten": None, "apps_angeboten": None})
         self.assertEqual(stat.S_IMODE(os.stat(self.pfad).st_mode), 0o600)
         self.assertEqual(self.inbox().beim_start(), [])                         # gleiche Versionen: nichts
         self.assertEqual(self.inbox().liste(), {"nachrichten": [], "ungelesen": 0})
@@ -304,6 +306,197 @@ class Kachel(Base):
     def test_inbox_im_arbeitsraum(self):
         ws = {"version": 1, "outputs": [{"name": "OUT-1", "layout": "halves", "tiles": [{"art": "inbox", "slot": 0}]}]}
         self.assertEqual(schema.validate(ws)["outputs"][0]["tiles"], [{"art": "inbox", "slot": 0}])
+
+
+def app_update(name="max-rechner", repo="max/rechner", titel="Rechner", von="1.0.0", auf="1.1.0", rechte=False):
+    return {"name": name, "repo": repo, "titel": titel, "von": von, "auf": auf, "rechte": rechte}
+
+
+TAG = 24 * 3600
+
+
+class AppsRein(unittest.TestCase):
+    """Updater U7b: Einträge und Nachricht "apps" (reine Funktionen)."""
+
+    def test_app_update(self):
+        u = app_update()
+        self.assertEqual(I.pruefe_app_update(u), u)
+        self.assertEqual(I.pruefe_app_update(app_update(von="1.9.0", auf="1.10.0", rechte=True))["auf"], "1.10.0")
+        for k, v in (("name", "Max-Rechner"), ("name", "max_rechner"), ("name", "-max"), ("name", 1),
+                     ("repo", "Max/rechner"),                       # Kennung passt, aber nicht dieses Repo? doch:
+                     ("repo", "https://github.com/max/rechner"), ("repo", "max/rechner "), ("repo", "eva/rechner"),
+                     ("repo", "max/../x"), ("titel", ""), ("titel", " Rechner"), ("titel", "x" * 41),
+                     ("titel", "Rech\u202ener"), ("titel", "Rech\nner"), ("titel", None),
+                     ("von", "1.0 0"), ("von", ""), ("auf", "x" * 33), ("auf", "1.0.0"), ("auf", "0.9.0"),
+                     ("rechte", 1), ("rechte", None)):
+            falsch = app_update(**{k: v})
+            if (k, v) == ("repo", "Max/rechner"):
+                self.assertEqual(I.pruefe_app_update(falsch)["repo"], "Max/rechner")   # Großschreibung wie GitHub
+                continue
+            with self.assertRaises(ValueError, msg=(k, v)):
+                I.pruefe_app_update(falsch)
+        for falsch in ({}, dict(app_update(), mehr=1), "x", None, [app_update()]):
+            with self.assertRaises(ValueError, msg=repr(falsch)[:60]):
+                I.pruefe_app_update(falsch)
+
+    def test_nachricht_apps(self):
+        n = {"id": "apps-77", "art": "apps", "zeit": 77, "gelesen": False,
+             "updates": [app_update(), app_update(name="eva-uhr", repo="eva/uhr", titel="Uhr", rechte=True)]}
+        self.assertEqual(I.pruefe_nachricht(n), n)
+        for k, v in (("id", "apps-78"), ("id", "apps-x"), ("updates", []), ("updates", [app_update()] * 2),
+                     ("updates", [app_update(name="a%d" % i, repo="max/a%d" % i) for i in range(51)]),
+                     ("updates", {}), ("updates", [app_update(auf="1.0.0")])):
+            with self.assertRaises(ValueError, msg=(k, repr(v)[:40])):
+                I.pruefe_nachricht(dict(n, **{k: v}))
+        with self.assertRaises(ValueError):
+            I.pruefe_nachricht(dict(n, fremd=1))
+
+    def test_zustand_apps(self):
+        n = {"id": "apps-77", "art": "apps", "zeit": 77, "gelesen": True, "updates": [app_update()]}
+        z = I.pruefe_zustand({"nachrichten": [n], "apps_angeboten": {"zeit": 77, "updates": ["max-rechner@1.1.0"]}})
+        self.assertEqual(z["nachrichten"], [n])
+        zwei = dict(n, id="apps-78", zeit=78)
+        for falsch in ({"nachrichten": [n, zwei]},                                     # höchstens eine
+                       {"apps_angeboten": {"zeit": 1}}, {"apps_angeboten": {"zeit": -1, "updates": []}},
+                       {"apps_angeboten": {"zeit": 1, "updates": ["max-rechner"]}},
+                       {"apps_angeboten": {"zeit": 1, "updates": ["max-rechner@1.0@2"]}},
+                       {"apps_angeboten": {"zeit": 1, "updates": ["Max@1.0"]}},
+                       {"apps_angeboten": {"zeit": 1, "updates": ["a@1"] * 51}},
+                       {"apps_angeboten": {"zeit": 1, "updates": [], "mehr": 1}}, {"apps_angeboten": "x"}):
+            with self.assertRaises(ValueError, msg=repr(falsch)[:70]):
+                I.pruefe_zustand(falsch)
+
+
+class AppsMelden(MitDateien):
+    """Updater U7b: höchstens einmal je Woche eine neue Nachricht (simulierte Woche mit austauschbarer Uhr)."""
+
+    def setUp(self):
+        super().setUp()
+        self.installiert = {"max-rechner": ("max/rechner", "1.0.0"), "eva-uhr": ("eva/uhr", "2.0.0")}
+        self.ib = self.inbox()
+
+    def inbox(self, version="0.1.0"):
+        ib = super().inbox(version)
+        ib.apps_liste = lambda: [{"name": k, "repo": r, "version": v} for k, (r, v) in self.installiert.items()]
+        return ib
+
+    def apps(self, ib=None):
+        return [n for n in (ib or self.ib).liste()["nachrichten"] if n["art"] == "apps"]
+
+    def test_simulierte_woche(self):
+        ib, uhr = self.ib, self.jetzt
+        rechner, uhr_app = app_update(), app_update(name="eva-uhr", repo="eva/uhr", titel="Uhr", von="2.0.0",
+                                                    auf="2.1.0")
+        # Tag 0: erstes Update -> neue, ungelesene Nachricht; die Leiste wird benachrichtigt
+        self.assertEqual(ib.apps_melden([rechner]), "neu")
+        self.assertEqual(self.gemeldet, [1])
+        (n,) = self.apps()
+        self.assertEqual((n["id"], n["gelesen"], n["updates"]), ("apps-1000", False, [rechner]))
+        self.assertEqual(ib.liste()["ungelesen"], 1)
+        self.assertEqual(self.gespeichert()["apps_angeboten"], {"zeit": 1000, "updates": ["max-rechner@1.1.0"]})
+        self.assertEqual(ib.apps_melden([rechner]), "gleich")              # tägliche Prüfung, nichts Neues
+        ib.gelesen()
+        # Tag 2: ein weiteres Update -> nur die Liste der vorhandenen Nachricht, still (bleibt gelesen)
+        uhr[0] += 2 * TAG
+        self.assertEqual(ib.apps_melden([rechner, uhr_app]), "aktualisiert")
+        (n,) = self.apps()
+        self.assertEqual((n["id"], n["gelesen"], len(n["updates"])), ("apps-1000", True, 2))
+        self.assertEqual(ib.liste()["ungelesen"], 0)
+        self.assertEqual(self.gespeichert()["apps_angeboten"]["updates"], ["max-rechner@1.1.0"])
+        # Tag 6 (noch keine Woche): eine neuere Version des Rechners -> weiter still
+        uhr[0] += 4 * TAG
+        rechner2 = dict(rechner, auf="1.2.0")
+        self.assertEqual(ib.apps_melden([rechner2, uhr_app]), "aktualisiert")
+        self.assertEqual(ib.liste()["ungelesen"], 0)
+        # Tag 7: eine Woche nach der letzten Nachricht, und es ist Neues dabei -> neue Nachricht mit allem
+        uhr[0] = 1000 + 7 * TAG
+        self.assertEqual(ib.apps_melden([rechner2, uhr_app]), "neu")
+        (n,) = self.apps()
+        self.assertEqual((n["id"], n["gelesen"], [u["auf"] for u in n["updates"]]),
+                         ("apps-%d" % (1000 + 7 * TAG), False, ["1.2.0", "2.1.0"]))
+        self.assertEqual(len([m for m in self.gespeichert()["nachrichten"] if m["art"] == "apps"]), 1)
+        self.assertEqual(self.gespeichert()["apps_angeboten"]["updates"], ["eva-uhr@2.1.0", "max-rechner@1.2.0"])
+        # Tag 14: nichts Neues -> keine neue Nachricht, auch nach einer Woche
+        uhr[0] += 7 * TAG
+        self.assertEqual(ib.apps_melden([rechner2, uhr_app]), "gleich")
+        # Alles installiert (nichts wartet mehr) -> die Nachricht geht weg
+        self.assertEqual(ib.apps_melden([]), "entfernt")
+        self.assertEqual(self.apps(), [])
+        self.assertEqual(ib.apps_melden([]), "leer")
+
+    def test_entfernt_und_wartet(self):
+        ib, uhr = self.ib, self.jetzt
+        rechner = app_update()
+        ib.apps_melden([rechner])
+        ib.entfernen("apps-1000")
+        uhr[0] += 8 * TAG
+        self.assertEqual(ib.apps_melden([rechner]), "bekannt")             # schon genannt: nicht noch einmal
+        self.assertEqual(self.apps(), [])
+        # Neues, aber die letzte Nachricht ist noch keine Woche her -> wartet; danach neu
+        ib.apps_melden([dict(rechner, auf="1.2.0")])                       # Tag 8: neu (eine Woche vorbei)
+        uhr[0] += TAG
+        ib.entfernen(self.apps()[0]["id"])
+        self.assertEqual(ib.apps_melden([dict(rechner, auf="1.3.0")]), "wartet")
+        self.assertEqual(self.apps(), [])
+        uhr[0] += 6 * TAG
+        self.assertEqual(ib.apps_melden([dict(rechner, auf="1.3.0")]), "neu")
+
+    def test_uhr_zurueckgestellt(self):
+        self.jetzt[0] = 50000.0
+        self.ib.apps_melden([app_update()])
+        self.jetzt[0] -= 3600
+        self.assertEqual(self.ib.apps_melden([app_update(auf="1.2.0")]), "neu")
+        self.jetzt[0] = -5.0                                                # Uhr vor 1970: zählt als 0, kein Fehler
+        self.assertEqual(self.ib.apps_melden([app_update(auf="1.3.0")]), "neu")
+        self.assertEqual(self.apps()[0]["id"], "apps-0")
+
+    def test_ungueltige_eintraege_fallen_weg(self):
+        with self.assertLogs("onehumanity_os.inbox", "WARNING") as cm:
+            erg = self.ib.apps_melden([app_update(titel="Rech\u202ener"), app_update(), app_update(auf="1.5.0"),
+                                       "kaputt"])
+        self.assertEqual(erg, "neu")
+        self.assertEqual(len(cm.output), 2)
+        self.assertEqual(self.apps()[0]["updates"], [app_update()])         # doppelte App: die erste zählt
+        viele = [app_update(name="max-a%d" % i, repo="max/a%d" % i) for i in range(I.MAX_APP_UPDATES + 5)]
+        for i in range(I.MAX_APP_UPDATES + 5):
+            self.installiert["max-a%d" % i] = ("max/a%d" % i, "1.0.0")
+        self.jetzt[0] += 7 * TAG
+        self.assertEqual(self.ib.apps_melden(viele), "neu")
+        self.assertEqual(len(self.apps()[0]["updates"]), I.MAX_APP_UPDATES)
+
+    def test_liste_zeigt_nur_noch_nicht_installiertes(self):
+        ib = self.ib
+        ib.apps_melden([app_update(), app_update(name="eva-uhr", repo="eva/uhr", titel="Uhr", von="2.0.0",
+                                                 auf="2.1.0")])
+        self.installiert["max-rechner"] = ("max/rechner", "1.0.5")       # inzwischen eine Zwischenversion
+        (n,) = self.apps()
+        self.assertEqual([(u["name"], u["von"], u["auf"]) for u in n["updates"]],
+                         [("max-rechner", "1.0.5", "1.1.0"), ("eva-uhr", "2.0.0", "2.1.0")])
+        self.installiert["max-rechner"] = ("max/rechner", "1.1.0")       # im Store aktualisiert
+        self.assertEqual([u["name"] for u in self.apps()[0]["updates"]], ["eva-uhr"])
+        self.installiert["eva-uhr"] = ("fremd/uhr", "2.0.0")              # andere App mit gleicher Kennung
+        self.assertEqual(self.apps(), [])
+        self.assertEqual(ib.liste()["ungelesen"], 0)                       # versteckt: zählt nicht
+        del self.installiert["eva-uhr"]
+        self.assertEqual(self.apps(), [])
+        self.assertEqual(len(self.gespeichert()["nachrichten"]), 1)        # gespeichert bleibt sie bis zur Runde
+
+    def test_apps_nicht_lesbar(self):
+        self.ib.apps_melden([app_update()])
+
+        def kaputt():
+            raise OSError("weg")
+        self.ib.apps_liste = kaputt
+        with self.assertLogs("onehumanity_os.inbox", "WARNING"):
+            self.assertEqual(len(self.apps()), 1)                         # ungefiltert, nie ein Fehler
+
+    def test_gespeichert_und_neu_geladen(self):
+        self.ib.apps_melden([app_update()])
+        neu = self.inbox()
+        self.assertEqual(self.apps(neu)[0]["updates"], [app_update()])
+        self.jetzt[0] += TAG
+        self.assertEqual(neu.apps_melden([app_update(auf="1.2.0")]), "aktualisiert")   # Woche gilt weiter
+        self.assertEqual(stat.S_IMODE(os.stat(self.pfad).st_mode), 0o600)
 
 
 class Rolle(Base):
