@@ -98,3 +98,35 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 - Adressänderungen ohne Ladevorgang (`history.pushState`, nur der `#`-Teil) meldet cog nicht: Es schreibt nur „Loading…“/„Loaded successfully.“ beim Laden auf stderr. Geprüft am 5.12. in der VM: CryptPad (`/doc/` → Dokument angelegt) und Excalidraw – der Daemon kennt 30 s lang nur die Start-Adresse, im Log steht nichts anderes. Folge für Favoriten: siehe `docs/apps.md`.
 - Zerrissene Meldungen (gefunden am 5.12.): cog schreibt seine GLib-Meldungen über glibc in Stücken zu höchstens 128 Byte (in der VM gemessen: `fprintf` auf das ungepufferte stderr, glibc 2.41). Die übrigen WebKit-Prozesse der Kachel schreiben in dieselbe Pipe. Kommt einer zwischen zwei Stücke, zerreißt die Zeile, und der Daemon wertet sie nicht aus. Eine „Loading…“-Zeile ist ab etwa 80 Zeichen Adresse länger als 128 Byte. **Folge:** Selten verpasst der Daemon eine Navigation, und die Leiste zeigt weiter die alte Domain (siehe `docs/security.md`, Punkt 28). Die Erkennung „Inhaltsfilter nicht übersetzt“ ist nicht betroffen: Ihre Marke steht immer im ersten Stück. Möglicher Fix (offen): stderr von cog zeilengepuffert starten (`stdbuf -eL`, also `LD_PRELOAD` von `libstdbuf.so` aus coreutils); dann schreibt cog jede Zeile in einem Stück.
 - Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt die Leiste im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.
+
+## Dateiauswahl im eigenen cog (PLAN 3k, K1–K3, 6.12.2026)
+
+Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an den Daemon weiter. Ohne die neuen Optionen verhält sich cog wie vorher (das Feld bekommt `click` und sofort `cancel`, siehe oben); neu ist nur, dass geerbte Deskriptoren nie an die WebKit-Prozesse gehen.
+
+**Paket:** `cog 0.18.5-1+onehumanity1`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`. Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1). Im System ist das Paket noch nicht (K5).
+
+**Optionen (vom Daemon gesetzt, K4):**
+- `--file-chooser-fd=FD`: ein geerbter Socket (Socket-Paar des Daemons). Kein WebKit-Prozess darf ihn erben. WPE startet den Netzwerk-Prozess aber schon, bevor cog seine Optionen liest (in der VM gesehen: Er erbte den Kanal). Deshalb setzt cog gleich beim Start close-on-exec für alle geerbten Deskriptoren ab 3 (`g_fdwalk_set_cloexec`).
+- `--file-chooser-dir=PATH`: der Upload-Ordner der Kachel. cog gibt ihn vor dem ersten Web-Prozess mit `webkit_web_context_add_path_to_sandbox` nur lesend für die Sandbox frei.
+- Nur beide zusammen; sonst, oder wenn FD kein offener Socket bzw. PATH kein Ordner ist, bricht cog mit Meldung ab.
+
+**Kanal (je eine Zeile, UTF-8, Ende `\n`):**
+
+| Richtung | Zeile |
+|---|---|
+| cog → Daemon | `choose <kennung> <mehrfach: 0/1> <MIME-Typen, mit Komma getrennt, oder ->` |
+| Daemon → cog | `select <kennung> <pfad>[<TAB><pfad>…]` oder `cancel <kennung>` |
+
+- Die MIME-Typen kommen aus dem `accept`-Attribut der Seite. cog gibt nur Typen aus Token-Zeichen weiter (höchstens 32, je höchstens 127 Zeichen); Dateiendungen wie `.txt` reicht WebKit nicht durch.
+- cog nimmt nur kanonische Pfade regulärer Dateien unter PATH an: kein Symlink im Pfad, kein `.`/`..`, keine Steuerzeichen, bei Einzelauswahl genau ein Pfad. Alles andere bricht die Anfrage ab (die Seite bekommt keine Datei). Unbekannte Kennungen und unsinnige Zeilen ignoriert cog mit Warnung, Zeilen über 64 KiB schließen den Kanal.
+- Höchstens 16 offene Anfragen. Ist der Kanal zu, bricht cog alle offenen und jede neue Anfrage ab und läuft weiter.
+- **Warum ein eigener Kanal statt einer Zeile auf stderr** (Abweichung vom Plantext K2): Auf cogs stderr schreiben auch die WebKit-Prozesse der Kachel, darunter der Web-Prozess mit der fremden Seite. Er könnte dort Anfragen vortäuschen, und lange Zeilen zerreißen (siehe oben, „Zerrissene Meldungen“). Den Socket hat nur cog.
+
+**Geprüft am 6.12. in der Dev-VM** (`tests/vm/probe_dateiauswahl.py`, eigene Sway-Instanz, cog wie eine Kachel, 40 von 40):
+- Die Upload-Seite (Formular und FileReader) bekommt die Kopie aus dem Upload-Ordner, liest sie und schickt sie als Formular. Der Server erhält Name und Inhalt. Mehrfachauswahl mit `accept`: Die Anfrage nennt `1` und `image/png,text/plain`, beide Dateien kommen an.
+- Abgelehnt, die Seite bekommt einen Abbruch und keine Datei: Pfad außerhalb (`/etc/hostname`), Symlink im Upload-Ordner nach außen, zwei Pfade bei Einzelauswahl. Ebenso `cancel`. Unsinnige Zeilen und unbekannte Kennungen stören nicht; die nächste Anfrage hat eine neue Kennung.
+- Kanal zu: Die offene Anfrage endet mit Abbruch, jede neue bricht cog sofort ab, cog läuft weiter.
+- Falsche Optionen (nur eine der beiden, FD 2, FD kein Socket, Ordner fehlt): cog bricht mit Meldung ab.
+- Kanal: nur cog hat ihn offen, kein WPE-Prozess (`WPEWebProcess`, `WPENetworkProcess`).
+- Sandbox des Web-Prozesses: Der Upload-Ordner ist nur lesend eingehängt, die Kopie ist sichtbar. Vom Profil der Kachel sind sonst nur WebKits eigene Freigaben eingehängt, die es auch ohne den Patch gibt: der Cache-Ordner (`XDG_CACHE_HOME`, les- und schreibbar, darin `gstreamer-1.0`, Mesa-Shader-Cache und `wpe`) und `data/wpe/mediakeys/v1`. Nicht sichtbar: `config`, `run`, `tmp` des Profils, `/home/one`, die Sway-Konfiguration. Der Netzwerk-Prozess läuft ohne eigene Sandbox und liest die Kopie für das Formular selbst.
+- Ohne die neuen Optionen, mit dem eigenen Paket: Klicks (`test_klick`) 7 von 7, M4 78 von 78.
