@@ -650,7 +650,7 @@ Geprüft:
 - **Merkposten für U5:**
   - Der Daemon legt Downloads mit 0644 ab. Sitzung und Headless brauchen dafür `ReadWritePaths=/var/lib/onehumanity-os/download`.
   - Prüfen und Entpacken kann länger dauern als die 35 s, die der Daemon heute auf den Dienst wartet. `update.installieren` braucht eine eigene, längere Wartezeit, und „wartet schon“ für dieselbe Version gilt als Erfolg.
-- **Offen (Grenze, in `docs/security.md`):** Ein übernommener Einstellungs-Dienst könnte eine eigene Version nach `eingang/` legen; aktiv würde sie erst beim nächsten Gerätestart, sichtbar im Verlauf. Dagegen hilft nur eine zweite Signaturprüfung im Starter. Ob root in der Sandbox des Dienstes über Unix-Sockets systemd steuern könnte, ist nicht geprüft.
+- **Offen (Grenze, in `docs/security.md`):** Ein übernommener Einstellungs-Dienst könnte eine eigene Version nach `eingang/` legen; aktiv würde sie erst beim nächsten Gerätestart, sichtbar im Verlauf. Dagegen hilft nur eine zweite Signaturprüfung im Starter. Der Dienst steuert systemd ohnehin (Neustart, Ausschalten, Zeit). Seine Sandbox schützt deshalb vor Fehlern, nicht vor einem Angreifer im Dienst; der Schutz ist, dass nur der Daemon ihn erreicht und er nur feste Befehle annimmt.
 
 Geprüft nach der Durchsicht:
 - `make test`: 1102 grün (Python 3.9 und 3.12), 13 neu (Starter: `eingang/`; Dienst: älter als die wartende, Marke scheitert, Platte voll, nicht lesbar; ospaket: führende Nullen, Platte voll, `make release`).
