@@ -71,7 +71,7 @@ button {
   height: 28px; padding: 0 10px; cursor: pointer; white-space: nowrap;
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease;
 }
-button:hover { background: var(--hover); }
+:where(body:not(.ohne-hover)) button:hover { background: var(--hover); }
 button:disabled { opacity: .35; cursor: default; background: transparent; }
 button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
 .el { position: relative; flex: none; }
@@ -80,7 +80,7 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
 /* Symbole: Linien in Schriftfarbe, alle im selben 24er-Raster und gleicher Strichstärke */
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .symbol { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
-.symbol:hover { color: var(--fg); }
+:where(body:not(.ohne-hover)) .symbol:hover { color: var(--fg); }
 .symbol svg { width: 18px; height: 18px; }
 
 /* Suche und Adresse der aktiven Kachel: ein Feld mit fester Breite wie eine Adresszeile, damit die Leiste beim
@@ -90,19 +90,19 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   width: 200px; padding: 0 12px 0 10px; display: flex; align-items: center; justify-content: flex-start; gap: 7px;
   color: var(--dim); background: var(--flaeche);
 }
-.suche:hover { color: var(--fg); background: var(--hover); }
+:where(body:not(.ohne-hover)) .suche:hover { color: var(--fg); background: var(--hover); }
 .suche svg.ik { width: 16px; height: 16px; flex: none; stroke-width: 2; }
 .adresse { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--fg); line-height: 16px; }
 .adresse.domain { text-overflow: clip; }
 .adresse.leer { color: var(--dim); }
-.suche:hover .adresse.leer { color: var(--fg); }
+:where(body:not(.ohne-hover)) .suche:hover .adresse.leer { color: var(--fg); }
 .adresse.unsicher { color: var(--warn); }
 .adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
 
 /* Segment-Schalter: Aufteilungen und Desktops */
 .layouts, .desktops { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
 .layouts button { width: 30px; height: 24px; padding: 0; border-radius: 7px; color: var(--dim); }
-.layouts button:hover, .desktops button:hover { color: var(--fg); background: var(--hover); }
+:where(body:not(.ohne-hover)) .layouts button:hover, :where(body:not(.ohne-hover)) .desktops button:hover { color: var(--fg); background: var(--hover); }
 .layouts button[aria-pressed="true"], .desktops button[aria-pressed="true"] {
   background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten);
 }
@@ -130,7 +130,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .fav.raum .nr { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--fg); }
 .fav .t { overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
 .merken { width: 28px; flex: none; }
-.merken:not(:disabled):hover svg { fill: currentColor; }
+:where(body:not(.ohne-hover)) .merken:not(:disabled):hover svg { fill: currentColor; }
 .merken.an { color: var(--fg); }
 .merken.an svg { fill: currentColor; }
 
@@ -187,11 +187,11 @@ body.breit .energie-menue { top: -12px; bottom: -12px; border-radius: 0; }
 body.dunkel .energie-menue.daneben { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
 body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 .energie-menue button { background: var(--flaeche); }
-.energie-menue button:hover { background: var(--hover); }
+:where(body:not(.ohne-hover)) .energie-menue button:hover { background: var(--hover); }
 .energie-menue .sperren { display: flex; align-items: center; gap: 6px; padding: 0 11px 0 9px; }
 .energie-menue .sperren svg { width: 15px; height: 15px; }
 .energie-menue .ausschalten { color: var(--gefahr); }
-.energie-menue .ausschalten:hover { background: var(--gefahr); color: #fff; }
+:where(body:not(.ohne-hover)) .energie-menue .ausschalten:hover { background: var(--gefahr); color: #fff; }
 .energie.offen .ein-aus { background: var(--flaeche); color: var(--gefahr); }
 
 /* Meldungen (Fehler warnfarben, Bestätigung gedämpft) */
@@ -210,10 +210,10 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 .anpassen-name:focus { box-shadow: inset 0 0 0 1.5px var(--akzent-leiste); }
 .anpassen-name[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--warn); }
 .anpassen-speichern { background: var(--fg); color: var(--leiste); }
-.anpassen-speichern:hover { background: var(--fg); opacity: .88; }
+:where(body:not(.ohne-hover)) .anpassen-speichern:hover { background: var(--fg); opacity: .88; }
 
 /* Sicherer Start (E3): Hinweis mit Knopf */
 .hinweis { display: flex; align-items: center; gap: 8px; padding-left: 4px; min-width: 0; flex: 0 1 auto; }
 .hinweis-text { color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; line-height: 16px; }
 .hinweis-laden { background: var(--fg); color: var(--leiste); }
-.hinweis-laden:hover { background: var(--fg); opacity: .88; }
+:where(body:not(.ohne-hover)) .hinweis-laden:hover { background: var(--fg); opacity: .88; }

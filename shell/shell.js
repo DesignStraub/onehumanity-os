@@ -776,8 +776,26 @@
     };
   }
 
+  // Hover bliebe sonst stehen: cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
+  // (pointer_on_leave ist leer). Nach einem Klick in der Leiste und wenn eine andere Kachel den Fokus bekommt (der
+  // Zeiger ist dann meist woanders), zeigt die Leiste kein Hover, bis sich der Zeiger über ihr wieder bewegt.
+  // shell.css: Die :hover-Regeln gelten nur ohne die Klasse "ohne-hover" (:where hält ihre Spezifität gleich).
+  let zeigerLage = "", letzterFokus;
+  function hoverRuhe() { document.body.classList.add("ohne-hover"); }
+  document.addEventListener("mousemove", (e) => {
+    const lage = e.clientX + "," + e.clientY;
+    if (lage === zeigerLage) return;            // dieselbe Lage: kein echtes Bewegen
+    zeigerLage = lage;
+    document.body.classList.remove("ohne-hover");
+  }, { passive: true });
+  document.addEventListener("click", hoverRuhe, true);
+
   function render() {
     let fehler = null;
+    if (state.focused_tile !== letzterFokus) {
+      if (letzterFokus !== undefined) hoverRuhe();
+      letzterFokus = state.focused_tile;
+    }
     renderSprache();
     umbau(() => {
       renderDarstellung();
