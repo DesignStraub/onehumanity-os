@@ -214,6 +214,9 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda: core.close_search())
     reg.register("suche.umschalten", "Öffnet die Suche oder schließt sie, wenn sie offen ist.", [],
                  lambda: core.toggle_search())
+    reg.register("suche.ins_freie_feld", "Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste "
+                 "freie Feld; die aktive Kachel bleibt (sonst ersetzt das Neue sie).", [],
+                 lambda: core.suche_ins_freie_feld())
 
     # Layout und Leiste
     reg.register("layout.setzen", "Setzt das Layout eines Bildschirms.",

@@ -312,7 +312,7 @@ Eine eigene System-Webview (`/einrichtung`, eigenes Token, Rolle `einrichtung`, 
 
 ### Zentrale Suche (F4)
 Die Suche ist eine eigene System-Webview (`/suche`, eigenes Token, Rolle `suche`). Sie liegt versteckt bereit und erscheint auf `suche.oeffnen`/`suche.umschalten` als Ebene über der aktiven Kachel. Escape, Klick neben die Karte oder Fokus auf ein anderes Fenster schließt sie.
-Was bei offener Suche geöffnet wird (Adresse, App, System-Kachel, Favorit ohne eigenes Feld), bekommt das Feld der aktiven Kachel: Die neue Kachel liegt dort, wo die Suche lag, und hat den Fokus; die bisherige rückt ans Ende (freies Feld oder weiterer Desktop, nichts wird geschlossen). Ohne aktive Kachel: nächstes freies Feld. Ein Favorit mit eigenem Feld behält sein Feld.
+Was bei offener Suche geöffnet wird (Adresse, App, System-Kachel, Favorit ohne eigenes Feld), ersetzt die aktive Kachel: Die neue Kachel liegt in ihrem Feld, dort, wo die Suche lag, und hat den Fokus; die bisherige wird geschlossen wie ein Browser-Tab (seit 6.12.; vorher rückte sie ans Ende). Geschlossen wird erst, wenn die neue gestartet ist; die Antwort auf das Öffnen nennt sie (`"ersetzt": ID`). Mit **Shift+Enter** oder Shift+Klick bleibt die aktive Kachel, und das Neue kommt ins nächste freie Feld, ohne freies Feld auf einen weiteren Desktop: Die Such-Seite ruft dafür vorher `suche.ins_freie_feld` auf (gilt für das nächste Öffnen, solange die Suche offen ist). Ohne aktive Kachel: nächstes freies Feld. Über einem Plus geöffnet: dieses Feld. Ein Favorit mit eigenem Feld behält sein Feld; die Kachel dort rückt ans Ende, geschlossen wird dann nichts.
 
 - `GET /api/suche?q=TEXT` (höchstens 256 Zeichen) → `{"anfrage", "vorschlaege": [{"art", "titel", "detail", "befehl", "args"}]}`. Arten: `adresse` (geprüfte http(s)-URL), `kachel` (offene Kachel), `favorit`, `raum`, `system` (Layouts, merken, schließen, `speichern NAME`, `entfernen …`), `hinweis` (ohne Befehl), `web` ("Im Web suchen", DuckDuckGo). Die Such-Seite führt nur `befehl` mit `args` aus; der Daemon prüft wie bei jedem Befehl.
 - `GET /api/suche/zustand?seit=N` – Long-Poll (25 s): kehrt zurück, sobald die Suche geöffnet oder geschlossen wurde → `{"seq", "offen"}`. Ohne `seit`: sofort.
@@ -399,6 +399,7 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `aufteilung.speichern` / `aufteilung.abbrechen` | `name`? / – | angepasste Aufteilung speichern und setzen / verwerfen |
 | `layout.loeschen` | `name` | eigenes Layout löschen (Bildschirme damit → Hälften) |
 | `suche.oeffnen` / `suche.schliessen` / `suche.umschalten` | – | zentrale Suche |
+| `suche.ins_freie_feld` | – | bei offener Suche: Das nächste Öffnen kommt ins nächste freie Feld, die aktive Kachel bleibt (Shift+Enter; sonst ersetzt das Neue sie). 409 `suche_not_open`, wenn die Suche zu ist |
 | `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste |
 | `leiste.setzen` | `farbe`?, `form`?, `elemente`?, `datum`?, `sekunden`?, `animationen`? | Leiste einstellen (siehe Leiste) |
 | `leiste.zuruecksetzen` | – | Leiste auf den Standard |

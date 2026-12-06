@@ -1,9 +1,10 @@
-"""Suche: was aus der Suche geöffnet wird, bekommt das Feld der aktiven Kachel (über der die Suche liegt);
-die Kachel dort rückt ans Ende (nichts geht verloren). Ohne Suche, ohne aktive Kachel oder mit eigenem Feld
-(Favorit) bleibt es wie bisher: nächstes freies Feld bzw. das eigene Feld."""
+"""Suche: Was aus der Suche geöffnet wird, ersetzt die aktive Kachel (über der die Suche liegt). Die neue Kachel
+bekommt ihr Feld und den Fokus, die alte wird geschlossen wie ein Browser-Tab (entschieden am 6.12.; bis dahin
+rückte sie ans Ende). Shift+Enter (suche.ins_freie_feld): nächstes freies Feld, die aktive Kachel bleibt.
+Ohne Suche, ohne aktive Kachel, über einem Plus oder mit eigenem Feld (Favorit) wird nichts geschlossen."""
 import unittest
 
-from tests.unit.test_core import Base
+from tests.unit.test_core import ApiError, Base
 
 LINKS = (0, 0, 640, 748)          # Hälften auf 1280 × 800 (Leiste 52 px)
 RECHTS = (640, 0, 640, 748)
@@ -21,46 +22,88 @@ class SucheFeld(Base):
         o = self.core.snapshot()["outputs"][0]
         return o["seite"], [s["kacheln"] for s in o["seiten"]]
 
-    def aus_der_suche(self, url, **kw):
+    def aus_der_suche(self, url, frei=False, **kw):
         self.core.open_search()
+        if frei:
+            self.core.suche_ins_freie_feld()      # Shift+Enter
         return self.open(url, **kw)
 
+    def assertGeschlossen(self, tile):
+        self.assertNotIn(tile.id, self.core.tiles)
+        self.assertIn(tile.win, self.comp.closed)
+        self.assertEqual((tile.proc.stopping, tile.proc.polite), (True, 2.0))   # wie Super+Q: höflich beenden
+
+    # --- Enter: ersetzen ---------------------------------------------------------
     def test_volles_layout_aktives_feld(self):
-        # [A B], aktiv A: N kommt in A's Feld, A rückt ans Ende (weiterer Desktop), B bleibt
+        # [A B], aktiv A: N kommt in A's Feld, A wird geschlossen, B bleibt
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(a)
-        n = self.aus_der_suche("https://n.example/")
+        ta = self.core.tiles[a]
+        self.core.open_search()
+        r = self.core.open_tile("https://n.example/")
+        n = r["id"]
+        self.map_all()
+        self.assertEqual(r["ersetzt"], a)
         self.assertEqual((self.rect(n), self.rect(b)), (LINKS, RECHTS))
-        self.assertEqual(self.desktops(), (0, [[n, b], [a]]))
+        self.assertEqual(self.desktops(), (0, [[n, b]]))
         self.assertEqual(self.core.focused_tile, n)
-        self.assertIn(self.core.tiles[a].win, self.comp.hidden)
+        self.assertGeschlossen(ta)
 
     def test_rechtes_feld(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(b)
+        tb = self.core.tiles[b]
         n = self.aus_der_suche("https://n.example/")
         self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
-        self.assertEqual(self.desktops(), (0, [[a, n], [b]]))
+        self.assertEqual(self.desktops(), (0, [[a, n]]))
+        self.assertGeschlossen(tb)
 
-    def test_freies_feld_daneben(self):
-        # [A _], aktiv A: N bekommt A's Feld, A rückt ins freie Feld (bleibt sichtbar)
+    def test_auch_mit_freiem_feld_daneben(self):
+        # [A _], aktiv A: Enter ersetzt trotzdem A (ins freie Feld geht es mit Shift+Enter)
         a = self.open("https://a.example/")
+        ta = self.core.tiles[a]
         n = self.aus_der_suche("https://n.example/")
-        self.assertEqual((self.rect(n), self.rect(a)), (LINKS, RECHTS))
-        self.assertEqual(self.desktops(), (0, [[n, a]]))
+        self.assertEqual(self.rect(n), LINKS)
+        self.assertEqual(self.desktops(), (0, [[n]]))
+        self.assertGeschlossen(ta)
 
     def test_zweiter_desktop(self):
-        # [A B] [C], aktiv C (Einzel-Desktop): N nimmt C's Platz, C rückt dahinter -> [A B] [N C]
+        # [A B] [C], aktiv C (Einzel-Desktop): N ersetzt C -> [A B] [N]
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         c = self.open("https://c.example/")
+        tc = self.core.tiles[c]
         self.assertEqual(self.rect(c), GANZ)
         n = self.aus_der_suche("https://n.example/")
-        self.assertEqual(self.desktops(), (1, [[a, b], [n, c]]))
-        self.assertEqual((self.rect(n), self.rect(c)), (LINKS, RECHTS))
+        self.assertEqual(self.desktops(), (1, [[a, b], [n]]))
+        self.assertEqual(self.rect(n), GANZ)
+        self.assertGeschlossen(tc)
 
+    def test_system_kachel_aus_der_suche(self):
+        # Auch eine System-Kachel (Einstellungen) aus der Suche ersetzt die aktive Kachel
+        self.core.einstellungen_url = lambda: "http://127.0.0.1:7777/einstellungen#token=e"
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        self.core.focus_tile(b)
+        tb = self.core.tiles[b]
+        self.core.open_search()
+        e = self.core.open_tile(None, art="einstellungen")["id"]
+        self.map_all()
+        self.assertEqual((self.rect(a), self.rect(e)), (LINKS, RECHTS))
+        self.assertEqual(self.desktops(), (0, [[a, e]]))
+        self.assertGeschlossen(tb)
+
+    def test_ungueltige_adresse_schliesst_nichts(self):
+        a = self.open("https://a.example/")
+        self.core.open_search()
+        with self.assertRaises(ApiError):
+            self.core.open_tile("file:///etc/passwd")
+        self.assertEqual(list(self.core.tiles), [a])
+        self.assertEqual(self.comp.closed, [])
+
+    # --- ohne Ersetzen -----------------------------------------------------------
     def test_ohne_suche_wie_bisher(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
@@ -68,32 +111,71 @@ class SucheFeld(Base):
         c = self.open("https://c.example/")
         self.assertEqual(self.desktops(), (1, [[a, b], [c]]))
         self.assertEqual(self.rect(c), GANZ)
+        self.assertEqual(self.comp.closed, [])
 
     def test_eigenes_feld_gewinnt(self):
-        # Favorit mit Feld: sein Feld, nicht das der aktiven Kachel
+        # Favorit mit Feld: sein Feld, nicht das der aktiven Kachel; die Kachel dort rückt ans Ende
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(a)
         n = self.aus_der_suche("https://n.example/", slot=1)
         self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
         self.assertEqual(self.desktops(), (0, [[a, n], [b]]))
+        self.assertEqual(self.comp.closed, [])
 
     def test_ohne_aktive_kachel_naechstes_freies_feld(self):
         n = self.aus_der_suche("https://n.example/")
         self.assertEqual(self.rect(n), LINKS)
         self.assertEqual(self.desktops(), (0, [[n]]))
 
-    def test_system_kachel_aus_der_suche(self):
-        # Auch eine System-Kachel (Einstellungen) aus der Suche nimmt das Feld der aktiven Kachel
-        self.core.einstellungen_url = lambda: "http://127.0.0.1:7777/einstellungen#token=e"
+    # --- Shift+Enter: nächstes freies Feld -----------------------------------------
+    def test_shift_ins_freie_feld(self):
+        a = self.open("https://a.example/")
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
+        self.assertEqual(self.desktops(), (0, [[a, n]]))
+        self.assertEqual(self.core.focused_tile, n)
+        self.assertEqual(self.comp.closed, [])
+
+    def test_shift_ohne_freies_feld_weiterer_desktop(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
-        self.core.focus_tile(b)
+        self.core.focus_tile(a)
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        self.assertEqual(self.desktops(), (1, [[a, b], [n]]))
+        self.assertEqual(self.comp.closed, [])
+
+    def test_shift_gilt_einmal(self):
+        a = self.open("https://a.example/")
+        n = self.aus_der_suche("https://n.example/", frei=True)
+        tn = self.core.tiles[n]
+        m = self.open("https://m.example/")      # Suche noch offen, ohne Shift: ersetzt die aktive (n)
+        self.assertEqual(self.desktops(), (0, [[a, m]]))
+        self.assertGeschlossen(tn)
+
+    def test_schliessen_vergisst_shift(self):
+        a = self.open("https://a.example/")
+        ta = self.core.tiles[a]
         self.core.open_search()
-        e = self.core.open_tile(None, art="einstellungen")["id"]
-        self.map_all()
-        self.assertEqual((self.rect(a), self.rect(e)), (LINKS, RECHTS))
-        self.assertEqual(self.desktops(), (0, [[a, e], [b]]))
+        self.core.suche_ins_freie_feld()
+        self.core.close_search()
+        n = self.aus_der_suche("https://n.example/")
+        self.assertEqual(self.desktops(), (0, [[n]]))
+        self.assertGeschlossen(ta)
+
+    def test_shift_nur_bei_offener_suche(self):
+        with self.assertRaises(ApiError) as cm:
+            self.core.suche_ins_freie_feld()
+        self.assertEqual(cm.exception.status, 409)
+
+    def test_ueber_einem_plus_bleibt_das_feld(self):
+        # Suche über dem Plus rechts: dorthin, mit und ohne Shift; nichts wird geschlossen
+        a = self.open("https://a.example/")
+        self.core.plus_klick("OUT-1", 900, 300)
+        self.core.suche_ins_freie_feld()
+        n = self.open("https://n.example/")
+        self.assertEqual((self.rect(a), self.rect(n)), (LINKS, RECHTS))
+        self.assertEqual(self.comp.closed, [])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """F4 – Zentrale Suche als eigene System-Webview. Als root in der VM (Profil dev).
 
-Was die Suche öffnet, bekommt das Feld der aktiven Kachel (über der sie lag); die bisherige rückt ans Ende."""
+Was die Suche öffnet, ersetzt die aktive Kachel (über der sie lag): Es kommt in ihr Feld, sie wird geschlossen.
+Shift+Enter: ins nächste freie Feld, die aktive Kachel bleibt."""
 import json
 import os
 import sys
@@ -66,7 +67,7 @@ def main():
     check("Escape schließt die Suche", wait_until(lambda: not offen(), 5))
     check("Fokus zurück auf der Kachel", wait_until(lambda: (window_of_tile(b["id"]) or {}).get("focused"), 5))
 
-    # --- Adresse eintippen -> neue Kachel im Feld der aktiven Kachel ----------
+    # --- Adresse eintippen -> neue Kachel ersetzt die aktive -----------------
     n = len(tiles())
     feld_b = (window_of_tile(b["id"]) or {}).get("rect")       # B ist aktiv: [A B] in Hälften
     key("-M", "logo", "-k", "space", "-m", "logo")
@@ -75,15 +76,30 @@ def main():
     tippen(TEST + "/D.html")
     key("-k", "Return")
     d = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/D.html")], 10)
-    check("Adresse + Enter öffnet eine Kachel", d and len(tiles()) == n + 1, tiles())
+    check("Adresse + Enter öffnet eine Kachel", d, tiles())
     if d:
         wait_until(lambda: (window_of_tile(d[0]["id"]) or {}).get("scratch") is False, 10)
         wd = window_of_tile(d[0]["id"]) or {}
         check("  im Feld der aktiven Kachel B (dort, wo die Suche lag)", feld_b and wd.get("rect") == feld_b,
               (wd.get("rect"), feld_b))
+        check("  sie ersetzt B: B ist geschlossen, sonst keine", wait_until(lambda: b["id"] not in tiles(), 5)
+              and len(tiles()) == n, tiles())
+    check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
+
+    # --- Shift+Enter: ins nächste freie Feld, die aktive Kachel bleibt --------
+    # [A D] in Hälften, kein Feld frei: Die neue Kachel kommt auf einen weiteren Desktop.
+    vorher = set(tiles())
+    key("-M", "logo", "-k", "space", "-m", "logo")
+    check("Suche wieder offen", suche_bereit())
+    time.sleep(0.5)
+    tippen(TEST + "/C.html?frei=1")
+    key("-M", "shift", "-k", "Return", "-m", "shift")
+    f = wait_until(lambda: [t for t in tiles().values() if t["url"].endswith("/C.html?frei=1")], 10)
+    check("Adresse + Shift+Enter öffnet eine Kachel, keine geschlossen",
+          f and len(tiles()) == len(vorher) + 1 and vorher <= set(tiles()), tiles())
+    if f:
         seiten = [x["kacheln"] for x in state()["outputs"][0]["seiten"]]
-        check("  B rückt ans Ende, nichts geschlossen", seiten and seiten[-1][-1] == b["id"] and b["id"] in tiles(),
-              seiten)
+        check("  auf einem weiteren Desktop (kein Feld frei)", seiten and seiten[-1] == [f[0]["id"]], seiten)
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
     # --- Favorit finden und öffnen -------------------------------------------

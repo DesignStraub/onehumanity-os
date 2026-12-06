@@ -86,6 +86,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "seite.weiter", "seite.zurueck", "seite.zeigen",
                      "favorit.oeffnen", "favorit.hinzufuegen", "favorit.entfernen",
                      "raum.laden", "raum.speichern", "layout.setzen", "aufteilung.anpassen", "suche.schliessen",
+                     "suche.ins_freie_feld",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
                      "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
                      "store.oeffnen", "stromsparen.setzen"])

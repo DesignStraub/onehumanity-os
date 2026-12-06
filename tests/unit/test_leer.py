@@ -152,8 +152,9 @@ class KlickOeffnetSuche(PlusBasis):
         self.core.open_search()                                   # z. B. Super: über der aktiven Kachel
         self.assertIsNone(self.core._suche_ziel)
         self.assertEqual((self.suche(), self.plus()), (LINKS, [RECHTS]))
-        n = self.open("https://n.example/")                       # wie bisher: Feld der aktiven Kachel
-        self.assertEqual((self.rect(n), self.rect(a)), (LINKS, RECHTS))
+        n = self.open("https://n.example/")                       # wie ohne Plus: ersetzt die aktive Kachel
+        self.assertEqual(self.rect(n), LINKS)
+        self.assertNotIn(a, self.core.tiles)
 
     def test_feld_inzwischen_belegt(self):
         a = self.open("https://a.example/")

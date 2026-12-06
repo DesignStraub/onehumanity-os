@@ -46,7 +46,7 @@
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", i === sel ? "true" : "false");
       li.addEventListener("mousemove", () => { if (sel !== i) { sel = i; markieren(); } });
-      li.addEventListener("click", () => { sel = i; ausfuehren(); });
+      li.addEventListener("click", (ev) => { sel = i; ausfuehren(ev.shiftKey); });
       liste.appendChild(li);
     });
     q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
@@ -83,16 +83,7 @@
       const b = el("button", { type: "button", className: "rasterapp", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
       b.dataset.app = a.name;
       if (a.installiert) symbolLaden(sym, a);
-      b.addEventListener("click", async () => {
-        try {
-          await api("POST", "/api/befehle/app.oeffnen", { name: a.name });
-          await schliessen();
-        } catch (e) {
-          items = [{ art: "hinweis", titel: "Nicht möglich", detail: e.message, befehl: null, args: {} }].concat(items);
-          sel = 0;
-          zeichnen();
-        }
-      });
+      b.addEventListener("click", (ev) => befehlAusfuehren("app.oeffnen", { name: a.name }, ev.shiftKey));
       box.appendChild(b);
     });
   }
@@ -430,13 +421,12 @@
     }
   });
 
-  async function ausfuehren() {
-    const it = items[sel];
-    if (!it || !it.befehl) return;
-    if (it.befehl === "vorlage.bearbeiten") { bearbeiten(); return; }  // nur in der Seite, kein Daemon-Befehl
-    if (it.befehl === "layout.bearbeiten") { layoutEditor(it.args && it.args.name); return; }
+  // Befehl ausführen, danach schließt die Suche. Was er öffnet, ersetzt die aktive Kachel (der Daemon schließt sie
+  // wie einen Tab). frei (Shift+Enter, Shift+Klick): ins nächste freie Feld, die aktive Kachel bleibt.
+  async function befehlAusfuehren(befehl, args, frei) {
     try {
-      await api("POST", "/api/befehle/" + encodeURIComponent(it.befehl), it.args || {});
+      if (frei) await api("POST", "/api/befehle/suche.ins_freie_feld", {});
+      await api("POST", "/api/befehle/" + encodeURIComponent(befehl), args || {});
       await schliessen();
     } catch (e) {
       items = [{ art: "hinweis", titel: "Nicht möglich", detail: e.message, befehl: null, args: {} }].concat(items);
@@ -445,12 +435,24 @@
     }
   }
 
+  async function ausfuehren(frei) {
+    const it = items[sel];
+    if (!it || !it.befehl) return;
+    if (it.befehl === "vorlage.bearbeiten") { bearbeiten(); return; }  // nur in der Seite, kein Daemon-Befehl
+    if (it.befehl === "layout.bearbeiten") { layoutEditor(it.args && it.args.name); return; }
+    await befehlAusfuehren(it.befehl, it.args, frei);
+  }
+
   q.addEventListener("input", laden);
   q.addEventListener("keydown", (ev) => {
     if (ev.key === "ArrowDown") { sel = Math.min(sel + 1, items.length - 1); markieren(); ev.preventDefault(); }
     else if (ev.key === "ArrowUp") { sel = Math.max(sel - 1, 0); markieren(); ev.preventDefault(); }
     // Enter erst nach der Antwort auf die zuletzt getippte Eingabe: sonst liefe ein veralteter Vorschlag.
-    else if (ev.key === "Enter") { const nr = anfrageNr; ladend.then(() => { if (nr === anfrageNr) ausfuehren(); }); ev.preventDefault(); }
+    else if (ev.key === "Enter") {
+      const nr = anfrageNr, frei = ev.shiftKey;
+      ladend.then(() => { if (nr === anfrageNr) ausfuehren(frei); });
+      ev.preventDefault();
+    }
     else if (ev.key === "Escape") { schliessen(); ev.preventDefault(); }
   });
   // Klick neben die Karte schließt

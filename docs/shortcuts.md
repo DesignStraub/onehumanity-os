@@ -15,6 +15,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+Shift+Tab | Strg+Alt+Shift+Tab | `seite.zurueck` (voriger Desktop) |
 | Super antippen (allein) | Strg+Alt+Leertaste | `suche.umschalten` (zentrale Suche) |
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
+| Suche (offen) | – | ↑/↓ wählen. **Enter** führt den Vorschlag aus: Was er öffnet, ersetzt die aktive Kachel (die alte schließt wie ein Browser-Tab). **Shift+Enter** oder Shift+Klick: ins nächste freie Feld, die aktive Kachel bleibt (`suche.ins_freie_feld`). Escape schließt. |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
 | Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste) |
 | Super+L | Strg+Alt+L | `sperre.sperren` (Bildschirm sperren) |

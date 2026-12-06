@@ -52,5 +52,26 @@ class Trefferarten(unittest.TestCase):
         self.assertIn(".rasterapp .sym", alle)
 
 
+class ShiftEnter(unittest.TestCase):
+    """Shift+Enter und Shift+Klick: erst suche.ins_freie_feld, dann der Befehl (die aktive Kachel bleibt)."""
+
+    def setUp(self):
+        self.js = lies("shell", "suche.js")
+
+    def test_shift_setzt_vor_dem_befehl_das_freie_feld(self):
+        fn = self.js.split("async function befehlAusfuehren(", 1)[1].split("\n  }\n", 1)[0]
+        frei = fn.index('if (frei) await api("POST", "/api/befehle/suche.ins_freie_feld", {});')
+        self.assertLess(frei, fn.index('"/api/befehle/" + encodeURIComponent(befehl)'))
+
+    def test_enter_und_klick_geben_shift_weiter(self):
+        self.assertIn("frei = ev.shiftKey", self.js)                       # Enter in der Eingabe
+        self.assertIn("ausfuehren(ev.shiftKey)", self.js)                  # Klick auf einen Vorschlag
+        self.assertIn('befehlAusfuehren("app.oeffnen", { name: a.name }, ev.shiftKey)', self.js)  # Apps-Raster
+
+    def test_rolle_suche_darf_den_befehl(self):
+        from onehumanity_os import suche
+        self.assertIn("suche.ins_freie_feld", suche.BEFEHLE)
+
+
 if __name__ == "__main__":
     unittest.main()

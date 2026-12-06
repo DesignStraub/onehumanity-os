@@ -151,6 +151,7 @@ class Core(EventHandler):
         self.suche_seq = 0           # zählt jedes Öffnen und Schließen (die Such-Seite wartet darauf)
         self._suche_lage = None      # Rechteck der offenen Suche (darunter zeichnet die Ebene kein Plus)
         self._suche_ziel = None      # Suche über einem Plus geöffnet: (Ausgabe, Feld) – das Neue kommt dorthin
+        self._suche_frei = False     # Shift+Enter: das Nächste aus der Suche ins nächste freie Feld (gilt einmal)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
@@ -497,21 +498,23 @@ class Core(EventHandler):
         return self.suche is not None and self.suche.offen and self.suche.win is not None
 
     def _feld_aus_suche(self, name):
-        """Öffnet die Suche etwas, bekommt die aktive Kachel (über der die Suche liegt) die neue Aufgabe: das Neue
-        kommt in ihr Feld, sie selbst rückt ans Ende (wie bei Favoriten; nichts geht verloren). Ohne Suche oder
-        ohne aktive Kachel auf dieser Ausgabe: None (nächstes freies Feld wie bisher).
-        Über einem Plus geöffnet (plus_klick): genau dieses freie Feld; ist es inzwischen belegt, das nächste."""
+        """(Feld, Kachel, die dafür geht) für das, was die offene Suche öffnet. Sie liegt über der aktiven Kachel:
+        Das Neue kommt in deren Feld und ersetzt sie, sie wird geschlossen wie ein Browser-Tab (entschieden am
+        6.12.). Nach Shift+Enter (suche_ins_freie_feld) bleibt sie, und das Neue kommt ins nächste freie Feld.
+        Über einem Plus geöffnet (plus_klick): genau dieses freie Feld; ist es inzwischen belegt, das nächste.
+        Ohne Suche oder ohne aktive Kachel auf dieser Ausgabe: (None, None), also das nächste freie Feld."""
         if not self._suche_offen():
-            return None
+            return None, None
+        frei, self._suche_frei = self._suche_frei, False
         z = self._suche_ziel
         if z is not None:
             if z[0] == name and z[1] in [f for f, _r in self._freie_felder(name)]:
-                return z[1]
-            return None
+                return z[1], None
+            return None, None
         t = self.tiles.get(self.focused_tile)
-        if t is None or t.output != name:
-            return None
-        return self._eff(t)
+        if frei or t is None or t.output != name:
+            return None, None
+        return self._eff(t), t
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
@@ -594,6 +597,7 @@ class Core(EventHandler):
         v.win = None
         v.offen = False
         self._suche_lage = self._suche_ziel = None
+        self._suche_frei = False
         # Transparenter Hintergrund: die Seite zeichnet abgedunkelte Fläche und runde Karte selbst.
         v.proc = self.make_process("suche", self.suche_url(), "#00000000", self._on_process_exit)
         v.proc.start()
@@ -620,6 +624,7 @@ class Core(EventHandler):
             return False
         v.offen = False
         self._suche_lage = self._suche_ziel = None
+        self._suche_frei = False
         self.suche_seq += 1  # auch Schließen weckt die Such-Seite (sie leert sich dann)
         if v.win is not None:
             self.comp.hide(v.win)
@@ -880,6 +885,12 @@ class Core(EventHandler):
                     log.warning("Shell für %s beendet (Code %s) – Neustart", name, proc.proc.returncode)
                     self._start_shell(name)
                     return
+
+    def _kachel_schliessen(self, t, refocus=True):
+        if t.win is not None:
+            self.comp.close(t.win)
+        t.proc.stop(polite=2.0)
+        self._remove_tile(t, refocus)
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
@@ -1376,25 +1387,33 @@ class Core(EventHandler):
             self._ordnen(name)
             # Ohne Feld: hinten anhängen (füllt freie Felder, sonst entsteht ein weiterer Desktop).
             # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
-            # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt.
+            # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt; sie geht.
+            weg = None
             if slot is None:
-                slot = self._feld_aus_suche(name)
+                slot, weg = self._feld_aus_suche(name)
             pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art
             t.app = app if art == "app" else None
             self.tiles[t.id] = t
-            self._setze(t, name, pos)       # eine Kachel im gewählten Feld rückt dabei ans Ende
+            u = self._setze(t, name, pos)   # eine Kachel im gewählten Feld rückt dabei ans Ende
+            if u is not weg:
+                weg = None                  # die aktive Kachel lag nicht im Feld: sie bleibt
             if home_output:
                 t.home_output = home_output
             self._ordnen(name)
             self._start_tile(t, info)
-            if focus:
-                self._focus(t)
+            if weg is not None:
+                self._kachel_schliessen(weg, refocus=False)   # erst nach dem Start der neuen
+            if focus or weg is not None:
+                self._focus(t)              # die neue erbt den Fokus der ersetzten
             else:
                 self._apply(name)
             self._bump()
-            return {"id": t.id, "output": name, "slot": self._eff(t), "url": url}
+            res = {"id": t.id, "output": name, "slot": self._eff(t), "url": url}
+            if weg is not None:
+                res["ersetzt"] = weg.id
+            return res
 
     def open_app(self, kennung, output=None):
         """Öffnet eine installierte App. Je App eine Kachel: Ist sie offen, kommt sie nach vorn."""
@@ -1452,10 +1471,7 @@ class Core(EventHandler):
     def close_tile(self, tid):
         with self.lock:
             t = self._get_tile(tid)
-            if t.win is not None:
-                self.comp.close(t.win)
-            t.proc.stop(polite=2.0)
-            self._remove_tile(t)
+            self._kachel_schliessen(t)
             self._bump()
             return {"closed": t.id}
 
@@ -1770,6 +1786,7 @@ class Core(EventHandler):
         v.offen = True
         self._suche_lage = tuple(rect)
         self._suche_ziel = ziel
+        self._suche_frei = False
         self.suche_seq += 1
         self._bump()
         return {"offen": True, "rect": list(rect)}
@@ -1793,6 +1810,15 @@ class Core(EventHandler):
     def close_search(self):
         with self.lock:
             return {"offen": False, "geschlossen": self._close_suche()}
+
+    def suche_ins_freie_feld(self):
+        """Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste freie Feld (ohne freies Feld
+        auf einen weiteren Desktop); die aktive Kachel bleibt. Gilt einmal und nur, solange die Suche offen ist."""
+        with self.lock:
+            if not self._suche_offen():
+                raise ApiError(409, "suche_not_open", "Suche ist nicht offen")
+            self._suche_frei = True
+            return {"frei": True}
 
     def toggle_search(self):
         with self.lock:
