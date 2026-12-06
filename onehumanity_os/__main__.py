@@ -298,8 +298,9 @@ def main():
     from .store import Store
     github_basis = testbasis(os.environ)
     if github_basis:
-        log.warning("App-Store: Testserver %s statt GitHub (Testschalter, Profil dev)", github_basis)
-    store = Store(GitHub(github_basis), core.apps, os.path.join(state_dir, "laden"), core=core,
+        log.warning("App-Store und OS-Updates: Testserver %s statt GitHub (Testschalter, Profil dev)", github_basis)
+    gh = GitHub(github_basis)                  # gemeinsam: ohne Anmeldung zählt GitHub die Abfragen je Gerät
+    store = Store(gh, core.apps, os.path.join(state_dir, "laden"), core=core,
                   stand_pfad=os.path.join(state_dir, "store.json"))
     store.waechter_starten()                   # Updates: einmal täglich nachsehen (A6)
 
@@ -368,6 +369,8 @@ def main():
     einstellungen = Einstellungen(core, state_dir, strom_pfade=strom_test and {
         "strom": strom_test, "gehaeuse_pfad": os.path.join(strom_test, "chassis_type")})
     zuletzt.bei_stabil = lambda: stabil_melden(einstellungen, meine_version)
+    from .osupdate import OsUpdate
+    osupdate = OsUpdate(gh, einstellungen)     # Updater U5: Releases prüfen, laden, dem Einstellungs-Dienst geben
     if einstellungen.fehler:
         log.error("%s", einstellungen.fehler)
     sprache_jetzt[0] = lambda: einstellungen.sprache
@@ -402,7 +405,7 @@ def main():
         core.einrichtung_beginnen()
         log.info("Erster Start: Einrichtung%s", " (Testschalter: ohne Kabel)" if ohne_lan else "")
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
-                              notizen, sperre, einrichtung, store)
+                              notizen, sperre, einrichtung, store, osupdate=osupdate)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,

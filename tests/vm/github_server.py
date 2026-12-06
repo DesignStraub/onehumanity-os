@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Testserver statt GitHub für tests/vm/test_a3.py, test_a5.py und test_a6.py (nur 127.0.0.1; der Daemon nutzt ihn nur
-im Profil dev über den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB).
+"""Testserver statt GitHub für tests/vm/test_a3.py, test_a5.py, test_a6.py und test_u5.py (nur 127.0.0.1; der Daemon
+nutzt ihn nur im Profil dev über den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB).
 
 Pfade wie bei github.GitHub mit Testbasis: /api/… (REST-API), /raw/… (Dateien eines Tags), /web/… (Downloads,
 leiten auf /assets/<sha> um). Nur für den Test: /_steuer/abfragen (alle Pfade), /_steuer/neu?repo=…&version=…
@@ -12,11 +12,17 @@ auf einen anderen Host um), fremd/ohne-topic (ohne Topic: unbekannte Quelle), a5
 Beschreibung: Zeigte die Store-Seite sie als HTML, lüde das Bild /api/a5-xss-probe vom Daemon – test_a5 sucht das im
 Journal). Eine Suche mit "limit" meldet das GitHub-Limit (403 mit X-RateLimit-Reset).
 
+OS-Releases (Updater U5) von DesignStraub/onehumanity-os: /api/repos/DesignStraub/onehumanity-os/releases (neueste
+zuerst) und Downloads wie oben. Nur für den Test: /_steuer/os?version=…&ordner=…[&prerelease=1][&digest=<hex>]
+(neues Release aus ordner/onehumanity-os-<version>.zip und .minisig; ordner nur unter /run/onehumanity-os-test/;
+digest: falsche Prüfsumme des Pakets melden), /_steuer/os_leeren.
+
 Aufruf: github_server.py PORT
 """
 import hashlib
 import io
 import json
+import os
 import sys
 import threading
 import time
@@ -37,6 +43,9 @@ LOCK = threading.Lock()
 ABFRAGEN = []
 REPOS = {}          # "besitzer/name" -> Angaben
 ASSETS = {}         # sha256 -> Bytes
+OS_REPO = "DesignStraub/onehumanity-os"
+OS_ORDNER = "/run/onehumanity-os-test/"
+OS_RELEASES = []    # neueste zuerst: {"tag", "prerelease", "assets": [{"name", "sha", "digest", "groesse"}]}
 
 
 def manifest(name, version, domains=()):
@@ -81,6 +90,30 @@ def release_json(repo, tag):
                         "digest": "sha256:" + t["digest"]}]}
 
 
+def os_veroeffentlichen(version, ordner, prerelease=False, digest=None):
+    ordner = os.path.realpath(ordner)
+    if not (ordner + "/").startswith(OS_ORDNER):
+        raise ValueError("ordner nur unter " + OS_ORDNER)
+    name = "onehumanity-os-%s.zip" % version
+    assets = []
+    for n in (name, name + ".minisig"):
+        with open(os.path.join(ordner, n), "rb") as f:
+            daten = f.read()
+        sha = hashlib.sha256(daten).hexdigest()
+        with LOCK:
+            ASSETS[sha] = daten
+        assets.append({"name": n, "sha": sha, "digest": digest if digest and n == name else sha, "groesse": len(daten)})
+    with LOCK:
+        OS_RELEASES.insert(0, {"tag": "v" + version, "prerelease": prerelease, "assets": assets})
+
+
+def os_release_json(r):
+    return {"tag_name": r["tag"], "name": r["tag"], "draft": False, "prerelease": r["prerelease"],
+            "published_at": "2026-12-06T04:00:00Z",
+            "assets": [{"name": a["name"], "size": a["groesse"], "state": "uploaded", "digest": "sha256:" + a["digest"]}
+                       for a in r["assets"]]}
+
+
 veroeffentlichen("a3-test/rechner", "A3 Rechner", "1.0.0")
 veroeffentlichen("a3-test/ohne-manifest", "Ohne Manifest", "1.0.0", mit_manifest=False)
 veroeffentlichen("a3-test/beschreibung", "Beschreibung", "1.0.0",
@@ -116,6 +149,17 @@ class Handler(BaseHTTPRequestHandler):
             domains = [d for d in q.get("domains", [""])[0].split(",") if d]
             veroeffentlichen(q["repo"][0], q.get("name", ["A3 Rechner"])[0], q["version"][0], domains=domains)
             return self.json({"ok": True})
+        if pfad == "/_steuer/os":
+            try:
+                os_veroeffentlichen(q["version"][0], q["ordner"][0], q.get("prerelease", ["0"])[0] == "1",
+                                    q.get("digest", [None])[0])
+            except (KeyError, OSError, ValueError) as e:
+                return self.json({"ok": False, "fehler": str(e)}, 400)
+            return self.json({"ok": True})
+        if pfad == "/_steuer/os_leeren":
+            with LOCK:
+                del OS_RELEASES[:]
+            return self.json({"ok": True})
         with LOCK:
             ABFRAGEN.append(self.path)
         p = pfad.strip("/").split("/")
@@ -127,6 +171,14 @@ class Handler(BaseHTTPRequestHandler):
                                       "X-RateLimit-Resource": "search"})
                 items = [repo_json(r) for r in sorted(REPOS) if THEMA in REPOS[r]["themen"]]
                 return self.json({"total_count": len(items), "incomplete_results": False, "items": items})
+            if pfad == "/api/repos/%s/releases" % OS_REPO:
+                anzahl = int(q.get("per_page", ["30"])[0])
+                return self.json([os_release_json(r) for r in OS_RELEASES[:anzahl]])
+            if len(p) == 7 and p[0] == "web" and "/".join(p[1:3]) == OS_REPO and p[3:5] == ["releases", "download"]:
+                for r in OS_RELEASES:
+                    for a in r["assets"] if r["tag"] == p[5] else ():
+                        if a["name"] == p[6]:
+                            return self.antwort(302, kopf={"Location": "/assets/" + a["sha"]})
             if len(p) >= 3 and p[0] == "api" and p[1] == "repos":
                 repo = "/".join(p[2:4])
                 if repo in REPOS:

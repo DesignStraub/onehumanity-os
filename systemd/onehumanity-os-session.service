@@ -69,6 +69,8 @@ ProtectSystem=strict
 # Home nur lesbar; beschreibbar sind nur die drei Bereiche des Nutzers.
 ProtectHome=read-only
 ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/var/lib/raster
+# OS-Updates (U5): Paket und Signatur für den Einstellungs-Dienst (0644, sonst darf er sie nicht lesen)
+ReadWritePaths=-/var/lib/onehumanity-os/download
 # /tmp und /var/tmp: privat und nur lesbar. Beschreibbar bleiben außerdem nur das
 # Laufzeitverzeichnis (tmpfs, Kachel-Profile, Sockets) und /dev/shm (Wayland-Puffer).
 PrivateTmp=yes

@@ -8,6 +8,7 @@
   Wartezeit nicht mehr und meldet 429 mit der Wartezeit in Sekunden ("warten").
 - Alles von GitHub ist nicht vertrauenswürdig: Die Store-Schicht (store.py) prüft jedes Feld.
 - Nur im Profil dev: Basis-Adresse http://127.0.0.1:<port> eines Testservers statt GitHub (testbasis()).
+- Auch die OS-Updates (osupdate.py, Updater U5) fragen hierüber: Release-Liste und Dateien eines Releases.
 """
 from __future__ import annotations
 
@@ -140,14 +141,20 @@ class GitHub:
         basis = self.repo_url(besitzer, name) + "/releases/"
         return basis + ("tags/" + quote(tag, safe="") if tag else "latest")
 
+    def releases_url(self, besitzer, name, anzahl):
+        return "%s/releases?%s" % (self.repo_url(besitzer, name), urlencode({"per_page": anzahl}))
+
     def manifest_url(self, besitzer, name, tag):
         # refs/tags/…: eindeutig das Tag, nie ein gleichnamiger Branch (geprüft: raw.githubusercontent.com, 5.12.)
         return "%s/%s/%s/refs/tags/%s/%s" % (self.raw, quote(besitzer, safe=""), quote(name, safe=""),
                                               quote(tag, safe=""), MANIFEST)
 
-    def paket_url(self, besitzer, name, tag):
+    def datei_url(self, besitzer, name, tag, datei):
         return "%s/%s/%s/releases/download/%s/%s" % (self.web, quote(besitzer, safe=""), quote(name, safe=""),
-                                                     quote(tag, safe=""), PAKET_DATEI)
+                                                     quote(tag, safe=""), quote(datei, safe=""))
+
+    def paket_url(self, besitzer, name, tag):
+        return self.datei_url(besitzer, name, tag, PAKET_DATEI)
 
     # --- Abfragen ------------------------------------------------------------------------------------------
     def suche(self, q, anzahl):
@@ -160,23 +167,33 @@ class GitHub:
         """Neuestes Release (ohne Entwürfe und Vorabversionen) oder das zum Tag; keins -> None."""
         return self.json(self.release_url(besitzer, name, tag))
 
+    def releases(self, besitzer, name, anzahl=10, frisch=False):
+        """Die letzten anzahl Releases, neueste zuerst, auch Vorabversionen (Entwürfe zeigt GitHub ohne Anmeldung
+        nicht); Repo fehlt -> None. frisch: nicht aus dem Zwischenspeicher lesen (gemerkt wird trotzdem)."""
+        return self.json(self.releases_url(besitzer, name, anzahl), frisch)
+
     def manifest(self, besitzer, name, tag):
         """onehumanity.json im Repo, Stand des Tags (Bytes); fehlt -> None. Kostet keine API-Abfrage."""
         return self.datei(self.manifest_url(besitzer, name, tag), MAX_MANIFEST)
 
     def paket_laden(self, besitzer, name, tag, ziel, grenze):
         """onehumanity-app.zip des Releases in die offene Datei ziel; gibt die SHA-256 (Hex) zurück."""
-        status, _k, sha = self._anfrage(self.paket_url(besitzer, name, tag), grenze, ZEIT_LADEN, ziel=ziel,
+        return self.datei_laden(besitzer, name, tag, PAKET_DATEI, ziel, grenze, "Paket")
+
+    def datei_laden(self, besitzer, name, tag, datei, ziel, grenze, was=None):
+        """Datei datei des Releases in die offene Datei ziel, höchstens grenze Bytes; gibt die SHA-256 (Hex) zurück.
+        was: Name in der Meldung, wenn die Datei fehlt (sonst datei)."""
+        status, _k, sha = self._anfrage(self.datei_url(besitzer, name, tag, datei), grenze, ZEIT_LADEN, ziel=ziel,
                                         accept="application/octet-stream")
         if status == 404:
-            raise ApiError(404, "not_found", "Paket nicht gefunden (Release gelöscht?)")
+            raise ApiError(404, "not_found", "%s nicht gefunden (Release gelöscht?)" % (was or _zeigen(datei)))
         if status != 200:
             raise github_fehler("Status %d" % status)
         return sha
 
-    def json(self, url):
-        """JSON der API; 404 -> None. Zwischengespeichert, auch 404."""
-        wert = self._aus_speicher(url)
+    def json(self, url, frisch=False):
+        """JSON der API; 404 -> None. Zwischengespeichert, auch 404; frisch: nicht aus dem Speicher lesen."""
+        wert = _FEHLT if frisch else self._aus_speicher(url)
         if wert is not _FEHLT:
             return wert
         status, _k, daten = self._anfrage(url, MAX_JSON, ZEIT_API)

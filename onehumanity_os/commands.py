@@ -164,7 +164,7 @@ MAX_FAV_NUMMER = 50
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
-          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None):
+          einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -351,6 +351,13 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "Neustart.", [], lambda: ein().dienst("update.zurueck"))
     reg.register("update.verlauf", "Zeigt die aktive und die vorherige OS-Version und den Verlauf der Wechsel.", [],
                  lambda: ein().dienst("update.stand"))
+
+    def osu():
+        if osupdate is None:
+            raise ApiError(501, "not_available", "OS-Updates nicht verfügbar")
+        return osupdate
+    reg.register("update.pruefen", "Sucht jetzt nach einer neuen OS-Version (Releases auf GitHub), lädt sie und lässt "
+                 "sie prüfen; sie wird beim nächsten Neustart aktiv.", [], lambda: osu().pruefen())
     from .einstellungen import ENERGIE_PROFILE, BILDSCHIRM_AUS_MINUTEN, STROMSPAREN
     reg.register("energieprofil.setzen", "Wählt das Energieprofil (nur wenn das Gerät eines anbietet).",
                  [Param("profil", "wahl", "Energieprofil", werte=[p for p, _ in ENERGIE_PROFILE])],
