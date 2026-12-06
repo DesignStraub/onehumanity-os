@@ -47,18 +47,18 @@ html:not(.gezeigt) #karte { opacity: 0; }
   border-top: 1px solid rgba(0, 0, 0, .07);
 }
 #liste:empty { display: none; }
-/* Apps-Raster (G) bei leerer Eingabe */
+/* Apps-Raster (G) bei leerer Eingabe. Eigene Klasse für die Knöpfe: „app“ ist auch eine Trefferart (.v.app) der Liste. */
 #apps { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; padding: 10px 10px 8px;
   border-top: 1px solid rgba(0, 0, 0, .07); flex: 0 1 auto; min-height: 92px; overflow-y: auto; }
 #apps:empty { display: none; }
 #karte.bearbeiten #apps, #karte.layout #apps { display: none; }
-.app { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px 6px; border: 0; border-radius: 10px;
+.rasterapp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px 6px; border: 0; border-radius: 10px;
   background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; color: var(--fg); min-width: 0; }
-.app:hover, .app:focus-visible { background: rgba(0, 0, 0, .05); outline: none; }
-.app .sym { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+.rasterapp:hover, .rasterapp:focus-visible { background: rgba(0, 0, 0, .05); outline: none; }
+.rasterapp .sym { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 19px; font-weight: 700; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .12); }
-.app .sym img { display: block; width: 100%; height: 100%; border-radius: 11px; object-fit: contain; }
-.app .n { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rasterapp .sym img { display: block; width: 100%; height: 100%; border-radius: 11px; object-fit: contain; }
+.rasterapp .n { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v.app .ic { background: #ff9f0a; }
 .v {
   display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 9px; cursor: default;

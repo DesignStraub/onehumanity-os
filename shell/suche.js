@@ -80,7 +80,7 @@
     apps.forEach((a) => {
       const sym = el("span", { className: "sym" }, [a.zeichen]);
       sym.style.background = a.farbe;
-      const b = el("button", { type: "button", className: "app", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
+      const b = el("button", { type: "button", className: "rasterapp", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
       b.dataset.app = a.name;
       if (a.installiert) symbolLaden(sym, a);
       b.addEventListener("click", async () => {
