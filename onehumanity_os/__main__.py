@@ -225,10 +225,11 @@ def webviews_abwarten(prozesse, frist):
 
 
 # Höchstdauer der Schritte von geordnet_beenden in Sekunden. TimeoutStopSec der Units liegt darüber (Unit-Test).
+BEENDEN_SAUBER_S = 2.5          # Meldung „sauber“ an den Starter (sauber_melden: 2 Versuche à 1 s, 0,5 s Pause)
 BEENDEN_WEBVIEWS_S = 8.0
 BEENDEN_EBENE_S = 1.0           # je Stufe: stdin zu, SIGTERM, SIGKILL
 BEENDEN_SWAY_S = 5.0
-BEENDEN_HOECHSTENS_S = BEENDEN_WEBVIEWS_S + 3 * BEENDEN_EBENE_S + BEENDEN_SWAY_S
+BEENDEN_HOECHSTENS_S = BEENDEN_SAUBER_S + BEENDEN_WEBVIEWS_S + 3 * BEENDEN_EBENE_S + BEENDEN_SWAY_S
 
 
 def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, laufende=lambda: [], webviews_s=BEENDEN_WEBVIEWS_S,
@@ -236,7 +237,8 @@ def geordnet_beenden(zuletzt, core, ebene, comp, profile=None, laufende=lambda: 
     """Beenden auf SIGTERM (Neustart, Herunterfahren, systemctl stop). Die Units setzen KillMode=mixed: systemd
     schickt SIGTERM nur dem Daemon und beendet erst nach dessen Ende, was noch übrig ist (SIGKILL). Reihenfolge:
       1. letzten Stand sichern, solange Sway und alle Kacheln laufen (bisher bekamen alle das Signal zugleich; war
-         Sway schneller, fehlte die Änderung der letzten Sekunde);
+         Sway schneller, fehlte die Änderung der letzten Sekunde), dann dem Starter das saubere Ende melden
+         (Updater U3, beides in zuletzt.sauber_beenden; die Meldung höchstens BEENDEN_SAUBER_S);
       2. alle Webviews schließen (höflich, dann SIGTERM) und warten, bis ihre Prozesse weg und die Profile gelöscht
          sind, auch die, die gerade schon enden (laufende: tiles.laufende) – ab hier startet der Kern nichts mehr neu;
       3. die System-Ebene (endet selbst, kein Rückfall, kein Neustart);

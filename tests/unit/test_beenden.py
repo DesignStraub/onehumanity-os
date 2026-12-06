@@ -1,4 +1,5 @@
 """Geordnetes Beenden der Sitzung auf SIGTERM (KillMode=mixed): Reihenfolge, Fehler, Signale, Units."""
+import inspect
 import json
 import os
 import shutil
@@ -158,6 +159,20 @@ class MitKern(Base):
         self.assertEqual(self.zaehler(), 0)                          # sauberes Ende zählt nicht als Fehlstart
         self.assertFalse(self.laeuft)
 
+    def test_erst_sichern_dann_sauber_melden_dann_webviews_beenden(self):
+        # Updater U3: Die Meldung „sauber“ an den Starter kommt nach dem letzten Sichern und bevor eine Webview endet
+        self.zuletzt.beim_start()
+        self.open("https://a.example/")
+        self.core.note_shell_request()                               # die Shell hat die API erreicht
+        self.core.set_layout("OUT-1", "quarters")                    # gleich danach kommt SIGTERM
+        gesehen = []
+        self.zuletzt.bei_sauber = lambda: gesehen.append(
+            (self.gesichert()["outputs"][0]["layout"], [p.stopping for p in self.procs]))
+        with self.assertLogs("onehumanity_os", "INFO"):
+            self.assertEqual(self.beenden(), 0)
+        self.assertEqual(gesehen, [("quarters", [False] * len(self.procs))])
+        self.assertTrue(all(p.stopping for p in self.procs))
+
     def test_fenster_hoeflich_schliessen_und_nichts_neu_starten(self):
         self.open("https://a.example/")
         self.open("https://b.example/")
@@ -205,6 +220,15 @@ class Signal(unittest.TestCase):
                                             "weiter [%d, %d]" % (signal.SIGTERM, signal.SIGINT),
                                             "Kind -%d" % signal.SIGKILL], err)
         self.assertEqual(p.returncode, 0, err)
+
+
+class Fristen(unittest.TestCase):
+    def test_meldung_sauber_ist_eingerechnet(self):
+        # sauber_melden läuft im ersten Schritt (zuletzt.sauber_beenden): Ihre längste Dauer gehört zum Budget, das
+        # TimeoutStopSec der Units abdecken muss (Units unten)
+        p = inspect.signature(M.sauber_melden).parameters
+        versuche, pause, timeout = (p[n].default for n in ("versuche", "pause", "timeout"))
+        self.assertLessEqual(versuche * timeout + (versuche - 1) * pause, M.BEENDEN_SAUBER_S)
 
 
 class Units(unittest.TestCase):

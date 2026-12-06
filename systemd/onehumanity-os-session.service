@@ -30,12 +30,13 @@ Environment=XDG_SESSION_TYPE=wayland
 Environment=WLR_RENDERER=pixman
 Restart=always
 RestartSec=2
-# Beenden (Neustart, Herunterfahren, stop): SIGTERM nur an den Daemon. Er sichert den letzten Stand und beendet dann
-# selbst die Kacheln, die System-Ebene und Sway, in dieser Reihenfolge (geordnet_beenden in __main__.py, höchstens
-# 16 s). Was danach noch läuft, beendet systemd mit SIGKILL. Ohne mixed bekämen alle Prozesse das SIGTERM
-# zugleich: Sway war oft vor dem Sichern weg, die System-Ebene starb mit -15 und wurde neu gestartet.
+# Beenden (Neustart, Herunterfahren, stop): SIGTERM nur an den Daemon. Er sichert den letzten Stand, meldet dem
+# Starter das saubere Ende (Updater U3) und beendet dann selbst die Kacheln, die System-Ebene und Sway, in dieser
+# Reihenfolge (geordnet_beenden in __main__.py, höchstens 18,5 s). Was danach noch läuft, beendet systemd mit
+# SIGKILL. Ohne mixed bekämen alle Prozesse das SIGTERM zugleich: Sway war oft vor dem Sichern weg, die
+# System-Ebene starb mit -15 und wurde neu gestartet.
 KillMode=mixed
-TimeoutStopSec=20
+TimeoutStopSec=22
 WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
 # Fester Name im Journal. Lesen mit: journalctl -t onehumanity-os
 SyslogIdentifier=onehumanity-os
