@@ -3,7 +3,7 @@
 #   DISPLAY_MODE=none  (Standard) – im Hintergrund, serielle Konsole in build/vm/serial.log
 #   DISPLAY_MODE=cocoa – sichtbar, als Vollbild (VM_VOLLBILD=off: im Fenster; der Gast übernimmt die Größe des
 #                        Bildschirms, auf einem 4K-Bildschirm also 3840 × 2160, siehe PLAN.md 3k;
-#                        VM_XRES/VM_YRES für einen anderen Bildschirm)
+#                        VM_XRES/VM_YRES für einen anderen Bildschirm; VM_EDID=off siehe unten)
 set -euo pipefail
 
 OUT="${OUT:-build/vm}"
@@ -13,12 +13,19 @@ VM_CPUS="${VM_CPUS:-4}"
 DISK_SIZE="${DISK_SIZE:-8G}"
 DISPLAY_MODE="${DISPLAY_MODE:-none}"
 VM_VOLLBILD="${VM_VOLLBILD:-on}"
+VM_EDID="${VM_EDID:-on}"
 
 # Auflösung: Ohne Fenster (alle Tests) 1280 × 800 – darauf beruhen Koordinaten und Bildschirmfotos der
 # VM-Tests. Sichtbar Full HD. Im Fenster übernimmt QEMU die Fenstergröße als Auflösung (auf Retina-Bildschirmen
 # in Punkten, siehe PLAN.md 3e); im Vollbild ist das der ganze Bildschirm, bei 1920 × 1080 also Full HD.
+# VM_EDID=off (nur sichtbar): ohne EDID kennt der Gast die Bildgröße in mm nicht, die Größe „Automatisch“ nimmt 100 %.
+# Für die Anzeige-VM in Full HD auf dem 4K-Bildschirm (PLAN.md 3k): Sonst rechnet die Automatik beim Start mit 4K
+# (150 %) und behält das nach dem Umschalten auf 1920 × 1080 (logisch nur 1280 × 720).
 if [ "$DISPLAY_MODE" = "cocoa" ]; then
   GPU="virtio-gpu-pci,xres=${VM_XRES:-1920},yres=${VM_YRES:-1080}"
+  if [ "$VM_EDID" = "off" ]; then
+    GPU="${GPU},edid=off"
+  fi
 else
   GPU="virtio-gpu-pci,xres=1280,yres=800"
 fi
