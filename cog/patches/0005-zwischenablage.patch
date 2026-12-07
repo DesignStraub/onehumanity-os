@@ -1,0 +1,673 @@
+Description: Gemeinsame Zwischenablage über Wayland (One Humanity OS)
+ Jede Kachel ist ein eigener cog-Prozess, und WPE hält die Zwischenablage im Prozess (Pasteboard von libwpe):
+ In Kachel A kopiert, kam in Kachel B nichts an. cog verbindet sie jetzt mit der Auswahl (selection) des
+ Compositors, wie jedes Programm auf dem Desktop. Dazu setzt cog eigene Funktionen vor die des Pasteboards
+ (wpe_pasteboard_interface im privaten struct wpe_pasteboard, nur bei libwpe 1.16) und sieht so genau, wann
+ WebKit kopiert und wann es einfügt:
+ - Kopieren: WebKit schreibt ins Pasteboard, sein Text wird sofort die Auswahl (wl_data_source, Seriennummer des
+   letzten Eingabe-Ereignisses). Ohne Text oder über 4 MiB bietet cog die Auswahl ohne Text an: Andere Kacheln
+   fügen dann nichts ein statt eines älteren Textes, diese Kachel behält ihren.
+ - Sway schickt die Auswahl an das Programm mit dem Tastatur-Fokus; cog liest ihren Text und schreibt ihn ins
+   Pasteboard, WebKit fügt ihn ein wie seinen eigenen. Liest WebKit, während er noch ankommt, wartet cog bis zu
+   250 ms. Eine Auswahl ohne brauchbaren Text leert das Pasteboard; verschwindet die Auswahl (Kachel zu), bleibt
+   der Text.
+ - Einfügen: WebKit schreibt UTF-8, liest das Pasteboard aber als Latin-1 (WebCore PlatformPasteboardLibWPE.cpp,
+   readString; upstream ebenso): Aus „ü“ wurde „Ã¼“, auch innerhalb einer Kachel. Die Typen
+   „text/plain;charset=utf-8“ und „text/html;charset=utf-8“ liest WebKit nur zum Einfügen (getData einer Seite
+   fragt nach „text/plain“ und „text/html“). Text über ASCII hinaus gibt cog WebKit deshalb nicht, sondern lässt
+   ihn mit dem Bearbeitungsbefehl InsertText einfügen (UTF-8): Der kommt direkt nach diesem Einfügen an, vor
+   jeder späteren Taste (input-Ereignis „insertText“; das paste-Ereignis bleibt). HTML: Zeichen über ASCII als
+   Zeichenreferenz (&#252;), WebKit löst sie beim Parsen auf.
+ - Setzt eine Seite beim Kopieren ihren eigenen Text (clipboardData.setData("text/plain", …)), schreibt WebKit
+   den Typ „text/plain“, fügt aber nur „text/plain;charset=utf-8“ ein: cog ergänzt diesen.
+ - Strg+C und Strg+A außerhalb von Eingabefeldern: WPE führt die Tastenkürzel zum Bearbeiten nur aus, wenn die
+   Auswahl in einem bearbeitbaren Element liegt (WebEditorClientWPE.cpp, handleKeyboardEvent: canEdit()); auf
+   einer Seite markierter Text ließ sich nicht mit Strg+C kopieren. Ein kleines Skript in einer eigenen Welt
+   (WebKitUserScript) übernimmt das dort beim Tastendruck (execCommand("copy"), bei Strg+A die Auswahl des ganzen
+   body), also in der Reihenfolge der Tasten, außer die Seite hat die Taste schon verarbeitet (preventDefault).
+ Seiten bekommen die Zwischenablage weiter nur, wenn man einfügt. Nur reiner Text (UTF-8). Ohne
+ wl_data_device_manager oder mit einer anderen libwpe als 1.16 ändert sich nichts. Ziehen und Ablegen aus anderen
+ Programmen nimmt cog nicht an.
+ Plan und Befund: PLAN.md 3l, Vorschlag 2.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -17,6 +17,12 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <fcntl.h>
++#include <glib-unix.h>
++#include <poll.h>
++#include <pthread.h>
++#include <signal.h>
++#include <unistd.h>
+ #include <wpe/fdo-egl.h>
+ #include <wpe/fdo.h>
+ #include <wpe/webkit.h>
+@@ -320,6 +326,587 @@ static struct {
+     .should_update_opaque_region = true, /* Force initial update. */
+ };
+ 
++/*
++ * One Humanity OS: gemeinsame Zwischenablage (PLAN.md 3l, Vorschlag 2).
++ *
++ * Every tile is its own cog process, and WPE keeps the clipboard inside the process: the libwpe pasteboard, which
++ * WebKit reads and writes here in the UI process. This connects it to the Wayland selection of the compositor. cog
++ * puts its own functions in front of those of the pasteboard (oh_zwa_haken_setzen), so it sees when WebKit copies
++ * and when it pastes:
++ *  - Copy: WebKit writes the pasteboard. Its plain text becomes the selection at once, with the serial of the last
++ *    input event. Without text, or with more than 4 MiB, the selection carries no text: other tiles then paste
++ *    nothing rather than an older text, and this tile keeps its own.
++ *  - The compositor sends the selection to the client with keyboard focus: cog reads its plain text and writes it
++ *    into the pasteboard, so that WebKit pastes it like its own. If WebKit reads while it is still arriving, cog
++ *    waits for it (at most 250 ms). A selection without usable text empties the pasteboard; when the selection goes
++ *    away (its tile closed), the pasteboard keeps its text.
++ *  - Paste: WebKit writes UTF-8 but reads the pasteboard as Latin-1 (PlatformPasteboardLibWPE.cpp, readString;
++ *    upstream too): "ü" arrived as "Ã¼", even within one tile. WebKit reads the types "text/plain;charset=utf-8"
++ *    and "text/html;charset=utf-8" only to paste (DataTransfer.getData of a page asks for "text/plain" and
++ *    "text/html"). Plain text beyond ASCII: cog hands WebKit nothing and has it insert the text with the editing
++ *    command InsertText instead (UTF-8); that reaches the page right after this paste, before any later key. HTML:
++ *    characters beyond ASCII become character references (&#252;), which WebKit decodes when it parses the HTML.
++ *  - A page that sets its own text in a copy event (clipboardData.setData("text/plain", ...)) writes the type
++ *    "text/plain", but WebKit pastes only "text/plain;charset=utf-8": cog adds that one.
++ *  - Ctrl+C and Ctrl+A outside editable elements: see oh_zwa_tasten_skript.
++ * Pages still get the clipboard only when the user pastes. Plain text (UTF-8) only. Without wl_data_device_manager,
++ * or with a libwpe other than 1.16, nothing changes.
++ */
++#define OH_ZWA_MAX (4 * 1024 * 1024)
++#define OH_ZWA_TEXT "text/plain;charset=utf-8"
++#define OH_ZWA_HTML "text/html;charset=utf-8"
++#define OH_ZWA_EIGEN 8 /* user data of a wl_data_offer: offered by this process; bits 0-1: rank of its text type */
++
++/* The pasteboard of libwpe, a private struct (src/pasteboard-private.h; checked against libwpe 1.16.2). */
++struct oh_zwa_wpe_pasteboard {
++    struct wpe_pasteboard_interface *interface;
++    void *interface_data;
++};
++
++static struct {
++    struct wl_data_device_manager *manager;
++    struct wl_data_device *device;
++    struct wl_data_source *source;   /* our selection */
++    char *marke;                     /* private type in our offers, to recognize our own selection */
++    char *text;                      /* the text of our selection (NULL: without text) */
++    size_t laenge;
++    struct wl_data_offer *angebot;   /* current selection (while we have keyboard focus) */
++    struct wl_data_offer *ziehen;    /* drag and drop: WPE cannot take it */
++    int lese_fd;
++    guint lese_quelle;
++    GByteArray *gelesen;
++    struct oh_zwa_wpe_pasteboard *pb;
++    struct wpe_pasteboard_interface *wpe;  /* the functions of libwpe */
++    struct wpe_pasteboard_interface haken; /* ours in front of them */
++    WebKitWebView *web_view;
++} oh_zwa = {.lese_fd = -1};
++
++/* write() to the pipe of another client without SIGPIPE if it has gone: block SIGPIPE in this thread, take the signal
++ * this write raised, restore the mask. */
++static ssize_t
++oh_zwa_write(int fd, const char *daten, size_t laenge)
++{
++    sigset_t pipe_set, vorher, offen;
++    sigemptyset(&pipe_set);
++    sigaddset(&pipe_set, SIGPIPE);
++    sigpending(&offen);
++    const bool schon_offen = sigismember(&offen, SIGPIPE);
++    pthread_sigmask(SIG_BLOCK, &pipe_set, &vorher);
++    const ssize_t n = write(fd, daten, laenge);
++    const int fehler = errno;
++    if (n < 0 && fehler == EPIPE && !schon_offen) {
++        const struct timespec sofort = {0, 0};
++        sigtimedwait(&pipe_set, NULL, &sofort);
++    }
++    pthread_sigmask(SIG_SETMASK, &vorher, NULL);
++    errno = fehler;
++    return n;
++}
++
++typedef struct {
++    char  *daten;
++    size_t laenge;
++    size_t pos;
++} OhZwaSchreiben;
++
++static gboolean
++oh_zwa_schreiben_weiter(int fd, GIOCondition bedingung, gpointer user_data)
++{
++    OhZwaSchreiben *s = user_data;
++    while (s->pos < s->laenge) {
++        const ssize_t n = oh_zwa_write(fd, s->daten + s->pos, MIN(s->laenge - s->pos, (size_t) 65536));
++        if (n > 0) {
++            s->pos += (size_t) n;
++            continue;
++        }
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && !(bedingung & (G_IO_ERR | G_IO_HUP)))
++            return G_SOURCE_CONTINUE;
++        break; /* error, or the other side has gone */
++    }
++    close(fd);
++    g_free(s->daten);
++    g_free(s);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++oh_zwa_source_on_target(void *data, struct wl_data_source *source, const char *mime)
++{
++}
++
++static void
++oh_zwa_source_on_send(void *data, struct wl_data_source *source, const char *mime, int32_t fd)
++{
++    if (source != oh_zwa.source || !oh_zwa.text || !g_unix_set_fd_nonblocking(fd, TRUE, NULL)) {
++        close(fd);
++        return;
++    }
++    OhZwaSchreiben *s = g_new0(OhZwaSchreiben, 1);
++    s->daten = g_malloc(oh_zwa.laenge);
++    memcpy(s->daten, oh_zwa.text, oh_zwa.laenge);
++    s->laenge = oh_zwa.laenge;
++    g_unix_fd_add(fd, G_IO_OUT | G_IO_ERR | G_IO_HUP, oh_zwa_schreiben_weiter, s);
++}
++
++static void
++oh_zwa_source_on_cancelled(void *data, struct wl_data_source *source)
++{
++    if (source == oh_zwa.source)
++        oh_zwa.source = NULL;
++    wl_data_source_destroy(source);
++}
++
++static void
++oh_zwa_source_on_dnd_drop_performed(void *data, struct wl_data_source *source)
++{
++}
++
++static void
++oh_zwa_source_on_dnd_finished(void *data, struct wl_data_source *source)
++{
++}
++
++static void
++oh_zwa_source_on_action(void *data, struct wl_data_source *source, uint32_t action)
++{
++}
++
++static const struct wl_data_source_listener oh_zwa_source_listener = {
++    .target = oh_zwa_source_on_target,
++    .send = oh_zwa_source_on_send,
++    .cancelled = oh_zwa_source_on_cancelled,
++    .dnd_drop_performed = oh_zwa_source_on_dnd_drop_performed,
++    .dnd_finished = oh_zwa_source_on_dnd_finished,
++    .action = oh_zwa_source_on_action,
++};
++
++/* Our selection: with this text, or without text (NULL). */
++static void
++oh_zwa_anbieten(const char *text, size_t laenge)
++{
++    g_clear_pointer(&oh_zwa.text, g_free);
++    oh_zwa.laenge = 0;
++    if (text) {
++        oh_zwa.text = g_malloc(laenge + 1);
++        memcpy(oh_zwa.text, text, laenge);
++        oh_zwa.text[laenge] = '\0';
++        oh_zwa.laenge = laenge;
++    }
++    /* A source of ours that is the selection: destroying it clears the selection, the new one follows at once. */
++    g_clear_pointer(&oh_zwa.source, wl_data_source_destroy);
++    oh_zwa.source = wl_data_device_manager_create_data_source(oh_zwa.manager);
++    wl_data_source_add_listener(oh_zwa.source, &oh_zwa_source_listener, NULL);
++    if (text) {
++        wl_data_source_offer(oh_zwa.source, OH_ZWA_TEXT);
++        wl_data_source_offer(oh_zwa.source, "UTF8_STRING");
++        wl_data_source_offer(oh_zwa.source, "text/plain");
++    }
++    wl_data_source_offer(oh_zwa.source, oh_zwa.marke);
++    wl_data_device_set_selection(oh_zwa.device, oh_zwa.source, wl_data.event_serial);
++    wl_display_flush(wl_data.display);
++}
++
++/* Text from the selection into the pasteboard (NULL: empty it), past our functions: WebKit did not copy it. */
++static void
++oh_zwa_setzen(const char *daten, size_t laenge)
++{
++    struct wpe_pasteboard_string_pair paar = {{NULL, 0}, {NULL, 0}}; /* _initialize() keeps a string with data */
++    struct wpe_pasteboard_string_map map = {NULL, 0};
++    if (daten) {
++        wpe_pasteboard_string_initialize(&paar.type, OH_ZWA_TEXT, strlen(OH_ZWA_TEXT));
++        wpe_pasteboard_string_initialize(&paar.string, daten, laenge);
++        map.pairs = &paar;
++        map.length = 1;
++    }
++    oh_zwa.wpe->write(oh_zwa.pb->interface_data, &map);
++    wpe_pasteboard_string_free(&paar.type);
++    wpe_pasteboard_string_free(&paar.string);
++}
++
++static void
++oh_zwa_quelle_weg(guint *quelle)
++{
++    if (*quelle) {
++        g_source_remove(*quelle);
++        *quelle = 0;
++    }
++}
++
++static void
++oh_zwa_lesen_ende(void)
++{
++    oh_zwa_quelle_weg(&oh_zwa.lese_quelle);
++    if (oh_zwa.lese_fd >= 0) {
++        close(oh_zwa.lese_fd);
++        oh_zwa.lese_fd = -1;
++    }
++    if (oh_zwa.gelesen) {
++        g_byte_array_free(oh_zwa.gelesen, TRUE);
++        oh_zwa.gelesen = NULL;
++    }
++}
++
++/* Read what the pipe has; true while more is to come. At its end the text goes into the pasteboard. */
++static bool
++oh_zwa_lesen_schritt(void)
++{
++    char puffer[16384];
++    for (;;) {
++        const ssize_t n = read(oh_zwa.lese_fd, puffer, sizeof puffer);
++        if (n > 0) {
++            if (oh_zwa.gelesen->len + (size_t) n > OH_ZWA_MAX) {
++                g_warning("Zwischenablage: mehr als %d Byte, nicht übernommen", OH_ZWA_MAX);
++                oh_zwa_setzen(NULL, 0);
++                return false;
++            }
++            g_byte_array_append(oh_zwa.gelesen, (const guint8 *) puffer, (guint) n);
++            continue;
++        }
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
++            return true;
++        if (n == 0) {
++            const char *text = (const char *) oh_zwa.gelesen->data;
++            const size_t laenge = oh_zwa.gelesen->len;
++            if (laenge > 0 && !g_utf8_validate(text, (gssize) laenge, NULL))
++                g_warning("Zwischenablage: kein gültiges UTF-8, nicht übernommen");
++            const bool gut = laenge > 0 && g_utf8_validate(text, (gssize) laenge, NULL);
++            oh_zwa_setzen(gut ? text : NULL, gut ? laenge : 0);
++        }
++        return false; /* complete, or a read error: then the pasteboard stays as it is */
++    }
++}
++
++static gboolean
++oh_zwa_lesen_weiter(int fd, GIOCondition bedingung, gpointer user_data)
++{
++    if (oh_zwa_lesen_schritt())
++        return G_SOURCE_CONTINUE;
++    oh_zwa.lese_quelle = 0; /* removed by returning G_SOURCE_REMOVE */
++    oh_zwa_lesen_ende();
++    return G_SOURCE_REMOVE;
++}
++
++/* WebKit pastes while the selection of another client is still arriving: finish reading it first (at most 250 ms). */
++static void
++oh_zwa_lesen_abwarten(void)
++{
++    const gint64 ende = g_get_monotonic_time() + 250 * G_TIME_SPAN_MILLISECOND;
++    while (oh_zwa.lese_fd >= 0) {
++        const gint64 rest = ende - g_get_monotonic_time();
++        if (rest <= 0)
++            return; /* reading goes on in the background; this paste takes the pasteboard as it is */
++        struct pollfd p = {.fd = oh_zwa.lese_fd, .events = POLLIN};
++        const int r = poll(&p, 1, (int) (rest / G_TIME_SPAN_MILLISECOND) + 1);
++        if (r < 0 && errno != EINTR)
++            return;
++        if (r > 0 && !oh_zwa_lesen_schritt())
++            oh_zwa_lesen_ende(); /* also removes the source of oh_zwa_lesen_weiter */
++    }
++}
++
++/* The strings of the pasteboard carry a length and no NUL. */
++static bool
++oh_zwa_typ_ist(const struct wpe_pasteboard_string *s, const char *typ)
++{
++    const size_t n = strlen(typ);
++    return s->data && s->length == n && memcmp(s->data, typ, n) == 0;
++}
++
++static const struct wpe_pasteboard_string *
++oh_zwa_suchen(const struct wpe_pasteboard_string_map *map, const char *typ)
++{
++    for (uint64_t i = 0; i < map->length; i++) {
++        if (oh_zwa_typ_ist(&map->pairs[i].type, typ))
++            return &map->pairs[i].string;
++    }
++    return NULL;
++}
++
++/* Valid UTF-8 (without NUL) with characters beyond ASCII? */
++static bool
++oh_zwa_mehr_als_ascii(const char *daten, size_t laenge)
++{
++    size_t i = 0;
++    while (i < laenge && !((unsigned char) daten[i] & 0x80))
++        i++;
++    return i < laenge && g_utf8_validate(daten, (gssize) laenge, NULL);
++}
++
++static void
++oh_zwa_haken_get_types(void *daten, struct wpe_pasteboard_string_vector *typen)
++{
++    if (oh_zwa.lese_fd >= 0)
++        oh_zwa_lesen_abwarten();
++    oh_zwa.wpe->get_types(daten, typen);
++}
++
++static void
++oh_zwa_haken_get_string(void *daten, const char *typ, struct wpe_pasteboard_string *aus)
++{
++    if (oh_zwa.lese_fd >= 0)
++        oh_zwa_lesen_abwarten();
++    oh_zwa.wpe->get_string(daten, typ, aus);
++    if (!typ || !aus->data || !oh_zwa_mehr_als_ascii(aus->data, (size_t) aus->length))
++        return; /* ASCII: WebKit reads it right */
++
++    if (strcmp(typ, OH_ZWA_HTML) == 0) {
++        GString *html = g_string_sized_new((gsize) aus->length + 64);
++        for (const char *p = aus->data, *ende = aus->data + aus->length; p < ende; p = g_utf8_next_char(p)) {
++            if (!((unsigned char) *p & 0x80))
++                g_string_append_c(html, *p);
++            else
++                g_string_append_printf(html, "&#%" G_GUINT32_FORMAT ";", (guint32) g_utf8_get_char(p));
++        }
++        wpe_pasteboard_string_free(aus);
++        wpe_pasteboard_string_initialize(aus, html->str, html->len);
++        g_string_free(html, TRUE);
++    } else if (strcmp(typ, OH_ZWA_TEXT) == 0 && oh_zwa.web_view) {
++        char *text = g_strndup(aus->data, (gsize) aus->length);
++        wpe_pasteboard_string_free(aus); /* this paste inserts nothing, InsertText follows right after it */
++        webkit_web_view_execute_editing_command_with_argument(oh_zwa.web_view, "InsertText", text);
++        g_free(text);
++    }
++}
++
++static void
++oh_zwa_haken_write(void *daten, struct wpe_pasteboard_string_map *map)
++{
++    const struct wpe_pasteboard_string *text = oh_zwa_suchen(map, OH_ZWA_TEXT);
++    const struct wpe_pasteboard_string *einfach = text ? NULL : oh_zwa_suchen(map, "text/plain");
++    if (einfach) {
++        /* the same text once more as "text/plain;charset=utf-8"; the pasteboard copies the strings */
++        struct wpe_pasteboard_string_pair *paare = g_new(struct wpe_pasteboard_string_pair, map->length + 1);
++        memcpy(paare, map->pairs, map->length * sizeof *paare);
++        paare[map->length].type = (struct wpe_pasteboard_string){(char *) OH_ZWA_TEXT, strlen(OH_ZWA_TEXT)};
++        paare[map->length].string = *einfach;
++        struct wpe_pasteboard_string_map mehr = {paare, map->length + 1};
++        oh_zwa.wpe->write(daten, &mehr);
++        g_free(paare);
++        text = einfach;
++    } else {
++        oh_zwa.wpe->write(daten, map);
++    }
++
++    oh_zwa_lesen_ende(); /* copied here: newer than a selection that is still arriving */
++    const bool mit_text = text && text->data && text->length > 0 && text->length <= OH_ZWA_MAX &&
++                          g_utf8_validate(text->data, (gssize) text->length, NULL);
++    oh_zwa_anbieten(mit_text ? text->data : NULL, mit_text ? (size_t) text->length : 0);
++}
++
++/* Our functions in front of those of the libwpe pasteboard; false with a libwpe this was not checked against. */
++static bool
++oh_zwa_haken_setzen(void)
++{
++    if (wpe_get_major_version() != 1 || wpe_get_minor_version() != 16) {
++        g_warning("Zwischenablage: libwpe %u.%u nicht geprüft, keine gemeinsame Zwischenablage",
++                  wpe_get_major_version(), wpe_get_minor_version());
++        return false;
++    }
++    oh_zwa.pb = (struct oh_zwa_wpe_pasteboard *) wpe_pasteboard_get_singleton();
++    oh_zwa.wpe = oh_zwa.pb ? oh_zwa.pb->interface : NULL;
++    if (!oh_zwa.wpe || !oh_zwa.wpe->get_types || !oh_zwa.wpe->get_string || !oh_zwa.wpe->write) {
++        oh_zwa.pb = NULL;
++        return false;
++    }
++    oh_zwa.haken = *oh_zwa.wpe;
++    oh_zwa.haken.get_types = oh_zwa_haken_get_types;
++    oh_zwa.haken.get_string = oh_zwa_haken_get_string;
++    oh_zwa.haken.write = oh_zwa_haken_write;
++    oh_zwa.pb->interface = &oh_zwa.haken;
++    return true;
++}
++
++/* WPE runs the key bindings for editing (Ctrl+C, Ctrl+A) only while the selection is in an editable element
++ * (WebEditorClientWPE.cpp, handleKeyboardEvent: canEdit()): text marked on a page could not be copied with Ctrl+C.
++ * This script does it there, as part of the key event (so in order with the other keys), in a world of its own,
++ * unless the page has prevented the key. (execCommand("selectAll") without focus and selection only sets a caret.) */
++static const char oh_zwa_tasten_skript[] =
++    "(function () {\n"
++    "  function bearbeitbar() {\n"
++    "    var a = document.activeElement;\n"
++    "    if (a && (a.isContentEditable || a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' &&\n"
++    "        !/^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/i.test(a.type))))\n"
++    "      return true;\n"
++    "    var n = getSelection().anchorNode;\n"
++    "    var e = n && (n.nodeType === 1 ? n : n.parentElement);\n"
++    "    return !!(e && e.isContentEditable);\n"
++    "  }\n"
++    "  addEventListener('keydown', function (e) {\n"
++    "    if (e.defaultPrevented || !e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || bearbeitbar())\n"
++    "      return;\n"
++    "    if (e.keyCode === 67 || e.keyCode === 45) {\n"
++    "      if (getSelection().isCollapsed)\n"
++    "        return;\n"
++    "      document.execCommand('copy');\n"
++    "    } else if (e.keyCode === 65) {\n"
++    "      getSelection().selectAllChildren(document.body || document.documentElement);\n"
++    "    } else {\n"
++    "      return;\n"
++    "    }\n"
++    "    e.preventDefault();\n"
++    "  });\n"
++    "})();\n";
++
++static void
++oh_zwa_web_view(WebKitWebView *view)
++{
++    if (oh_zwa.web_view)
++        g_object_remove_weak_pointer(G_OBJECT(oh_zwa.web_view), (gpointer *) &oh_zwa.web_view);
++    oh_zwa.web_view = view;
++    if (!view)
++        return;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_zwa.web_view);
++    WebKitUserScript *skript =
++        webkit_user_script_new_for_world(oh_zwa_tasten_skript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "onehumanity-os", NULL, NULL);
++    webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), skript);
++    webkit_user_script_unref(skript);
++}
++
++static void
++oh_zwa_offer_on_offer(void *data, struct wl_data_offer *offer, const char *mime)
++{
++    intptr_t wert = (intptr_t) data;
++    intptr_t rang = 0;
++    if (strcmp(mime, OH_ZWA_TEXT) == 0)
++        rang = 3;
++    else if (strcmp(mime, "UTF8_STRING") == 0)
++        rang = 2;
++    else if (strcmp(mime, "text/plain") == 0)
++        rang = 1;
++    else if (oh_zwa.marke && strcmp(mime, oh_zwa.marke) == 0)
++        wert |= OH_ZWA_EIGEN;
++    if (rang > (wert & 3))
++        wert = (wert & ~(intptr_t) 3) | rang;
++    wl_data_offer_set_user_data(offer, (void *) wert);
++}
++
++static void
++oh_zwa_offer_on_source_actions(void *data, struct wl_data_offer *offer, uint32_t actions)
++{
++}
++
++static void
++oh_zwa_offer_on_action(void *data, struct wl_data_offer *offer, uint32_t action)
++{
++}
++
++static const struct wl_data_offer_listener oh_zwa_offer_listener = {
++    .offer = oh_zwa_offer_on_offer,
++    .source_actions = oh_zwa_offer_on_source_actions,
++    .action = oh_zwa_offer_on_action,
++};
++
++static void
++oh_zwa_device_on_data_offer(void *data, struct wl_data_device *device, struct wl_data_offer *offer)
++{
++    wl_data_offer_add_listener(offer, &oh_zwa_offer_listener, NULL);
++}
++
++static void
++oh_zwa_device_on_enter(void                  *data,
++                       struct wl_data_device *device,
++                       uint32_t               serial,
++                       struct wl_surface     *surface,
++                       wl_fixed_t             x,
++                       wl_fixed_t             y,
++                       struct wl_data_offer  *offer)
++{
++    g_clear_pointer(&oh_zwa.ziehen, wl_data_offer_destroy);
++    oh_zwa.ziehen = offer;
++    if (offer)
++        wl_data_offer_accept(offer, serial, NULL); /* WPE cannot take a drop */
++}
++
++static void
++oh_zwa_device_on_leave(void *data, struct wl_data_device *device)
++{
++    g_clear_pointer(&oh_zwa.ziehen, wl_data_offer_destroy);
++}
++
++static void
++oh_zwa_device_on_motion(void *data, struct wl_data_device *device, uint32_t time, wl_fixed_t x, wl_fixed_t y)
++{
++}
++
++static void
++oh_zwa_device_on_drop(void *data, struct wl_data_device *device)
++{
++    g_clear_pointer(&oh_zwa.ziehen, wl_data_offer_destroy);
++}
++
++static void
++oh_zwa_device_on_selection(void *data, struct wl_data_device *device, struct wl_data_offer *offer)
++{
++    oh_zwa_lesen_ende();
++    g_clear_pointer(&oh_zwa.angebot, wl_data_offer_destroy);
++    oh_zwa.angebot = offer;
++    const intptr_t wert = offer ? (intptr_t) wl_data_offer_get_user_data(offer) : 0;
++    if (!offer || (wert & OH_ZWA_EIGEN))
++        return; /* no selection (its tile has gone: the pasteboard keeps its text), or our own */
++    if (!(wert & 3)) {
++        oh_zwa_setzen(NULL, 0); /* a selection without text: paste nothing rather than an older text */
++        return;
++    }
++
++    const char *mime = (wert & 3) == 3 ? OH_ZWA_TEXT : (wert & 3) == 2 ? "UTF8_STRING" : "text/plain";
++    int fds[2];
++    if (!g_unix_open_pipe(fds, FD_CLOEXEC, NULL))
++        return;
++    wl_data_offer_receive(offer, mime, fds[1]);
++    close(fds[1]);
++    wl_display_flush(wl_data.display);
++    g_unix_set_fd_nonblocking(fds[0], TRUE, NULL);
++    oh_zwa.lese_fd = fds[0];
++    oh_zwa.gelesen = g_byte_array_new();
++    oh_zwa.lese_quelle = g_unix_fd_add(fds[0], G_IO_IN | G_IO_HUP | G_IO_ERR, oh_zwa_lesen_weiter, NULL);
++}
++
++static const struct wl_data_device_listener oh_zwa_device_listener = {
++    .data_offer = oh_zwa_device_on_data_offer,
++    .enter = oh_zwa_device_on_enter,
++    .leave = oh_zwa_device_on_leave,
++    .motion = oh_zwa_device_on_motion,
++    .drop = oh_zwa_device_on_drop,
++    .selection = oh_zwa_device_on_selection,
++};
++
++static void
++oh_zwa_init(void)
++{
++    if (!oh_zwa.manager || !wl_data.seat || !oh_zwa_haken_setzen())
++        return;
++    oh_zwa.marke = g_strdup_printf("application/x-onehumanity-os-zwischenablage-%08x", g_random_int());
++    oh_zwa.device = wl_data_device_manager_get_data_device(oh_zwa.manager, wl_data.seat);
++    wl_data_device_add_listener(oh_zwa.device, &oh_zwa_device_listener, NULL);
++}
++
++static void
++oh_zwa_clear(void)
++{
++    if (oh_zwa.pb && oh_zwa.pb->interface == &oh_zwa.haken)
++        oh_zwa.pb->interface = oh_zwa.wpe;
++    oh_zwa_web_view(NULL);
++    oh_zwa_lesen_ende();
++    g_clear_pointer(&oh_zwa.angebot, wl_data_offer_destroy);
++    g_clear_pointer(&oh_zwa.ziehen, wl_data_offer_destroy);
++    g_clear_pointer(&oh_zwa.source, wl_data_source_destroy);
++    if (oh_zwa.device) {
++        if (wl_data_device_get_version(oh_zwa.device) >= WL_DATA_DEVICE_RELEASE_SINCE_VERSION)
++            wl_data_device_release(oh_zwa.device);
++        else
++            wl_data_device_destroy(oh_zwa.device);
++        oh_zwa.device = NULL;
++    }
++    g_clear_pointer(&oh_zwa.manager, wl_data_device_manager_destroy);
++    g_clear_pointer(&oh_zwa.text, g_free);
++    g_clear_pointer(&oh_zwa.marke, g_free);
++}
++
+ 
+ struct wl_event_source {
+     GSource source;
+@@ -805,6 +1392,9 @@ registry_global (void               *dat
+         wl_data.fshell = wl_registry_bind(registry, name, &zwp_fullscreen_shell_v1_interface, 1);
+     } else if (strcmp(interface, wl_seat_interface.name) == 0) {
+         wl_data.seat = wl_registry_bind(registry, name, &wl_seat_interface, MAX(3, MIN(version, 7)));
++    } else if (strcmp(interface, wl_data_device_manager_interface.name) == 0) {
++        /* One Humanity OS: shared clipboard (oh_zwa) */
++        oh_zwa.manager = wl_registry_bind(registry, name, &wl_data_device_manager_interface, MIN(3, version));
+ #if COG_ENABLE_WESTON_DIRECT_DISPLAY
+     } else if (strcmp(interface, zwp_linux_dmabuf_v1_interface.name) == 0) {
+         if (version < 3) {
+@@ -2125,6 +2715,8 @@ clear_wayland (void)
+     g_clear_pointer (&wl_data.cursor_theme, wl_cursor_theme_destroy);
+ #endif /* COG_USE_WAYLAND_CURSOR */
+ 
++    oh_zwa_clear(); /* One Humanity OS: shared clipboard */
++
+     wl_registry_destroy (wl_data.registry);
+     wl_display_flush (wl_data.display);
+     wl_display_disconnect (wl_data.display);
+@@ -2506,6 +3098,7 @@ init_input(CogWlPlatform *self, GError *
+ {
+     if (wl_data.seat != NULL) {
+         wl_seat_add_listener(wl_data.seat, &seat_listener, self);
++        oh_zwa_init(); /* One Humanity OS: shared clipboard */
+ 
+         xkb_data.context = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
+         g_assert (xkb_data.context);
+@@ -2705,6 +3298,7 @@ cog_wl_platform_init_web_view(CogPlatfor
+ {
+     g_signal_connect (view, "show-option-menu", G_CALLBACK (on_show_option_menu), NULL);
+     COG_WL_PLATFORM(platform)->web_view = view;
++    oh_zwa_web_view(view); /* One Humanity OS: shared clipboard */
+ }
+ 
+ static WebKitInputMethodContext *
