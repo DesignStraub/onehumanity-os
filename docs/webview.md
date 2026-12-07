@@ -103,7 +103,7 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 
 Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an den Daemon weiter. Ohne die neuen Optionen verhält sich cog wie vorher (das Feld bekommt `click` und sofort `cancel`, siehe oben); neu ist nur, dass geerbte Deskriptoren nie an die WebKit-Prozesse gehen.
 
-**Paket:** `cog 0.18.5-1+onehumanity4`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`, `0002-bildpuffer-memfd.patch`, `0003-startgroesse.patch` und `0004-zeiger.patch` (siehe unten, „Bildpuffer per memfd“, „Startgröße“ und „Zeiger“). Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1).
+**Paket:** `cog 0.18.5-1+onehumanity5`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`, `0002-bildpuffer-memfd.patch`, `0003-startgroesse.patch`, `0004-zeiger.patch` und `0005-zwischenablage.patch` (siehe unten, „Bildpuffer per memfd“, „Startgröße“, „Zeiger“ und „Gemeinsame Zwischenablage“). Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1).
 
 **Aufs Gerät (K5, 7.12.):** Das Paket kommt mit dem Programm (Seed bzw. Deploy, `vm/pakete.sh`); seine Prüfsumme steht im Repo (`cog/paket.sha256`, nach einem Neubau `cog/bauen.sh summe`). `vm/install.sh` prüft Prüfsumme, Paketname, Version und Architektur und installiert es über apt (Abhängigkeiten aus trixie). Ein Pin sperrt jedes cog aus Debian-Quellen. OS-Updates bringen kein neues cog (K5b offen): Daemon und Shell müssen deshalb mit jedem cog laufen, das auf einem Gerät sein kann, und neue Optionen nur nutzen, wenn das cog sie kennt (für K4: die Stufe `+onehumanityN` prüfen).
 
@@ -166,3 +166,30 @@ Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an
 | Zeiger wechselt von der Kachel auf die Leiste | kein Ereignis, `:hover` bleibt | sofort `mouseout`, `pointerleave`, `mouseleave` am Dokument; `:hover` nach 60 ms weg |
 
 Mit unserem cog bestanden außerdem die VM-Tests `tipps`, `dateien_ziehen`, `ziehen`, `klick`, `g1`, `neue_fenster` und `fenster` (132 Prüfungen). Die Leiste nutzt das Verlassen, wenn es kommt (`mouseleave` am Dokument beendet Hover und Tipp sofort, Branch `fehler-anzeige`); mit Debians cog kommt das Ereignis nie, dort bleibt die Ruhezeit von 4 s. `test_tipps` prüft beides je nach installiertem cog.
+
+## Gemeinsame Zwischenablage (Patch 0005, 7.12.2026)
+
+**Befund:** Jede Kachel ist ein eigener cog-Prozess, und WPE hält die Zwischenablage im Prozess (Pasteboard von libwpe; cog bindet `wl_data_device_manager` nicht). In Kachel A kopiert, kam in B nichts an. Dazu drei Fehler, die auch innerhalb einer Kachel störten:
+- WebKit schreibt UTF-8 ins Pasteboard, liest es aber als Latin-1 (`PlatformPasteboardLibWPE.cpp`, `readString`; in 2.50 ebenso): Aus „ü“ wurde beim Einfügen „Ã¼“.
+- Strg+C und Strg+A führt WPE nur aus, wenn die Auswahl in einem bearbeitbaren Element liegt (`WebEditorClientWPE.cpp`, `canEdit()`). Markierten Text einer Seite konnte man nicht mit der Tastatur kopieren.
+- Setzt eine Seite beim Kopieren eigenen Text (`clipboardData.setData("text/plain", …)`), steht er unter „text/plain“; eingefügt wird aber nur „text/plain;charset=utf-8“. Es kam der vorige Text.
+
+**Patch:** cog verbindet das Pasteboard mit der Auswahl (selection) von Sway, wie jedes Programm auf dem Desktop. Es setzt eigene Funktionen vor die des Pasteboards (`get_types`, `get_string`, `write` im privaten `struct wpe_pasteboard`, nur bei libwpe 1.16; sonst ändert sich nichts, cog schreibt eine Warnung ins Protokoll der Kachel) und sieht so, wann WebKit kopiert und wann es einfügt:
+- Kopieren: Was WebKit schreibt, wird sofort die Auswahl (nur Text, UTF-8, höchstens 4 MiB; Typen `text/plain;charset=utf-8`, `UTF8_STRING`, `text/plain`). Ohne Text oder darüber bietet cog eine Auswahl ohne Text an: Andere Kacheln fügen dann nichts ein statt eines älteren Textes, die Kachel selbst behält ihren.
+- Sway gibt die Auswahl nur dem Programm mit dem Tastatur-Fokus. cog liest ihren Text (nur gültiges UTF-8, höchstens 4 MiB) ohne zu blockieren und legt ihn ins Pasteboard; WebKit fügt ihn ein wie seinen eigenen. Liest WebKit, während der Text noch ankommt, wartet cog bis zu 250 ms. Seine eigene Auswahl erkennt cog an einer Marke (MIME-Typ mit Zufallszahl) und liest sie nicht. Schließt die Kachel, aus der der Text kam, behält die Kachel mit Fokus den übernommenen Text.
+- Einfügen: Text über ASCII hinaus gibt cog WebKit nicht zum Lesen als Latin-1, sondern lässt ihn mit dem Bearbeitungsbefehl `InsertText` einfügen (die Seite sieht das input-Ereignis „insertText“ statt „insertFromPaste“; das paste-Ereignis bleibt). HTML: Zeichen über ASCII als Zeichenreferenz (`&#252;`). Reiner ASCII-Text geht den gewohnten Weg.
+- Schreibt WebKit nur „text/plain“ (eigener Text einer Seite), ergänzt cog „text/plain;charset=utf-8“.
+- Strg+C (auch Strg+Einfg) und Strg+A außerhalb von Feldern: Ein kleines Skript in einer eigenen Welt (`WebKitUserScript`, Welt `onehumanity-os`, alle Frames, für die Seite unsichtbar) führt beim Tastendruck `execCommand("copy")` aus, bei Strg+A markiert es den ganzen `body`. Hat die Seite die Taste schon verarbeitet (`preventDefault`), tut es nichts.
+
+Seiten lesen die Zwischenablage weiter nur, wenn man einfügt: `navigator.clipboard` gibt es in WPE nicht, `execCommand("paste")` und Lesen beim Laden oder Klick lehnt WebKit für Seiten ab (geprüft). Schreiben dürfen Seiten wie in jedem Browser beim Kopieren und bei einem Klick (`execCommand("copy")`).
+
+**Grenzen:**
+- Zwischen Kacheln nur reiner Text. Formatierung (HTML) bleibt innerhalb einer Kachel.
+- `clipboardData.getData()` einer Seite ist beim Einfügen leer, wie vorher in WPE: WebKit fragt dann nach „text/plain“ und „text/html“ und liest sie als Latin-1. Seiten, die das Einfügen selbst übernehmen (manche Editoren für Code und Text), bekommen keinen Text.
+- Endet eine Seite mit einem bearbeitbaren Element (`contenteditable`), endet die Auswahl von Strg+A an dessen Grenze, und WebKit kopiert leeren Text.
+- Setzt eine Seite beim Kopieren mehrere Typen, bleibt im Pasteboard nur der zuletzt geschriebene (libwpe ersetzt bei jedem `write` alles).
+- Text mit vielen Zeilen über ASCII hinaus fügt `InsertText` langsamer ein als WebKits eigener Weg (siehe Messwerte).
+- Ist die Kachel zu, aus der der Text kam, bekommen neue Kacheln ihn nicht mehr (kein Dienst, der die Zwischenablage hält).
+- Ziehen und Ablegen aus anderen Programmen nimmt cog weiter nicht an.
+
+**Geprüft am 7.12.** in der eigenen Test-VM (`tests/vm/test_zwischenablage.py`, Probe-Seite `/zwa.html`, sechs Kacheln, Paket `0.18.5-1+onehumanity5`): Kopieren per Strg+C, per Knopf und per `setData`; A → B, B → A, in derselben Kachel; HTML mit Umlauten, € und CJK in derselben Kachel (fett bleibt fett); Strg+A und Strg+C auf der Seite; Quelle zu, Text bleibt; über 4 MiB fügt eine andere Kachel nichts ein; die Seite liest beim Laden und beim Klick nichts; keine Kachel stürzt ab. 26 von 26 Prüfungen. Messwerte (Strg+V bis zum Bericht der Seite, VM): 1 MB ASCII-Text von Kachel zu Kachel 2,7 s (WebKits eigener Weg); 2000 Zeilen mit Umlauten, € und CJK (52 896 Zeichen) 3,9 s (`InsertText`); 5 MiB ASCII in derselben Kachel 23,6 s.
