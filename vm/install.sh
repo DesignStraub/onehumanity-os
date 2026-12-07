@@ -220,6 +220,49 @@ for t in apt-daily apt-daily-upgrade; do
 done
 install -o root -g root -m 0755 "$SRC/systemd/apt/policy-rc.d" /usr/sbin/policy-rc.d
 
+# --- Webview: unser cog (PLAN.md 3k, K5) ------------------------------------
+# cog kommt nicht aus Debian, sondern als unser Paket (Debians Quelle plus cog/patches, gebaut mit cog/bauen.sh) mit
+# dem Programm: pakete/cog_<Version>_<Arch>.deb und pakete/paket.sha256 (= cog/paket.sha256 im Repo). Geprüft werden
+# Prüfsumme, Paketname, Version und Architektur; installiert wird nur, wenn eine andere Version da ist. Die
+# Abhängigkeiten (WPE WebKit usw.) holt apt aus trixie. Der Pin sperrt jedes cog aus Debian-Quellen (-1): apt ersetzt
+# unser cog nie, auch nicht durch ein neueres aus einem trixie-Update (dann bauen wir neu). Geht hier etwas schief,
+# läuft der Rest von install.sh trotzdem (Profil, Dienste), und install.sh endet mit Fehler.
+COG_FEHLER=""
+P="$SRC/pakete"
+COG=$(sed -n 's/^[0-9a-f]\{64\}  \(cog_[0-9A-Za-z.+~-]*_[a-z0-9]*\.deb\)$/\1/p' "$P/paket.sha256" 2>/dev/null || true)
+if [ -z "$COG" ] || [ "$(wc -l < "$P/paket.sha256")" != 1 ]; then
+  COG_FEHLER="pakete/paket.sha256 fehlt oder ist ungültig"
+elif ! (cd "$P" && sha256sum --check --strict --status paket.sha256); then
+  COG_FEHLER="Prüfsumme von $COG passt nicht"
+else
+  COG_VER=$(dpkg-deb -f "$P/$COG" Version || true)
+  COG_ARCH=$(dpkg-deb -f "$P/$COG" Architecture || true)
+  if [ "$(dpkg-deb -f "$P/$COG" Package || true)" != cog ] || [ "$COG" != "cog_${COG_VER}_${COG_ARCH}.deb" ]; then
+    COG_FEHLER="$COG: Name passt nicht zum Inhalt"
+  elif [ "$COG_ARCH" != "$(dpkg --print-architecture)" ]; then
+    COG_FEHLER="$COG passt nicht zu diesem Gerät ($(dpkg --print-architecture))"
+  fi
+fi
+if [ -z "$COG_FEHLER" ]; then
+  printf '%s\n' 'Explanation: One Humanity OS (vm/install.sh, PLAN.md 3k K5): nur unser cog, nie eines aus Debian' \
+    'Package: cog' 'Pin: release o=Debian' 'Pin-Priority: -1' > /etc/apt/preferences.d/onehumanity-os-cog
+  chmod 0644 /etc/apt/preferences.d/onehumanity-os-cog
+  if [ "$(dpkg-query -W -f '${db:Status-Abbrev}${Version}' cog 2>/dev/null || true)" != "ii $COG_VER" ]; then
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -q -o DPkg::Lock::Timeout=300 "$P/$COG" \
+      || COG_FEHLER="apt-get install $COG fehlgeschlagen"
+  fi
+fi
+# Bis K5 kam cog 0.18.5-1+b1 aus forky (Quelle und Pin von cloud-init). Ohne forky lädt apt dessen Paketliste nicht
+# mehr (in der VM 92 MB unter /var/lib/apt/lists); apt-get update räumt sie weg.
+FORKY_WEG=""
+for f in /etc/apt/sources.list.d/onehumanity-os-forky.sources /etc/apt/preferences.d/onehumanity-os-forky; do
+  if [ -z "$COG_FEHLER" ] && [ -e "$f" ]; then rm -f "$f"; FORKY_WEG=1; fi
+done
+if [ -n "$FORKY_WEG" ]; then
+  apt-get update -qq -o DPkg::Lock::Timeout=300 \
+    || echo "install.sh: apt-get update fehlgeschlagen; die alte forky-Liste räumt der apt-Timer später weg" >&2
+fi
+
 systemctl daemon-reload
 systemctl enable seatd.service onehumanity-os-starter.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
   onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
@@ -229,4 +272,5 @@ systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer
 # Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)
 systemctl start onehumanity-os-werbeblocker.service || echo "install.sh: Filterlisten noch nicht geladen, Timer versucht es erneut" >&2
+[ -z "$COG_FEHLER" ] || { echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }
 echo "Installiert (Profil $PROFIL)"

@@ -10,6 +10,8 @@
 #   cog/bauen.sh quelle              Quelle frisch holen, prüfen, entpacken
 #   cog/bauen.sh bauen [ohne-patch]  Bauabhängigkeiten, Patches, Version, dpkg-buildpackage
 #   cog/bauen.sh holen               gebaute Pakete nach build/cog/
+#   cog/bauen.sh summe               Prüfsumme des gebauten Pakets nach cog/paket.sha256: genau dieses Paket
+#                                    kommt dann aufs Gerät (vm/pakete.sh, vm/install.sh; PLAN.md 3k K5)
 #   cog/bauen.sh aus                 Bau-VM anhalten
 #   cog/bauen.sh weg                 Bau-VM anhalten und löschen (Image und Schlüssel der Dev-VM bleiben)
 # Aufruf aus einem Checkout oder Worktree; die VM-Dateien liegen immer in build/ des Haupt-Checkouts.
@@ -89,12 +91,20 @@ holen() {
   ls -la "$ZIEL"
 }
 
+summe() {
+  local name="cog_${VERSION}_arm64.deb"
+  [ -f "$ZIEL/$name" ] || { echo "$ZIEL/$name fehlt (bauen, holen)" >&2; exit 1; }
+  (cd "$ZIEL" && shasum -a 256 "$name") > "$HIER/paket.sha256"
+  cat "$HIER/paket.sha256"
+}
+
 case "${1:-}" in
   vm) vm ;;
   quelle) quelle ;;
   bauen) bauen "${2:-}" ;;
   holen) holen ;;
+  summe) summe ;;
   aus) ./vm/qemu-down.sh ;;
   weg) ./vm/qemu-down.sh; rm -rf "$OUT" ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,17p' "$HIER/bauen.sh"; exit 2 ;;
 esac
