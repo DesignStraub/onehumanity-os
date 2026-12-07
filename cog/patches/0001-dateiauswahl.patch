@@ -1,0 +1,398 @@
+Description: Dateiauswahl über einen steuernden Prozess (One Humanity OS)
+ Mit --file-chooser-fd=FD und --file-chooser-dir=PATH wählt eine Seite Dateien nicht selbst aus.
+ Jede Anfrage geht als Zeile über den geerbten Socket FD an den Daemon von One Humanity OS
+ ("choose <kennung> <mehrfach> <typen>"); er antwortet mit "select <kennung> <pfade>" oder
+ "cancel <kennung>". cog nimmt nur kanonische Pfade regulärer Dateien unter PATH an (keine
+ Symlinks, kein ".."), alles andere bricht die Anfrage ab. PATH ist in der Sandbox des
+ Web-Prozesses nur lesend eingebunden. Geerbte Deskriptoren ab 3 bekommen gleich beim Start
+ close-on-exec (der Netzwerk-Prozess startet schon vor dem Lesen der Optionen), damit kein
+ WebKit-Prozess den Kanal erbt. Ohne die Optionen verhält sich cog sonst wie vorher.
+ Plan und Tests: PLAN.md 3k (K2, K3), tests/vm/probe_dateiauswahl.py.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-06
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -6,11 +6,18 @@
+  * Distributed under terms of the MIT license.
+  */
+ 
++#define _POSIX_C_SOURCE 200809L /* realpath(), S_ISSOCK() for the file chooser channel */
++
+ #include "cog-launcher.h"
++#include <errno.h>
++#include <fcntl.h>
+ #include <glib-unix.h>
+ #include <math.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+ #define HAVE_WEBKIT_NETWORK_PROXY_API WEBKIT_CHECK_VERSION(2, 32, 0)
+ 
+@@ -61,6 +68,8 @@
+     char    *proxy;
+     gchar  **ignore_hosts;
+ #endif /* HAVE_WEBKIT_NETWORK_PROXY_API */
++    int   file_chooser_fd;
++    char *file_chooser_dir;
+ } s_options = {
+     .scale_factor = 1.0,
+     .device_scale_factor = 1.0,
+@@ -176,12 +185,290 @@
+     return TRUE;
+ }
+ 
++/*
++ * File chooser through a controlling process (One Humanity OS).
++ *
++ * With --file-chooser-fd=FD and --file-chooser-dir=PATH, pages do not choose files by themselves.
++ * Every request of a page goes as one line over the inherited socket FD:
++ *
++ *     choose <id> <multiple: 0|1> <MIME types separated by commas, or "-">
++ *
++ * The controlling process answers with one line:
++ *
++ *     select <id> <path>[<TAB><path>...]
++ *     cancel <id>
++ *
++ * Only canonical paths of regular files below PATH are accepted (no symbolic links, no ".." parts);
++ * anything else cancels the request. PATH is shared read-only with the web process sandbox. When
++ * the socket is closed, all open requests are cancelled, and so are all later ones.
++ */
++#define FILE_CHOOSER_MAX_LINE    65536
++#define FILE_CHOOSER_MAX_PENDING 16
++#define FILE_CHOOSER_MAX_TYPES   32
++
++static struct {
++    int         fd;      /* -1: no channel (options not given, or closed) */
++    char       *dir;     /* canonical, without trailing slash; NULL: options not given */
++    guint       watch;
++    guint       next_id;
++    GString    *buffer;
++    GHashTable *pending; /* id -> WebKitFileChooserRequest (owned reference) */
++} s_file_chooser = {
++    .fd = -1,
++};
++
++static gboolean
++file_chooser_check_options(GError **error)
++{
++    struct stat st;
++
++    if (s_options.file_chooser_fd < 3 || !s_options.file_chooser_dir) {
++        g_set_error_literal(error,
++                            G_OPTION_ERROR,
++                            G_OPTION_ERROR_BAD_VALUE,
++                            "--file-chooser-fd (3 or higher) and --file-chooser-dir must be used together");
++        return FALSE;
++    }
++
++    if (fstat(s_options.file_chooser_fd, &st) != 0 || !S_ISSOCK(st.st_mode)) {
++        g_set_error(error,
++                    G_OPTION_ERROR,
++                    G_OPTION_ERROR_BAD_VALUE,
++                    "--file-chooser-fd=%d is not an open socket",
++                    s_options.file_chooser_fd);
++        return FALSE;
++    }
++
++    char *dir = realpath(s_options.file_chooser_dir, NULL);
++    if (!dir || strcmp(dir, "/") == 0 || stat(dir, &st) != 0 || !S_ISDIR(st.st_mode)) {
++        free(dir);
++        g_set_error(error,
++                    G_OPTION_ERROR,
++                    G_OPTION_ERROR_BAD_VALUE,
++                    "--file-chooser-dir=%s is not a directory",
++                    s_options.file_chooser_dir);
++        return FALSE;
++    }
++
++    /* The channel is not for the web processes. */
++    int flags = fcntl(s_options.file_chooser_fd, F_GETFD);
++    if (flags < 0 || fcntl(s_options.file_chooser_fd, F_SETFD, flags | FD_CLOEXEC) < 0) {
++        int saved_errno = errno;
++        free(dir);
++        g_set_error(error,
++                    G_FILE_ERROR,
++                    g_file_error_from_errno(saved_errno),
++                    "--file-chooser-fd: %s",
++                    g_strerror(saved_errno));
++        return FALSE;
++    }
++    if (!g_unix_set_fd_nonblocking(s_options.file_chooser_fd, TRUE, error)) {
++        free(dir);
++        return FALSE;
++    }
++
++    s_file_chooser.fd = s_options.file_chooser_fd;
++    s_file_chooser.dir = g_strdup(dir);
++    free(dir);
++    g_clear_pointer(&s_options.file_chooser_dir, g_free);
++    return TRUE;
++}
++
+ static void
++file_chooser_close(void)
++{
++    if (s_file_chooser.fd < 0)
++        return;
++
++    g_clear_handle_id(&s_file_chooser.watch, g_source_remove);
++    close(s_file_chooser.fd);
++    s_file_chooser.fd = -1;
++
++    GHashTableIter iter;
++    gpointer       request;
++    g_hash_table_iter_init(&iter, s_file_chooser.pending);
++    while (g_hash_table_iter_next(&iter, NULL, &request)) {
++        webkit_file_chooser_request_cancel(request);
++        g_hash_table_iter_remove(&iter);
++    }
++}
++
++static gboolean
++file_chooser_send(const char *line, gsize length)
++{
++    while (length > 0) {
++        ssize_t n = send(s_file_chooser.fd, line, length, MSG_NOSIGNAL);
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n <= 0)
++            return FALSE;
++        line += n;
++        length -= n;
++    }
++    return TRUE;
++}
++
++/* MIME types come from the page: only token characters, so they cannot break the line format. */
++static gboolean
++file_chooser_mime_type_ok(const char *type)
++{
++    gsize length = strlen(type);
++    if (length == 0 || length > 127)
++        return FALSE;
++    for (const char *p = type; *p; p++) {
++        if (!g_ascii_isalnum(*p) && !strchr("!#$&^_.+-/*", *p))
++            return FALSE;
++    }
++    return TRUE;
++}
++
++static gboolean
++on_run_file_chooser(G_GNUC_UNUSED WebKitWebView *web_view, WebKitFileChooserRequest *request, G_GNUC_UNUSED void *data)
++{
++    if (s_file_chooser.fd < 0 || g_hash_table_size(s_file_chooser.pending) >= FILE_CHOOSER_MAX_PENDING) {
++        webkit_file_chooser_request_cancel(request);
++        return TRUE;
++    }
++
++    if (++s_file_chooser.next_id == 0)
++        s_file_chooser.next_id = 1;
++    guint id = s_file_chooser.next_id;
++
++    g_autoptr(GString) line = g_string_new(NULL);
++    g_string_append_printf(line, "choose %u %d ", id, webkit_file_chooser_request_get_select_multiple(request) ? 1 : 0);
++
++    const char *const *types = webkit_file_chooser_request_get_mime_types(request);
++    unsigned           count = 0;
++    for (unsigned i = 0; types && types[i] && count < FILE_CHOOSER_MAX_TYPES; i++) {
++        if (!file_chooser_mime_type_ok(types[i]))
++            continue;
++        if (count++)
++            g_string_append_c(line, ',');
++        g_string_append(line, types[i]);
++    }
++    if (!count)
++        g_string_append_c(line, '-');
++    g_string_append_c(line, '\n');
++
++    if (!file_chooser_send(line->str, line->len)) {
++        g_warning("File chooser: cannot write to the channel, closing it");
++        file_chooser_close();
++        webkit_file_chooser_request_cancel(request);
++        return TRUE;
++    }
++
++    g_hash_table_insert(s_file_chooser.pending, GUINT_TO_POINTER(id), g_object_ref(request));
++    return TRUE;
++}
++
++static gboolean
++file_chooser_path_ok(const char *path)
++{
++    gsize length = strlen(s_file_chooser.dir);
++    if (strncmp(path, s_file_chooser.dir, length) != 0 || path[length] != '/' || path[length + 1] == '\0')
++        return FALSE;
++    for (const char *p = path; *p; p++) {
++        if ((unsigned char) *p < 0x20 || *p == 0x7f)
++            return FALSE;
++    }
++
++    /* Canonical: no symbolic link anywhere, no "." or ".." parts, no double or trailing slash. */
++    char    *real = realpath(path, NULL);
++    gboolean canonical = real && strcmp(real, path) == 0;
++    free(real);
++
++    struct stat st;
++    return canonical && stat(path, &st) == 0 && S_ISREG(st.st_mode);
++}
++
++static void
++file_chooser_answer(const char *line)
++{
++    gboolean select = g_str_has_prefix(line, "select ");
++    if (!select && !g_str_has_prefix(line, "cancel ")) {
++        g_warning("File chooser: unknown answer on the channel");
++        return;
++    }
++
++    const char *number = line + strlen("select ");
++    char       *end = NULL;
++    guint64     id = g_ascii_strtoull(number, &end, 10);
++    if (!g_ascii_isdigit(*number) || id == 0 || id > G_MAXUINT || *end != (select ? ' ' : '\0')) {
++        g_warning("File chooser: invalid answer on the channel");
++        return;
++    }
++
++    gpointer value = NULL;
++    if (!g_hash_table_steal_extended(s_file_chooser.pending, GUINT_TO_POINTER((guint) id), NULL, &value)) {
++        g_warning("File chooser: answer for unknown request %" G_GUINT64_FORMAT, id);
++        return;
++    }
++    WebKitFileChooserRequest *request = value;
++
++    if (select) {
++        g_auto(GStrv) paths = g_strsplit(end + 1, "\t", -1);
++        guint         count = g_strv_length(paths);
++        gboolean      ok = count > 0 && (count == 1 || webkit_file_chooser_request_get_select_multiple(request));
++        for (guint i = 0; ok && i < count; i++)
++            ok = file_chooser_path_ok(paths[i]);
++
++        if (ok) {
++            webkit_file_chooser_request_select_files(request, (const char *const *) paths);
++        } else {
++            g_warning("File chooser: rejected the answer for request %u", (guint) id);
++            webkit_file_chooser_request_cancel(request);
++        }
++    } else {
++        webkit_file_chooser_request_cancel(request);
++    }
++
++    g_object_unref(request);
++}
++
++static gboolean
++on_file_chooser_channel(int fd, G_GNUC_UNUSED GIOCondition condition, G_GNUC_UNUSED void *data)
++{
++    char    chunk[4096];
++    ssize_t n = read(fd, chunk, sizeof chunk);
++
++    if (n < 0 && (errno == EINTR || errno == EAGAIN))
++        return G_SOURCE_CONTINUE;
++
++    if (n > 0) {
++        g_string_append_len(s_file_chooser.buffer, chunk, n);
++
++        char *newline;
++        while ((newline = memchr(s_file_chooser.buffer->str, '\n', s_file_chooser.buffer->len))) {
++            gsize            length = newline - s_file_chooser.buffer->str;
++            g_autofree char *line = g_strndup(s_file_chooser.buffer->str, length);
++            g_string_erase(s_file_chooser.buffer, 0, length + 1);
++
++            if (strlen(line) == length)
++                file_chooser_answer(line);
++            else
++                g_warning("File chooser: invalid answer on the channel");
++        }
++
++        if (s_file_chooser.buffer->len <= FILE_CHOOSER_MAX_LINE)
++            return G_SOURCE_CONTINUE;
++        g_warning("File chooser: answer too long");
++    }
++
++    /* End of file, error, or too long: no more file choosing in this process. */
++    g_message("File chooser: channel closed");
++    s_file_chooser.watch = 0;
++    file_chooser_close();
++    return G_SOURCE_REMOVE;
++}
++
++static void
+ on_notify_web_view(CogShell *shell, GParamSpec *arg G_GNUC_UNUSED, CogLauncher *launcher)
+ {
+     WebKitWebView *web_view = cog_shell_get_web_view(shell);
+ 
+     g_signal_connect(web_view, "permission-request", G_CALLBACK(on_permission_request), launcher);
++    if (s_file_chooser.dir)
++        g_signal_connect(web_view, "run-file-chooser", G_CALLBACK(on_run_file_chooser), NULL);
+ }
+ 
+ static void
+@@ -398,6 +685,15 @@
+     webkit_web_context_set_sandbox_enabled(cog_shell_get_web_context(self->shell), s_options.enable_sandbox);
+ #endif
+     g_clear_pointer(&s_options.web_extensions_dir, g_free);
++
++    if (s_file_chooser.dir) {
++        /* Before the first web process is spawned (by cog_shell_startup() below). */
++        webkit_web_context_add_path_to_sandbox(cog_shell_get_web_context(self->shell), s_file_chooser.dir, TRUE);
++        s_file_chooser.buffer = g_string_new(NULL);
++        s_file_chooser.pending = g_hash_table_new_full(g_direct_hash, g_direct_equal, NULL, g_object_unref);
++        s_file_chooser.watch =
++            g_unix_fd_add(s_file_chooser.fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_file_chooser_channel, NULL);
++    }
+ 
+     g_object_set(self->shell, "device-scale-factor", s_options.device_scale_factor, NULL);
+ 
+@@ -447,6 +743,7 @@
+ static void
+ cog_launcher_shutdown(GApplication *application)
+ {
++    file_chooser_close();
+     cog_shell_shutdown(cog_launcher_get_shell(COG_LAUNCHER(application)));
+ 
+     G_APPLICATION_CLASS(cog_launcher_parent_class)->shutdown(application);
+@@ -1217,6 +1514,10 @@
+     {"ignore-host", 0, 0, G_OPTION_ARG_STRING_ARRAY, &s_options.ignore_hosts, "Set proxy ignore hosts", "HOSTS"},
+ #endif /* HAVE_WEBKIT_NETWORK_PROXY_API */
+     {"gamepad", '\0', 0, G_OPTION_ARG_CALLBACK, option_entry_parse_gamepad, "Set gamepad implementation", NULL},
++    {"file-chooser-fd", '\0', 0, G_OPTION_ARG_INT, &s_options.file_chooser_fd,
++     "Socket for file chooser requests and answers (needs --file-chooser-dir)", "FD"},
++    {"file-chooser-dir", '\0', 0, G_OPTION_ARG_FILENAME, &s_options.file_chooser_dir,
++     "Only files below this directory can be chosen; shared read-only with the web process sandbox", "PATH"},
+     {G_OPTION_REMAINING, '\0', 0, G_OPTION_ARG_FILENAME_ARRAY, &s_options.arguments, "", "[URL]"},
+     {NULL}};
+ 
+@@ -1227,6 +1528,12 @@
+ 
+     CogLauncher *launcher = COG_LAUNCHER(object);
+ 
++    /*
++     * Inherited descriptors (like the file chooser socket) are for Cog itself, never for the WebKit processes.
++     * The options are parsed only later, but the network session below may already start the network process.
++     */
++    g_fdwalk_set_cloexec(3);
++
+ #if COG_USE_WPE2
+     if (!launcher->automated)
+         launcher->network_session = webkit_network_session_new(NULL, NULL);
+@@ -1471,6 +1778,14 @@
+     }
+ #endif /* HAVE_WEBKIT_NETWORK_PROXY_API */
+ 
++    if (s_options.file_chooser_fd || s_options.file_chooser_dir) {
++        g_autoptr(GError) chooser_error = NULL;
++        if (!file_chooser_check_options(&chooser_error)) {
++            g_printerr("%s: %s\n", g_get_prgname(), chooser_error->message);
++            return EXIT_FAILURE;
++        }
++    }
++
+     return -1; /* Continue startup. */
+ }
+ 

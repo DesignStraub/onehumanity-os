@@ -98,3 +98,69 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 - Adressänderungen ohne Ladevorgang (`history.pushState`, nur der `#`-Teil) meldet cog nicht: Es schreibt nur „Loading…“/„Loaded successfully.“ beim Laden auf stderr. Geprüft am 5.12. in der VM: CryptPad (`/doc/` → Dokument angelegt) und Excalidraw – der Daemon kennt 30 s lang nur die Start-Adresse, im Log steht nichts anderes. Folge für Favoriten: siehe `docs/apps.md`.
 - Zerrissene Meldungen (gefunden am 5.12.): cog schreibt seine GLib-Meldungen über glibc in Stücken zu höchstens 128 Byte (in der VM gemessen: `fprintf` auf das ungepufferte stderr, glibc 2.41). Die übrigen WebKit-Prozesse der Kachel schreiben in dieselbe Pipe. Kommt einer zwischen zwei Stücke, zerreißt die Zeile, und der Daemon wertet sie nicht aus. Eine „Loading…“-Zeile ist ab etwa 80 Zeichen Adresse länger als 128 Byte. **Folge:** Selten verpasst der Daemon eine Navigation, und die Leiste zeigt weiter die alte Domain (siehe `docs/security.md`, Punkt 28). Die Erkennung „Inhaltsfilter nicht übersetzt“ ist nicht betroffen: Ihre Marke steht immer im ersten Stück. Möglicher Fix (offen): stderr von cog zeilengepuffert starten (`stdbuf -eL`, also `LD_PRELOAD` von `libstdbuf.so` aus coreutils); dann schreibt cog jede Zeile in einem Stück.
 - Anti-Phishing: Da das „Popup“ die Kachel selbst ist, zeigt die Leiste im Suchknopf die Domain der aktiven Kachel (aus der von cog gemeldeten, vom Daemon geprüften URL, nicht aus dem Seiteninhalt; IDN als Punycode `xn--…`; `http` in Warnfarbe mit Vorsatz „http ·“). Eine eigene Anzeige im Popup-Rahmen entfällt.
+
+## Dateiauswahl im eigenen cog (PLAN 3k, K1–K3, 6.12.2026)
+
+Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an den Daemon weiter. Ohne die neuen Optionen verhält sich cog wie vorher (das Feld bekommt `click` und sofort `cancel`, siehe oben); neu ist nur, dass geerbte Deskriptoren nie an die WebKit-Prozesse gehen.
+
+**Paket:** `cog 0.18.5-1+onehumanity4`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`, `0002-bildpuffer-memfd.patch`, `0003-startgroesse.patch` und `0004-zeiger.patch` (siehe unten, „Bildpuffer per memfd“, „Startgröße“ und „Zeiger“). Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1). Im System ist das Paket noch nicht (K5).
+
+**Optionen (vom Daemon gesetzt, K4):**
+- `--file-chooser-fd=FD`: ein geerbter Socket (Socket-Paar des Daemons). Kein WebKit-Prozess darf ihn erben. WPE startet den Netzwerk-Prozess aber schon, bevor cog seine Optionen liest (in der VM gesehen: Er erbte den Kanal). Deshalb setzt cog gleich beim Start close-on-exec für alle geerbten Deskriptoren ab 3 (`g_fdwalk_set_cloexec`).
+- `--file-chooser-dir=PATH`: der Upload-Ordner der Kachel. cog gibt ihn vor dem ersten Web-Prozess mit `webkit_web_context_add_path_to_sandbox` nur lesend für die Sandbox frei.
+- Nur beide zusammen; sonst, oder wenn FD kein offener Socket bzw. PATH kein Ordner ist, bricht cog mit Meldung ab.
+
+**Kanal (je eine Zeile, UTF-8, Ende `\n`):**
+
+| Richtung | Zeile |
+|---|---|
+| cog → Daemon | `choose <kennung> <mehrfach: 0/1> <MIME-Typen, mit Komma getrennt, oder ->` |
+| Daemon → cog | `select <kennung> <pfad>[<TAB><pfad>…]` oder `cancel <kennung>` |
+
+- Die MIME-Typen kommen aus dem `accept`-Attribut der Seite. cog gibt nur Typen aus Token-Zeichen weiter (höchstens 32, je höchstens 127 Zeichen); Dateiendungen wie `.txt` reicht WebKit nicht durch.
+- cog nimmt nur kanonische Pfade regulärer Dateien unter PATH an: kein Symlink im Pfad, kein `.`/`..`, keine Steuerzeichen, bei Einzelauswahl genau ein Pfad. Alles andere bricht die Anfrage ab (die Seite bekommt keine Datei). Unbekannte Kennungen und unsinnige Zeilen ignoriert cog mit Warnung, Zeilen über 64 KiB schließen den Kanal.
+- Höchstens 16 offene Anfragen. Ist der Kanal zu, bricht cog alle offenen und jede neue Anfrage ab und läuft weiter.
+- **Warum ein eigener Kanal statt einer Zeile auf stderr** (Abweichung vom Plantext K2): Auf cogs stderr schreiben auch die WebKit-Prozesse der Kachel, darunter der Web-Prozess mit der fremden Seite. Er könnte dort Anfragen vortäuschen, und lange Zeilen zerreißen (siehe oben, „Zerrissene Meldungen“). Den Socket hat nur cog.
+
+**Geprüft am 6.12. in der Dev-VM** (`tests/vm/probe_dateiauswahl.py`, eigene Sway-Instanz, cog wie eine Kachel, 40 von 40):
+- Die Upload-Seite (Formular und FileReader) bekommt die Kopie aus dem Upload-Ordner, liest sie und schickt sie als Formular. Der Server erhält Name und Inhalt. Mehrfachauswahl mit `accept`: Die Anfrage nennt `1` und `image/png,text/plain`, beide Dateien kommen an.
+- Abgelehnt, die Seite bekommt einen Abbruch und keine Datei: Pfad außerhalb (`/etc/hostname`), Symlink im Upload-Ordner nach außen, zwei Pfade bei Einzelauswahl. Ebenso `cancel`. Unsinnige Zeilen und unbekannte Kennungen stören nicht; die nächste Anfrage hat eine neue Kennung.
+- Kanal zu: Die offene Anfrage endet mit Abbruch, jede neue bricht cog sofort ab, cog läuft weiter.
+- Falsche Optionen (nur eine der beiden, FD 2, FD kein Socket, Ordner fehlt): cog bricht mit Meldung ab.
+- Kanal: nur cog hat ihn offen, kein WPE-Prozess (`WPEWebProcess`, `WPENetworkProcess`).
+- Sandbox des Web-Prozesses: Der Upload-Ordner ist nur lesend eingehängt, die Kopie ist sichtbar. Vom Profil der Kachel sind sonst nur WebKits eigene Freigaben eingehängt, die es auch ohne den Patch gibt: der Cache-Ordner (`XDG_CACHE_HOME`, les- und schreibbar, darin `gstreamer-1.0`, Mesa-Shader-Cache und `wpe`) und `data/wpe/mediakeys/v1`. Nicht sichtbar: `config`, `run`, `tmp` des Profils, `/home/one`, die Sway-Konfiguration. Der Netzwerk-Prozess läuft ohne eigene Sandbox und liest die Kopie für das Formular selbst.
+- Ohne die neuen Optionen, mit dem eigenen Paket: Klicks (`test_klick`) 7 von 7, M4 78 von 78.
+
+## Bildpuffer per memfd (Patch 0002, 6.12.2026)
+
+**Befund:** Neue Kacheln beendeten sich nach etwa zwei Sekunden selbst („Kachel beendet (Code -7)“, SIGBUS), in der Anzeige-VM bei 3840 × 2160 und 125 %. cog legt seine Bildpuffer mit `os_create_anonymous_file()` an (`platform/wayland/os-compatibility.c`, aus Weston). Die Funktion nimmt `memfd_create`, `posix_fallocate` und `mkostemp` nur, wenn `HAVE_MEMFD_CREATE`, `HAVE_POSIX_FALLOCATE` und `HAVE_MKOSTEMP` gesetzt sind. cogs meson setzt sie nie. Die Puffer werden deshalb Dateien `cog-shared-XXXXXX` in `XDG_RUNTIME_DIR` (bei uns das Profil der Kachel unter `/run/onehumanity-os`), gleich nach dem Anlegen gelöscht und ohne `posix_fallocate` nur dünn belegt. `du` sieht sie nicht, `df` schon; Sway hält sie offen, weil es die Puffer einblendet. Ist `/run` voll (Debian: 10 % des RAM), trifft der nächste Schreibzugriff auf eine fehlende Seite, und cog stirbt mit SIGBUS. Bei 125 % zeichnet cog doppelt so groß (6144 × 3456 Pixel bei 4K, drei Puffer, rund 250 MB je Kachel im Vollbild).
+
+**Patch:** `platform/wayland/meson.build` prüft die drei Funktionen mit `has_function` und setzt die Makros. cog nimmt dann `memfd_create`: Die Puffer liegen anonym im RAM statt in `/run`, und `posix_fallocate` belegt sie beim Anlegen ganz statt erst beim ersten Schreiben. Sonst ändert sich nichts.
+
+**Geprüft am 6.12.** in einer eigenen Test-VM (3840 × 2160, 125 %, 4 GB, `/run` 391 MB = 10 %): Mit Debians `0.18.5-1+b1` war `/run` nach drei Kacheln zu 83 % voll; beim Öffnen der 4. starben zwei Kacheln mit SIGBUS. Mit `0.18.5-1+onehumanity2` blieben bei fünf Kacheln 9 bis 14 MB in `/run` belegt, ohne SIGBUS. Danach ging der VM der Arbeitsspeicher aus, und der Kernel beendete Sway; das behebt die OOM-Priorität der Web-Kacheln (Branch `fehler-anzeige`, `docs/security.md`). Im System ist das Paket noch nicht (K5); bis dahin setzt `vm/install.sh` `/run` auf 50 % des RAM (Branch `fehler-anzeige`, `docs/security.md`).
+
+## Startgröße (Patch 0003, 7.12.2026)
+
+**Befund:** cog legt Fenster und WebKit-Ansicht mit 1024 × 768 an (`DEFAULT_WIDTH/HEIGHT` in `cog-platform-wl.c`) und übernimmt die Größe des Feldes erst mit dem ersten `configure` von Sway. Bis WebKit in der neuen Größe zeichnet, zeigt Sway das erste Bild mittig im Feld und schneidet es ab. Bei einer Seite, die noch lädt, ist das ein weißer Kasten von 1024 px Breite mit schwarzen Rändern, bis die Seite in voller Größe zeichnet; im Internet oft eine Sekunde oder länger. Außerdem wartet Sway beim Zeigen in neuer Größe bis zu 200 ms auf das neue Bild und zeigt so lange auch die Leiste unverändert. `COG_PLATFORM_WL_VIEW_WIDTH/HEIGHT` helfen nicht: cog liest sie erst beim ersten `configure`, also nach dem Anlegen der WebKit-Ansicht (Versuch vom 6.12.: ein ungemalter Streifen rechts von 1024 px).
+
+**Patch:** Mit `ONEHUMANITY_COG_START_WIDTH` und `ONEHUMANITY_COG_START_HEIGHT` (logische Pixel, 1 bis 16384) legt cog Fenster und WebKit-Ansicht gleich in dieser Größe an; ein `configure` mit 0 behält sie. Ungültige oder fehlende Werte ändern nichts; `COG_PLATFORM_WL_VIEW_*` gelten weiter wie bisher. Der Daemon setzt die Variablen für jede Kachel auf die Größe ihres Feldes (Branch `fehler-anzeige`, `core._startgroesse`). Debians cog kennt sie nicht und ignoriert sie.
+
+**Geprüft am 7.12.** in der eigenen Test-VM (1280 × 800, Seite mit 3 s Ladezeit): Mit Debians `0.18.5-1+b1` hat das Fenster beim ersten Zeigen 1024 × 768 im Feld 1256 × 724, beim Laden ist nur die Mitte weiß, links und rechts schwarz. Mit `0.18.5-1+onehumanity3` hat es gleich 1256 × 724 (in Hälften 622 × 724), das ganze Feld ist beim Laden weiß, nach dem Laden ganz gezeichnet (kein Streifen). VM-Tests mit diesem cog grün: neue_fenster, fenster, m4, ansicht, klick. Im System ist das Paket noch nicht (K5).
+
+## Zeiger: Verlassen und gedrückte Taste (Patch 0004, 7.12.2026)
+
+**Befund 1:** cog gibt das Verlassen der Fläche nicht an WebKit weiter (`pointer_on_leave` setzt nur die Fläche zurück). `:hover`, `mouseover` und Tooltips bleiben auf dem Element unter der letzten Position, bis der Zeiger zurückkommt; die Leiste beendet Hover deshalb selbst nach einem Klick oder 4 s Ruhe (Branch `fehler-anzeige`, `shell.js`).
+
+**Befund 2:** `button_modifier` vergleicht die schon umgerechnete Tastennummer (`pointer_on_button` macht aus `BTN_LEFT` eine 1) mit `BTN_LEFT`. Das passt nie: `MouseEvent.buttons` und `PointerEvent.buttons` sind in jeder Seite immer 0, auch beim Drücken und Ziehen. Seiten, die beim Ziehen `buttons` prüfen (Malen, Regler, Karten, Ziehen in Listen), brechen ab oder reagieren gar nicht. Die Dateien-Kachel prüft `buttons` deshalb nicht.
+
+**Patch:** Beim Verlassen schickt cog wie WebKitGTK bei Crossing-Events eine Bewegung knapp außerhalb der Ansicht, am Rand, der der letzten Position am nächsten liegt (nur für die Ansicht, nicht für Popups). `button_modifier` vergleicht mit den umgerechneten Nummern (1 links, 2 rechts, 3 Mitte).
+
+**Geprüft (7.12., Test-VM, headless 1280×800, virtueller Zeiger):** Paket `0.18.5-1+onehumanity4` baut ohne Warnungen. Eine Probe-Seite meldet, was WebKit bekommt; der Zeiger fährt mit *einem* Gerät von der Kachel auf die Leiste (endet ein Gerät, meldet Sway ebenfalls „leave“, das verfälscht sonst das Ergebnis):
+
+| | Debians cog `0.18.5-1+b1` | unser cog `+onehumanity4` |
+|---|---|---|
+| `buttons` bei `pointerdown` | 0 | 1 |
+| `buttons` bei `pointermove`/`mousemove` während des Ziehens | 0 | 1 |
+| Zeiger wechselt von der Kachel auf die Leiste | kein Ereignis, `:hover` bleibt | sofort `mouseout`, `pointerleave`, `mouseleave` am Dokument; `:hover` nach 60 ms weg |
+
+Mit unserem cog bestanden außerdem die VM-Tests `tipps`, `dateien_ziehen`, `ziehen`, `klick`, `g1`, `neue_fenster` und `fenster` (132 Prüfungen). Die Leiste nutzt das Verlassen, wenn es kommt (`mouseleave` am Dokument beendet Hover und Tipp sofort, Branch `fehler-anzeige`); mit Debians cog kommt das Ereignis nie, dort bleibt die Ruhezeit von 4 s. `test_tipps` prüft beides je nach installiertem cog.

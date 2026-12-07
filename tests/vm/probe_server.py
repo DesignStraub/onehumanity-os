@@ -17,9 +17,15 @@
                     Zahl der Bilder und einen 250-ms-Zähler
 /skala.html         Skalierung: Text, 1-px-Linien, 200 x 100 CSS-px; meldet jede Sekunde devicePixelRatio und Größe
 /verweis.pdf        Ansicht: PDF, deren ganze Seite ein Link auf /ansicht-link-test-web ist (Gegenprobe)
+/upload.html        Datei-Upload (PLAN 3k): Dateifeld mit Fokus; meldet „geladen“, die gewählte Datei (FileReader:
+                    Name, Größe, Anfang des Inhalts; Zahl und Namen aller Dateien) oder Abbruch und schickt sie dann
+                    als Formular an POST /upload (der Server meldet Name und Inhalt, die dort ankommen);
+                    ?mehrfach: Mehrfachauswahl mit accept="image/png,text/plain,.txt"
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
+import email
+import email.policy
 import json
 import sys
 import time
@@ -269,6 +275,39 @@ def pdf(text, link=None):
         out += b"%010d 00000 n \n" % s
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objekte) + 1, xref)
     return bytes(out)
+UPLOAD_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/upload.js" defer></script></head>
+<body style="margin:0;background:#fff;color:#111;font:24px sans-serif"><div style="padding:24px">
+<h1 style="margin:0 0 16px">Upload</h1>
+<form id="f" method="post" action="/upload" enctype="multipart/form-data">
+<input id="datei" name="datei" type="file" autofocus style="font:24px sans-serif">
+<button type="submit" style="font:24px sans-serif">Senden</button></form>
+<p id="stand">bereit</p></div></body></html>"""
+UPLOAD_JS = """const feld = document.getElementById("datei");
+const stand = document.getElementById("stand");
+const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "upload"}, d)));
+if (new URLSearchParams(location.search).has("mehrfach")) {
+  feld.multiple = true;
+  feld.accept = "image/png,text/plain,.txt";
+}
+feld.addEventListener("change", () => {
+  const f = feld.files[0];
+  const namen = Array.from(feld.files, (x) => x.name).join(",");
+  if (!f) { stand.textContent = "leer"; melden({ereignis: "leer"}); return; }
+  const r = new FileReader();
+  r.onload = () => {
+    stand.textContent = "gelesen: " + f.name;
+    melden({ereignis: "gelesen", name: f.name, groesse: String(f.size), inhalt: String(r.result).slice(0, 200),
+            anzahl: String(feld.files.length), namen: namen})
+      .then(() => document.getElementById("f").submit());
+  };
+  r.onerror = () => { stand.textContent = "Lesefehler"; melden({ereignis: "lesefehler", name: f.name, fehler: String(r.error)}); };
+  r.readAsText(f);
+});
+feld.addEventListener("cancel", () => { stand.textContent = "abgebrochen"; melden({ereignis: "abbruch"}); });
+feld.focus();
+melden({ereignis: "geladen", fokus: String(document.activeElement === feld)});
+"""
+MAX_POST = 1 << 20
 
 
 class H(BaseHTTPRequestHandler):
@@ -342,6 +381,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, SKALA_HTML, "text/html")
         elif u.path == "/skala.js":
             self._send(200, SKALA_JS, "text/javascript")
+        elif u.path == "/upload.html":
+            self._send(200, UPLOAD_HTML, "text/html")
+        elif u.path == "/upload.js":
+            self._send(200, UPLOAD_JS, "text/javascript")
         elif u.path == "/last.html":
             self._send(200, LAST_HTML, "text/html")
         elif u.path == "/last.js":
@@ -369,6 +412,24 @@ class H(BaseHTTPRequestHandler):
             self._send(200, json.dumps(REPORTS), "application/json")
         else:
             self._send(404, "nicht gefunden", "text/plain")
+
+    def do_POST(self):
+        """POST /upload (multipart/form-data): Name und Anfang des Inhalts jeder Datei als Bericht."""
+        u = urlsplit(self.path)
+        HITS.append("POST " + u.path)
+        laenge = int(self.headers.get("Content-Length") or 0)
+        if u.path != "/upload" or not 0 < laenge <= MAX_POST:
+            self._send(400, "nein", "text/plain")
+            return
+        roh = self.rfile.read(laenge)
+        kopf = ("Content-Type: %s\r\nMIME-Version: 1.0\r\n\r\n" % self.headers.get("Content-Type", "")).encode()
+        nachricht = email.message_from_bytes(kopf + roh, policy=email.policy.HTTP)
+        for teil in nachricht.iter_parts() if nachricht.is_multipart() else []:
+            if teil.get_param("name", header="content-disposition") == "datei":
+                inhalt = teil.get_payload(decode=True) or b""
+                REPORTS.append({"seite": "upload-post", "name": teil.get_filename() or "",
+                                "groesse": str(len(inhalt)), "inhalt": inhalt[:200].decode("utf-8", "replace")})
+        self._send(200, "<!DOCTYPE html><p>angekommen</p>", "text/html")
 
 
 if __name__ == "__main__":

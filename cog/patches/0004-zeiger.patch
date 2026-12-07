@@ -1,0 +1,70 @@
+Description: Zeiger: Verlassen der Ansicht und gedrückte Taste an WebKit melden (One Humanity OS)
+ 1. cog gab das Verlassen der Fläche nicht an WebKit weiter: :hover und mouseover blieben auf dem Element unter der
+    letzten Position, bis der Zeiger zurückkam (in der Leiste endete Hover erst nach einem Klick oder 4 s Ruhe).
+    Jetzt wie WebKitGTK bei Crossing-Events: eine Bewegung knapp außerhalb, am nächsten Rand.
+ 2. button_modifier verglich die schon umgerechnete Tastennummer (1 = links) mit BTN_LEFT; es passte nie, und
+    MouseEvent.buttons war beim Ziehen immer 0 (Malprogramme, Regler und Ziehen in Seiten prüfen das).
+ Plan und Befund: PLAN.md 3l, Vorschlag 9.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -889,6 +889,36 @@
+ {
+     wl_data.event_serial = serial;
+     wl_data.pointer.surface = NULL;
++
++    /*
++     * One Humanity OS: tell WebKit that the pointer left the view, as WebKitGTK does for crossing events: a motion
++     * event just outside the view, at the edge nearest to the last position. Without it :hover and mouseover stay on
++     * the element under the last position until the pointer comes back. Only for the view, not for popups.
++     */
++    if (surface != win_data.wl_surface || !wpe_view_data.backend)
++        return;
++
++    int32_t x = wl_data.pointer.x, y = wl_data.pointer.y;
++    const int32_t w = (int32_t) win_data.width, h = (int32_t) win_data.height;
++    const int32_t links = x, rechts = w - 1 - x, oben = y, unten = h - 1 - y;
++    const int32_t naechste = MIN(MIN(links, rechts), MIN(oben, unten));
++    if (naechste == links)
++        x = -1;
++    else if (naechste == rechts)
++        x = w;
++    else if (naechste == oben)
++        y = -1;
++    else
++        y = h;
++
++    struct wpe_input_pointer_event event = {wpe_input_pointer_event_type_motion,
++                                            (uint32_t) (g_get_monotonic_time() / 1000),
++                                            x * wl_data.current_output->scale,
++                                            y * wl_data.current_output->scale,
++                                            0,
++                                            0,
++                                            0};
++    wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
+ }
+ 
+ static uint32_t
+@@ -898,14 +928,16 @@
+         return 0;
+     }
+ 
++    /* One Humanity OS: pointer_on_button stores the button already converted (BTN_LEFT becomes 1, see there); compared
++     * with BTN_LEFT etc. no case ever matched, and MouseEvent.buttons stayed 0 while a button was held. */
+     switch (wl_data.pointer.button) {
+-    case BTN_LEFT:
++    case BTN_LEFT - BTN_MOUSE + 1:
+         return wpe_input_pointer_modifier_button1;
+ 
+-    case BTN_RIGHT:
++    case BTN_RIGHT - BTN_MOUSE + 1:
+         return wpe_input_pointer_modifier_button2;
+ 
+-    case BTN_MIDDLE:
++    case BTN_MIDDLE - BTN_MOUSE + 1:
+         return wpe_input_pointer_modifier_button3;
+     }
+ 
