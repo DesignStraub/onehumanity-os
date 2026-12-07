@@ -11,8 +11,9 @@ Geprüft von außen (Dateien, CLI, HTTP, Protokolle):
 - Umzug: Ein Passwort aus sperre.json (aus der Zeit vor H2) übergibt der Daemon beim Start an den Dienst und löscht
   es bei sich; es gilt weiter (Start gesperrt, entsperren mit dem alten Passwort).
 - Profil user (Drop-in für die Sitzung): ohne Passwort beginnt die Sitzung mit der Einrichtung; Abschließen ohne
-  Passwort → 409 password_required; der Passwort-Schritt hat kein „Überspringen“ (Bild); Entfernen → 409.
-Aufräumen (immer): Drop-in weg, kein Passwort, keine Sperr-Dateien.
+  Passwort → 409 password_required; der Passwort-Schritt hat kein „Überspringen“ (Bild); das Passwort setzt die
+  Einrichtungs-Seite mit ihrem Token (die CLI bekommt während der Einrichtung 423); Entfernen → 409.
+Aufräumen (immer): Drop-in weg, kein Passwort, keine Sperr-Dateien, Sprache, Tastatur und Zone wie vorher.
 """
 import hashlib
 import json
@@ -35,8 +36,11 @@ KONTO_ORDNER = os.path.dirname(KONTO)
 SPERRE = os.path.join(STATE_DIR, "sperre.json")
 DROPIN_DIR = "/run/systemd/system/%s.service.d" % SERVICE
 DROPIN = os.path.join(DROPIN_DIR, "h2-profil-user.conf")
+EINST = os.path.join(STATE_DIR, "einstellungen.json")
 ONE = pwd.getpwnam("one")
-SEIT = time.strftime("%Y-%m-%d %H:%M:%S")
+# In UTC: Teil 6 geht durch die Einrichtung, und deren „Weiter“ setzt die Zeitzone. Eine Zeit ohne Zone läse
+# journalctl danach in der neuen Zone (Befund 7.12.: 5 Stunden in der Zukunft, das Protokoll war leer).
+SEIT = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
 
 
 # --- Hilfen ------------------------------------------------------------------------------------------------
@@ -135,6 +139,31 @@ def profil_user(an):
     elif os.path.exists(DROPIN):
         os.unlink(DROPIN)
     sh(["systemctl", "daemon-reload"], check_rc=True)
+
+
+def zone():
+    return sh(["timedatectl", "show", "-p", "Timezone", "--value"])[1].strip()
+
+
+def vorher():
+    """Sprache, Tastatur und Zone vor dem Test. Das „Weiter“ der Einrichtung in Teil 6 setzt Tastatur und Zone wie
+    auf einem neuen Gerät; das Aufräumen stellt sie zurück (wie test_einrichtung)."""
+    e = lesen(EINST) or {}
+    z = zone()
+    return {"sprache": e.get("sprache", "de"), "tastatur": e.get("tastatur"),
+            "zone": "UTC" if z in ("Etc/UTC", "UTC") else z}
+
+
+def tastatur_weg():
+    """Wie vor dem Test: keine Tastatur gewählt. Dienst anhalten; die Datei schreibt one selbst (wie
+    test_einrichtung)."""
+    stop_service()
+    e = lesen(EINST)
+    if not e or "tastatur" not in e:
+        return
+    sh(["runuser", "-u", "one", "--", "python3", "-c",
+        "import json, os, sys; p = sys.argv[1]; e = json.load(open(p)); e.pop('tastatur', None); os.umask(0o077); "
+        "f = open(p + '.neu', 'w'); json.dump(e, f); f.close(); os.replace(p + '.neu', p)", EINST], check_rc=True)
 
 
 def eintrag_vor_h2(pw):
@@ -270,13 +299,21 @@ def ablauf():
     time.sleep(1.5)
     screenshot("h2-2-pflicht-passwort")
     info("Sichtprüfung: artifacts/h2-2-pflicht-passwort.png (Passwort-Schritt ohne „Überspringen“)")
+    # Während der Einrichtung nimmt der Socket (CLI) nur Sperren und Abschließen an (423 setup_running); das
+    # Passwort setzt die Einrichtungs-Seite mit ihrem Token, wie beim Tippen.
     rc, r = befehl("passwort.setzen", "neu=" + PW)
-    check("Profil user: Passwort setzen", rc == 0 and r["ergebnis"]["passwort"] is True, r)
+    check("CLI während der Einrichtung: Passwort setzen → 423 setup_running",
+          rc != 0 and fehlercode(r) == "setup_running", r)
+    st_, raw = api("POST", "/api/befehle/passwort.setzen", etok, {"neu": PW}) if etok else (None, b"{}")
+    z = json.loads(raw or b"{}") if st_ == 200 else {}
+    check("Profil user: Passwort setzen (über die Einrichtungs-Seite)",
+          st_ == 200 and (z.get("ergebnis") or z).get("passwort") is True and (konto() or {}).get("hash"),
+          (st_, raw[:200]))
+    rc, r = befehl("einrichtung.abschliessen")
+    check("mit Passwort: Abschließen geht", rc == 0 and wait_until(lambda: not einrichtung(), 10), r)
     rc, r = befehl("passwort.entfernen", "alt=" + PW)
     check("Profil user: Passwort entfernen → 409", rc != 0 and fehlercode(r) == "not_possible"
           and (konto() or {}).get("hash"), r)
-    rc, r = befehl("einrichtung.abschliessen")
-    check("mit Passwort: Abschließen geht", rc == 0 and wait_until(lambda: not einrichtung(), 10), r)
     profil_user(False)
     restart_service(keep_state=True)
     check("wieder Profil dev: Start gesperrt (Passwort aus Profil user)", wait_until(gesperrt, 15))
@@ -289,7 +326,7 @@ def ablauf():
     check("Journal: Fehlversuche ohne Passwort protokolliert", "Falsches Passwort (1. Fehlversuch in Folge)" in j)
 
 
-def aufraeumen():
+def aufraeumen(alt):
     profil_user(False)
     try:
         for pw in (PW, PW_ALT):
@@ -300,22 +337,35 @@ def aufraeumen():
         for pw in (PW, PW_ALT):
             if (konto() or {}).get("hash"):
                 befehl("passwort.entfernen", "alt=" + pw)
+        befehl("sprache.setzen", "sprache=" + alt["sprache"])
+        if alt["tastatur"]:
+            befehl("tastatur.setzen", "layout=" + alt["tastatur"])
+        if alt["zone"] and zone() not in (alt["zone"], "Etc/" + alt["zone"]):
+            befehl("zeitzone.setzen", "zone=" + alt["zone"])
     except Exception as e:      # noqa: BLE001 – Aufräumen soll nie den Bericht verdecken
         info("Aufräumen über die CLI: %s" % e)
+    if not alt["tastatur"]:
+        tastatur_weg()
     restart_service()           # löscht sperre.json und ein liegen gebliebenes Passwort (lib.clear_zuletzt)
-    check("aufgeräumt: kein Passwort, nicht gesperrt, keine Einrichtung, kein Drop-in, keine sperre.json",
+    e = lesen(EINST) or {}
+    check("aufgeräumt: kein Passwort, nicht gesperrt, keine Einrichtung, kein Drop-in, keine sperre.json, "
+          "Sprache/Tastatur/Zone wie vorher",
           not (konto() or {}).get("hash") and not gesperrt() and not einrichtung() and not os.path.exists(DROPIN)
-          and not os.path.exists(SPERRE), (konto(), state()))
+          and not os.path.exists(SPERRE) and e.get("sprache", "de") == alt["sprache"]
+          and e.get("tastatur") == alt["tastatur"] and zone() in (alt["zone"], "Etc/" + alt["zone"]),
+          (konto(), state(), e.get("sprache"), e.get("tastatur"), zone()))
 
 
 def main():
     print("H2 – Passwort des Geräts beim Einstellungs-Dienst")
     start_probe_server()
     restart_service()
+    alt = vorher()
+    info("vorher: %s" % json.dumps(alt, sort_keys=True))
     try:
         ablauf()
     finally:
-        aufraeumen()
+        aufraeumen(alt)
     finish()
 
 
