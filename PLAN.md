@@ -1193,7 +1193,8 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - **forky ist weg:** keine Quelle, kein Pin, keine Paketliste mehr (92 MB). `install.sh` räumt das auf bestehenden Geräten auf.
 - **Selbsttest** (Einstellungen): neue Zeile „Webview: unser cog, apt behält es“.
 - **Tests:** `test_cog_paket` (Unit) 19 von 19. VM-Test `test_cog_paket` 19 von 19, mit Gegenprobe: Eine eigene Testquelle mit Herkunft Debian bietet cog 0.19.0-1 an; mit dem Pin bleibt unser cog, ohne ihn nähme apt das neuere. Die Testquelle liegt nur in einem Ordner unter `/tmp`, das System bleibt unberührt. Alle 50 VM-Tests mit `+onehumanity4` in der eigenen Test-VM: **50 von 50 grün, 1388 Prüfungen.**
-- **Noch offen:** das Profil user (`make vm-test-user`, frische VM ohne SSH). Für echte Geräte braucht es amd64 (hängt am Zielgerät, Frage 3). Updates von cog über das signierte OS-Paket (K5b) sind nicht gebaut; bis dahin kommt ein neues cog nur mit einer neuen Installation oder `vm/deploy.sh`.
+- **Profil user (7.12. mittags):** `make vm-test-user` fand einen Fehler, den nur frische Geräte haben: Dort fehlte cog ganz, die Leiste erreichte den Daemon nie. `install.sh` stellte die Namensauflösung schon auf den Werbeblocker (dnsmasq) um, startete ihn aber erst am Ende; dazwischen lag die Installation von cog, und apt fand die Abhängigkeiten (WPE WebKit) nicht. Meine Test-VM hatte sie schon, deshalb fiel es dort nicht auf. Jetzt kommt cog vor der Umstellung. Danach grün: Selbsttest 20 von 20 bei beiden Starts, kein SSH, keine Anmeldung, die Einrichtung erscheint.
+- **Noch offen:** Für echte Geräte braucht es amd64 (hängt am Zielgerät, Frage 3). Updates von cog über das signierte OS-Paket (K5b) sind nicht gebaut; bis dahin kommt ein neues cog nur mit einer neuen Installation oder `vm/deploy.sh`.
 
 ### Skalierung – damit es auf gängigen Bildschirmen gut aussieht (Wunsch vom 6.12., 19:25)
 
