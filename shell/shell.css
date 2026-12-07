@@ -72,7 +72,8 @@ button {
   transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease;
 }
 :where(body:not(.ohne-hover)) button:hover { background: var(--hover); }
-button:disabled { opacity: .35; cursor: default; background: transparent; }
+button:disabled, button[aria-disabled="true"] { opacity: .35; cursor: default; background: transparent; }
+:where(body:not(.ohne-hover)) .symbol[aria-disabled="true"]:hover { color: var(--dim); background: transparent; }
 button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
 .el { position: relative; flex: none; }
 .abbild { z-index: 1; }
@@ -120,6 +121,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .desk .ikon i.frei::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; opacity: .45; }
 .desk[aria-pressed="true"] .ikon i.voll::before { opacity: 1; background: var(--akzent-leiste); }
 .desk .nr { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Viele Desktops (7.12.): nur Nummern, darüber blättern (‹ 4 / 16 ›) */
+.desktops.kompakt .desk { padding: 0 7px; }
+.desktops.blaettern { align-items: center; }
+.desk.pfeil { padding: 0 8px; }
+.desk.pfeil .nr { font-size: 15px; font-weight: 500; line-height: 1; }
+.desk-stand { min-width: 46px; text-align: center; color: var(--fg); font-size: 11px; font-weight: 600;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Favoriten und Merken: Nummern schlicht in Schriftfarbe (Webseite gefüllt, Arbeitsraum als Umriss) */
 .favoriten { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }

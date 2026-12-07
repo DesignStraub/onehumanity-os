@@ -51,6 +51,8 @@
     "leiste.unverschluesselt": "Unverschlüsselt: ",
     "leiste.desktop": "Desktop {nr} von {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
     "leiste.desktop_kurz": "Desktop {nr}",
+    "leiste.desktop_zurueck": "Voriger Desktop",
+    "leiste.desktop_weiter": "Nächster Desktop",
     "leiste.kachel": "1 Kachel",
     "leiste.kacheln": "{n} Kacheln",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
@@ -58,6 +60,7 @@
     "tipp.fenster": "Neues Fenster · Super+N",
     "tipp.anpassen": "Anpassen · Super+R",
     "tipp.anpassen_aus": "Anpassen beenden",
+    "tipp.anpassen_nicht": "Anpassen ab zwei Feldern",
     "tipp.merken": "Favorit merken · Super+M",
     "tipp.gemerkt": "Favorit {n} entfernen",
     "tipp.merken_nicht": "Nur Webseiten merkbar",
@@ -125,6 +128,7 @@
     "tipp.fenster": "New window · Super+N",
     "tipp.anpassen": "Adjust · Super+R",
     "tipp.anpassen_aus": "Stop adjusting",
+    "tipp.anpassen_nicht": "Adjust needs two fields",
     "tipp.merken": "Save favourite · Super+M",
     "tipp.gemerkt": "Remove favourite {n}",
     "tipp.merken_nicht": "Only web pages",
@@ -135,6 +139,8 @@
     "tipp.layout": "{layout} · Super+Ctrl+{n}",
     "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
     "leiste.desktop_kurz": "Desktop {nr}",
+    "leiste.desktop_zurueck": "Previous desktop",
+    "leiste.desktop_weiter": "Next desktop",
     "leiste.kachel": "1 tile",
     "leiste.kacheln": "{n} tiles",
     "leiste.arbeitsraum": "Workspace {name}",
@@ -464,22 +470,48 @@
 
   // Desktops: erscheinen, sobald mehr Kacheln offen sind, als das Layout Felder hat.
   // Symbol = Layout des Desktops, belegte Felder voll; ein Klick zeigt den Desktop.
+  // Viele Desktops (7.12.): bis DESKTOPS_VOLL Symbol und Nummer, bis DESKTOPS_KOMPAKT nur die Nummer, darüber
+  // blättert die Leiste (‹ 4 / 16 ›). Vorher lief sie mit 16 Desktops über den Bildschirm hinaus (Aufteilungen,
+  // „+“ und Uhr übereinander, Ein/Aus nicht mehr zu sehen).
+  const DESKTOPS_VOLL = 5, DESKTOPS_KOMPAKT = 9;
   let deskKey = "";
+  function deskTitel(s, i, n) {
+    const k = s.kacheln.length;
+    return T("leiste.desktop", { nr: i + 1, n: n, layout: layoutTitel(s.layout),
+      kacheln: k === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: k }) });
+  }
+  function blaetterKnopf(text, titel, befehlName) {      // Tipp = Titel ("Voriger Desktop"; mit Kürzel zu breit)
+    const b = el("button", { type: "button", className: "desk pfeil" }, [el("span", { className: "nr" }, [text])]);
+    b.title = titel;
+    b.setAttribute("aria-label", titel);
+    b.addEventListener("click", () => act(() => befehl(befehlName, { ausgabe: output })));
+    return b;
+  }
   function renderDesktops(o) {
     const box = $("desktops");
     const seiten = o ? o.seiten : [];
     box.hidden = seiten.length < 2;
+    const modus = seiten.length <= DESKTOPS_VOLL ? "voll" : seiten.length <= DESKTOPS_KOMPAKT ? "kompakt" : "blaettern";
     const belegung = seiten.map((_s, i) => o.tiles.filter((t) => t.seite === i).map((t) => t.slot));
-    const k = JSON.stringify([seiten.map((s) => [s.layout, felder()[s.layout]]), belegung, o && o.seite]);
+    const k = JSON.stringify([modus, seiten.map((s) => [s.layout, felder()[s.layout]]), belegung, o && o.seite]);
     if (k === deskKey) return;
     deskKey = k;
+    box.classList.toggle("kompakt", modus === "kompakt");
+    box.classList.toggle("blaettern", modus === "blaettern");
     box.replaceChildren();
+    if (modus === "blaettern") {
+      const stand = el("span", { className: "desk-stand" }, [(o.seite + 1) + " / " + seiten.length]);
+      stand.title = deskTitel(seiten[o.seite], o.seite, seiten.length);
+      stand.dataset.tipp = T("tipp.desktop", { nr: o.seite + 1 });
+      box.append(blaetterKnopf("‹", T("leiste.desktop_zurueck"), "seite.zurueck"), stand,
+        blaetterKnopf("›", T("leiste.desktop_weiter"), "seite.weiter"));
+      return;
+    }
     seiten.forEach((s, i) => {
-      const n = s.kacheln.length;
+      const inhalt = modus === "voll" ? [ikon(s.layout, new Set(belegung[i]))] : [];
       const b = el("button", { type: "button", className: "desk" },
-        [ikon(s.layout, new Set(belegung[i])), el("span", { className: "nr" }, [String(i + 1)])]);
-      b.title = T("leiste.desktop", { nr: i + 1, n: seiten.length, layout: layoutTitel(s.layout),
-        kacheln: n === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: n }) });
+        inhalt.concat([el("span", { className: "nr" }, [String(i + 1)])]));
+      b.title = deskTitel(s, i, seiten.length);
       b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
       b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
       b.setAttribute("aria-pressed", String(i === o.seite));
@@ -517,7 +549,10 @@
     });
   }
 
-  // Anpassen: der Knopf erscheint, wenn der sichtbare Desktop eine Aufteilung mit Teilungen zeigt (o.anpassbar).
+  // Anpassen: Der Knopf steht immer da (7.12.; vorher erschien er erst mit einer Teilung, und die Leiste änderte beim
+  // Wechsel zwischen einem Feld und mehreren ihre Breite). Ziehen lässt sich nur, wenn der sichtbare Desktop eine
+  // Aufteilung mit Teilungen zeigt (o.anpassbar); sonst ist er blass (aria-disabled statt disabled: Er bleibt mit Tab
+  // erreichbar, und sein Tipp sagt, warum es nicht geht).
   // Läuft das Anpassen auf diesem Bildschirm, ist er gedrückt (Klick: abbrechen), und in der Mitte stehen Name,
   // Speichern und Abbrechen. Den Namen füllt die Leiste einmal mit dem Vorschlag des Daemons.
   const NAME_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$/;
@@ -526,10 +561,12 @@
     const a = state.anpassen;
     const aktiv = !!(a && o && a.ausgabe === o.name);
     const knopf = $("anpassen");
-    knopf.hidden = !(o && (o.anpassbar || aktiv));
+    const moeglich = !!(o && (o.anpassbar || aktiv));
+    knopf.hidden = !o;
+    knopf.setAttribute("aria-disabled", String(!moeglich));
     knopf.setAttribute("aria-pressed", String(aktiv));
     knopf.title = T(aktiv ? "leiste.anpassen_aus" : "leiste.anpassen");
-    knopf.dataset.tipp = T(aktiv ? "tipp.anpassen_aus" : "tipp.anpassen");
+    knopf.dataset.tipp = T(aktiv ? "tipp.anpassen_aus" : moeglich ? "tipp.anpassen" : "tipp.anpassen_nicht");
     $("anpassen-leiste").hidden = !aktiv;
     if (aktiv && !anpassenAktiv) {
       $("anpassen-name").value = a.vorschlag || "";
@@ -929,8 +966,10 @@
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
   $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
   $("fenster").addEventListener("click", () => act(() => befehl("suche.neues_fenster", { ausgabe: output })));
-  $("anpassen").addEventListener("click", () => act(() => anpassenAktiv
-    ? befehl("aufteilung.abbrechen") : befehl("aufteilung.anpassen", { ausgabe: output })));
+  $("anpassen").addEventListener("click", () => {
+    if ($("anpassen").getAttribute("aria-disabled") === "true") return;
+    act(() => anpassenAktiv ? befehl("aufteilung.abbrechen") : befehl("aufteilung.anpassen", { ausgabe: output }));
+  });
   $("anpassen-name").addEventListener("input", nameStatus);
   $("anpassen-name").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); anpassenSpeichern(); }
