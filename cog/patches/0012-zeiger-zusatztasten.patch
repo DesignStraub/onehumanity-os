@@ -1,0 +1,65 @@
+Description: Strg, Umschalt und Alt bei Mausklicks an WebKit (One Humanity OS)
+ cog gab mit Zeiger- und Radereignissen nur die Maustasten an WebKit (button_modifier), nie die Zusatztasten der
+ Tastatur. In jeder Seite war ctrlKey, shiftKey und altKey bei Klicks, Bewegungen und dem Rad immer false:
+ Strg+Klick und Umschalt+Klick wählten im Datei-Manager nichts dazu, in Webseiten öffnete Strg+Klick nichts anders
+ und Strg+Rad kam nicht an (gefunden 8.12. mit dem VM-Test des neuen Datei-Managers).
+ Jetzt kommt der Stand aus wl_keyboard.modifiers (wie bei Tastenereignissen) dazu. Er gilt nur, solange die Tastatur
+ bei dieser Kachel ist: wl_keyboard.leave setzt ihn zurück, nach wl_keyboard.enter schickt der Compositor ihn neu.
+ Plan und Befund: PLAN.md 3l (Datei-Manager neu, 8.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-08
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1830,6 +1830,16 @@
+     }
+ 
+     return 0;
++}
++
++/* One Humanity OS: Strg, Umschalt und Alt gehören auch zu Zeiger- und Radereignissen (WebKit liest sie dort für ctrlKey,
++ * shiftKey und altKey). cog gab nur die Maustasten mit: Strg+Klick, Umschalt+Klick und Strg+Rad kamen bei keiner Seite
++ * an. Der Stand kommt von wl_keyboard.modifiers, also nur, solange die Tastatur bei uns ist (keyboard_on_leave setzt ihn
++ * zurück, damit kein Strg „hängen“ bleibt). */
++static uint32_t
++oh_tasten(void)
++{
++    return xkb_data.modifiers;
+ }
+ 
+ static void
+@@ -1844,7 +1854,7 @@
+                                             wl_data.pointer.y * wl_data.current_output->scale,
+                                             wl_data.pointer.button,
+                                             wl_data.pointer.state,
+-                                            button_modifier()};
++                                            button_modifier() | oh_tasten()};
+ 
+     wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
+ }
+@@ -1874,7 +1884,7 @@
+         wl_data.pointer.y * wl_data.current_output->scale,
+         wl_data.pointer.button,
+         wl_data.pointer.state,
+-        button_modifier(),
++        button_modifier() | oh_tasten(),
+     };
+ 
+     if (popup_data.wl_surface) {
+@@ -1904,6 +1914,7 @@
+     event.base.time = wl_data.axis.time;
+     event.base.x = wl_data.pointer.x * wl_data.current_output->scale;
+     event.base.y = wl_data.pointer.y * wl_data.current_output->scale;
++    event.base.modifiers = oh_tasten();
+ 
+     event.x_axis = wl_fixed_to_double(wl_data.axis.x_delta) * wl_data.current_output->scale;
+     event.y_axis = -wl_fixed_to_double(wl_data.axis.y_delta) * wl_data.current_output->scale;
+@@ -2059,6 +2070,7 @@
+ {
+     wl_data.event_serial = serial;
+     oh_tastatur = false;
++    xkb_data.modifiers = 0;
+     oh_fokus_melden();
+ }
+ 

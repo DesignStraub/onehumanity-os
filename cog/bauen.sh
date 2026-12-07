@@ -18,7 +18,7 @@
 set -euo pipefail
 
 QUELLE="0.18.5-1"
-VERSION="0.18.5-1+onehumanity11"
+VERSION="0.18.5-1+onehumanity12"
 HIER="$(cd "$(dirname "$0")" && pwd)"            # cog/ dieses Checkouts: Vorlage und Patches
 HAUPT="$(cd "$HIER" && git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -d "$HAUPT/build/vm" ] || { echo "Haupt-Checkout mit build/vm nicht gefunden" >&2; exit 1; }
@@ -78,7 +78,7 @@ bauen() {
       for p in ../patches/*.patch; do cp \"\$p\" debian/patches/; basename \"\$p\" >> debian/patches/series; done
       QUILT_PATCHES=debian/patches quilt push -a
       DEBFULLNAME='One Humanity OS' DEBEMAIL='bau@onehumanity.invalid' \
-        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2); Bildpuffer per memfd (Absturz bei vollem /run); Startgröße vom Daemon (PLAN.md 3l); Zeiger: Verlassen und gedrückte Taste an WebKit (PLAN.md 3l); gemeinsame Zwischenablage über Wayland (PLAN.md 3l, Vorschlag 2); Leiste als Ebene von wlr-layer-shell (PLAN.md 3l, Vorschlag 8); Tastaturfokus an WebKit melden (PLAN.md 3l); Leiste mit Skalierung (PLAN.md 3l); Leiste: Raum für Tipps und Ausblenden (PLAN.md 3l); Leiste: Zeiger und Tastatur auch mit Geräten beim Start (PLAN.md 3l); Text mit der Maus markieren (PLAN.md 3l).'
+        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2); Bildpuffer per memfd (Absturz bei vollem /run); Startgröße vom Daemon (PLAN.md 3l); Zeiger: Verlassen und gedrückte Taste an WebKit (PLAN.md 3l); gemeinsame Zwischenablage über Wayland (PLAN.md 3l, Vorschlag 2); Leiste als Ebene von wlr-layer-shell (PLAN.md 3l, Vorschlag 8); Tastaturfokus an WebKit melden (PLAN.md 3l); Leiste mit Skalierung (PLAN.md 3l); Leiste: Raum für Tipps und Ausblenden (PLAN.md 3l); Leiste: Zeiger und Tastatur auch mit Geräten beim Start (PLAN.md 3l); Text mit der Maus markieren (PLAN.md 3l); Strg, Umschalt und Alt bei Mausklicks (PLAN.md 3l).'
     fi
     dpkg-buildpackage -us -uc -b -j4
     ls -la ..
