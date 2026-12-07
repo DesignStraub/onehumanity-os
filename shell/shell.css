@@ -11,7 +11,8 @@
   --hover: rgba(255, 255, 255, .10);
   --flaeche: rgba(255, 255, 255, .08);
   --aktiv: rgba(255, 255, 255, .18);
-  --aktiv-schatten: none;
+  --aktiv-schatten: 0 0 transparent;
+  --rand-zeigen: rgba(255, 255, 255, .30);   /* feiner Ring beim Zeigen auf einen Knopf (7.12. spät) */
   --trenner: rgba(255, 255, 255, .16);
   --rand: rgba(255, 255, 255, .16);
   --leiste: #000000;      /* Farbe der Leiste (state.leiste.farbe, shell.js) */
@@ -26,6 +27,7 @@ body.leiste-hell {
   --flaeche: rgba(0, 0, 0, .05);
   --aktiv: #fff;
   --aktiv-schatten: 0 1px 3px rgba(0, 0, 0, .12);
+  --rand-zeigen: rgba(0, 0, 0, .24);
   --trenner: rgba(0, 0, 0, .12);
   --rand: rgba(0, 0, 0, .10);
 }
@@ -58,7 +60,7 @@ body { display: flex; align-items: flex-end; justify-content: center; padding-bo
 }
 body.dunkel #dock-hg { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
 #dock.leer #dock-hg { opacity: 0; }
-.zone { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; flex: 0 1 auto; }
+.zone { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
 .zone.leer { display: none; }
 .trenner { position: relative; width: 1px; height: 20px; background: var(--trenner); flex: none; }
 
@@ -86,7 +88,7 @@ button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
 
 /* Symbole: Linien in Schriftfarbe, alle im selben 24er-Raster und gleicher Strichstärke */
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.symbol { width: 32px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+.symbol { width: 36px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
 :where(body:not(.ohne-hover)) .symbol:hover { color: var(--fg); }
 .symbol svg { width: 18px; height: 18px; }
 
@@ -96,6 +98,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
   color: var(--dim); cursor: default; }
 .adresse-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; }
 .adresse.unsicher { color: var(--warn); }
+/* Schloss vor der Domain (7.12. spät): Die Adresse allein las sich wie irgendein Text; mit Schloss wie im Browser */
+.adresse .schloss { width: 13px; height: 13px; margin-right: 5px; flex: none; stroke-width: 2; }
+.adresse.unsicher .schloss { display: none; }
 .adresse.unsicher .adresse-text::before { content: "http · "; opacity: .8; }
 
 /* Tipp (7.12. nachmittags): Blase über dem Element unter dem Zeiger, im durchsichtigen Raum über der Leiste (Patch
@@ -116,23 +121,35 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 }
 
 /* Raster: Aufteilungen als Segment-Schalter (eckige Knöpfe mit Symbol in einer Fläche) */
+/* Seit 7.12. spät breiter (Wunsch: breitere Knöpfe). Die aktive Aufteilung trägt einen Ring in der Akzentfarbe (vorher
+   war sie nur etwas heller), beim Zeigen ein feiner Ring. */
 .layouts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
-.layouts button { width: 30px; height: 24px; padding: 0; border-radius: 7px; color: var(--dim); }
+.layouts button { width: 42px; height: 26px; padding: 0; border-radius: 7px; color: var(--dim); }
 :where(body:not(.ohne-hover)) .layouts button:hover, :where(body:not(.ohne-hover)) .desktops button:hover { color: var(--fg); background: var(--hover); }
-.layouts button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); }
+:where(body:not(.ohne-hover)) .layouts button:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1px var(--rand-zeigen); }
+.layouts button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg);
+  box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten); }
 /* Layout-Symbol: Felder als kleine runde Flächen mit 1 px Abstand */
-.ikon { position: relative; display: block; width: 18px; height: 12px; margin: 0 auto; flex: none; }
+.ikon { position: relative; display: block; width: 24px; height: 14px; margin: 0 auto; flex: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
 .layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
-/* Farben der Apps (7.12.): Felder der aktiven Aufteilung in der Farbe der App darin (shell.js, feldFarben); je eine
-   Farbe für dunkle und helle Leisten, die sich vom Grund abhebt (apps.py, auf_der_leiste) */
-.layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app); }
-body.leiste-hell .layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app-hell); }
+/* Farben der Apps (7.12.): jedes Feld in der Farbe der App darin, in der aktiven Aufteilung (sichtbarer Desktop) und
+   seit 7.12. spät als Vorschau auch in den anderen (shell.js, feldFarben, vorschauFarben); je eine Farbe für dunkle
+   und helle Leisten, die sich vom Grund abhebt (apps.py, auf_der_leiste). Freie Felder blass. */
+.ikon i.app { --feld: var(--app); }
+body.leiste-hell .ikon i.app { --feld: var(--app-hell); }
+.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--feld); }
+.ikon i.app::before { opacity: .85; }
+.ikon i.frei::before { opacity: .2; }
+.layouts button[aria-pressed="true"] .ikon i.app::before { opacity: 1; }
+.layouts button[aria-pressed="true"] .ikon i.frei::before { opacity: .3; }
+:where(body:not(.ohne-hover)) .layouts button:hover .ikon i::before { opacity: 1; }
+:where(body:not(.ohne-hover)) .layouts button:hover .ikon i.frei::before { opacity: .35; }
 /* Auf schmalen Bildschirmen (eng-3): nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle in einer
    Auswahl über der Leiste (#layout-wahl, zu nach der Wahl, mit Esc oder einem Klick daneben) */
 body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }
-body.eng-3 #layouts > button[aria-pressed="true"] { width: 40px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+body.eng-3 #layouts > button[aria-pressed="true"] { width: 52px; display: flex; align-items: center; justify-content: center; gap: 5px; }
 body.eng-3 #layouts > button[aria-pressed="true"] .ikon { margin: 0; }
 body.eng-3 #layouts > button[aria-pressed="true"]::after {
   content: ""; flex: none; width: 4px; height: 4px; margin-top: 3px;
@@ -148,10 +165,11 @@ body.eng-3 #layouts > button[aria-pressed="true"]::after {
    Viele Desktops (über 9) oder schmaler Bildschirm (eng-4, ab 4 Desktops): blättern (‹ 4 / 16 ›). */
 .desktops { display: flex; align-items: center; gap: 3px; }
 .desk {
-  min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; color: var(--dim);
+  min-width: 30px; height: 24px; padding: 0 8px; border-radius: 12px; color: var(--dim);
   display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1.5px var(--trenner);
 }
 .desktops .desk[aria-pressed="true"] { background: var(--fg); color: var(--leiste); box-shadow: none; }
+:where(body:not(.ohne-hover)) .desktops .desk.nummer:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1.5px var(--dim); }
 .desk .nr { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 /* Unter jeder Nummer ein Punkt je Fenster, in der Farbe seiner App (7.12.); Fenster ohne App leise */
 .desk.nummer { position: relative; }

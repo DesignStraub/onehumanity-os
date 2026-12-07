@@ -1702,6 +1702,8 @@ class Core(EventHandler):
                                for sl, pos in teile],
                     # Aufteilung anpassen möglich: der sichtbare Desktop zeigt das Layout, und es hat Teilungen
                     "anpassbar": self._anpassbar(o.name, teile[seite][0]),
+                    # Vorschau je Aufteilung (7.12.): welche Kachel in welchem Feld läge, wenn die Ausgabe sie bekäme
+                    "vorschau": self._vorschau(o.name, tiles),
                     # Leiste dieser Ausgabe als Ebene von wlr-layer-shell (Vorschlag 8), nicht als Fenster
                     "leiste_ebene": bool(self.shells.get(o.name) and self.shells[o.name].ebene),
                     # Patch 0009: Raum für Tipps und Ausblenden; ausgeblendet und ob sie gerade zu sehen ist
@@ -1750,6 +1752,14 @@ class Core(EventHandler):
         if t.art != "app":
             return {}
         return {"app": t.app, "titel": (self.apps.titel(t.app) if self.apps is not None else None) or t.app}
+
+    def _vorschau(self, name, tiles):
+        """{Layout: [Kennung oder None je Feld]} für alle Layouts (layout.felder_vorschau); die Leiste färbt damit die
+        Felder ihrer Symbole schon vor dem Wechsel in den Farben der Apps."""
+        eintraege = [(t.id, t.slot) for t in tiles]
+        ft = self.tiles.get(self.focused_tile)
+        fokus = ft.id if ft is not None and ft.output == name else None
+        return {n: L.felder_vorschau(n, eintraege, fokus) for n in L.namen()}
 
     @staticmethod
     def _app_farbe(t):

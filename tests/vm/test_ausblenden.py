@@ -130,13 +130,18 @@ def main():
           (rect(kachel()), abstand))
 
     # --- Klick auf Anheften: ausblenden ----------------------------------------------------------------------------
+    # Seit 7.12. spät ist Anheften standardmäßig aus der Leiste (Einstellungen › Leiste): für diesen Test holen
+    rc, r = ctl("befehl", "leiste.setzen", "elemente=anheften:rechts")
+    check("Anheften in die Leiste geholt", rc == 0 and wait_until(
+        lambda: {"name": "anheften", "ort": "rechts"} in (state().get("leiste") or {}).get("elemente", []), 5), r)
+    time.sleep(1.0)
     bg = tuple(int(state()["darstellung"]["bg"][i:i + 2], 16) for i in (1, 3, 5))
     links, rechts = leiste_raender(bg)
     check("Leiste gefunden", links is not None and rechts - links > 400, (links, rechts))
     if links is None:
         finish()
         return
-    anheften = rechts - 6 - 16 - 36 - 36                    # vor Einstellungen und Ein/Aus (je 32 px, 4 px Abstand)
+    anheften = rechts - 1 - 6 - 18 - 42 - 42                # vor Einstellungen und Ein/Aus (je 36 px, 6 px Abstand)
     z = zeiger_pfad((anheften, DOCK_Y, -1500), (640, 300, 2500))
     angekommen(z)
     check("Klick auf Anheften: Einstellung „ausblenden“ an",
@@ -185,8 +190,9 @@ def main():
 
     # --- Klick auf eine Aufteilung: die Knöpfe werden neu gezeichnet, der unter dem Zeiger ist ein neuer. Verlässt der
     # Zeiger die Leiste mit dem ersten Schritt, meldet WebKit das nicht (es kennt das Element nicht mehr); die Seite
-    # merkt es an :hover (Rückfallebene, 7.12.). Zweite Aufteilung „Hälften“: je 32 px neben der ersten.
-    haelften = links + 24 + 32
+    # merkt es an :hover (Rückfallebene, 7.12.). Zweite Aufteilung „Hälften“: Rand 1, Leiste 6, Fläche 2, „Voll“ 42,
+    # Abstand 2, halbe Breite 21 (seit 7.12. spät breiter).
+    haelften = links + 1 + 6 + 2 + 42 + 2 + 21
     z = zeiger_pfad((900, H - 1, 1500), (haelften, DOCK_Y, -600), (640, 300, 2500))
     angekommen(z)
     angekommen(z)
@@ -241,6 +247,7 @@ def main():
     check("  Kachel endet wieder über der Leiste", wait_until(lambda: unterkante() == H - LEISTE_H - abstand, 5),
           rect(kachel()))
     check("  die Leiste ist zu sehen", wait_until(lambda: not unten_gruen(), 3))
+    ctl("befehl", "leiste.zuruecksetzen")                     # Anheften wieder aus der Leiste
     restart_service()
     finish()
 

@@ -32,6 +32,7 @@ GRAU_BG = "#e8e8ed"              # Hintergrund, falls eingestellt Weiß ist (die
 # Standard der Leiste ist Schwarz auf schwarzem Grund. Für die Pixelprüfungen färbt der Test sie weiß.
 # seit Updater U6b mit der Inbox, seit 6.12. mit „+“ (neues Fenster), seit 7.12. Adresse statt Suchfeld und Anheften
 ELEMENTE = 15
+EINGESCHALTET = 13               # seit 7.12. spät sind Anpassen und Anheften im Standard aus
 
 
 def zeiger(art, x, y):
@@ -217,7 +218,7 @@ def pruefen():
     links = erstes_weiss(p)
     check("Leiste gefunden (weiße Fläche)", rechts is not None and links is not None, (links, rechts))
     if rechts is not None and links is not None:
-        knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
+        knopf = rechts - 6 - 18                   # Ein/Aus: letzter Knopf, 36 px breit (seit 7.12. spät), 6 px Rand
         # Zeiger auf eine leere Stelle neben der Leiste: kein Element hat Hover, und es steht keine Tipp-Blase über der
         # Leiste (ruht der Zeiger auf Ein/Aus, käme sie nach 0,6 s; der Klick nimmt sie weg, 7.12.)
         zeiger("bewegen", max(4, links - 60), DOCK_Y)
@@ -264,7 +265,7 @@ def pruefen():
     # Ein/Aus in Form "breit": Menü in der freien Fläche neben der rechten Gruppe; reicht sie nicht, rückt die Mitte
     # (Adresse, Favoriten) zur Seite (7.12.: bei 1280 px mit Adresse und Anheften nötig). Jede Spalte, in der das Menü
     # erscheint, war vorher leere Leiste (verdeckt nichts); sonst ändert sich nichts außer dem Knopf selbst
-    knopf_b = W - 10 - 16                         # letzter Knopf rechts (Leiste 10 px Rand), 32 px breit
+    knopf_b = W - 10 - 18                         # letzter Knopf rechts (Leiste 10 px Rand), 36 px breit
     zeiger("bewegen", 6, MITTE_Y)                 # leerer Rand der Leiste: kein Hover, keine Tipp-Blase
     minute_abwarten()
     time.sleep(0.3)
@@ -322,7 +323,7 @@ def pruefen():
     check("Such-Seite darf leiste.setzen nicht (403)", st == 403, (st, r))
     st, r = befehl_mit(tok, "leiste.zuruecksetzen", {})
     check("leiste.zuruecksetzen", st == 200 and r["ergebnis"]["form"] == "schwebend"
-          and len([e for e in r["ergebnis"]["elemente"] if e["ort"] != "aus"]) == ELEMENTE, (st, r))
+          and len([e for e in r["ergebnis"]["elemente"] if e["ort"] != "aus"]) == EINGESCHALTET, (st, r))
     time.sleep(1.5)
     screenshot("g1-einstellungen-leiste")
 

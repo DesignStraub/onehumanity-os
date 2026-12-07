@@ -55,22 +55,45 @@ class AppFarben(unittest.TestCase):
         self.assertIn("const FARBE = /^#[0-9a-f]{6}$/i;", js)
         self.assertIn('e.style.setProperty("--app", f.dunkel);', js)
         self.assertIn('e.style.setProperty("--app-hell", f.hell);', js)
-        # sichtbarer Desktop in dieser Aufteilung, nicht beim Anpassen (Felder des Entwurfs)
-        self.assertIn("if (!s || s.layout !== o.layout || (state.anpassen && state.anpassen.ausgabe === o.name)) "
-                      "return null;", js)
-        self.assertIn("[ikon(name, o && o.layout === name ? farben : null)]", js)
+        # aktive Aufteilung: sichtbarer Desktop in dieser Aufteilung, nicht beim Anpassen (Felder des Entwurfs)
+        self.assertIn("if (!s || s.layout !== o.layout) return null;", js)
+        self.assertIn(": anpassen ? null : aktive || vorschauFarben(o, name);", js)
+        # die anderen (7.12. spät): Vorschau aus dem Zustand, freie Felder blass
+        self.assertIn("const v = o && o.vorschau && o.vorschau[name];", js)
+        self.assertIn('v.map((id) => (id ? appFarbe(kachelVon(o, id)) : FREI))', js)
+        self.assertIn('if (fa === FREI) x.className = "frei";', js)
+        self.assertIn("[ikon(name, farbenVon(name))]", js)
         self.assertIn("s.kacheln.slice(0, PUNKTE_MAX)", js)
         self.assertNotIn(".innerHTML", js)
 
     def test_css(self):
         css = lesen("shell.css")
-        for regel in ('.layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app); }',
-                      'body.leiste-hell .layouts button[aria-pressed="true"] .ikon i.app::before '
-                      '{ background: var(--app-hell); }',
+        for regel in (".ikon i.app { --feld: var(--app); }",
+                      "body.leiste-hell .ikon i.app { --feld: var(--app-hell); }",
+                      '.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before '
+                      '{ background: var(--feld); }',
+                      ".ikon i.frei::before { opacity: .2; }",
                       ".desk .punkte i.app { background: var(--app); opacity: 1; }",
                       "body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }"):
             self.assertIn(regel, css)
         self.assertRegex(css, r"\.desk \.punkte \{[^}]*pointer-events: none;")    # Klicks gehen an den Knopf
+        # aktive Aufteilung mit Ring in der Akzentfarbe (7.12. spät); "none" darf nicht in die Schattenliste
+        self.assertIn("box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten);", css)
+        self.assertNotIn("--aktiv-schatten: none", css)
+
+
+class WenigerElemente(unittest.TestCase):
+    """7.12. spät (Wunsch: weniger, dafür breitere Knöpfe): Stern nur bei einer Web-Seite, Netz nur mit etwas zu sagen."""
+
+    def test_nur_wenn_es_etwas_zu_sagen_gibt(self):
+        js = lesen("shell.js")
+        self.assertIn("m.hidden = !merkbar;", js)
+        self.assertIn('nb.hidden = n.art === "lan" && !!n.verbunden;', js)
+
+    def test_schloss_vor_der_adresse(self):
+        html = lesen("index.html")
+        self.assertIn('<div id="adresse" class="el adresse" hidden><svg class="schloss"', html)
+        self.assertIn(".adresse.unsicher .schloss { display: none; }", lesen("shell.css"))
 
 
 class Anpassen(unittest.TestCase):

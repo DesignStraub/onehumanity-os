@@ -17,18 +17,18 @@ from tests.unit.test_core import Base
 class Rein(unittest.TestCase):
     def test_standard(self):
         w = L.wirksam()
-        self.assertEqual([e["name"] for e in w["elemente"]], list(L.NAMEN))
+        self.assertEqual(sorted(e["name"] for e in w["elemente"]), sorted(L.NAMEN))
         self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}, L.STANDARD_ORTE)
         self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"], w["prozent"],
                           w["ausblenden"]), ("#000000", "schwebend", True, False, True, True, False))   # Schwarz, angeheftet
-        # Akku, Bluetooth, Ton, Netz rechts neben der Uhr; Anpassen links bei den Aufteilungen
+        # Akku, Bluetooth, Ton, Netz rechts neben der Uhr
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "anheften", "einstellungen",
-                                  "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "einstellungen", "energie"])
         # Desktops und Raster links, die Seite (Adresse, Favoriten) in der Mitte
-        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"],
-                         ["desktops", "layouts", "fenster", "anpassen"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "layouts", "fenster"])
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["adresse", "favoriten"])
+        # Seit 7.12. spät aus (weniger, dafür breitere Knöpfe): Anpassen (Super+R, Suche) und Anheften (Einstellungen)
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "aus"], ["anpassen", "anheften"])
         self.assertEqual(L.wirksam({}), L.wirksam(None))
         self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
         for _t, f in L.FARBEN:
@@ -38,9 +38,9 @@ class Rein(unittest.TestCase):
         w = L.wirksam({"elemente": [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"}]})
         # desktops vor energie (Nachfolger am selben Ort), layouts … hinter desktops; der Rest der Reihe nach
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,uhr:aus,"
+                         "desktops:links,layouts:links,fenster:links,energie:links,anpassen:aus,uhr:aus,anheften:aus,"
                          "adresse:mitte,favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,inbox:rechts,"
-                         "anheften:rechts,einstellungen:rechts")
+                         "einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
 
     def test_neue_elemente_nach_einem_update(self):
@@ -48,15 +48,15 @@ class Rein(unittest.TestCase):
         alt = L.elemente_aus_text("suche:links,desktops:links,layouts:links,favoriten:mitte,uhr:rechts,"
                                   "einstellungen:rechts,energie:rechts")
         w = L.wirksam({"elemente": alt})
-        # das Suchfeld (bis 7.12.) fällt weg, die Adresse kommt vor die Favoriten, Anheften hinter die Inbox
+        # das Suchfeld (bis 7.12.) fällt weg, die Adresse kommt vor die Favoriten; Anpassen und Anheften kommen aus
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "desktops:links,layouts:links,fenster:links,anpassen:links,adresse:mitte,favoriten:mitte,"
-                         "netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,anheften:rechts,"
-                         "einstellungen:rechts,energie:rechts")
+                         "desktops:links,layouts:links,fenster:links,adresse:mitte,favoriten:mitte,"
+                         "netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,"
+                         "einstellungen:rechts,energie:rechts,anpassen:aus,anheften:aus")
         # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
         w = L.wirksam({"elemente": [dict(e, ort="links") if e["name"] == "uhr" else e for e in alt]})
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "inbox", "anheften", "einstellungen", "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "inbox", "einstellungen", "energie"])
         # Elemente vom Nutzer ausgeblendet: bleiben aus
         w = L.wirksam({"elemente": [{"name": "akku", "ort": "aus"}]})
         self.assertIn({"name": "akku", "ort": "aus"}, w["elemente"])
@@ -102,7 +102,8 @@ class Rein(unittest.TestCase):
         self.assertEqual(len(alt), len(L.NAMEN) + 1)
         g = L.pruefe({"elemente": alt})
         self.assertNotIn("suche", [e["name"] for e in g["elemente"]])
-        self.assertEqual(L.wirksam(g)["elemente"], L.wirksam()["elemente"])
+        nach_ort = lambda elemente: {o: [e["name"] for e in elemente if e["ort"] == o] for o in L.ORTE}  # noqa: E731
+        self.assertEqual(nach_ort(L.wirksam(g)["elemente"]), nach_ort(L.wirksam()["elemente"]))
         with self.assertRaises(ValueError):
             L.pruefe({"elemente": alt + [{"name": "suche", "ort": "aus"}]})   # zu viele Einträge
 
@@ -173,7 +174,7 @@ class MitEinstellungen(Base):
     def test_elemente(self):
         r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
         self.assertTrue(L.elemente_als_text(r["elemente"]).startswith(
-            "desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,favoriten:aus,"))
+            "desktops:links,layouts:links,fenster:links,energie:links,anpassen:aus,favoriten:aus,"))
         self.assertIn({"name": "favoriten", "ort": "aus"}, r["elemente"])
         for bad in ({"elemente": "uhr:oben"}, {"elemente": "uhr"}, {"elemente": "uhr:links,uhr:aus"},
                     {"farbe": "rot"}, {"farbe": "#12345"}, {"form": "rund"}, {"datum": "ja"}, {}, {"x": 1}):

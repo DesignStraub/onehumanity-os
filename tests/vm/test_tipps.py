@@ -74,8 +74,8 @@ def aufnahme(bg):
     raum = raw[RAUM_Y[0] * w * 3:RAUM_Y[1] * w * 3]
     knopf = bytearray()
     if rechts is not None:
-        for y in range(DOCK_Y - 12, DOCK_Y + 13):          # Ein/Aus: 32 px breit, Mitte rechts - 22
-            i = (y * w + rechts - 22 - 12) * 3
+        for y in range(DOCK_Y - 12, DOCK_Y + 13):          # Ein/Aus: 36 px breit (seit 7.12. spät), Mitte rechts - 24
+            i = (y * w + rechts - 24 - 12) * 3
             knopf += raw[i:i + 25 * 3]
     return links, rechts, bytes(raum), bytes(knopf)
 
@@ -135,8 +135,8 @@ def main():
         finish()
         return
     info("Leiste von x=%d bis x=%d" % (links, rechts))
-    ein_aus = rechts - 6 - 16                               # letzter Knopf, 32 px breit, 6 px Rand
-    einst = ein_aus - 36                                    # davor: Einstellungen (32 px, 4 px Abstand)
+    ein_aus = rechts - 6 - 18                               # letzter Knopf, 36 px breit, 6 px Rand
+    einst = ein_aus - 42                                    # davor: Einstellungen (36 px, 6 px Abstand)
     n_fenster = fenster()
 
     def mit_tipp(a):

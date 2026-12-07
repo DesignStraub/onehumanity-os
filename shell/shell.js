@@ -344,7 +344,9 @@
     const box = el("span", { className: "ikon" });
     (felder()[name] || []).forEach((f, i) => {
       const x = el("i");
-      if (farben && farben[i]) faerben(x, farben[i]);
+      const fa = farben ? farben[i] : null;
+      if (fa === FREI) x.className = "frei";
+      else if (fa) faerben(x, fa);
       x.style.left = (f[0] * 100) + "%";
       x.style.top = (f[1] * 100) + "%";
       x.style.width = ((f[2] - f[0]) * 100) + "%";
@@ -358,6 +360,7 @@
   // farbe_der_kachel), je eine für dunkle und helle Leisten, die sich vom Grund abhebt. Die Leiste zeigt sie in den
   // Feldern der aktiven Aufteilung und als Punkte unter den Desktops; welche gilt, sagt shell.css (body.leiste-hell).
   const FARBE = /^#[0-9a-f]{6}$/i;
+  const FREI = "frei";              // Feld ohne Kachel (im Symbol blass)
   function appFarbe(t) {
     const f = t && t.app_farbe;
     return f && FARBE.test(f.dunkel || "") && FARBE.test(f.hell || "") ? f : null;
@@ -370,16 +373,22 @@
   function kachelVon(o, id) {
     return o.tiles.find((t) => t.id === id) || null;
   }
-  // Feldnummer -> Farbe auf dem sichtbaren Desktop; null, wenn er eine andere Aufteilung zeigt (übrige Kacheln
-  // einzeln), die Aufteilung gerade angepasst wird (die Felder des Entwurfs sind andere) oder keine App darauf liegt.
+  // Feldnummer -> Farbe auf dem sichtbaren Desktop (null: Kachel ohne App, FREI: keine Kachel); null, wenn er eine
+  // andere Aufteilung zeigt (übrige Kacheln einzeln).
   function feldFarben(o) {
     const s = o && o.seiten && o.seiten[o.seite];
-    if (!s || s.layout !== o.layout || (state.anpassen && state.anpassen.ausgabe === o.name)) return null;
-    const farben = [];
+    if (!s || s.layout !== o.layout) return null;
+    const farben = new Array((felder()[o.layout] || []).length).fill(FREI);
     o.tiles.forEach((t) => {
-      if (t.seite === o.seite && appFarbe(t)) farben[t.slot] = appFarbe(t);
+      if (t.seite === o.seite && t.slot < farben.length) farben[t.slot] = appFarbe(t);
     });
-    return farben.length ? farben : null;
+    return farben;
+  }
+  // Vorschau (7.12. spät, Wunsch): Jede andere Aufteilung zeigt schon vor dem Klick, welche App in welches Feld käme
+  // (state outputs[].vorschau, layout.felder_vorschau im Daemon).
+  function vorschauFarben(o, name) {
+    const v = o && o.vorschau && o.vorschau[name];
+    return Array.isArray(v) ? v.map((id) => (id ? appFarbe(kachelVon(o, id)) : FREI)) : null;
   }
 
   // --- Sprache ---------------------------------------------------------------------
@@ -618,14 +627,17 @@
     const standard = new Set(state.layouts_standard || []);
     const passend = state.layouts.filter((name) => standard.has(name) || (f[name] || [0]).length <= n
       || (o && o.layout === name));
-    // Im Symbol der aktiven Aufteilung trägt jedes Feld die Farbe der App darin (sichtbarer Desktop)
-    const farben = feldFarben(o);
-    const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name]), farben]);
+    // Jedes Feld trägt die Farbe der App darin: in der aktiven Aufteilung die des sichtbaren Desktops, in den anderen
+    // die Vorschau. Beim Anpassen bleibt das Symbol der aktiven ohne Farben (die Felder des Entwurfs sind andere).
+    const aktive = feldFarben(o);
+    const anpassen = !!(o && state.anpassen && state.anpassen.ausgabe === o.name);
+    const farbenVon = (name) => !o ? null : name !== o.layout ? vorschauFarben(o, name)
+      : anpassen ? null : aktive || vorschauFarben(o, name);
+    const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name]), passend.map(farbenVon)]);
     if (lk === layKey) return;
     layKey = lk;
     const knopf = (name) => {
-      const b = el("button", { type: "button", title: layoutTitel(name) },
-        [ikon(name, o && o.layout === name ? farben : null)]);
+      const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name, farbenVon(name))]);
       b.setAttribute("aria-label", layoutTitel(name));
       b.dataset.tipp = layoutTipp(name);
       b.dataset.layout = name;
@@ -721,6 +733,7 @@
     const nr = url ? f.liste.findIndex((x) => x.typ !== "raum" && x.url === url) + 1 : 0;
     const m = $("merken");
     m.disabled = !merkbar;
+    m.hidden = !merkbar;            // nur bei einer Web-Seite (7.12. spät: ein blasser Stern sagte nichts)
     m.classList.toggle("an", nr > 0);
     m.setAttribute("aria-pressed", nr > 0 ? "true" : "false");
     m.title = !merkbar ? T("leiste.merken_nicht") : nr > 0 ? T("leiste.gemerkt", { n: nr }) : T("leiste.merken");
@@ -775,7 +788,9 @@
     // Netz: WLAN mit Empfang (1–4), LAN, oder durchgestrichen
     const n = g.netz || { art: "keins" };
     const nb = $("netz");
-    nb.hidden = false;
+    // Nur, wenn es etwas zu sagen gibt (7.12. spät): WLAN (Empfang, Wahl des Netzes) oder keine Verbindung. Kabel mit
+    // Verbindung ist der Normalfall und braucht kein Symbol; die Einstellungen › Netz erreicht man über das Zahnrad.
+    nb.hidden = n.art === "lan" && !!n.verbunden;
     nb.dataset.art = n.art === "wlan" || n.art === "lan" ? n.art : "keins";
     nb.dataset.staerke = String(n.staerke || 0);
     nb.dataset.verbunden = n.verbunden ? "1" : "0";

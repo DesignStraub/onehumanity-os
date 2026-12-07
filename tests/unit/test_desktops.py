@@ -32,6 +32,22 @@ class Seiten(unittest.TestCase):
             with self.assertRaises(ValueError):
                 L.seiten("halves", bad)
 
+    def test_felder_vorschau(self):
+        e = [("a", 0), ("b", 1), ("c", 2), ("d", 3), ("e", 4)]
+        # der Desktop mit der aktiven Kachel; ohne sie, oder läge sie allein auf einem Rest-Desktop, der erste
+        self.assertEqual(L.felder_vorschau("halves", e, "d"), ["c", "d"])
+        self.assertEqual(L.felder_vorschau("halves", e, None), ["a", "b"])
+        self.assertEqual(L.felder_vorschau("halves", e, "e"), ["a", "b"])
+        self.assertEqual(L.felder_vorschau("columns", e, "e"), ["a", "b", "c"])
+        self.assertEqual(L.felder_vorschau("full", e, "e"), ["e"])
+        # Passen alle auf einen Desktop: freie Felder sind None, gemerkte Felder zählen (wie in anordnen)
+        self.assertEqual(L.felder_vorschau("quarters", [("a", 0), ("b", 3)], "a"), ["a", None, None, "b"])
+        self.assertEqual(L.felder_vorschau("quarters", [("a", 0), ("b", 0)], "a"), ["a", "b", None, None])
+        self.assertEqual(L.felder_vorschau("halves", [("a", 5)], None), ["a", None])
+        self.assertEqual(L.felder_vorschau("halves", [], None), [None, None])
+        for lay in L.LAYOUT_NAMES:
+            self.assertEqual(len(L.felder_vorschau(lay, e, "c")), L.slot_count(lay))
+
     def test_jede_kachel_genau_einmal(self):
         for lay in L.LAYOUT_NAMES:
             for n in range(0, 17):
@@ -110,6 +126,29 @@ class Kern(Base):
         self.core.set_layout("OUT-1", "full")
         self.assertEqual(len(self.out()["seiten"]), 5)
         self.assertEqual(self.sichtbar(), [d])
+
+    def test_vorschau_trifft_den_wechsel(self):
+        """Vorschau in der Leiste (7.12.): Nach dem Wechsel liegt im sichtbaren Desktop genau, was sie zeigte."""
+        a, b, c, d, e = self.ids(5)
+        self.core.focus_tile(d)
+        v = self.out()["vorschau"]
+        self.assertEqual(sorted(v), sorted(L.namen()))
+        self.assertEqual((v["quarters"], v["halves"], v["full"]), ([a, b, c, d], [c, d], [d]))
+        self.assertEqual(v["columns"], [a, b, c])          # d läge allein: gezeigt wird der erste Desktop
+        geprueft = 0
+        for lay in L.LAYOUT_NAMES:
+            vorher = self.out()["vorschau"][lay]
+            self.core.set_layout("OUT-1", lay)
+            o = self.out()
+            if o["seiten"][o["seite"]]["layout"] != lay:
+                continue
+            felder = [None] * L.slot_count(lay)
+            for t in o["tiles"]:
+                if t["visible"]:
+                    felder[t["slot"]] = t["id"]
+            self.assertEqual(felder, vorher, lay)
+            geprueft += 1
+        self.assertGreaterEqual(geprueft, 3)
 
     def test_sways_fokus_waehrend_kachel_startet(self):
         """VM-Befund (G1): D geöffnet, sein Fenster fehlt noch; Sway fokussiert C, weil A und B in den

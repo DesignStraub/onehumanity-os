@@ -488,6 +488,36 @@ def seite_von(layout, anzahl, position):
     raise ValueError("Position außerhalb")
 
 
+def _einzeln(eintraege, n):
+    """Passen alle Kacheln auf einen Desktop mit n Feldern und hat jede ein eigenes gültiges Feld? Dann zählt das Feld,
+    sonst nur die Reihenfolge (anordnen, felder_vorschau)."""
+    felder = [p for _k, p in eintraege]
+    return len(eintraege) <= n and len(set(felder)) == len(felder) and all(
+        isinstance(p, int) and not isinstance(p, bool) and 0 <= p < n for p in felder)
+
+
+def felder_vorschau(layout, eintraege, fokus=None):
+    """Welche Kachel in welchem Feld läge, wenn die Ausgabe `layout` bekäme (Vorschau in den Symbolen der Leiste,
+    7.12.). Dieselben Regeln wie anordnen(): eintraege [(kennung, position)] in Reihenfolge.
+
+    Gezeigt wird der Desktop, der nach dem Wechsel zu sehen wäre: der mit der aktiven Kachel `fokus` (set_layout hält
+    ihn sichtbar). Liegt sie auf einem Rest-Desktop in der Einzelansicht oder gibt es keine, der erste.
+    Rückgabe: [kennung oder None] je Feld des Layouts (None = frei).
+    """
+    n = slot_count(layout)
+    teile = seiten(layout, len(eintraege))
+    positionen = teile[0][1]
+    for lay, pos in teile:
+        if lay == layout and any(eintraege[i][0] == fokus for i in pos):
+            positionen = pos
+            break
+    einzeln = _einzeln(eintraege, n)
+    out = [None] * n
+    for feld, i in enumerate(positionen):
+        out[eintraege[i][1] if einzeln else feld] = eintraege[i][0]
+    return out
+
+
 def anordnen(layout, area, eintraege, seite=0, gap=0):
     """Platzierung aller Kacheln einer Ausgabe mit Desktops.
 
@@ -502,9 +532,7 @@ def anordnen(layout, area, eintraege, seite=0, gap=0):
     teile = seiten(layout, len(eintraege))
     seite = max(0, min(seite, len(teile) - 1))
     out = {}
-    felder = [p for _k, p in eintraege]
-    einzeln = len(eintraege) <= n and len(set(felder)) == len(felder) and all(
-        isinstance(p, int) and not isinstance(p, bool) and 0 <= p < n for p in felder)
+    einzeln = _einzeln(eintraege, n)
     for si, (lay, positionen) in enumerate(teile):
         rects = slot_rects(lay, area, gap)
         for feld, i in enumerate(positionen):

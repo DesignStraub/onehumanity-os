@@ -108,10 +108,11 @@ def ablauf(geraete):
     time.sleep(1.5)
     screenshot("leiste-geraete-1-neu")
 
-    # Zeiger: Klick auf „Hälften“ (zweiter Knopf der Aufteilungen, wie test_ausblenden)
+    # Zeiger: Klick auf „Hälften“ (zweiter Knopf der Aufteilungen, wie test_ausblenden: Rand 1, Leiste 6, Fläche 2,
+    # „Voll“ 42, Abstand 2, halbe Breite 21)
     ctl("layout", "full", "--output", "HEADLESS-1")
     wait_until(lambda: ausgabe().get("layout") == "full", 5)
-    zeiger("klick", links + 24 + 32, DOCK_Y, W, H)
+    zeiger("klick", links + 1 + 6 + 2 + 42 + 2 + 21, DOCK_Y, W, H)
     check("Klick in der neuen Leiste kommt an (Hälften)",
           wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
 

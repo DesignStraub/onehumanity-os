@@ -38,9 +38,12 @@ FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
-STANDARD_ORTE = {"desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "links",
+# Standard seit 7.12. spät (dein Wunsch: weniger, dafür breitere Knöpfe): "Aufteilung anpassen" und "Anheften" aus.
+# Anpassen geht weiter mit Super+R und über die Suche, Anheften in Einstellungen › Leiste; dort lassen sich beide
+# wieder in die Leiste holen.
+STANDARD_ORTE = {"desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "aus",
                  "adresse": "mitte", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
-                 "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "rechts", "einstellungen": "rechts",
+                 "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "aus", "einstellungen": "rechts",
                  "energie": "rechts"}
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
