@@ -4,7 +4,7 @@
 #   - Quelle cog 0.18.5-1 aus forky (nur deb-src; trixie hat die Quelle nicht), apt prüft sie gegen den signierten
 #     Index, dscverify die Signatur des Hochladers gegen den Debian-Schlüsselring.
 #   - Bauabhängigkeiten nur aus trixie (Binärpakete aus forky sind in der Bau-VM gar nicht eingetragen).
-#   - Patches aus cog/patches, Version 0.18.5-1+onehumanity1.
+#   - Patches aus cog/patches, Version siehe VERSION.
 #
 #   cog/bauen.sh vm                  Bau-VM anlegen bzw. starten (cloud-init: cog/bau-user-data.in)
 #   cog/bauen.sh quelle              Quelle frisch holen, prüfen, entpacken
@@ -16,7 +16,7 @@
 set -euo pipefail
 
 QUELLE="0.18.5-1"
-VERSION="0.18.5-1+onehumanity2"
+VERSION="0.18.5-1+onehumanity3"
 HIER="$(cd "$(dirname "$0")" && pwd)"            # cog/ dieses Checkouts: Vorlage und Patches
 HAUPT="$(cd "$HIER" && git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -d "$HAUPT/build/vm" ] || { echo "Haupt-Checkout mit build/vm nicht gefunden" >&2; exit 1; }
@@ -76,7 +76,7 @@ bauen() {
       for p in ../patches/*.patch; do cp \"\$p\" debian/patches/; basename \"\$p\" >> debian/patches/series; done
       QUILT_PATCHES=debian/patches quilt push -a
       DEBFULLNAME='One Humanity OS' DEBEMAIL='bau@onehumanity.invalid' \
-        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2); Bildpuffer per memfd (Absturz bei vollem /run).'
+        dch --newversion $VERSION --distribution trixie --force-distribution 'Dateiauswahl an den Daemon (PLAN.md 3k, K2); Bildpuffer per memfd (Absturz bei vollem /run); Startgröße vom Daemon (PLAN.md 3l).'
     fi
     dpkg-buildpackage -us -uc -b -j4
     ls -la ..

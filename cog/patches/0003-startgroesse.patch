@@ -1,0 +1,84 @@
+Description: Startgröße für Fenster und WebKit vom steuernden Prozess (One Humanity OS)
+ cog legt Fenster und WebKit-Ansicht mit 1024 × 768 an und übernimmt die Größe des Feldes erst mit dem ersten
+ configure von Sway. Bis WebKit in der neuen Größe zeichnet, zeigt Sway das alte Bild mittig im Feld (bei einer
+ Seite, die noch lädt, einen weißen Kasten von 1024 px Breite) und wartet bei jedem Zeigen bis zu 200 ms auf das
+ neue Bild; so lange steht auch die Leiste still. Mit ONEHUMANITY_COG_START_WIDTH und ..._HEIGHT (logische Pixel)
+ beginnen Fenster und Ansicht gleich in der Größe des Feldes; ein configure mit 0 behält diese Größe.
+ COG_PLATFORM_WL_VIEW_WIDTH/HEIGHT gelten weiter wie bisher. Ohne die Variablen verhält sich cog wie vorher.
+ Plan und Befund: PLAN.md 3l.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -264,6 +264,11 @@
+     .height_before_fullscreen = DEFAULT_HEIGHT,
+ };
+ 
++/* Size used when the compositor leaves it to the client (configure with 0): DEFAULT_* unless the start size from
++ * ONEHUMANITY_COG_START_WIDTH/HEIGHT applies (see start_size_from_env). */
++static int32_t default_width = DEFAULT_WIDTH;
++static int32_t default_height = DEFAULT_HEIGHT;
++
+ static struct {
+     struct wl_surface *wl_surface;
+ 
+@@ -416,14 +421,14 @@
+         if (env_var != NULL)
+             width = (int32_t) g_ascii_strtod(env_var, NULL);
+         else
+-            width = DEFAULT_WIDTH;
++            width = default_width;
+     }
+     if (height == 0) {
+         env_var = g_getenv("COG_PLATFORM_WL_VIEW_HEIGHT");
+         if (env_var != NULL)
+             height = (int32_t) g_ascii_strtod(env_var, NULL);
+         else
+-            height = DEFAULT_HEIGHT;
++            height = default_height;
+     }
+ 
+     if (win_data.width != width || win_data.height != height) {
+@@ -2218,10 +2223,40 @@
+     eglReleaseThread ();
+ }
+ 
++/*
++ * One Humanity OS: the daemon passes the size of the tile's field (logical pixels) in ONEHUMANITY_COG_START_WIDTH and
++ * ONEHUMANITY_COG_START_HEIGHT. The window and the WebKit view start in that size instead of 1024x768, so the first
++ * frame already fits the field: the compositor does not wait for a resized buffer, and a page that is still loading
++ * does not show a 1024 pixel wide frame in the middle of the field. Invalid or missing values change nothing.
++ */
++static void
++start_size_from_env(void)
++{
++    const char *w = g_getenv("ONEHUMANITY_COG_START_WIDTH");
++    const char *h = g_getenv("ONEHUMANITY_COG_START_HEIGHT");
++    if (w == NULL || h == NULL)
++        return;
++
++    char   *end_w = NULL, *end_h = NULL;
++    gint64  width = g_ascii_strtoll(w, &end_w, 10);
++    gint64  height = g_ascii_strtoll(h, &end_h, 10);
++    if (end_w == w || *end_w != '\0' || end_h == h || *end_h != '\0' || width < 1 || width > 16384 || height < 1 ||
++        height > 16384) {
++        g_warning("Ignoring invalid start size %s x %s", w, h);
++        return;
++    }
++
++    default_width = win_data.width = win_data.width_before_fullscreen = (int32_t) width;
++    default_height = win_data.height = win_data.height_before_fullscreen = (int32_t) height;
++    g_debug("Start size: %" PRId32 "x%" PRId32, win_data.width, win_data.height);
++}
++
+ static gboolean
+ create_window (GError **error)
+ {
+     g_debug ("Creating Wayland surface...");
++
++    start_size_from_env();
+ 
+     win_data.wl_surface = wl_compositor_create_surface (wl_data.compositor);
+     g_assert (win_data.wl_surface);
