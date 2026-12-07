@@ -23,6 +23,8 @@
   // Nach dem Öffnen zeigt eine schmale Kachel wieder die Liste (die Datei liegt ja daneben in ihrer Ansicht); die
   // Auswahl bleibt markiert. Erst die nächste Wahl zeigt wieder die Vorschau. Breit ändert sich nichts.
   let nurListe = false;
+  let zug = null;             // Ziehen auf einen Ordner: { d, x, y, id, geist, ziel } (unten)
+  let nachZug = false;        // Daten kamen während des Zugs: danach zeichnen
 
   function el(tag, props, kinder) {
     const e = document.createElement(tag);
@@ -97,6 +99,7 @@
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(wert === ordner));
       li.dataset.ordner = wert === KORB ? "papierkorb" : wert;
+      if (wert === KORB) li.dataset.korb = "1";      // Ziel beim Ziehen (ein Ordner darf auch "papierkorb" heißen)
       li.addEventListener("click", () => wechseln(wert));
       li.addEventListener("keydown", (e) => { if (e.key === "Enter") wechseln(wert); });
       ul.appendChild(li);
@@ -156,6 +159,7 @@
         letzterKlick = { key: k, zeit: jetzt };
         waehlen(d);
       });
+      if (ordner !== KORB) li.addEventListener("pointerdown", (e) => zugStart(e, d));
       ul.appendChild(li);
     });
   }
@@ -232,6 +236,7 @@
   }
 
   function render() {
+    if (zug && zug.geist) { nachZug = true; return; }   // während des Ziehens nicht (das Ziel bliebe ohne Zeile)
     if (ordner === null || (ordner !== KORB && !daten.ordner.includes(ordner))) ordner = daten.eingang;
     renderOrdner();
     renderListe();
@@ -354,6 +359,63 @@
       $("filter").focus();
     }
   });
+
+  // --- Ziehen auf einen Ordner (7.12.) -----------------------------------------------------
+  // Eine Datei aus der Liste auf einen Ordner links legen: verschieben; auf den Papierkorb: löschen (wie die Knöpfe,
+  // ohne Meldung: Die Zeile verschwindet, die Zahl am Ordner wächst). Ziehen und Ablegen von HTML kennt WPE nicht,
+  // deshalb selbst mit Zeiger-Ereignissen. Erst ab ZUG_AB_PX Weg wird aus dem Druck ein Zug: Ein Klick wählt weiter,
+  // ein Doppelklick öffnet. Esc bricht ab. Schmal (ohne Seitenleiste) gibt es kein Ziel und keinen Zug.
+  const ZUG_AB_PX = 6;
+  function zugStart(e, d) {
+    if (e.button !== 0 || e.pointerType === "touch" || !$("seite").offsetWidth) return;
+    zug = { d: d, x: e.clientX, y: e.clientY, id: e.pointerId, geist: null, ziel: null };
+  }
+  function zugZiel(x, y) {
+    const e = document.elementFromPoint(x, y);
+    const li = e && e.closest ? e.closest("#ordner li[data-ordner]") : null;
+    if (!li || !zug || (!li.dataset.korb && li.dataset.ordner === zug.d.ordner)) return null;   // derselbe Ordner
+    return li;
+  }
+  function zugEnde() {
+    if (!zug) return;
+    if (zug.ziel) zug.ziel.classList.remove("ziel");
+    if (zug.geist) zug.geist.remove();
+    document.body.classList.remove("zieht");
+    zug = null;
+    if (nachZug) { nachZug = false; render(); }
+  }
+  document.addEventListener("pointermove", (e) => {
+    // Nicht e.buttons prüfen: cog meldet bei Bewegungen nie eine gedrückte Taste (button_modifier vergleicht die
+    // umgerechnete Nummer 1 mit BTN_LEFT). Das Ende kommt mit pointerup, auch außerhalb der Kachel (Wayland schickt
+    // es der Fläche, auf der der Druck begann).
+    if (!zug || e.pointerId !== zug.id) return;
+    if (!zug.geist) {
+      if (Math.hypot(e.clientX - zug.x, e.clientY - zug.y) < ZUG_AB_PX) return;
+      zug.geist = el("div", { className: "geist" }, [typSymbol(zug.d), el("span", { className: "n" }, [zug.d.anzeige])]);
+      document.body.appendChild(zug.geist);
+      document.body.classList.add("zieht");
+    }
+    zug.geist.style.transform = "translate(" + (e.clientX + 14) + "px, " + (e.clientY + 10) + "px)";
+    const li = zugZiel(e.clientX, e.clientY);
+    if (li !== zug.ziel) {
+      if (zug.ziel) zug.ziel.classList.remove("ziel");
+      zug.ziel = li;
+      if (li) li.classList.add("ziel");
+    }
+  });
+  document.addEventListener("pointerup", (e) => {
+    if (!zug || e.pointerId !== zug.id) return;
+    const d = zug.d, li = zug.geist ? zugZiel(e.clientX, e.clientY) : null;
+    zugEnde();
+    if (!li) return;
+    if (li.dataset.korb) tun(() => befehl("datei.loeschen", { ordner: d.ordner, name: d.name }));
+    else tun(() => befehl("datei.verschieben", { ordner: d.ordner, name: d.name, ziel: li.dataset.ordner }));
+  });
+  document.addEventListener("pointercancel", zugEnde);
+  window.addEventListener("blur", zugEnde);
+  document.addEventListener("keydown", (e) => {
+    if (zug && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); zugEnde(); }
+  }, true);
 
   // --- Daten: Long-Poll -------------------------------------------------------------
   async function schleife() {
