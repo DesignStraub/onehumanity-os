@@ -982,6 +982,9 @@
       letzterFokus = state.focused_tile;
     }
     renderSprache();
+    // Gesperrt oder Einrichtung: Die Leiste als Ebene liegt unter dem Vorhang (als Fenster war sie versteckt).
+    // Dazu zeigt sie nichts und nimmt keine Klicks an, falls der Vorhang einmal fehlt.
+    document.body.classList.toggle("verdeckt", !!(state.gesperrt || state.einrichtung));
     umbau(() => {
       renderDarstellung();
       renderLeiste();
@@ -1006,8 +1009,17 @@
   }
 
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
-  $("suche").addEventListener("click", () => act(() => befehl("suche.oeffnen")));
-  $("fenster").addEventListener("click", () => act(() => befehl("suche.neues_fenster", { ausgabe: output })));
+  // Geht die Tastatur aus der Leiste (Suche, Esc): Fokus dort weg. cog sagt WebKit nie, dass eine Fläche die Tastatur
+  // verliert; sonst bliebe der Fokusrahmen (Tab) am Knopf stehen.
+  function fokusWeg() {
+    const a = document.activeElement;
+    if (a && a !== document.body && $("dock").contains(a)) a.blur();
+  }
+  $("suche").addEventListener("click", () => { fokusWeg(); act(() => befehl("suche.oeffnen")); });
+  $("fenster").addEventListener("click", () => {
+    fokusWeg();
+    act(() => befehl("suche.neues_fenster", { ausgabe: output }));
+  });
   $("anpassen").addEventListener("click", () => {
     if ($("anpassen").getAttribute("aria-disabled") === "true") return;
     act(() => anpassenAktiv ? befehl("aufteilung.abbrechen") : befehl("aufteilung.anpassen", { ausgabe: output }));
@@ -1030,9 +1042,21 @@
   $("sperren").addEventListener("click", energieBefehl("sperre.sperren", null));
   $("neustart").addEventListener("click", energieBefehl("energie.neustart", "leiste.neustart_laeuft"));
   $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten", "leiste.aus_laeuft"));
+  // Esc: schließt das Energie-Menü; sonst geht die Tastatur zurück an die gewählte Kachel (Super+Enter holt sie her).
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") energie(false);
+    if (e.key !== "Escape") return;
+    if (energieOffen) { energie(false); return; }
+    if (e.defaultPrevented || anpassenAktiv || !state || state.gesperrt) return;
+    fokusWeg();
+    act(() => befehl("leiste.fokus_ende"));
   });
+  // Leiste als Ebene (Vorschlag 8): Ein Klick gibt ihr die Tastatur, ohne dass ein Fenster den Fokus verliert. Als
+  // Fenster schloss genau das die offene Suche (der Daemon sieht den Fokuswechsel); hier sagt es die Leiste selbst.
+  document.addEventListener("pointerdown", (e) => {
+    const o = state && ausgabe();
+    if (!o || !o.leiste_ebene || !state.suche_offen || e.target.closest("#suche, #fenster")) return;
+    befehl("suche.schliessen").catch(() => {});
+  }, true);
   document.addEventListener("click", (e) => {
     if (energieOffen && !$("energie").contains(e.target)) energie(false);
   });

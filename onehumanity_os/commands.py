@@ -266,6 +266,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda: core.aufteilung_abbrechen())
     reg.register("leiste.fokus", "Setzt den Fokus auf die Leiste (Adresszeile) eines Bildschirms.", [ausgabe],
                  lambda ausgabe=None: core.focus_shell(ausgabe))
+    reg.register("leiste.fokus_ende", "Esc in der Leiste: Die Tastatur geht zurück an die gewählte Kachel (oder an "
+                 "die offene Suche).", [], lambda: core.leiste_fokus_ende())
 
     # Vorlagen-Kachel (E4)
     def vorl():

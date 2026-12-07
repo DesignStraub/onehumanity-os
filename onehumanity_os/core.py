@@ -117,6 +117,9 @@ class Shell:
         self.win = None
         self.applied = None
         self.restarts = []
+        # Leiste als Ebene (Vorschlag 8, cog-Patch 0006): kein Fenster von Sway, sondern eine Fläche von
+        # wlr-layer-shell unter allen Fenstern. Sway hält sie nicht in seinen Transaktionen fest.
+        self.ebene = False
 
 
 class SystemView:
@@ -193,6 +196,9 @@ class Core(EventHandler):
         self.ebene = None
         self._neue_fenster = {}      # Fenster -> Zeit des Erscheinens (Sways eigener Fokus auf neue Fenster)
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
+        # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (Paket ab +onehumanity6).
+        self.leiste_ebene = False
+        self._leiste_tastatur = None  # Ausgabe, deren Leiste (Ebene) gerade die Tastatur hält (leiste.fokus)
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
@@ -618,6 +624,23 @@ class Core(EventHandler):
             self.layouts[name] = neu
             self._vor_allein.pop(name, None)
 
+    def _comp_fokus(self, win):
+        """Tastaturfokus über Sway. Hält eine Leiste als Ebene die Tastatur, gibt sie sie zuerst ab."""
+        self._leiste_abgeben()
+        self.comp.focus(win)
+
+    def _leiste_abgeben(self):
+        """Leiste als Ebene mit der Tastatur (leiste.fokus): Befehl an ihr cog (Patch 0006), sie geht zurück unter
+        die Fenster und gibt die Tastatur ab; Sway gibt sie dem Fenster, das sie zuletzt hatte. Fokus-Meldungen,
+        die Sway dabei schickt, kommen nicht vom Nutzer (_auto_fokus_bis)."""
+        name, self._leiste_tastatur = self._leiste_tastatur, None
+        if name is None:
+            return
+        s = self.shells.get(name)
+        if s is not None and s.ebene and s.proc is not None:
+            s.proc.leiste_befehl(False)
+        self._auto_fokus_bis = max(self._auto_fokus_bis, time.monotonic() + 0.5)
+
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
         Die Kachel bekommt den Fokus beim Schließen der Suche (focused_tile). Vorhang: immer seine Seite.
@@ -627,9 +650,9 @@ class Core(EventHandler):
         if self._vorhang_zu():
             v = self._vorhang()
             if v is not None and v.win is not None:
-                self.comp.focus(v.win)
+                self._comp_fokus(v.win)
             return
-        self.comp.focus(self.suche.win if self._suche_offen() else win)
+        self._comp_fokus(self.suche.win if self._suche_offen() else win)
 
     def _focus(self, t):
         self.focused_tile = t.id         # vor _apply: dessen Regel zeigt den Desktop dieser Kachel
@@ -774,9 +797,20 @@ class Core(EventHandler):
         self.shells[name] = s
         s.win = None
         s.applied = None
+        if self._leiste_tastatur == name:
+            self._leiste_tastatur = None
+        s.ebene = self.leiste_ebene
         s.proc = self.make_process("shell-" + name, self.shell_url(name), self.bg, self._on_process_exit)
+        # Gleich in der Größe der Leiste (Startgröße, Patch 0003); als Ebene (Patch 0006) auf dieser Ausgabe.
+        try:
+            breite = self._get_output(name).w
+        except ApiError:
+            breite = 0
+        s.proc.startgroesse = (max(1, breite), BAR_HEIGHT)
+        if s.ebene:
+            s.proc.leiste = name
         s.proc.start()
-        log.info("Shell für %s gestartet (PID %s)", name, s.proc.pid)
+        log.info("Shell für %s gestartet (PID %s%s)", name, s.proc.pid, ", als Ebene" if s.ebene else "")
 
     def _start_suche(self):
         v = self.suche or SystemView("suche")
@@ -965,7 +999,7 @@ class Core(EventHandler):
             self.comp.show(v.win, Rect(*want))
             v.applied = want
             self._umgelegt()
-        self.comp.focus(v.win)
+        self._comp_fokus(v.win)
 
     def _view_verstecken(self, v):
         if v is not None and v.win is not None:
@@ -1224,18 +1258,23 @@ class Core(EventHandler):
                         # erst nach einer späteren, bleibt der Fokus bei der zuletzt gewählten.
                         self._fenster_fokus(self.tiles[self.focused_tile].win)
                     elif self._suche_offen():
-                        self.comp.focus(self.suche.win)
+                        self._comp_fokus(self.suche.win)
                     self._bump()
                     return
             for s in self.shells.values():
                 if s.proc and s.proc.pid == pid:
+                    if s.ebene:
+                        log.warning("Leiste für %s kam als Fenster statt als Ebene – als Fenster platziert", s.output)
+                        s.ebene = False
+                        if self._leiste_tastatur == s.output:
+                            self._leiste_tastatur = None
                     s.win = win
                     self._place_shell(s)
                     # Fokus zurück auf die Kachel, die ihn hatte (oder die offene Suche)
                     if self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
                         self._fenster_fokus(self.tiles[self.focused_tile].win)
                     elif self._suche_offen():
-                        self.comp.focus(self.suche.win)
+                        self._comp_fokus(self.suche.win)
                     return
             v = self.suche
             if v is not None and v.proc and v.proc.pid == pid:
@@ -1350,12 +1389,16 @@ class Core(EventHandler):
 
     def on_window_focus(self, win):
         with self.lock:
+            # Leiste als Ebene mit der Tastatur: Sway meldet Fokus, wenn man ein Fenster anklickt (die Tastatur
+            # bliebe sonst bei der Leiste) oder ein neues erscheint. Dann gibt sie die Tastatur ab.
+            if self._leiste_tastatur is not None:
+                self._leiste_abgeben()
             # Vorhang (gesperrt, Einrichtung): der Fokus gehört seiner Seite (Sway fokussiert z. B. ein eben
             # erschienenes Fenster selbst)
             if self._vorhang_zu():
                 v = self._vorhang()
                 if v is not None and v.win is not None and win != v.win:
-                    self.comp.focus(v.win)
+                    self._comp_fokus(v.win)
                 return
             # Hinweis „Was ist neu?“: Klick auf ihn ändert die Wahl nicht (er öffnet gleich die Inbox). Kommt ein
             # anderes Fenster nach vorn, hebt Sway es über den Hinweis: dann geht er weg.
@@ -1378,7 +1421,7 @@ class Core(EventHandler):
             if self._suche_offen() and win != self.suche.win:
                 now = time.monotonic()
                 if now - self._neue_fenster.get(win, -1e9) < 2.0 or now < self._auto_fokus_bis:
-                    self.comp.focus(self.suche.win)
+                    self._comp_fokus(self.suche.win)
                 else:
                     self._close_suche(refocus=False)
             for t in self.tiles.values():
@@ -1546,6 +1589,8 @@ class Core(EventHandler):
                                for sl, pos in teile],
                     # Aufteilung anpassen möglich: der sichtbare Desktop zeigt das Layout, und es hat Teilungen
                     "anpassbar": self._anpassbar(o.name, teile[seite][0]),
+                    # Leiste dieser Ausgabe als Ebene von wlr-layer-shell (Vorschlag 8), nicht als Fenster
+                    "leiste_ebene": bool(self.shells.get(o.name) and self.shells[o.name].ebene),
                     "tiles": [{
                         "id": t.id,
                         "art": t.art,
@@ -2207,10 +2252,37 @@ class Core(EventHandler):
             self._nicht_gesperrt()
             name = self._resolve_output(output)
             s = self.shells.get(name)
+            if s is not None and s.ebene:
+                # Als Ebene: Befehl an ihr cog (Patch 0006), sie kommt über die Fenster und holt die Tastatur. Bis cog
+                # die Ebene angelegt hat, wartet der Befehl in der Pipe.
+                if s.proc is None or s.proc.pid is None:
+                    raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
+                if self._leiste_tastatur not in (None, name):
+                    self._leiste_abgeben()
+                # Wie beim Fenster: Fokus auf die Leiste schließt die offene Suche
+                self._close_suche(refocus=False)
+                if not s.proc.leiste_befehl(True):
+                    raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
+                self._leiste_tastatur = name
+                return {"output": name}
             if not s or s.win is None:
                 raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
-            self.comp.focus(s.win)
+            self._comp_fokus(s.win)
             return {"output": name}
+
+    def leiste_fokus_ende(self):
+        """Esc in der Leiste: Die Tastatur geht zurück an die gewählte Kachel (bzw. die offene Suche)."""
+        with self.lock:
+            hatte = self._leiste_tastatur is not None
+            self._leiste_abgeben()
+            if self._vorhang_zu():
+                return {"abgegeben": hatte}
+            ft = self.tiles.get(self.focused_tile)
+            if ft is not None and ft.win is not None and not self._verdeckt(ft):
+                self._fenster_fokus(ft.win)
+            elif self._suche_offen():
+                self._comp_fokus(self.suche.win)
+            return {"abgegeben": hatte}
 
     # --- Suche ------------------------------------------------------------
     def open_search(self):
@@ -2229,7 +2301,7 @@ class Core(EventHandler):
         if v is None or v.win is None:
             raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")
         self.comp.show(v.win, rect)
-        self.comp.focus(v.win)
+        self._comp_fokus(v.win)
         v.offen = True
         self._suche_lage = tuple(rect)
         self._suche_ziel = ziel
@@ -2381,8 +2453,12 @@ class Core(EventHandler):
             self._fenster_fokus(ft.win)
         else:
             s = self.shells.get(self._focused_output_name())
-            if s is not None and s.win is not None:
-                self.comp.focus(s.win)
+            if s is not None and s.ebene:
+                # Leiste als Ebene: sie holt sich die Tastatur (Befehl an ihr cog), wie mit Super+Enter
+                if s.proc is not None and s.proc.leiste_befehl(True):
+                    self._leiste_tastatur = s.output
+            elif s is not None and s.win is not None:
+                self._comp_fokus(s.win)
 
     def sperre_warten(self, seit, timeout=25.0):
         """Long-Poll für die Sperr-Seite: zurück, sobald gesperrt oder entsperrt wurde (seit < 0: sofort)."""

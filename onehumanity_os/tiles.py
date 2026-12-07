@@ -30,6 +30,18 @@ log = logging.getLogger("onehumanity_os.tiles")
 # geprüft (Stromsparen S3b, 6.12.): Mit Aufnahmegerät und Ton-Paketen bekommt getUserMedia NotAllowedError, nur mit
 # "all" bekäme die Seite das Mikrofon (docs/security.md).
 WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
+# Leiste als Ebene von wlr-layer-shell (PLAN 3l, Vorschlag 8): kann unser cog ab Paket +onehumanity6 (Patch 0006).
+LEISTE_EBENE_AB = 6
+
+
+def cog_version():
+    """Version des installierten cog-Pakets, "" wenn unbekannt (feste Argumente, kein Shell)."""
+    try:
+        p = subprocess.run(["/usr/bin/dpkg-query", "-W", "-f", "${Version}", "cog"], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return p.stdout.decode("ascii", "replace").strip() if p.returncode == 0 else ""
 CGEXEC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cgexec.py")
 MAX_LINE = 8192
 # Prozessgruppen nur für echte Kindprozesse: beim Import festgehalten, damit ein Ersatz für Popen (Unit-Tests) nie
@@ -162,6 +174,12 @@ class WebviewProcess:
         # 1024 x 768: Sway zeigt dann bis zum ersten Bild in voller Größe das kleine mittig im Feld und wartet beim
         # Zeigen bis zu 200 ms darauf. Debians cog kennt die Variablen nicht und ignoriert sie.
         self.startgroesse = None
+        # Leiste als Ebene (7.12., PLAN 3l, Vorschlag 8): Name der Ausgabe, setzt der Kern vor start(). Unser cog
+        # (Patch 0006) legt die Leiste dann als Fläche von wlr-layer-shell an statt als Fenster und liest Befehle
+        # aus einer Pipe (leiste_befehl). Keine Signale: WebKit nutzt SIGUSR1 und SIGUSR2 selbst.
+        self.leiste = None
+        self._leiste_w = None           # Schreib-Ende der Pipe zu cog
+        self._leiste_lock = threading.Lock()
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -226,7 +244,16 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
+        leiste_r = None
         try:
+            if self.leiste:
+                # Lese-Ende für cog (nur dieses fd erbt es, gleiche Nummer), Schreib-Ende bleibt hier, nicht blockierend
+                leiste_r, leiste_w = os.pipe()
+                with self._leiste_lock:
+                    self._leiste_w = leiste_w
+                os.set_blocking(leiste_w, False)
+                env["ONEHUMANITY_COG_LEISTE"] = self.leiste
+                env["ONEHUMANITY_COG_LEISTE_FD"] = str(leiste_r)
             if self.cgroup_dir:
                 # Eigene cgroup je Kachel (S2): cgexec.py tritt ein, erst dann startet cog (fail-closed)
                 self.gruppe = KachelGruppe(self.cgroup_dir, self.key)
@@ -235,15 +262,41 @@ class WebviewProcess:
             self.proc = subprocess.Popen(
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
+                pass_fds=(leiste_r,) if leiste_r is not None else (),
             )
         except BaseException:
             log.close()
             self._cache_frei()
+            self._leiste_schliessen()
             if self.gruppe is not None:
                 self.gruppe.entfernen(warten=0.0)
             raise
+        finally:
+            if leiste_r is not None:
+                os.close(leiste_r)
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
+
+    def leiste_befehl(self, holen):
+        """Leiste als Ebene: Tastatur holen (True: Ebene „top“, Tastatur exklusiv) oder abgeben (False), je ein Byte
+        in die Pipe zu cog (Patch 0006). False, wenn das nicht geht (keine Leiste als Ebene, cog beendet, Pipe voll)."""
+        with self._leiste_lock:
+            if self._leiste_w is None or self.stopping:
+                return False
+            try:
+                os.write(self._leiste_w, b"1" if holen else b"2")
+            except OSError:         # BlockingIOError: Pipe voll (cog hängt), BrokenPipeError: cog beendet
+                return False
+            return True
+
+    def _leiste_schliessen(self):
+        with self._leiste_lock:
+            if self._leiste_w is not None:
+                try:
+                    os.close(self._leiste_w)
+                except OSError:
+                    pass
+                self._leiste_w = None
 
     def _read_stderr(self, log_datei):
         """stderr ins Log schreiben und Navigationen melden (aktuelle URL)."""
@@ -278,6 +331,7 @@ class WebviewProcess:
         with _laufend_lock:
             _laufend.add(self)
         self.proc.wait()
+        self._leiste_schliessen()
         try:
             # Erst wenn kein Prozess der Kachel mehr lebt, schreibt niemand mehr ins Profil oder in den Cache-Ordner:
             # die Prozessgruppe von cog und bei Web-Kacheln ihre cgroup (S2; auch WebKit-Kinder in eigener Sitzung).
