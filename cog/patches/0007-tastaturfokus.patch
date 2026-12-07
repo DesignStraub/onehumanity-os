@@ -1,0 +1,70 @@
+Description: Tastaturfokus an WebKit melden (One Humanity OS)
+ WebKit beginnt jede Ansicht als „sichtbar, im Fenster, fokussiert“. Die X11-Plattform von cog meldet danach
+ FocusIn und FocusOut, die Wayland-Plattform meldet nichts: Jede Seite hält sich für immer fokussiert. Folgen:
+ Schreibmarken blinken in allen Fenstern zugleich, Fokusrahmen bleiben stehen, wenn die Tastatur weg ist, und
+ focus/blur von window kommen nie (Seiten, die beim Verlassen speichern oder beim Zurückkommen ins Feld springen,
+ tun das nicht).
+ Jetzt setzt wl_keyboard.enter den Zustand „fokussiert“, wl_keyboard.leave nimmt ihn. libwpe beginnt ohne Zustand,
+ und die erste Meldung an WebKit ersetzt alles: Deshalb hält get_view_backend() „sichtbar“ und „im Fenster“ fest
+ (wie WebKit es annimmt) und setzt „fokussiert“ nur, wenn die Tastatur schon da ist.
+ Plan und Befund: PLAN.md 3l, Vorschlag 8 (Fokusrahmen der Leiste).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1932,6 +1932,22 @@ keyboard_on_keymap (void *data,
+                                                        XKB_MOD_NAME_SHIFT);
+ }
+ 
++/* One Humanity OS: WebKit erfahren lassen, ob die Fläche die Tastatur hat (wie die X11-Plattform von cog mit FocusIn
++ * und FocusOut). Sonst hält jede Ansicht sich für immer fokussiert: WebKit beginnt so, und die Wayland-Plattform ändert
++ * es nie. Folgen: Schreibmarken blinken in allen Fenstern, Fokusrahmen bleiben stehen, focus und blur kommen nie. */
++static bool oh_tastatur = false;
++
++static void
++oh_fokus_melden(void)
++{
++    if (wpe_view_data.backend == NULL)
++        return; /* get_view_backend() setzt den Zustand dann selbst */
++    if (oh_tastatur)
++        wpe_view_backend_add_activity_state(wpe_view_data.backend, wpe_view_activity_state_focused);
++    else
++        wpe_view_backend_remove_activity_state(wpe_view_data.backend, wpe_view_activity_state_focused);
++}
++
+ static void
+ keyboard_on_enter (void *data,
+                    struct wl_keyboard *wl_keyboard,
+@@ -1940,6 +1956,8 @@ keyboard_on_enter (void *data,
+                    struct wl_array *keys)
+ {
+     wl_data.event_serial = serial;
++    oh_tastatur = true;
++    oh_fokus_melden();
+ }
+ 
+ static void
+@@ -1949,6 +1967,8 @@ keyboard_on_leave (void *data,
+                    struct wl_surface *surface)
+ {
+     wl_data.event_serial = serial;
++    oh_tastatur = false;
++    oh_fokus_melden();
+ }
+ 
+ static bool
+@@ -3482,6 +3502,12 @@ cog_wl_platform_get_view_backend(CogPlat
+     wpe_view_data.backend = wpe_view_backend_exportable_fdo_get_view_backend(wpe_host_data.exportable);
+     g_assert(wpe_view_data.backend);
+ 
++    /* One Humanity OS: libwpe beginnt ohne Zustand, WebKit mit „sichtbar, im Fenster, fokussiert“. Sichtbar und im
++     * Fenster festhalten (die erste Meldung an WebKit ersetzt alles), fokussiert nur mit der Tastatur. */
++    wpe_view_backend_add_activity_state(wpe_view_data.backend,
++                                        wpe_view_activity_state_visible | wpe_view_activity_state_in_window |
++                                            (oh_tastatur ? wpe_view_activity_state_focused : 0));
++
+     if (wl_data.text_input_manager_v1 != NULL)
+         cog_im_context_wl_v1_set_view_backend(wpe_view_data.backend);
+ 
