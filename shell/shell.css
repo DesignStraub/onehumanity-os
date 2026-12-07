@@ -98,6 +98,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 :where(body:not(.ohne-hover)) .suche:hover .adresse.leer { color: var(--fg); }
 .adresse.unsicher { color: var(--warn); }
 .adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
+/* Tipp (7.12.): Bedeutung des Elements unter dem Zeiger an Stelle der Adresse, leise, zu lang mit "…" am Ende */
+.suche.tipp .adresse { color: var(--dim); text-overflow: ellipsis; }
+.suche.tipp .adresse::before { content: none; }
 
 /* Segment-Schalter: Aufteilungen und Desktops */
 .layouts, .desktops { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }

@@ -54,6 +54,18 @@
     "leiste.kachel": "1 Kachel",
     "leiste.kacheln": "{n} Kacheln",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
+    // Tipps beim Zeigen (im Suchfeld, höchstens etwa 25 Zeichen)
+    "tipp.fenster": "Neues Fenster · Super+N",
+    "tipp.anpassen": "Anpassen · Super+R",
+    "tipp.anpassen_aus": "Anpassen beenden",
+    "tipp.merken": "Favorit merken · Super+M",
+    "tipp.gemerkt": "Favorit {n} entfernen",
+    "tipp.merken_nicht": "Nur Webseiten merkbar",
+    "tipp.favorit": "Favorit {n} · Super+Shift+{n}",
+    "tipp.einstellungen": "Einstellungen · Super+I",
+    "tipp.ein_aus": "Sperren, Neustart, Aus",
+    "tipp.desktop": "Desktop {nr} · Super+Tab",
+    "tipp.layout": "{layout} · Super+Strg+{n}",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
@@ -110,6 +122,17 @@
     "leiste.sicherer_start": "Safe start: {n} starts failed in a row – empty grid.",
     "leiste.nicht_geladen": "Last state not loaded: {fehler}",
     "leiste.unverschluesselt": "Not encrypted: ",
+    "tipp.fenster": "New window · Super+N",
+    "tipp.anpassen": "Adjust · Super+R",
+    "tipp.anpassen_aus": "Stop adjusting",
+    "tipp.merken": "Save favourite · Super+M",
+    "tipp.gemerkt": "Remove favourite {n}",
+    "tipp.merken_nicht": "Only web pages",
+    "tipp.favorit": "Favourite {n} · Super+Shift+{n}",
+    "tipp.einstellungen": "Settings · Super+I",
+    "tipp.ein_aus": "Lock, restart, shut down",
+    "tipp.desktop": "Desktop {nr} · Super+Tab",
+    "tipp.layout": "{layout} · Super+Ctrl+{n}",
     "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
     "leiste.desktop_kurz": "Desktop {nr}",
     "leiste.kachel": "1 tile",
@@ -144,6 +167,11 @@
     const k = "layout." + name;
     const t = T(k);
     return t === k ? name : t;
+  }
+  function layoutTipp(name) {
+    const kurz = layoutTitel(name).replace(/\s*\(.*\)$/, "");
+    const nr = (state.layouts_standard || []).indexOf(name);
+    return nr >= 0 ? T("tipp.layout", { layout: kurz, n: nr + 1 }) : kurz;
   }
 
   // Element -> ID im Dokument
@@ -381,8 +409,13 @@
   // Passt eine Domain nicht hinein, fällt ihr Anfang weg, nicht ihr Ende: Bei "bank.de.anmelden.example" bleibt
   // "…anmelden.example" stehen, die Domain, die wirklich zählt (6.12.).
   let adrKey = "", adrText = "", adrDomain = false;
+  let tippText = "";        // Tipp zum Element unter dem Zeiger (steht an Stelle der Adresse, siehe tipp())
   function zeigeAdresse() {
     const a = $("adresse");
+    if (tippText) {
+      a.textContent = tippText;            // zu lang: "…" am Ende (shell.css, .suche.tipp)
+      return;
+    }
     a.textContent = adrText;
     if (!adrDomain || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
     let lo = 1, hi = adrText.length - 1;     // kleinste Zahl Zeichen, die vorne wegfallen müssen
@@ -448,6 +481,7 @@
       b.title = T("leiste.desktop", { nr: i + 1, n: seiten.length, layout: layoutTitel(s.layout),
         kacheln: n === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: n }) });
       b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
+      b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
       b.setAttribute("aria-pressed", String(i === o.seite));
       b.dataset.desktop = String(i + 1);
       b.addEventListener("click", () => act(() => befehl("seite.zeigen", { nummer: i + 1, ausgabe: output })));
@@ -475,6 +509,7 @@
     passend.forEach((name) => {
       const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name)]);
       b.setAttribute("aria-label", layoutTitel(name));
+      b.dataset.tipp = layoutTipp(name);
       b.dataset.layout = name;
       b.setAttribute("aria-pressed", String(!!o && o.layout === name));
       b.addEventListener("click", () => act(() => befehl("layout.setzen", { name: name, ausgabe: output })));
@@ -494,6 +529,7 @@
     knopf.hidden = !(o && (o.anpassbar || aktiv));
     knopf.setAttribute("aria-pressed", String(aktiv));
     knopf.title = T(aktiv ? "leiste.anpassen_aus" : "leiste.anpassen");
+    knopf.dataset.tipp = T(aktiv ? "tipp.anpassen_aus" : "tipp.anpassen");
     $("anpassen-leiste").hidden = !aktiv;
     if (aktiv && !anpassenAktiv) {
       $("anpassen-name").value = a.vorschlag || "";
@@ -529,6 +565,8 @@
     m.classList.toggle("an", nr > 0);
     m.setAttribute("aria-pressed", nr > 0 ? "true" : "false");
     m.title = !merkbar ? T("leiste.merken_nicht") : nr > 0 ? T("leiste.gemerkt", { n: nr }) : T("leiste.merken");
+    m.dataset.tipp = !merkbar ? T("tipp.merken_nicht") : nr > 0 ? T("tipp.gemerkt", { n: nr })
+      : T("tipp.merken");
     const fk = JSON.stringify(f);
     if (fk === favKey && !favNeu) return null;
     const vorher = favKey === "" || favNeu ? null
@@ -544,6 +582,7 @@
         title: (raum ? T("leiste.arbeitsraum", { name: fav.name }) : fav.url) + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
       [el("span", { className: "nr" }, [String(i + 1)]), el("span", { className: "t" }, [titel])]);
       b.dataset.favorit = String(i + 1);
+      if (i < 9) b.dataset.tipp = T("tipp.favorit", { n: i + 1 });
       b.dataset.schluessel = raum ? "raum:" + fav.name : "url:" + fav.url;
       b.addEventListener("click", () => act(() => befehl("favorit.oeffnen", { nummer: i + 1 })));
       box.appendChild(b);
@@ -783,17 +822,77 @@
     };
   }
 
+  // Tipps (7.12.): cog zeigt keine Tooltips (title). Ruht der Zeiger TIPP_NACH_MS auf einem Element der Leiste,
+  // steht seine Bedeutung samt Tastenkürzel im Suchfeld an Stelle der Adresse. Das Feld hat eine feste Breite: nichts
+  // rückt. Zum nächsten Element wechselt der Tipp sofort. Weg ist er über einer leeren Stelle, nach einem Klick,
+  // wenn eine andere Kachel den Fokus bekommt und wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe: cog meldet
+  // nicht, wenn er die Leiste verlässt). Mit der Tastatur (Super+Enter, Tab) erscheint er sofort und bleibt, solange
+  // das Element den Fokus hat. Text: data-tipp, sonst title.
+  const TIPP_NACH_MS = 600;
+  let tippEl = null, tippAn = null, tippFokus = false, tippLage = "";
+  function tippVon(ziel) {
+    const e = ziel && ziel.closest ? ziel.closest("[data-tipp], [title]") : null;
+    // Suchfeld (zeigt den Tipp selbst), Meldungen und Hinweis (ihr title ist ihr Text): kein Tipp
+    if (!e || e.closest("#suche, #msg, #hinweis") || !$("dock").contains(e)) return null;
+    return e;
+  }
+  function tipp(text) {
+    if (text === tippText) return;
+    tippText = text;
+    $("suche").classList.toggle("tipp", !!text);
+    zeigeAdresse();
+  }
+  function tippWeg() {
+    clearTimeout(tippAn);
+    tippEl = null;
+    tippFokus = false;
+    tipp("");
+  }
+  function tippZu(e) { return e ? e.dataset.tipp || e.title || "" : ""; }
+  document.addEventListener("mousemove", (ev) => {
+    const lage = ev.clientX + "," + ev.clientY;
+    if (lage === tippLage) return;                // dieselbe Lage (etwa nach einem Klick): kein echtes Bewegen
+    tippLage = lage;
+    const e = tippVon(ev.target);
+    if (e === tippEl) return;
+    tippEl = e;
+    tippFokus = false;
+    clearTimeout(tippAn);
+    if (!e) tipp("");
+    else if (tippText) tipp(tippZu(e));
+    else tippAn = setTimeout(() => tipp(tippZu(tippEl)), TIPP_NACH_MS);
+  }, { passive: true });
+  document.addEventListener("click", tippWeg, true);
+  document.addEventListener("focusin", (ev) => {
+    const e = tippVon(ev.target);
+    if (e && ev.target.matches(":focus-visible")) {
+      clearTimeout(tippAn);
+      tippEl = e;
+      tippFokus = true;
+      tipp(tippZu(e));
+    }
+  });
+  document.addEventListener("focusout", () => { if (tippFokus) tippWeg(); });
+
   // Hover bliebe sonst stehen: cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
-  // (pointer_on_leave ist leer). Nach einem Klick in der Leiste und wenn eine andere Kachel den Fokus bekommt (der
-  // Zeiger ist dann meist woanders), zeigt die Leiste kein Hover, bis sich der Zeiger über ihr wieder bewegt.
+  // (pointer_on_leave ist leer). Nach einem Klick in der Leiste, wenn eine andere Kachel den Fokus bekommt (der
+  // Zeiger ist dann meist woanders) und wenn sich der Zeiger ZEIGER_RUHE_MS lang nicht über der Leiste bewegt hat
+  // (7.12.: meist hat er sie verlassen), zeigt die Leiste kein Hover und keinen Tipp, bis er sich wieder bewegt.
   // shell.css: Die :hover-Regeln gelten nur ohne die Klasse "ohne-hover" (:where hält ihre Spezifität gleich).
-  let zeigerLage = "", letzterFokus;
-  function hoverRuhe() { document.body.classList.add("ohne-hover"); }
+  const ZEIGER_RUHE_MS = 4000;
+  let zeigerLage = "", zeigerRuhe = null, letzterFokus;
+  function hoverRuhe() {
+    clearTimeout(zeigerRuhe);
+    document.body.classList.add("ohne-hover");
+    if (!tippFokus) tippWeg();                  // ein Tipp zum Element mit Tastaturfokus bleibt
+  }
   document.addEventListener("mousemove", (e) => {
     const lage = e.clientX + "," + e.clientY;
     if (lage === zeigerLage) return;            // dieselbe Lage: kein echtes Bewegen
     zeigerLage = lage;
     document.body.classList.remove("ohne-hover");
+    clearTimeout(zeigerRuhe);
+    zeigerRuhe = setTimeout(hoverRuhe, ZEIGER_RUHE_MS);
   }, { passive: true });
   document.addEventListener("click", hoverRuhe, true);
 

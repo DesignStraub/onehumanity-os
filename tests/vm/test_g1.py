@@ -216,7 +216,9 @@ def pruefen():
     check("Leiste gefunden (weiße Fläche)", rechts is not None and links is not None, (links, rechts))
     if rechts is not None and links is not None:
         knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
-        zeiger("bewegen", knopf, DOCK_Y)          # kein anderes Element unter dem Zeiger (hover)
+        # Zeiger auf eine leere Stelle der Leiste: kein Element hat Hover, und im Suchfeld steht kein Tipp (ruht der
+        # Zeiger auf Ein/Aus, stünde dort nach 0,6 s „Sperren, Neustart, Aus“; der Klick nimmt ihn weg, 7.12.)
+        zeiger("bewegen", max(4, links - 60), DOCK_Y)
         minute_abwarten()
         time.sleep(0.3)
         p = bild()
@@ -260,7 +262,7 @@ def pruefen():
     # Ein/Aus in Form "breit": Menü in der freien Fläche neben der rechten Gruppe; jede Spalte, in der es
     # erscheint, war vorher leere Leiste (verdeckt nichts), sonst ändert sich nichts außer dem Knopf selbst
     knopf_b = W - 10 - 16                         # letzter Knopf rechts (Leiste 10 px Rand), 32 px breit
-    zeiger("bewegen", knopf_b, MITTE_Y)
+    zeiger("bewegen", 6, MITTE_Y)                 # leerer Rand der Leiste: kein Hover, kein Tipp im Suchfeld
     minute_abwarten()
     time.sleep(0.3)
 

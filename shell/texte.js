@@ -5,7 +5,7 @@
 // Jede Seite meldet ihre Texte an:  Texte.dazu({ "schluessel": "Deutsch" }, { "schluessel": "English" })
 // Text holen:                        Texte.t("schluessel", { name: "wert" })   (Platzhalter {name})
 // Elemente übersetzen:               data-t (Inhalt), data-t-title, data-t-label (aria-label),
-//                                    data-t-placeholder  ->  Texte.anwenden(wurzel)
+//                                    data-t-placeholder, data-t-tipp (data-tipp)  ->  Texte.anwenden(wurzel)
 // Sprache: Fragment der Seite (sprache=en, vom Daemon gesetzt) und danach state.sprache bzw. die Antwort der
 // Seite; Texte.setzen(s) gibt true zurück, wenn sie sich geändert hat. Fehlt ein Text: Deutsch, sonst der Schlüssel.
 (function () {
@@ -34,6 +34,7 @@
     r.querySelectorAll("[data-t-title]").forEach((e) => { e.title = t(e.dataset.tTitle); });
     r.querySelectorAll("[data-t-label]").forEach((e) => { e.setAttribute("aria-label", t(e.dataset.tLabel)); });
     r.querySelectorAll("[data-t-placeholder]").forEach((e) => { e.placeholder = t(e.dataset.tPlaceholder); });
+    r.querySelectorAll("[data-t-tipp]").forEach((e) => { e.dataset.tipp = t(e.dataset.tTipp); });
     document.documentElement.lang = sprache;
   }
 
