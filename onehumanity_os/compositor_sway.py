@@ -231,11 +231,15 @@ class SwayCompositor(Compositor):
             w, h = w - 2 * FRAME, h - 2 * FRAME
         return (max(1, w), max(1, h))
 
-    def show(self, win, rect, frame=False):
+    def show(self, win, rect, frame=False, unsichtbar=False):
+        """Zeigt das Fenster im Rechteck. unsichtbar: opacity 0 (Vorschlag 10, core.UNSICHTBAR): Für Sway ist es
+        sichtbar und bekommt Bild-Takte, es zeichnet also weiter; zu sehen ist es nicht. Jeder Aufruf setzt die
+        Deckkraft, auch zurück auf 1."""
         x, y, w, h = (int(v) for v in rect)
         border = "border pixel %d" % FRAME if frame else "border none"
         # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
-        place = "floating enable, %s, resize set %d px %d px, move absolute position %d px %d px" % (border, w, h, x, y)
+        place = "floating enable, %s, opacity %d, resize set %d px %d px, move absolute position %d px %d px" % (
+            border, 0 if unsichtbar else 1, w, h, x, y)
         # Ein verstecktes Fenster zeigen und platzieren in EINEM Befehl: Sway wendet die ganze Liste in einem Schritt an,
         # das Fenster erscheint nie an seiner alten Stelle (ein neues nie in der Mitte der Ausgabe).
         with self._lock:

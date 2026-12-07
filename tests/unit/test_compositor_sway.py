@@ -5,7 +5,7 @@ import unittest
 from onehumanity_os.compositor_sway import SwayCompositor
 from onehumanity_os.sway_ipc import IpcError
 
-PLATZ = "floating enable, border none, resize set 300 px 400 px, move absolute position 10 px 20 px"
+PLATZ = "floating enable, border none, opacity 1, resize set 300 px 400 px, move absolute position 10 px 20 px"
 
 
 class FakeIpc:

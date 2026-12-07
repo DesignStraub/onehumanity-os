@@ -432,8 +432,10 @@
         }
         if (auswahl && !aktuelle()) auswahl = null;
         render();
+        window.Bereit.melden();             // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
       } catch (e) {
         melden("Verbindung: " + e.message);
+        window.Bereit.melden();
         await new Promise((r) => setTimeout(r, 1500));
       }
     }

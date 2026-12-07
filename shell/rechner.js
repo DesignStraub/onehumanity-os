@@ -105,4 +105,5 @@
   });
   zeigeEingabe();
   markiere();
+  window.Bereit.melden();                 // Fenster darf sichtbar werden (Vorschlag 10)
 })();

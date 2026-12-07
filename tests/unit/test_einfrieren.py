@@ -438,9 +438,9 @@ class KernTest(Base):
         self.core.make_process = make
         alt_show = self.comp.show
 
-        def show(win, rect, frame=False):
+        def show(win, rect, frame=False, unsichtbar=False):
             self.ereignisse.append(("zeigen", win))
-            alt_show(win, rect, frame)
+            alt_show(win, rect, frame, unsichtbar)
         self.comp.show = show
         self.out = self.core._output_names()[0]
 

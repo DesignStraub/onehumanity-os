@@ -1237,6 +1237,7 @@
     } catch (e) {
       melden(T("verbindung", { fehler: e.message }));
     }
+    window.Bereit.melden();               // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
   }
 
   laden();

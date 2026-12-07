@@ -58,6 +58,7 @@
         out.replaceChildren(span("fehler", "Variablen nicht erreichbar (" + e.message + ")"));
         teileKey = "";
       }
+      window.Bereit.melden();             // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
       // zeit jede Sekunde; die übrigen Werte ermittelt der Daemon höchstens alle 5 s neu
       const warte = 1000 - (Date.now() % 1000) + 20;
       await new Promise((res) => setTimeout(res, warte));

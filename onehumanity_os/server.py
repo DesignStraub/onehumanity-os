@@ -49,6 +49,7 @@ STATIC = {
     "/shell.css": ("shell.css", "text/css; charset=utf-8"),
     "/bewegung.js": ("bewegung.js", "text/javascript; charset=utf-8"),
     "/texte.js": ("texte.js", "text/javascript; charset=utf-8"),
+    "/bereit.js": ("bereit.js", "text/javascript; charset=utf-8"),
     "/basis.css": ("basis.css", "text/css; charset=utf-8"),
     "/herz.svg": ("herz.svg", "image/svg+xml"),
     "/suche": ("suche.html", "text/html; charset=utf-8"),
@@ -169,6 +170,7 @@ class Api:
         r = re.compile
         self.routes = [
             ("GET", r(r"^/api/state$"), self.get_state),
+            ("POST", r(r"^/api/bereit$"), self.post_bereit),
             ("POST", r(r"^/api/tiles$"), self.post_tile),
             ("DELETE", r(r"^/api/tiles/%s$" % _ID), self.delete_tile),
             ("POST", r(r"^/api/tiles/%s/focus$" % _ID), self.focus_tile),
@@ -211,19 +213,19 @@ class Api:
         self.role_routes = {
             "suche": (self.run_command, self.get_suche, self.get_suche_zustand, self.get_vorlage, self.get_layouts,
                       self.get_app_symbol),
-            "vorlage": (self.get_variablen,),
-            "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command),
+            "vorlage": (self.get_variablen, self.post_bereit),
+            "dateien": (self.get_dateien, self.get_datei_inhalt, self.run_command, self.post_bereit),
             "einstellungen": (self.get_einstellungen, self.get_wlan_netze, self.get_zeitzonen,
                               self.get_einstellungen_bereich, self.get_einstellungen_bilder, self.get_sperre_bild,
-                              self.run_command),
-            "notizen": (self.get_notizen, self.get_notiz, self.run_command),
-            "rechner": (),
+                              self.run_command, self.post_bereit),
+            "notizen": (self.get_notizen, self.get_notiz, self.run_command, self.post_bereit),
+            "rechner": (self.post_bereit,),
             "sperre": (self.get_sperre, self.get_sperre_bild, self.run_command),
             "einrichtung": (self.get_einrichtung, self.get_wlan_netze, self.get_zeitzonen, self.run_command),
-            "store": (self.get_store_anfrage, self.get_apps, self.get_app_symbol, self.run_command),
-            "inbox": (self.run_command,),
+            "store": (self.get_store_anfrage, self.get_apps, self.get_app_symbol, self.run_command, self.post_bereit),
+            "inbox": (self.run_command, self.post_bereit),
             "hinweis": (self.run_command,),
-            "ansicht": (self.get_ansicht, self.get_ansicht_inhalt),
+            "ansicht": (self.get_ansicht, self.get_ansicht_inhalt, self.post_bereit),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
@@ -241,6 +243,10 @@ class Api:
                     if erlaubt is not None and (fn not in erlaubt or (fn == self.run_command and mt.group("cmd")
                                                                       not in self.role_befehle.get(role, ()))):
                         return 403, {"error": {"code": "forbidden", "message": "für diese Seite nicht erlaubt"}}
+                    # "bereit" (Vorschlag 10) ändert nichts außer dem Zeitpunkt, zu dem ein Fenster sichtbar wird:
+                    # auch gesperrt und während der Einrichtung; die Rolle sagt, welche Art von Kachel meldet.
+                    if fn == self.post_bereit:
+                        return fn(role)
                     # Gesperrt: nichts ändern außer Entsperren/Sperren – gilt für jede Rolle und den Socket
                     # (Tastenkürzel laufen über onectl und damit hier durch).
                     if method != "GET" and getattr(self.core, "gesperrt", False) and not (
@@ -493,6 +499,11 @@ class Api:
 
     def list_commands(self, _p, _q, _b):
         return 200, {"befehle": self._need_reg().list()}
+
+    def post_bereit(self, role):
+        """POST /api/bereit (Vorschlag 10): Die Seite einer System-Kachel hat mit Inhalt gezeichnet; ihr Fenster darf
+        sichtbar werden. Ohne Inhalt, Antwort immer 200 ({"wartete": bool})."""
+        return 200, {"wartete": bool(self.core.kachel_bereit(role))}
 
     def run_command(self, p, _q, body):
         return 200, self._need_reg().call(p["cmd"], body)

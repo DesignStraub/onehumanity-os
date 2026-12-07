@@ -755,6 +755,7 @@
           (upd === null ? "" : "&updates=" + upd));
       } catch (e) {
         if (suchNr === 0) suchen("");       // Anfang auch ohne Anfrage (z. B. Daemon gerade neu gestartet)
+        window.Bereit.melden();
         await pause(2000);
         continue;
       }
@@ -786,6 +787,8 @@
         suchen("");                         // Anfang: alle Apps mit dem Topic
       }
       seit = r.nr;
+      // Reiter und Suchfeld stehen: Fenster darf sichtbar werden (Vorschlag 10); auf GitHub wartet es nicht
+      window.Bereit.melden();
     }
   }
 

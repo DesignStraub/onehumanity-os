@@ -31,12 +31,13 @@ class FakeComp(Compositor):
         self._outputs = list(outputs)
         self.shown = {}      # win -> rect
         self.hidden = set()
+        self.unsichtbar = set()  # Fenster mit Deckkraft 0 (Vorschlag 10)
         self.focused = None
         self.closed = []
         self.appearance = None
         self.keyboard = None
         self.power = []      # bildschirme_an(True/False), in Reihenfolge
-        self.folge = []      # ("zeigen"|"verstecken", win) in Reihenfolge
+        self.folge = []      # ("zeigen"|"unsichtbar"|"verstecken", win) in Reihenfolge
 
     def set_appearance(self, bg, akzent):
         self.appearance = (bg, akzent)
@@ -50,10 +51,14 @@ class FakeComp(Compositor):
     def outputs(self):
         return sorted(self._outputs, key=lambda o: (o.x, o.y))
 
-    def show(self, win, rect, frame=False):
+    def show(self, win, rect, frame=False, unsichtbar=False):
         self.hidden.discard(win)
         self.shown[win] = tuple(rect)
-        self.folge.append(("zeigen", win))
+        if unsichtbar:
+            self.unsichtbar.add(win)
+        else:
+            self.unsichtbar.discard(win)
+        self.folge.append(("unsichtbar" if unsichtbar else "zeigen", win))
 
     def hide(self, win):
         self.hidden.add(win)

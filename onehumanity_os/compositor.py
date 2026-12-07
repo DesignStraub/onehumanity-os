@@ -102,8 +102,10 @@ class Compositor:
         des Daemons (Core.nachpruefen). None = kann der Compositor nicht (dann keine Nachkontrolle)."""
         return None
 
-    def show(self, win, rect, frame=False):
-        """Fenster sichtbar exakt auf rect (x, y, w, h) legen. frame: schmaler Rahmen (Kacheln; aktiv = Akzentfarbe)."""
+    def show(self, win, rect, frame=False, unsichtbar=False):
+        """Fenster sichtbar exakt auf rect (x, y, w, h) legen. frame: schmaler Rahmen (Kacheln; aktiv = Akzentfarbe).
+        unsichtbar: dort liegen, für den Compositor sichtbar (es zeichnet weiter), aber nicht zu sehen (Deckkraft 0;
+        Vorschlag 10). Ohne: Deckkraft wieder 1."""
         raise NotImplementedError
 
     def hide(self, win):

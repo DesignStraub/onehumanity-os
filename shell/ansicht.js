@@ -65,6 +65,7 @@
     img.src = URL.createObjectURL(blob);
     f.className = "bild";
     f.replaceChildren(img);
+    return img.decode().catch(() => {});   // erst melden, wenn das Bild gezeichnet werden kann (Vorschlag 10)
   }
 
   async function zeigen() {
@@ -74,11 +75,12 @@
     document.title = info.name;
     const inhalt = await holen(pfad + "/inhalt");
     if (info.typ === "pdf") {
+      await window.Bereit.sofort();       // danach zeichnet WebKits Betrachter, ohne Skript von uns
       location.replace(URL.createObjectURL(new Blob([inhalt], { type: "application/pdf" })));
       return;
     }
     if (info.typ === "bild") {
-      bild(inhalt, info);
+      await bild(inhalt, info);
       return;
     }
     const pre = document.createElement("pre");
@@ -95,5 +97,5 @@
   }, (e) => {
     clearTimeout(laedt);
     melden(e.status === 404 ? T("ansicht.weg") : T("ansicht.fehler", { m: e.message }));
-  });
+  }).then(() => window.Bereit.melden());   // erstes Bild mit Inhalt (Vorschlag 10)
 })();

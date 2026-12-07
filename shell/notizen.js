@@ -190,6 +190,7 @@
     } catch (e) {
       melden("Verbindung: " + e.message);
     }
+    window.Bereit.melden();               // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
     for (;;) {
       try {
         v = await liste(v);

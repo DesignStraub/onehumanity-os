@@ -197,7 +197,7 @@
   function laden() {
     return befehl("inbox.liste").then(zeigen, fehler);
   }
-  laden();
+  laden().then(() => window.Bereit.melden());   // erstes Bild mit Inhalt (Vorschlag 10)
   setInterval(() => { if (!document.hidden) laden(); }, 10000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) laden(); });
 })();

@@ -58,6 +58,12 @@ FOKUS_WARTET_S = 10.0           # so lange wartet der Fokus auf das Fenster eine
 # höchstens so lange nach ihrem Start. Vorher versteckte _apply die alten Fenster sofort, und der Bildschirm blieb bis
 # zum neuen Fenster schwarz (VM-Befund 6.12.: 0,3 bis 0,45 s).
 DESKTOP_WARTET_S = 1.5
+# Vorschlag 10 (PLAN.md 3l): Eine System-Kachel (eigene Seite des Daemons, auch die Ansicht) meldet "bereit", sobald
+# ihre Seite mit Inhalt gezeichnet hat (POST /api/bereit). Bis dahin liegt ihr Fenster unsichtbar (opacity 0) in seinem
+# Feld, bei einem Wechsel des Desktops über dem bisherigen: Sichtbar zu Sway, zeichnet es weiter; man sieht aber nie
+# ihre leere Hintergrundfarbe (Befund 7.12.: Einstellungen auf einem neuen Desktop 0,1 bis 0,15 s ganz schwarz).
+# Höchstens bis desktop_bis, dann wird es auch ohne "bereit" sichtbar.
+UNSICHTBAR = "unsichtbar"       # Tile.applied[1], solange das Fenster unsichtbar in seinem Feld liegt
 VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste versteckt; die Nachkontrolle lässt sie)
 
 
@@ -88,7 +94,7 @@ class Tile:
         self.slot = slot            # gespeichertes Feld
         self.proc = None
         self.win = None
-        self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
+        self.applied = None         # (rect, True | UNSICHTBAR) bzw. (None, False): zuletzt an den Compositor gegeben
         self.art = "web"            # "web", "app" (installierte App), "ansicht" oder eine System-Kachel (SYSTEM_ARTEN)
         self.app = None             # Kennung der installierten App (art "app"), sonst None
         self.ansicht = None         # art "ansicht": {"id", "ordner", "name", "typ"} der gezeigten Datei
@@ -97,6 +103,7 @@ class Tile:
         self.links = []             # Ansicht: Zeitpunkte (monotonic) der Links, die sie geöffnet hat
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
         self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
+        self.bereit = True          # Seite hat mit Inhalt gezeichnet (System-Kachel: meldet sie, UNSICHTBAR); Web: immer
 
 
 class Shell:
@@ -235,7 +242,7 @@ class Core(EventHandler):
     def _ebene_bild(self):
         """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung). Dazu die Zeit bis
         zum automatischen Sperren (Ebene meldet Leerlauf, ext-idle-notify-v1). Gesperrt: keine Ecken, kein Rahmen."""
-        sichtbar = [t for t in self.tiles.values() if t.win is not None and t.applied and t.applied[1]]
+        sichtbar = [t for t in self.tiles.values() if t.win is not None and t.applied and t.applied[1] is True]
         s = self._suche_lage if self._suche_offen() else None
         ausgaben = {}
         for o in self.outputs:
@@ -456,12 +463,13 @@ class Core(EventHandler):
         return frei
 
     def _laden_felder(self, name):
-        """Felder des sichtbaren Desktops, deren Kachel noch kein Fenster hat (eben gestartet): Die Ebene zeichnet dort
-        den feinen Rand eines freien Feldes ohne Plus. So bleibt das Feld zu sehen, bis das Fenster erscheint, statt
-        eines schwarzen Lochs (Befund 6.12.). Nicht unter der offenen Suche: die Ebene liegt auch über ihr."""
+        """Felder des sichtbaren Desktops, deren Kachel noch kein Fenster hat (eben gestartet) oder deren Fenster noch
+        unsichtbar auf "bereit" wartet: Die Ebene zeichnet dort den feinen Rand eines freien Feldes ohne Plus. So bleibt
+        das Feld zu sehen, bis das Fenster erscheint, statt eines schwarzen Lochs (Befund 6.12.). Nicht unter der
+        offenen Suche: die Ebene liegt auch über ihr."""
         place, _teile, _seite = self._plan(name)
         s = self._suche_lage if self._suche_offen() else None
-        return [p.rect for tid, p in place.items() if p.visible and self.tiles[tid].win is None
+        return [p.rect for tid, p in place.items() if p.visible and not self._sichtbar_bereit(self.tiles[tid])
                 and (s is None or p.rect[0] >= s[0] + s[2] or s[0] >= p.rect[0] + p.rect[2]
                      or p.rect[1] >= s[1] + s[3] or s[1] >= p.rect[1] + p.rect[3])]
 
@@ -494,10 +502,12 @@ class Core(EventHandler):
         # Ausnahme: Fehlt ihr Fenster noch (eben gestartet), bleibt der bisherige Desktop sichtbar, bis es erscheint
         # (on_window_new), höchstens bis desktop_bis (_desktop_ablauf). Der Wechsel geschieht dann in einem Schritt.
         ft = self.tiles.get(self.focused_tile)
+        wartend = None
         if ft is not None and ft.output == name:
             ziel = self._plan(name)[0][ft.id].seite
             if ziel != self.seite.get(name, 0) and self._desktop_wartet(ft):
                 self._desktop_spaeter(ft)
+                wartend = ft            # hat sie schon ein Fenster, liegt es unsichtbar über dem bisherigen Desktop
             else:
                 self.seite[name] = ziel
         place, _teile, seite = self._plan(name)
@@ -512,17 +522,23 @@ class Core(EventHandler):
         if not self._vorhang_zu():
             for t in tiles:
                 p = place[t.id]
-                want = (tuple(p.rect), True)
-                if p.visible and (t.win is None or t.applied != want):
+                if not (p.visible or t is wartend):
+                    continue
+                sichtbar = t is not wartend and self._bereit(t)
+                want = (tuple(p.rect), True if sichtbar else UNSICHTBAR)
+                if t.win is None or t.applied != want:
                     # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort des Fensters
                     auftauen(t.proc, "sichtbar")
-                if t.win is not None and p.visible and t.applied != want:
-                    self.comp.show(t.win, p.rect, frame=self.rahmen)
+                if t.win is not None and t.applied != want:
+                    self.comp.show(t.win, p.rect, frame=self.rahmen, unsichtbar=not sichtbar)
                     t.applied = want
                     self._umgelegt()
+                if t.win is not None and not sichtbar:
+                    self._desktop_spaeter(t)    # spätestens zu desktop_bis sichtbar, auch ohne "bereit"
         for t in tiles:
             p = place[t.id]
-            if t.win is not None and (self._vorhang_zu() or not p.visible) and t.applied != (None, False):
+            if t.win is not None and (self._vorhang_zu() or not (p.visible or t is wartend)) \
+                    and t.applied != (None, False):
                 if t.applied is not None and t.applied[1]:
                     t.zuletzt_sichtbar = time.monotonic()   # Stromsparen S3: ab jetzt zählt die Wartezeit
                 self.comp.hide(t.win)
@@ -624,10 +640,33 @@ class Core(EventHandler):
                 and time.monotonic() < self._pending_bis)
 
     def _desktop_wartet(self, t):
-        """Wartet der Wechsel zum Desktop der Kachel t noch auf ihr Fenster? Ja, solange es fehlt, ihr Prozess läuft
-        und desktop_bis (Start + DESKTOP_WARTET_S) nicht vorbei ist."""
-        return (t.win is None and t.proc is not None and not t.proc.stopping
+        """Wartet der Wechsel zum Desktop der Kachel t noch auf ihr Fenster? Ja, solange es fehlt oder ihre Seite noch
+        nicht "bereit" gemeldet hat (UNSICHTBAR), ihr Prozess läuft und desktop_bis (Start + DESKTOP_WARTET_S) nicht
+        vorbei ist."""
+        return ((t.win is None or not t.bereit) and t.proc is not None and not t.proc.stopping
                 and time.monotonic() < t.desktop_bis)
+
+    def _bereit(self, t):
+        """Darf das Fenster der Kachel t sichtbar sein? Ja, wenn ihre Seite "bereit" gemeldet hat (Web- und
+        App-Kacheln immer) oder desktop_bis vorbei ist (UNSICHTBAR)."""
+        return t.bereit or time.monotonic() >= t.desktop_bis
+
+    def _sichtbar_bereit(self, t):
+        return t.win is not None and self._bereit(t)
+
+    def kachel_bereit(self, art):
+        """POST /api/bereit von der Seite einer System-Kachel (Rolle = art): Sie hat mit Inhalt gezeichnet. Gilt für
+        die am längsten wartende Kachel dieser Art (ein Token je Art; eine falsche Zuordnung zeigt nur früher). Ihr
+        Fenster wird sichtbar und, wenn sie die aktive ist, ihr Desktop der sichtbare. Rückgabe: ob eine wartete."""
+        with self.lock:
+            wartend = [t for t in self.tiles.values() if t.art == art and not t.bereit and t.proc is not None]
+            if not wartend:
+                return False
+            t = min(wartend, key=lambda x: x.desktop_bis)
+            t.bereit = True
+            self._apply(t.output)
+            self._bump()
+            return True
 
     def _desktop_spaeter(self, t):
         """Den aufgeschobenen Wechsel spätestens zu t.desktop_bis nachholen (ein Timer für alle Ausgaben)."""
@@ -639,18 +678,22 @@ class Core(EventHandler):
         self._desktop_timer = timer
 
     def _desktop_ablauf(self):
-        """Timer: Fehlt das Fenster der aktiven Kachel noch, wird ihr Desktop jetzt ohne es sichtbar (die Ebene zeichnet
-        in ihrem Feld einen feinen Rand, bis es erscheint). Wartet sie noch, stellt _apply einen neuen Timer."""
+        """Timer zu desktop_bis: Fehlt das Fenster der aktiven Kachel noch, wird ihr Desktop jetzt ohne es sichtbar (die
+        Ebene zeichnet in ihrem Feld einen feinen Rand, bis es erscheint). Hat eine System-Kachel bis dahin nicht
+        "bereit" gemeldet, wird ihr Fenster jetzt trotzdem sichtbar. Wartet noch eine, stellt _apply einen neuen
+        Timer."""
         with self.lock:
             self._desktop_timer = None
             if self.shutting_down:
                 return
+            for t in self.tiles.values():
+                if t.win is not None and t.applied is not None and t.applied[1] == UNSICHTBAR and self._bereit(t):
+                    log.info("Kachel %s (%s) hat nicht „bereit“ gemeldet – ihr Fenster wird trotzdem sichtbar",
+                             t.id, t.art)
             t = self.tiles.get(self.focused_tile)
-            if t is None or t.win is not None:
-                return
-            if not self._desktop_wartet(t):
+            if t is not None and t.win is None and not self._desktop_wartet(t):
                 log.info("Fenster der Kachel %s fehlt noch – ihr Desktop wird trotzdem sichtbar", t.id)
-            self._apply(t.output)
+            self._apply_all()
             self._bump()
 
     def _new_id(self):
@@ -666,6 +709,7 @@ class Core(EventHandler):
 
     def _start_tile(self, t, app=None):
         t.desktop_bis = time.monotonic() + DESKTOP_WARTET_S
+        t.bereit = not (t.art == ANSICHT or t.art in SYSTEM_ARTEN)   # Seiten des Daemons melden "bereit"
         if t.art == "app":
             # Installierte App: Web-Kachel (Schlüssel "tile-" -> Web-cgroup, Netzsperre), dazu --dir-handler für
             # den Ordner der aktuellen Version und ein eigener, dauerhafter Datenordner (meine_apps).
@@ -738,7 +782,7 @@ class Core(EventHandler):
     def _suche_rect(self):
         """Über der aktiven Kachel; ohne Kachel über der Fläche der aktiven Ausgabe."""
         t = self.tiles.get(self.focused_tile)
-        if t is not None and t.win is not None and t.applied and t.applied[1]:
+        if t is not None and t.win is not None and t.applied and t.applied[1] is True:
             r = Rect(*t.applied[0])
             if r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]:
                 return r
@@ -2027,7 +2071,7 @@ class Core(EventHandler):
             gx, gy = vx + src_o.x, vy + src_o.y
             t = None
             for k in self.tiles.values():
-                if k.output == von_output and k.applied and k.applied[1]:
+                if k.output == von_output and k.applied and k.applied[1] is True:   # nicht unsichtbar wartend
                     x, y, w, h = k.applied[0]
                     if x <= gx < x + w and y <= gy < y + h:
                         t = k
