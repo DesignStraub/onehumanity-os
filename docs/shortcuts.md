@@ -22,7 +22,7 @@ Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe
 | Super+Leertaste | Strg+Alt+Leertaste | `suche.umschalten` |
 | Suche (offen) | – | ↑/↓ wählen. **Enter** führt den Vorschlag aus: Was er öffnet, ersetzt die aktive Kachel (die alte schließt wie ein Browser-Tab). **Shift+Enter** oder Shift+Klick: als neues Fenster in die Ansicht, die aktive Kachel bleibt (`suche.ins_freie_feld`): ins nächste freie Feld, ist keins frei, wächst das Layout um ein Feld (Voll → Hälften → Spalten → Viertel), danach ein weiterer Desktop. Escape schließt. |
 | Super+Q | Strg+Alt+Q | `kachel.schliessen` |
-| Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste) |
+| Super+Enter | Strg+Alt+Enter | `leiste.fokus` (Tastaturfokus auf die Leiste). In der Leiste: Tab und Enter bedienen die Knöpfe, **Escape** gibt die Tastatur zurück an die gewählte Kachel (`leiste.fokus_ende`); ein Klick auf eine Kachel tut das auch |
 | Super+L | Strg+Alt+L | `sperre.sperren` (Bildschirm sperren) |
 | Super+R | Strg+Alt+R | `aufteilung.anpassen` (Ränder der Aufteilung ziehen; Speichern/Abbrechen in der Leiste) |
 | Sperrbildschirm | – | Passwort tippen (der Fokus liegt immer im Feld), **Enter** entsperrt, **Escape** leert das Feld. Ohne Passwort entsperrt jede Taste außer Umschalt-/Steuertasten (erst 0,8 s nach dem Sperren). Gesperrt wirken nur Super+L und das Entsperren – alle anderen Kürzel bekommen 423. |

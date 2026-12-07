@@ -90,7 +90,7 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
   "darstellung": {"bg": "#000000", "akzent": "#ffffff", "abstand": 12},
   "outputs": [{
     "name": "HEADLESS-1", "rect": {"x": 0, "y": 0, "w": 1280, "h": 800},
-    "layout": "halves", "slots": 2, "anpassbar": true,
+    "layout": "halves", "slots": 2, "anpassbar": true, "leiste_ebene": true,
     "seite": 1,
     "seiten": [{"layout": "halves", "kacheln": ["t1", "t2"]}, {"layout": "full", "kacheln": ["t3"]}],
     "tiles": [{"id": "t3", "art": "web", "url": "https://example.org/", "current_url": "https://example.org/seite2",
@@ -124,7 +124,7 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 
 `layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole. Die fünf Standard-Layouts bietet sie immer an (seit 7.12.: mit weniger Kacheln bleiben Felder frei, jedes mit Plus, und die Leiste springt nicht beim Öffnen und Schließen); eigene nur, wenn ihre Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
 
-`anpassen` (Schritt 9): `null` oder, solange eine Aufteilung angepasst wird, `{"ausgabe", "vorher", "stand", "vorschlag", "felder": [[x0, y0, x1, y1]…]}` (Felder des Entwurfs als Bruchteile). `outputs[].anpassbar`: Der sichtbare Desktop zeigt das Layout der Ausgabe und es hat mindestens eine Teilung – nur dann zeigt die Leiste den Knopf "Aufteilung anpassen". `layout` und `seiten` nennen auch beim Anpassen das Layout davor. Siehe Aufteilung anpassen.
+`anpassen` (Schritt 9): `null` oder, solange eine Aufteilung angepasst wird, `{"ausgabe", "vorher", "stand", "vorschlag", "felder": [[x0, y0, x1, y1]…]}` (Felder des Entwurfs als Bruchteile). `outputs[].anpassbar`: Der sichtbare Desktop zeigt das Layout der Ausgabe und es hat mindestens eine Teilung – nur dann zeigt die Leiste den Knopf "Aufteilung anpassen". `outputs[].leiste_ebene`: Die Leiste dieser Ausgabe ist eine Ebene von wlr-layer-shell, kein Fenster (unser cog ab `+onehumanity6`, siehe `docs/webview.md`, „Leiste als Ebene“). `layout` und `seiten` nennen auch beim Anpassen das Layout davor. Siehe Aufteilung anpassen.
 
 `eigene_layouts` (E5): `{"fehler": text|null}` – Meldung, wenn `layouts.json` ungültig war (dann beiseitegelegt als `layouts-ungueltig.json`); die Leiste zeigt sie als Hinweis.
 
@@ -426,7 +426,8 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `suche.oeffnen` / `suche.schliessen` / `suche.umschalten` | – | zentrale Suche |
 | `suche.ins_freie_feld` | – | bei offener Suche: Das nächste Öffnen kommt als weiteres Fenster in die Ansicht (freies Feld, sonst ein Feld mehr, siehe oben), die aktive Kachel bleibt (Shift+Enter; sonst ersetzt das Neue sie). 409 `suche_not_open`, wenn die Suche zu ist |
 | `suche.neues_fenster` | `ausgabe`? | Suche öffnen (falls zu) im Modus „neues Fenster“: wie `suche.ins_freie_feld` schon beim Öffnen (Super+N); mit `ausgabe` auf diesem Bildschirm (Knopf „+“ der Leiste) → `{"offen": true, "frei": true, …}`, über einem freien Feld auch `"feld"` |
-| `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste |
+| `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste (Super+Enter). Ist die Leiste eine Ebene (unser cog ab `+onehumanity6`), kommt sie dafür über die Fenster, bis sie die Tastatur abgibt: mit Esc, wenn ein Fenster den Fokus bekommt oder man eins anklickt |
+| `leiste.fokus_ende` | – | Esc in der Leiste: Tastatur zurück an die gewählte Kachel (oder an die offene Suche) → `{"abgegeben": bool}` (ob die Leiste als Ebene die Tastatur hatte) |
 | `leiste.setzen` | `farbe`?, `form`?, `elemente`?, `datum`?, `sekunden`?, `animationen`? | Leiste einstellen (siehe Leiste) |
 | `leiste.zuruecksetzen` | – | Leiste auf den Standard |
 | `app.oeffnen` | `name`, `ausgabe`? | mitgelieferte App öffnen (siehe Apps) |
