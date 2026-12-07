@@ -1187,6 +1187,14 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - **Nebenbefund:** `test_m4` erwartete noch die alte Regel der Suche (eine neue Kachel statt Ersetzen) und war deshalb rot, unabhängig von cog. Angepasst an die Regel vom 6.12.
 - Noch offen aus K2: der Fix für den Stufenwechsel bei der Skalierung (siehe „Skalierung“ unten). Nicht angefangen.
 
+**Stand 7.12.: K5 erledigt** (Branch `k5`, nicht auf main; K4 bleibt pausiert, K5 kam wegen der Vorschläge 2, 3 und 9 davor)
+- **Wie das Gerät unser cog bekommt:** Das Paket kommt mit dem Programm, nicht aus einer Paketquelle. Im Repo steht nur seine Prüfsumme (`cog/paket.sha256`, `cog/bauen.sh summe` schreibt sie nach einem Neubau). `vm/pakete.sh` legt das Paket aus `build/cog/` mit der Prüfsumme bei, `vm/deploy.sh` und `vm/make-seed.sh` nehmen es mit. `vm/install.sh` prüft Prüfsumme, Paketname, Version und Architektur und installiert es über apt; die Abhängigkeiten (WPE WebKit usw.) kommen aus trixie. Schlägt das fehl, läuft der Rest von `install.sh` weiter, und es endet mit Fehler.
+- **Pin:** Jedes cog aus Debian-Quellen hat Priorität -1 (`Pin: release o=Debian`, nach Herkunft statt nach Version), apt ersetzt unser cog also nie, auch nicht durch ein neueres aus einem trixie-Update (dann bauen wir neu).
+- **forky ist weg:** keine Quelle, kein Pin, keine Paketliste mehr (92 MB). `install.sh` räumt das auf bestehenden Geräten auf.
+- **Selbsttest** (Einstellungen): neue Zeile „Webview: unser cog, apt behält es“.
+- **Tests:** `test_cog_paket` (Unit) 19 von 19. VM-Test `test_cog_paket` 19 von 19, mit Gegenprobe: Eine eigene Testquelle mit Herkunft Debian bietet cog 0.19.0-1 an; mit dem Pin bleibt unser cog, ohne ihn nähme apt das neuere. Die Testquelle liegt nur in einem Ordner unter `/tmp`, das System bleibt unberührt. Alle 50 VM-Tests mit `+onehumanity4` in der eigenen Test-VM: **50 von 50 grün, 1388 Prüfungen.**
+- **Noch offen:** das Profil user (`make vm-test-user`, frische VM ohne SSH). Für echte Geräte braucht es amd64 (hängt am Zielgerät, Frage 3). Updates von cog über das signierte OS-Paket (K5b) sind nicht gebaut; bis dahin kommt ein neues cog nur mit einer neuen Installation oder `vm/deploy.sh`.
+
 ### Skalierung – damit es auf gängigen Bildschirmen gut aussieht (Wunsch vom 6.12., 19:25)
 
 **Geprüft am 6.12. in der Dev-VM (3840 × 2160, Testseite zeigt `devicePixelRatio`), nicht geraten**
