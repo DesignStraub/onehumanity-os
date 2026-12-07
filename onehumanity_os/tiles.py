@@ -122,6 +122,22 @@ def _reste(pfad, grenze=1000):
     return n, oben
 
 
+START_MAX = 16384   # wie Patch 0003: größere oder ungültige Werte ignoriert auch cog
+
+
+def startgroesse_env(groesse):
+    """Umgebung für unser cog (Patch 0003) aus (Breite, Höhe); leer, wenn keine gültige Größe vorliegt."""
+    if not groesse:
+        return {}
+    try:
+        w, h = groesse
+    except (TypeError, ValueError):
+        return {}
+    if not all(isinstance(v, int) and not isinstance(v, bool) and 1 <= v <= START_MAX for v in (w, h)):
+        return {}
+    return {"ONEHUMANITY_COG_START_WIDTH": str(w), "ONEHUMANITY_COG_START_HEIGHT": str(h)}
+
+
 class WebviewProcess:
     # Nach dem Ende von cog: so lange dürfen seine Kinder (WebKit) von selbst enden (gemessen: 5–25 ms), dann
     # SIGKILL an die Gruppe und noch einmal so lange warten. Erst danach wird das Profil gelöscht.
@@ -141,6 +157,11 @@ class WebviewProcess:
         # Installierte App: Regeln für den Inhaltsfilter von WebKit (JSON, apppaket.inhaltsfilter). Liegt als Datei
         # im Profil; cog --content-filter sperrt damit jedes Laden außer zu den Domains der App, auch die Navigation.
         self.inhaltsfilter = inhaltsfilter
+        # Startgröße (7.12., PLAN 3l): (Breite, Höhe) des Fensterinhalts in logischen Pixeln, setzt der Kern vor
+        # start(). Unser cog (Patch 0003) legt Fenster und WebKit gleich so groß an. Sonst beginnt cog mit
+        # 1024 x 768: Sway zeigt dann bis zum ersten Bild in voller Größe das kleine mittig im Feld und wartet beim
+        # Zeigen bis zu 200 ms darauf. Debians cog kennt die Variablen nicht und ignoriert sie.
+        self.startgroesse = None
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -189,6 +210,8 @@ class WebviewProcess:
             "TMPDIR": os.path.join(self.profile, "tmp"),
         }
         env.update(self.client_env)
+        groesse = startgroesse_env(self.startgroesse)
+        env.update(groesse)
         if self.wasm_aus:
             env["JSC_useWasm"] = "false"    # Option von JavaScriptCore: kein WebAssembly-Objekt
         args = list(WEBVIEW)

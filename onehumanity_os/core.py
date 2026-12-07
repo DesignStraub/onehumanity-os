@@ -670,7 +670,7 @@ class Core(EventHandler):
             t.nr += 1                                # neuer Prozess = neues Profil (das alte löscht sein _reap)
             key = "tile-" + t.id if t.nr == 1 else "tile-%s-%d" % (t.id, t.nr)
             t.proc = self.make_process(key, info["url"], None, self._on_process_exit, self._on_url, app=info)
-            t.proc.start()
+            self._proc_starten(t)
             log.info("App-Kachel %s (%s) gestartet (PID %s)", t.id, t.app, t.proc.pid)
             return
         if t.art == ANSICHT:
@@ -678,19 +678,33 @@ class Core(EventHandler):
             # Web-cgroup. Der Inhaltsfilter lässt nur den Daemon zu: Ein Link in einer PDF führt nie hinaus.
             t.proc = self.make_process("sys-ansicht-%s" % t.id, self._system_url(ANSICHT)(t.ansicht["id"]), self.bg,
                                        self._on_process_exit, inhaltsfilter=ansicht_filter(self.api_port))
-            t.proc.start()
+            self._proc_starten(t)
             log.info("Ansicht %s gestartet (PID %s)", t.id, t.proc.pid)
             return
         if t.art in SYSTEM_ARTEN:
             # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
             t.proc = self.make_process("sys-%s-%s" % (t.art, t.id), self._system_url(t.art)(), self.bg,
                                        self._on_process_exit)
-            t.proc.start()
+            self._proc_starten(t)
             log.info("System-Kachel %s (%s) gestartet (PID %s)", t.id, t.art, t.proc.pid)
             return
         t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit, self._on_url)
-        t.proc.start()
+        self._proc_starten(t)
         log.info("Kachel %s gestartet (PID %s): %s", t.id, t.proc.pid, t.url)
+
+    def _startgroesse(self, t):
+        """(Breite, Höhe) des Inhalts der Kachel in ihrem Feld (logische Pixel), wie _apply sie zeigen wird; None,
+        wenn die Kachel noch kein Feld hat."""
+        try:
+            r = self._plan(t.output)[0][t.id].rect
+        except (ApiError, KeyError):
+            return None
+        return self.comp.inhalt(r, frame=self.rahmen)
+
+    def _proc_starten(self, t):
+        """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog)."""
+        t.proc.startgroesse = self._startgroesse(t)
+        t.proc.start()
 
     def _start_shell(self, name):
         s = self.shells.get(name) or Shell(name)

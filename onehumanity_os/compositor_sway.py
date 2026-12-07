@@ -224,6 +224,13 @@ class SwayCompositor(Compositor):
     def _cmd(self, win, text):
         self.ipc.command("[con_id=%d] %s" % (int(win), text))
 
+    def inhalt(self, rect, frame=False):
+        """Mit Rahmen (border pixel FRAME) ist der Inhalt rundum FRAME Pixel kleiner als das Rechteck."""
+        w, h = int(rect[2]), int(rect[3])
+        if frame:
+            w, h = w - 2 * FRAME, h - 2 * FRAME
+        return (max(1, w), max(1, h))
+
     def show(self, win, rect, frame=False):
         x, y, w, h = (int(v) for v in rect)
         border = "border pixel %d" % FRAME if frame else "border none"

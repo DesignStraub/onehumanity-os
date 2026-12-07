@@ -79,6 +79,11 @@ class Compositor:
         """Aktive Ausgaben als Liste von Output, links nach rechts sortiert."""
         raise NotImplementedError
 
+    def inhalt(self, rect, frame=False):
+        """(Breite, Höhe) des Fensterinhalts, wenn show(win, rect, frame) ein Fenster zeigt. So groß beginnt eine
+        Kachel (Startgröße): Passt ihr erstes Bild schon, muss der Compositor beim Zeigen nicht darauf warten."""
+        return (max(1, int(rect[2])), max(1, int(rect[3])))
+
     def modi(self):
         """{Name: (Breite, Höhe)} der aktiven Ausgaben in echten Pixeln (Modus vor der Skalierung).
         Leer = kann der Compositor nicht (dann keine Automatik der Größe)."""
