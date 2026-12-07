@@ -16,6 +16,7 @@
 /last.html          S4: Dauer-Animation (requestAnimationFrame, je Bild 10 ms Rechenarbeit); meldet jede Sekunde die
                     Zahl der Bilder und einen 250-ms-Zähler
 /skala.html         Skalierung: Text, 1-px-Linien, 200 x 100 CSS-px; meldet jede Sekunde devicePixelRatio und Größe
+/verweis.pdf        Ansicht: PDF, deren ganze Seite ein Link auf /ansicht-link-test-web ist (Gegenprobe)
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -245,6 +246,30 @@ setInterval(melden, 1000);
 """
 
 
+def pdf(text, link=None):
+    """Kleinste gültige PDF: eine Seite A4 mit einer Zeile Text; mit link ist die ganze Seite ein Link."""
+    seite = b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R " \
+            b"/Resources << /Font << /F1 5 0 R >> >>" + (b" /Annots [6 0 R]" if link else b"") + b" >>"
+    inhalt = b"BT /F1 48 Tf 72 700 Td (" + text.encode("ascii") + b") Tj ET"
+    objekte = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", seite,
+               b"<< /Length %d >>\nstream\n" % len(inhalt) + inhalt + b"\nendstream",
+               b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    if link:
+        objekte.append(b"<< /Type /Annot /Subtype /Link /Rect [0 0 595 842] /Border [0 0 0] "
+                       b"/A << /S /URI /URI (" + link.encode("ascii") + b") >> >>")
+    out = bytearray(b"%PDF-1.4\n")
+    stellen = []
+    for i, o in enumerate(objekte, 1):
+        stellen.append(len(out))
+        out += b"%d 0 obj\n" % i + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objekte) + 1)
+    for s in stellen:
+        out += b"%010d 00000 n \n" % s
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objekte) + 1, xref)
+    return bytes(out)
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -323,6 +348,14 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "public, max-age=86400")
             self.end_headers()
             self.wfile.write(CACHE_PNG)
+        elif u.path == "/verweis.pdf":
+            data = pdf("Link", "http://127.0.0.1:%d/ansicht-link-test-web" % self.server.server_address[1])
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
         elif u.path == "/hits":
             self._send(200, json.dumps(HITS), "application/json")
         elif u.path == "/reports":

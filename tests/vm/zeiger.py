@@ -4,6 +4,8 @@
   zeiger.py ziehen X1 Y1 X2 Y2 BREITE HOEHE [HALTEN_MS]
                                   linke Taste bei (X1,Y1) drücken, nach (X2,Y2) ziehen, (warten,) loslassen
   zeiger.py klick X Y BREITE HOEHE
+  zeiger.py doppelklick X Y BREITE HOEHE
+                                  zwei Klicks an derselben Stelle, 150 ms auseinander
   zeiger.py rechtsklick X Y BREITE HOEHE
   zeiger.py bewegen X Y BREITE HOEHE [HALTEN_MS]
                                   nur hinbewegen (z. B. damit kein Element mehr "hover" hat); mit HALTEN_MS
@@ -65,7 +67,7 @@ def main(argv):
         time.sleep(0.1 + (int(argv[7]) / 1000.0 if len(argv) > 7 else 0))
         button(False)
         c.roundtrip()
-    elif cmd in ("klick", "rechtsklick"):
+    elif cmd in ("klick", "rechtsklick", "doppelklick"):
         x, y, w, h = map(int, argv[1:5])
         move(x - 4, y - 4, w, h)      # Bewegung über der Fläche vor dem Druck (siehe "ziehen")
         c.roundtrip()
@@ -73,11 +75,14 @@ def main(argv):
         move(x, y, w, h)
         c.roundtrip()
         time.sleep(0.05)
-        button(True)
-        c.roundtrip()
-        time.sleep(0.06)              # wie ein echter Klick: Drücken und Loslassen nicht im selben Augenblick
-        button(False)
-        c.roundtrip()
+        for i in range(2 if cmd == "doppelklick" else 1):
+            if i:
+                time.sleep(0.15)
+            button(True)
+            c.roundtrip()
+            time.sleep(0.06)          # wie ein echter Klick: Drücken und Loslassen nicht im selben Augenblick
+            button(False)
+            c.roundtrip()
     elif cmd == "bewegen":
         x, y, w, h = map(int, argv[1:5])
         move(x - 4, y - 4, w, h)
