@@ -2,14 +2,16 @@
 """Skalierung (PLAN 3k, Einstellung „Größe“): Der Daemon setzt die Größe je Ausgabe, bevor Leiste und Kacheln
 starten. Ein Wechsel in derselben ganzen Stufe (200 -> 150 %) gilt sofort, einer über 100 % hinweg erst nach dem
 Neustart. Als root in der VM (Profil dev); headless mit zwei Ausgaben ohne EDID (Automatik: 100 %).
+Die Leiste prüft er auch im Bild (7.12.): Als Ebene blieb sie mit cog +onehumanity6 und 7 bei 150 und 200 %
+unsichtbar, ihre Lage stimmte trotzdem (leisten() rechnet sie aus der Ausgabe). Behoben mit cog-Patch 0008.
 Am Ende immer wieder Automatik und Neustart, damit die folgenden Tests bei 100 % laufen."""
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, check, ctl, finish, info, reports, restart_service, screenshot, leisten,  # noqa: E402
-                 start_probe_server, state, swaymsg, tiles, wait_until, window_of_tile)
+from lib import (LEISTE_H, TEST, _pixels, check, ctl, finish, info, reports, restart_service, screenshot,  # noqa: E402
+                 leisten, start_probe_server, state, swaymsg, tiles, wait_until, window_of_tile)
 
 AUSGABEN = []          # aktive Ausgaben beim Start (headless: HEADLESS-1)
 
@@ -55,6 +57,25 @@ def leiste_unten(breite, hoehe):
     return bool(r), r or leiste()
 
 
+def farben_der_leiste(logisch_h):
+    """Zahl der Farben im Streifen der Leiste (mittlere Hälfte ihrer Höhe) im Bildschirmfoto, das grim in Bildpunkten
+    liefert. Ohne Bild der Leiste steht dort nur der Hintergrund: eine Farbe. Schrift, Symbole und Rand der Leiste
+    ergeben Hunderte (7.12.: 400 bis 700)."""
+    w, h, raw = _pixels()
+    px = int(round(LEISTE_H * h / float(logisch_h)))
+    farben = set()
+    for y in range(h - px * 3 // 4, h - px // 4):
+        zeile = raw[y * w * 3:(y + 1) * w * 3]
+        farben.update(zeile[x:x + 3] for x in range(0, len(zeile), 3))
+    return len(farben)
+
+
+def leiste_zu_sehen(logisch_h):
+    """Die Leiste ist im Bild (nicht nur ihre Lage): mindestens 20 Farben im Streifen; nach dem Start einen Moment."""
+    n = wait_until(lambda: (lambda k: k if k >= 20 else 0)(farben_der_leiste(logisch_h)), 10)
+    return bool(n), "%s Farben" % (n or farben_der_leiste(logisch_h))
+
+
 def einstellungen_zeigen(name):
     """Einstellungs-Kachel allein (Layout full) im Bereich Darstellung öffnen, Screenshot, wieder schließen."""
     for k in list(tiles()):
@@ -80,6 +101,7 @@ def lauf():
     check("Start: Automatik ohne EDID setzt 100 %% auf %s" % ", ".join(AUSGABEN), AUSGABEN and skalen() == alle(1.0),
           skalen())
     check("Start: Ausgabe 1280 x 800", rect() == {"x": 0, "y": 0, "w": 1280, "h": 800}, rect())
+    check("Start: Leiste im Bild", *leiste_zu_sehen(800))
 
     # 200 %: über 100 % hinweg -> erst nach dem Neustart, laufende Fenster bleiben heil
     z = groesse("200")
@@ -95,6 +117,7 @@ def lauf():
           rect())
     gut, r = leiste_unten(640, 400)
     check("200 %: Leiste über die ganze logische Breite, unten", gut, r)
+    check("200 %: Leiste im Bild (cog-Patch 0008)", *leiste_zu_sehen(400))
     n0 = len(reports())
     rc, t = ctl("open", TEST + "/skala.html")
     tid = t.get("id") if isinstance(t, dict) else None
@@ -117,6 +140,7 @@ def lauf():
     check("150 %: Fenster der Kachel noch da", tid is not None and window_of_tile(tid) is not None)
     gut, r = leiste_unten(853, 533)
     check("150 %: Leiste folgt (ganze Breite, unten)", gut, r)
+    check("150 %: Leiste im Bild", *leiste_zu_sehen(533))
     time.sleep(1)
     screenshot("skalierung-150")
     einstellungen_zeigen("skalierung-einstellungen-150")
