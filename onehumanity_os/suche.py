@@ -10,6 +10,7 @@ import unicodedata
 from urllib.parse import quote_plus, urlsplit
 
 from . import apppaket, schema
+from .ansicht import TYPEN as ANSICHT_TYPEN
 from .core import SYSTEM_TITEL
 from .urlcheck import UrlError, check_url
 
@@ -88,7 +89,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "raum.laden", "raum.speichern", "layout.setzen", "aufteilung.anpassen", "suche.schliessen",
                      "suche.ins_freie_feld",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
-                     "dateien.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
+                     "dateien.oeffnen", "datei.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
                      "store.oeffnen", "stromsparen.setzen"])
 
 
@@ -189,6 +190,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             # Installierte App: Name aus dem Manifest (die Such-Seite zeigt ihn nur als Text)
             titel = k.get("titel") or k.get("app") or "App"
             stich = "app " + (k.get("app") or "")
+        elif k.get("art") == "ansicht":
+            titel = k.get("titel") or "Datei"     # Ansicht (7.12.): Name der Datei
+            stich = "datei ansicht"
         else:
             titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
             stich = k["art"] if system else k["url"]
@@ -220,7 +224,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         add(_punkte(q, "Layout bearbeiten: " + name, "layout editor ändern") if q else 0, 5,
             {"art": "system", "titel": "Layout bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
              "befehl": "layout.bearbeiten", "args": {"name": name}})
-    # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an)
+    # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an). Bilder, Text und PDF
+    # öffnet Enter gleich in einer Ansicht (7.12.), alle anderen zeigt die Dateien-Kachel.
     n_dateien = 0
     for d in quellen.get("dateien", []) if q else []:
         p = _punkte(q, d["anzeige"], d["name"])      # nur der Name, nicht der Ordner
@@ -228,7 +233,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             n_dateien += 1
             add(p, 3, {"art": "datei", "titel": d["anzeige"],
                        "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"]),
-                       "befehl": "dateien.oeffnen", "args": {"ordner": d["ordner"], "name": d["name"]}})
+                       "befehl": "datei.oeffnen" if d["typ"] in ANSICHT_TYPEN else "dateien.oeffnen",
+                       "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,
             {"art": "system", "titel": titel, "detail": "Systembefehl", "befehl": befehl, "args": dict(args)})

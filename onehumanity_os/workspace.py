@@ -38,7 +38,8 @@ class Workspaces:
             "outputs": [{
                 "name": o["name"],
                 "layout": o["layout"],
-                "tiles": [_kachel(t) | {"slot": t["stored_slot"]} for t in o["tiles"]],
+                # Eine Ansicht (geöffnete Datei, 7.12.) gehört nicht in den Arbeitsraum: Sie lebt nur mit ihrer Kachel.
+                "tiles": [_kachel(t) | {"slot": t["stored_slot"]} for t in o["tiles"] if t.get("art") != "ansicht"],
             } for o in snap["outputs"]],
         }
         if defs:

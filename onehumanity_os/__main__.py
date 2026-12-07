@@ -339,6 +339,8 @@ def main():
     # Eigenes Token für die Inbox (Updater U6b): nur server.INBOX_BEFEHLE.
     inbox_token = secrets.token_urlsafe(32)
     hinweis_token = secrets.token_urlsafe(32)      # Hinweis „Was ist neu?“: darf nur inbox.oeffnen
+    # Ansicht (7.12.): nur die Datei einer offenen Ansicht lesen (über deren Kennung im Fragment), keine Befehle.
+    ansicht_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -358,7 +360,7 @@ def main():
         webcache = WebCache(os.path.join(cache_root, "web"), an=browser_cache_an(state_dir))
         webcache.aufraeumen_spaeter()
 
-    def make_process(key, url, bg, on_exit, on_url=None, app=None):
+    def make_process(key, url, bg, on_exit, on_url=None, app=None, inhaltsfilter=None):
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
         # Installierte Apps (app = meine_apps.start) sind Web-Kacheln: gleiche cgroup und Sandbox, dazu der
         # Ordner ihrer Version (--dir-handler) und ihr Datenordner; der Website-Cache gilt für sie nicht.
@@ -369,7 +371,7 @@ def main():
                               cache=webcache if web and app is None else None,
                               app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None,
                               wasm_aus=bool(app) and not app["wasm"],
-                              inhaltsfilter=app["inhaltsfilter"] if app else None)
+                              inhaltsfilter=app["inhaltsfilter"] if app else inhaltsfilter)
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
@@ -416,6 +418,8 @@ def main():
                     "rechner": lambda: seite("/rechner", rechner_token),
                     "store": lambda: seite("/store", store_token),
                     "inbox": lambda: seite("/inbox", inbox_token),
+                    "ansicht": lambda kennung: seite("/ansicht", ansicht_token,
+                                                     "&ansicht=" + quote(kennung, safe="")),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
@@ -584,7 +588,7 @@ def main():
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,
                            "einrichtung": einrichtung_token, "store": store_token, "inbox": inbox_token,
-                           "hinweis": hinweis_token}, api,
+                           "hinweis": hinweis_token, "ansicht": ansicht_token}, api,
                     shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):

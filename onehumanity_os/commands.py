@@ -300,6 +300,21 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "zeigt sie diese Datei.",
                  [Param("ordner", "text", "Ordner", pflicht=False, max_len=255),
                   Param("name", "text", "Dateiname", pflicht=False, max_len=255), ausgabe], dateien_oeffnen)
+
+    def datei_oeffnen(ordner, name, ausgabe=None):
+        # Ansicht (7.12.): erst den Pfad prüfen (Ordner, reguläre Datei, kein Symlink), dann den Typ.
+        from . import ansicht as A
+        from . import dateien as D
+        d = dat()
+        ordner, name = D.pruefe_name(ordner, "Ordner"), D.pruefe_name(name)
+        d.inhalt(ordner, name, limit=0)
+        typ = D.typ(name)
+        if typ not in A.TYPEN:
+            raise ApiError(415, "cannot_open",
+                           "Dateien dieses Typs lassen sich noch nicht öffnen (nur Bilder, Text und PDF)")
+        return core.datei_ansicht(ordner, name, typ, ausgabe)
+    reg.register("datei.oeffnen", "Öffnet eine Datei in einer eigenen Kachel (Ansicht): Bilder, Text und PDF. Ist "
+                 "sie schon offen, kommt ihre Kachel nach vorn.", [ordner, dname, ausgabe], datei_oeffnen)
     reg.register("ordner.anlegen", "Legt in Dateien einen Ordner (Projekt) an. Nur eine Ebene.",
                  [Param("name", "text", "Name des Ordners", max_len=255)], lambda name: dat().ordner_anlegen(name))
     reg.register("datei.umbenennen", "Benennt eine Datei um; die Endung bleibt.",

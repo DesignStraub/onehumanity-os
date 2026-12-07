@@ -58,7 +58,7 @@
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
     "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
-    "system.store": "App-Store", "system.inbox": "Inbox",
+    "system.store": "App-Store", "system.inbox": "Inbox", "system.ansicht": "Datei · {name}",
     "geraet.klick": "Klick: Einstellungen",
     "leiste.inbox1": "Inbox: 1 neue Nachricht", "leiste.inbox": "Inbox: {n} neue Nachrichten",
     "geraet.wlan": "WLAN verbunden, Empfang {s} von 4",
@@ -119,7 +119,7 @@
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
     "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
-    "system.store": "App Store", "system.inbox": "Inbox",
+    "system.store": "App Store", "system.inbox": "Inbox", "system.ansicht": "File · {name}",
     "geraet.klick": "Click: settings",
     "leiste.inbox1": "Inbox: 1 new message", "leiste.inbox": "Inbox: {n} new messages",
     "geraet.wlan": "Wi-Fi connected, signal {s} of 4",
@@ -409,6 +409,8 @@
       } catch (e) { host = ""; }
     } else if (inApp) {
       host = T("system.app", { name: t.titel || t.app || "" });
+    } else if (t && t.art === "ansicht") {
+      host = T("system.ansicht", { name: t.titel || "" });     // Name der geöffneten Datei (nur als Text)
     } else if (t) {
       host = T("system." + t.art);
       if (host === "system." + t.art) host = "";

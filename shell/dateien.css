@@ -18,6 +18,8 @@ button:hover { background: rgba(0, 0, 0, .09); }
 button.leise { background: transparent; color: var(--dim); }
 button.leise:hover { background: rgba(0, 0, 0, .06); color: var(--fg); }
 button.gefahr { color: var(--gefahr); }
+button.haupt { background: var(--accent); color: #fff; font-weight: 500; }
+button.haupt:hover { background: #0077ed; }
 button:focus-visible, select:focus-visible, input:focus-visible, li:focus-visible, #liste:focus-visible {
   outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .30);
 }
@@ -144,6 +146,9 @@ input.umbenennen { height: 28px; border: 0; border-radius: 8px; padding: 0 8px; 
 }
 @media (max-width: 899px) {
   #inhalt.mit-vorschau #liste { display: none; }
+  /* nach dem Öffnen: wieder die Liste (die Datei liegt in ihrer Ansicht daneben) */
+  #inhalt.mit-vorschau.nur-liste #liste { display: block; }
+  #inhalt.nur-liste #vorschau { display: none; }
   #vorschau { width: 100%; min-width: 0; border-left: 0; }
   #zurueck { display: block; }
 }

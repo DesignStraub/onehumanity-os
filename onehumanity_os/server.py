@@ -8,7 +8,8 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               "dateien" (Dateiliste, Vorschau, Befehle aus DATEIEN_BEFEHLE), "sperre" (nur ihr Zustand,
               ihr Bild und sperre.entsperren), "store" (App-Store: installierte Apps, ihre Symbole, die Anfrage
               aus store.oeffnen und nur die Befehle aus STORE_BEFEHLE), "inbox" (nur die Befehle aus
-              INBOX_BEFEHLE), "hinweis" (Hinweis „Was ist neu?“: nur inbox.oeffnen).
+              INBOX_BEFEHLE), "hinweis" (Hinweis „Was ist neu?“: nur inbox.oeffnen), "ansicht" (nur die Datei
+              einer offenen Ansicht lesen, über deren Kennung; keine Befehle).
 Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren – alles andere 423, auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
 Unix (CLI):   Socket mit Rechten 0600, zusätzlich Prüfung der Peer-UID.
@@ -83,14 +84,22 @@ STATIC = {
     "/hinweis": ("hinweis.html", "text/html; charset=utf-8"),
     "/hinweis.js": ("hinweis.js", "text/javascript; charset=utf-8"),
     "/hinweis.css": ("hinweis.css", "text/css; charset=utf-8"),
+    "/ansicht": ("ansicht.html", "text/html; charset=utf-8"),
+    "/ansicht.js": ("ansicht.js", "text/javascript; charset=utf-8"),
+    "/ansicht.css": ("ansicht.css", "text/css; charset=utf-8"),
 }
 # Dateien, Sperr-Seite und Einstellungen zeigen Bilder als blob:-URL (vom eigenen fetch, nie von fremden Quellen).
 _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
 # Die Suche und der App-Store zeigen die Symbole installierter Apps ebenso (GET /api/apps/<kennung>/symbol, dann blob:).
+# Ansicht (7.12.): Bilder als blob: wie oben. Eine PDF zeigt WebKits eingebauter Betrachter: Die Seite navigiert
+# sich auf eine blob:-Adresse, und dieses Dokument erbt die CSP der Seite. Der Betrachter setzt Stile inline; mit
+# style-src 'self' bliebe er 300 x 150 px klein (in der VM geprüft). Skripte bleiben 'self'; die Seite setzt Inhalte
+# nur mit textContent, nie als HTML.
+_CSP_ANSICHT = _CSP_BLOB.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
 CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB,
-             "/store": _CSP_BLOB}
+             "/store": _CSP_BLOB, "/ansicht": _CSP_ANSICHT}
 ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung",
-         "store", "inbox", "hinweis")
+         "store", "inbox", "hinweis", "ansicht")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
@@ -113,9 +122,9 @@ INBOX_BEFEHLE = frozenset(["inbox.liste", "inbox.gelesen", "inbox.entfernen", "e
                            "einstellungen.oeffnen", "update.apps_installieren", "store.oeffnen"])
 # Der Hinweis „Was ist neu?“ (Updater U6b) darf nur die Inbox öffnen.
 HINWEIS_BEFEHLE = frozenset(["inbox.oeffnen"])
-# Nur diese Befehle darf die Dateien-Kachel ausführen.
+# Nur diese Befehle darf die Dateien-Kachel ausführen. datei.oeffnen: in einer Ansicht (7.12.).
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
-                             "datei.wiederherstellen"])
+                             "datei.wiederherstellen", "datei.oeffnen"])
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "energieprofil.setzen",
@@ -181,6 +190,8 @@ class Api:
             ("GET", r(r"^/api/layouts$"), self.get_layouts),
             ("GET", r(r"^/api/dateien$"), self.get_dateien),
             ("GET", r(r"^/api/dateien/inhalt$"), self.get_datei_inhalt),
+            ("GET", r(r"^/api/ansicht/%s$" % _ID), self.get_ansicht),
+            ("GET", r(r"^/api/ansicht/%s/inhalt$" % _ID), self.get_ansicht_inhalt),
             ("GET", r(r"^/api/einstellungen$"), self.get_einstellungen),
             ("GET", r(r"^/api/einstellungen/wlan$"), self.get_wlan_netze),
             ("GET", r(r"^/api/einstellungen/zeitzonen$"), self.get_zeitzonen),
@@ -212,6 +223,7 @@ class Api:
             "store": (self.get_store_anfrage, self.get_apps, self.get_app_symbol, self.run_command),
             "inbox": (self.run_command,),
             "hinweis": (self.run_command,),
+            "ansicht": (self.get_ansicht, self.get_ansicht_inhalt),
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
@@ -291,6 +303,35 @@ class Api:
             return 200, {"text": data.decode("utf-8", "replace"), "abgeschnitten": ab}
         d.inhalt(ordner, name, limit=0)     # erst Pfad prüfen (Ordner, Datei, kein Symlink), dann 415
         raise ApiError(415, "no_preview", "Keine Vorschau für diesen Dateityp")
+
+    def get_ansicht(self, p, _q, _b):
+        """Ansicht (7.12.): welche Datei sie zeigt (Name, Anzeige-Name, Typ, Ordner)."""
+        from . import dateien as D
+        a = self.core.ansicht_datei(p["id"])
+        return 200, {"name": a["name"], "anzeige": D.anzeige(a["name"]), "typ": a["typ"], "ordner": a["ordner"]}
+
+    def get_ansicht_inhalt(self, p, _q, _b):
+        """Inhalt der Datei einer offenen Ansicht: Bild und PDF als Bytes mit festem Typ (Bild höchstens 16 MB, PDF
+        32 MB, sonst 413), Text als JSON (höchstens 1 MB, der Rest abgeschnitten). Nur Dateien, die man geöffnet hat:
+        die Kennung kennt nur der Daemon und die Seite dieser Ansicht."""
+        from . import ansicht as A
+        from . import dateien as D
+        a = self.core.ansicht_datei(p["id"])
+        d = self._need_dateien()
+        if a["typ"] == "bild":
+            data, _t, mime, ab = d.inhalt(a["ordner"], a["name"], limit=D.MAX_BILD)
+            if ab or mime is None:
+                raise ApiError(413, "too_large", "Das Bild ist zu groß (höchstens 16 MB)")
+            return 200, Roh(data, mime)
+        if a["typ"] == "pdf":
+            data, _t, _m, ab = d.inhalt(a["ordner"], a["name"], limit=A.MAX_PDF)
+            if ab:
+                raise ApiError(413, "too_large", "Die PDF ist zu groß (höchstens 32 MB)")
+            return 200, Roh(data, "application/pdf")
+        if a["typ"] == "text":
+            data, _t, _m, ab = d.inhalt(a["ordner"], a["name"], limit=A.MAX_TEXT)
+            return 200, {"text": data.decode("utf-8", "replace"), "abgeschnitten": ab}
+        raise ApiError(415, "cannot_open", "Dateien dieses Typs lassen sich nicht öffnen")
 
     def _need_einstellungen(self):
         if self.einstellungen is None:

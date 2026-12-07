@@ -1,6 +1,7 @@
 "use strict";
 // Dateien-Kachel (F6). Eigenes Token (Rolle "dateien"): Liste/Vorschau lesen und nur die Befehle
-// ordner.anlegen, datei.umbenennen, datei.verschieben, datei.loeschen, datei.wiederherstellen.
+// ordner.anlegen, datei.umbenennen, datei.verschieben, datei.loeschen, datei.wiederherstellen und datei.oeffnen
+// (Ansicht in einer eigenen Kachel, 7.12.).
 // Namen und Pfade prüft der Daemon. Alles wird mit textContent gesetzt, nie als HTML.
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
@@ -15,6 +16,13 @@
   let letzteAuswahl = null;   // zuletzt von der Suche gemeldete Auswahl
   let vorschauKey = "";
   let blobUrl = null;
+  // Diese Typen öffnet die Ansicht (wie ansicht.TYPEN im Daemon; der prüft selbst).
+  const OEFFNEN = ["bild", "text", "pdf"];
+  const DOPPEL_MS = 450;
+  let letzterKlick = { key: "", zeit: 0 };
+  // Nach dem Öffnen zeigt eine schmale Kachel wieder die Liste (die Datei liegt ja daneben in ihrer Ansicht); die
+  // Auswahl bleibt markiert. Erst die nächste Wahl zeigt wieder die Vorschau. Breit ändert sich nichts.
+  let nurListe = false;
 
   function el(tag, props, kinder) {
     const e = document.createElement(tag);
@@ -136,14 +144,37 @@
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(schluessel(d) === auswahl));
       li.title = d.name;
-      li.addEventListener("click", () => waehlen(d));
+      // Doppelklick öffnet. Selbst gezählt: Der erste Klick zeichnet die Liste neu (die Zeile ist danach ein neues
+      // Element), und WPE meldet keine Klickzahl, auf die man sich verlassen könnte.
+      li.addEventListener("click", () => {
+        const k = schluessel(d), jetzt = performance.now();
+        if (letzterKlick.key === k && jetzt - letzterKlick.zeit < DOPPEL_MS) {
+          letzterKlick = { key: "", zeit: 0 };
+          oeffnen(d);
+          return;
+        }
+        letzterKlick = { key: k, zeit: jetzt };
+        waehlen(d);
+      });
       ul.appendChild(li);
     });
   }
 
   function waehlen(d) {
     auswahl = schluessel(d);
+    nurListe = false;
     render();
+  }
+
+  // Öffnen: Bilder, Text und PDF in einer eigenen Kachel daneben (Ansicht). Keine Meldung bei Erfolg: Die Kachel
+  // erscheint. Andere Typen lassen sich noch nicht öffnen; der Knopf fehlt dann.
+  function oeffnen(d) {
+    if (!d || ordner === KORB || !OEFFNEN.includes(d.typ)) return;
+    tun(async () => {
+      await befehl("datei.oeffnen", { ordner: d.ordner, name: d.name });
+      nurListe = true;
+      render();
+    });
   }
 
   // --- Vorschau ------------------------------------------------------------------
@@ -156,6 +187,7 @@
     const d = aktuelle();
     const sec = $("vorschau");
     $("inhalt").classList.toggle("mit-vorschau", !!d);
+    $("inhalt").classList.toggle("nur-liste", !!d && nurListe);
     sec.hidden = !d;
     if (!d) { vorschauKey = ""; return; }
     const imKorb = ordner === KORB;
@@ -163,6 +195,7 @@
     $("v-info").textContent = imKorb
       ? "Aus " + d.ordner + " · endgültig gelöscht am " + new Date(d.endgueltig_am * 1000).toLocaleDateString("de-DE")
       : (kuerzel(d.name) || "Datei") + " · " + groesse(d.groesse) + " · " + datum(d.geaendert);
+    $("a-oeffnen").hidden = imKorb || !OEFFNEN.includes(d.typ);
     $("a-umbenennen").hidden = imKorb;
     $("a-verschieben").parentNode.hidden = imKorb;
     $("a-loeschen").hidden = imKorb;
@@ -206,6 +239,16 @@
   }
 
   // --- Aktionen ------------------------------------------------------------------
+  $("a-oeffnen").addEventListener("click", () => oeffnen(aktuelle()));
+  // Doppelklick in einer schmalen Kachel (unter 900 px): Nach dem ersten Klick liegt die Vorschau über der Liste,
+  // der zweite trifft sie, womöglich einen ihrer Knöpfe („In den Papierkorb“). Er öffnet dann nur die Datei.
+  $("vorschau").addEventListener("click", (e) => {
+    if (!auswahl || letzterKlick.key !== auswahl || performance.now() - letzterKlick.zeit >= DOPPEL_MS) return;
+    e.stopPropagation();
+    e.preventDefault();
+    letzterKlick = { key: "", zeit: 0 };
+    oeffnen(aktuelle());
+  }, true);
   $("a-loeschen").addEventListener("click", () => {
     const d = aktuelle();
     if (d) tun(() => befehl("datei.loeschen", { ordner: d.ordner, name: d.name }), "„" + d.anzeige + "“ liegt im Papierkorb (30 Tage)");
@@ -279,7 +322,7 @@
     renderListe();
   });
 
-  // Tastatur: ↑/↓ wählen, Entf löscht, F2 benennt um, Escape schließt die Vorschau, / sucht
+  // Tastatur: ↑/↓ wählen, Enter öffnet, Entf löscht, F2 benennt um, Escape schließt die Vorschau, / sucht
   document.addEventListener("keydown", (e) => {
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") {
       if (e.key === "Escape" && e.target.id === "filter") { e.target.value = ""; renderListe(); $("liste").focus(); }
@@ -295,6 +338,9 @@
       waehlen(l[j]);
       const li = $("liste").children[j];
       if (li) li.scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && auswahl && (e.target === $("liste") || e.target === document.body)) {
+      e.preventDefault();
+      oeffnen(aktuelle());
     } else if (e.key === "Delete" && auswahl) {
       (ordner === KORB ? $("a-wiederherstellen") : $("a-loeschen")).click();
     } else if (e.key === "F2" && auswahl && ordner !== KORB) {

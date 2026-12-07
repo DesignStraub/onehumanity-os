@@ -6,11 +6,13 @@ Alle öffentlichen Methoden sind thread-sicher (ein Lock für alles).
 from __future__ import annotations
 
 import logging
+import secrets
 import threading
 import time
 
 from . import anzeige
 from . import layout as L
+from .ansicht import inhaltsfilter as ansicht_filter
 from .compositor import EventHandler
 from .einfrieren import auftauen, entdrosseln
 from .layout import Rect
@@ -36,6 +38,9 @@ SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen":
                 "inbox": "inbox:"}
 SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen",
                 "notizen": "Notizen", "rechner": "Rechner", "store": "App-Store", "inbox": "Inbox"}
+# Ansicht (7.12., ansicht.py): eine geöffnete Datei in einer System-Kachel. Nicht in SYSTEM_ARTEN: Es gibt sie nur mit
+# einer Datei (datei_ansicht), nicht leer aus der Suche, dem App-Raster oder einem Arbeitsraum.
+ANSICHT = "ansicht"
 DIRECTIONS = ("next", "prev", "other-output")
 SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
 # Hinweis „Was ist neu?“ (Updater U6b, hinweis.py): Fenster (Karte mit 6 px durchsichtigem Rand) unten mittig über
@@ -81,8 +86,9 @@ class Tile:
         self.proc = None
         self.win = None
         self.applied = None         # (rect, visible) zuletzt an den Compositor gegeben
-        self.art = "web"            # "web", "app" (installierte App) oder eine System-Kachel (SYSTEM_ARTEN)
+        self.art = "web"            # "web", "app" (installierte App), "ansicht" oder eine System-Kachel (SYSTEM_ARTEN)
         self.app = None             # Kennung der installierten App (art "app"), sonst None
+        self.ansicht = None         # art "ansicht": {"id", "ordner", "name", "typ"} der gezeigten Datei
         self.neustart = False       # App-Kachel: nach dem Ende des Prozesses sofort neu starten (andere Version)
         self.nr = 0                 # App-Kachel: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
@@ -666,6 +672,14 @@ class Core(EventHandler):
             t.proc = self.make_process(key, info["url"], None, self._on_process_exit, self._on_url, app=info)
             t.proc.start()
             log.info("App-Kachel %s (%s) gestartet (PID %s)", t.id, t.app, t.proc.pid)
+            return
+        if t.art == ANSICHT:
+            # Ansicht (7.12.): Seite vom Daemon (Rolle "ansicht"), die Kennung der Datei im Fragment; nicht in der
+            # Web-cgroup. Der Inhaltsfilter lässt nur den Daemon zu: Ein Link in einer PDF führt nie hinaus.
+            t.proc = self.make_process("sys-ansicht-%s" % t.id, self._system_url(ANSICHT)(t.ansicht["id"]), self.bg,
+                                       self._on_process_exit, inhaltsfilter=ansicht_filter(self.api_port))
+            t.proc.start()
+            log.info("Ansicht %s gestartet (PID %s)", t.id, t.proc.pid)
             return
         if t.art in SYSTEM_ARTEN:
             # System-Kachel: eigene Seite vom Daemon, eigenes Token; Schlüssel ohne "tile-" -> nicht in der Web-cgroup
@@ -1459,7 +1473,10 @@ class Core(EventHandler):
             }
 
     def _app_felder(self, t):
-        """App-Kachel: Kennung und Name der App (für Leiste und Suche; der Name kommt aus dem Manifest = Text)."""
+        """App-Kachel: Kennung und Name der App (für Leiste und Suche; der Name kommt aus dem Manifest = Text).
+        Ansicht: der Name der Datei (Text; die Leiste zeigt ihn statt einer Adresse)."""
+        if t.art == ANSICHT:
+            return {"titel": t.ansicht["name"]}
         if t.art != "app":
             return {}
         return {"app": t.app, "titel": (self.apps.titel(t.app) if self.apps is not None else None) or t.app}
@@ -1511,10 +1528,16 @@ class Core(EventHandler):
             except Exception:  # ein Fehler hier darf die Shell-Anfrage nie scheitern lassen
                 log.exception("bei_erster_shell")
 
-    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None):
+    def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
+                  ansicht=None):
         with self.lock:
             info = None
-            if art == "app":
+            if art == ANSICHT:
+                # Nur über datei_ansicht (geprüfte Datei); eine URL von außen gibt es dafür nicht.
+                if self._system_url(ANSICHT) is None or ansicht is None or self.api_port is None:
+                    raise ApiError(501, "not_available", "Ansicht nicht verfügbar")
+                url = "ansicht:"
+            elif art == "app":
                 # Nur über open_app (installierte Kennung); eine URL von außen gibt es für Apps nicht.
                 if self.apps is None:
                     raise ApiError(501, "not_available", "Apps nicht verfügbar")
@@ -1543,10 +1566,14 @@ class Core(EventHandler):
             weg = None
             if slot is None:
                 slot, weg = self._feld_aus_suche(name)
+                if art == ANSICHT and not self._suche_offen():
+                    # Datei aus Dateien geöffnet: daneben, ist kein Feld frei, wächst die Aufteilung (wie Super+N)
+                    self._wachsen(name)
             pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art
             t.app = app if art == "app" else None
+            t.ansicht = dict(ansicht) if art == ANSICHT else None
             self.tiles[t.id] = t
             u = self._setze(t, name, pos)   # eine Kachel im gewählten Feld rückt dabei ans Ende
             if u is not weg:
@@ -1576,6 +1603,27 @@ class Core(EventHandler):
                     self._bump()
                     return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
             return self.open_tile(None, output, art="app", app=kennung)
+
+    def datei_ansicht(self, ordner, name, typ, output=None):
+        """Öffnet eine Datei (Ordner, Name und Typ schon geprüft, commands.datei_oeffnen) in einer Ansicht (7.12.).
+        Ist dieselbe Datei schon offen, kommt ihre Kachel nach vorn. Sonst eine neue Kachel daneben (open_tile)."""
+        with self.lock:
+            for t in self.tiles.values():
+                if t.art == ANSICHT and (t.ansicht["ordner"], t.ansicht["name"]) == (ordner, name):
+                    self._focus(t)
+                    self._bump()
+                    return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
+            info = {"id": secrets.token_urlsafe(16), "ordner": ordner, "name": name, "typ": typ}
+            return self.open_tile(None, output, art=ANSICHT, ansicht=info)
+
+    def ansicht_datei(self, kennung):
+        """Die Datei der offenen Ansicht mit dieser Kennung: {"ordner", "name", "typ"}. Sonst 404 (auch nach dem
+        Schließen: Die Kennung gilt nur, solange ihre Kachel offen ist)."""
+        with self.lock:
+            for t in self.tiles.values():
+                if t.art == ANSICHT and secrets.compare_digest(t.ansicht["id"].encode(), str(kennung).encode("utf-8")):
+                    return {"ordner": t.ansicht["ordner"], "name": t.ansicht["name"], "typ": t.ansicht["typ"]}
+        raise not_found("Diese Ansicht gibt es nicht (mehr)")
 
     def app_schliessen(self, kennung):
         """Schließt die Kachel(n) einer App (vor dem Entfernen). Gibt die Prozesse zurück (zum Warten)."""

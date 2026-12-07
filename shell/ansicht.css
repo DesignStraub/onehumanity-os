@@ -1,0 +1,17 @@
+/* Ansicht (7.12.): eine Datei, ruhig auf dunklem Grund. Bild eingepasst und mittig, Text als Zeilen in fester
+   Breite (umgebrochen), Meldungen leise in der Mitte. */
+#flaeche { min-height: 100%; }
+#flaeche.bild { height: 100%; display: flex; align-items: center; justify-content: center; }
+#flaeche.bild img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+#flaeche.zoombar img { cursor: zoom-in; }
+/* Originalgröße: Die Seite scrollt in beide Richtungen; kleiner als die Kachel bleibt das Bild mittig. */
+#flaeche.bild.original { height: auto; display: block; }
+#flaeche.bild.original img { max-width: none; max-height: none; margin: auto; cursor: zoom-out; }
+#flaeche.text pre {
+  margin: 0; padding: 20px 24px 28px; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+  font: 400 13px/1.55 "DejaVu Sans Mono", monospace; color: var(--fg);
+}
+.meldung {
+  position: fixed; inset: 0; margin: 0; padding: 24px; display: flex; align-items: center; justify-content: center;
+  text-align: center; color: var(--dim);
+}

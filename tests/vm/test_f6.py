@@ -71,11 +71,14 @@ def vorbereiten():
         f.write("Liebe Anna,\n\nhier der Entwurf.\n")
     with open(D + "/Eingang/Urlaub.png", "wb") as f:
         f.write(png(320, 200, (98, 182, 240)))
+    with open(D + "/Eingang/Liste.zip", "wb") as f:      # lässt sich nicht öffnen: die Suche zeigt sie in Dateien
+        f.write(b"PK\x05\x06" + b"\0" * 18)
     with open(D + "/Eingang/.versteckt", "w") as f:
         f.write("x")
     os.symlink("/etc/shadow", D + "/Eingang/shadow.txt")
     os.symlink("/etc", D + "/etc")
     os.utime(D + "/Eingang/Urlaub.png", (time.time() - 60, time.time() - 60))   # Brief ist neuer (oben)
+    os.utime(D + "/Eingang/Liste.zip", (time.time() - 120, time.time() - 120))
     sh(["chown", "-hR", "one:one", D])
 
 
@@ -99,7 +102,7 @@ def main():
     st, out = api("GET", "/api/dateien", tok)
     namen = sorted(d["name"] for d in out.get("dateien", [])) if st == 200 else None
     check("Liste: nur echte Dateien (kein Symlink, nichts Verstecktes)",
-          namen == ["Brief an Anna.txt", "Urlaub.png"], (st, namen))
+          namen == ["Brief an Anna.txt", "Liste.zip", "Urlaub.png"], (st, namen))
     check("Ordner: Eingang zuerst, kein Symlink-Ordner, kein Papierkorb-Ordner",
           out.get("ordner") == ["Eingang", "Projekt Sonne"], out.get("ordner"))
     check("keine Systempfade in der Antwort", "/home/one" not in json.dumps(out))
@@ -150,16 +153,17 @@ def main():
                                                                    "ziel": "Projekt Sonne"})
     check("Verschieben in ein Projekt", st == 200 and os.path.isfile(D + "/Projekt Sonne/Brief an Anna.txt"), st)
 
-    # Suche findet Dateien: "urlaub" tippen, Enter -> Kachel zeigt die Datei
+    # Suche findet Dateien: "liste" tippen, Enter -> Kachel zeigt die Datei. Seit 7.12. öffnet Enter Bilder, Text
+    # und PDF gleich in einer Ansicht (tests/vm/test_ansicht.py); ein ZIP zeigt weiter die Dateien-Kachel.
     key("-P", "Super_L", "-p", "Super_L")
     check("Suche offen", wait_until(lambda: state().get("suche_offen"), 5))
     time.sleep(0.6)
-    key("urlaub")
+    key("liste")
     time.sleep(0.8)
     key("-k", "Return")
     check("Suche wählt die Datei in der Kachel aus",
           wait_until(lambda: api("GET", "/api/dateien", tok)[1].get("auswahl") ==
-                     {"ordner": "Eingang", "name": "Urlaub.png"}, 5))
+                     {"ordner": "Eingang", "name": "Liste.zip"}, 5))
     check("weiterhin genau eine Dateien-Kachel", len([t for t in tiles().values() if t.get("art") == "dateien"]) == 1)
     time.sleep(1.2)
     screenshot("f6-2-aus-der-suche")
