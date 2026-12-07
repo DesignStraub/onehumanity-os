@@ -135,8 +135,8 @@ def sicherheits_basis():
     check("kein Terminal-Programm in /usr/bin", not term, term)
     conf = open(RT + "/sway.conf").read().splitlines()
     execs = [l.strip() for l in conf if l.strip().startswith(("exec", "bindsym", "bindcode"))]
-    bad = [l for l in execs if " exec " in " " + l + " " and "exec /usr/local/bin/onectl befehl " not in l]
-    check("Sway-Konfiguration startet nur onectl-Befehle (kein Terminal, keine Programme)", not bad, bad[:3])
+    bad = [l for l in execs if " exec" in " " + l]
+    check("Sway-Konfiguration startet keine Programme (kein exec; Kürzel gehen als nop an den Daemon)", not bad, bad[:3])
     sway = sh(["pgrep", "-u", "one", "-x", "-a", "sway"])[1]
     check("Sway läuft mit eigener Konfiguration (nicht /etc/sway/config)", "-c " + RT + "/sway.conf" in sway, sway)
 

@@ -42,7 +42,7 @@ Entscheidungen:
 - **Adapter-Schnittstelle** (Entwurf): `outputs()`, `place(window_id, output, rect)`, `focus(window_id)`, `close(window_id)`, `raise(window_id)`, `events()` (neues Fenster mit PID, Ausgabe weg/neu).
 - **Shell**: eine Webview je Ausgabe als schmale Leiste oben (z. B. 36 px). Die Kachelfläche = Ausgabe minus Leiste. Statisches HTML/CSS/JS, vom Daemon ausgeliefert, strenge CSP.
 - **Reiter beim Trennen einer Ausgabe** (M5): Die Kacheln der weggefallenen Ausgabe bekommen auf der verbleibenden Ausgabe dasselbe Feld wie eine dort vorhandene Kachel (oder das nächste freie). Mehrere Kacheln pro Feld = Reiter; nur die aktive liegt oben, die Shell zeigt die Reiter an. (Kein Minimieren: verdeckte Reiter bleiben im Feld.)
-- **Tastenkürzel**: Sway-`bindsym` ruft einen kleinen CLI-Client (`onectl`) auf, der über den Unix-Socket mit dem Daemon spricht. So spricht auch hier nur der Daemon mit Sway.
+- **Tastenkürzel**: Sway-`bindsym` startet nichts (`nop`), Sway meldet die Belegung über IPC, der Daemon führt den Befehl aus (seit 7.12.; vorher rief jedes Kürzel `onectl` auf). So spricht auch hier nur der Daemon mit Sway.
 
 ## 2. Offene Punkte, die ich in der VM prüfe (nicht geraten)
 

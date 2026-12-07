@@ -7,7 +7,7 @@ Shell und Kommandozeile sprechen **nur** mit dieser API. Nur der Daemon spricht 
 | Zugang | Adresse | Für | Schutz |
 |---|---|---|---|
 | HTTP | `http://127.0.0.1:7777` (nur Loopback) | Leiste (Shell), Suche, System-Kacheln (auch der App-Store) | Token je Rolle, Host-, Origin-Prüfung |
-| Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests, Tastenkürzel | Rechte `0600`, Peer-UID = Daemon-UID |
+| Unix-Socket | `$XDG_RUNTIME_DIR/onehumanity-os.sock` (`/run/onehumanity-os/onehumanity-os.sock`) | `onectl`, Tests | Rechte `0600`, Peer-UID = Daemon-UID |
 
 Beide Zugänge nutzen dieselben Endpunkte und dasselbe JSON-Format.
 
@@ -394,7 +394,7 @@ Installierbar sind statische Web-Apps aus GitHub-Releases. Paket, Manifest, Gren
 
 ## Befehle (Befehlsmodell)
 
-Jede Aktion ist ein Befehl mit Namen und Parametern. Tastatur (Sway → `onectl`), Shell und später Sprache lösen dieselben Befehle aus. Die Registry (`onehumanity_os/commands.py`) kennt zu jedem Befehl Name, Beschreibung, Parameter-Schema und Funktion. Jeder Aufruf wird vor der Ausführung gegen das Schema geprüft.
+Jede Aktion ist ein Befehl mit Namen und Parametern. Tastatur (Sway meldet das Kürzel dem Daemon), Shell, `onectl` und später Sprache lösen dieselben Befehle aus. Die Registry (`onehumanity_os/commands.py`) kennt zu jedem Befehl Name, Beschreibung, Parameter-Schema und Funktion. Jeder Aufruf wird vor der Ausführung gegen das Schema geprüft.
 
 ### `GET /api/befehle`
 Liste aller Befehle mit Beschreibung und Parametern:
@@ -495,7 +495,7 @@ onectl apps                                     installierte Apps (App-Store)
 Ausgabe: JSON. Exit-Code 0 bei Erfolg, 1 bei API-Fehler.
 
 ## Tastenkürzel
-Siehe `docs/shortcuts.md`. Sway ruft für jedes Kürzel nur `onectl befehl …` auf.
+Siehe `docs/shortcuts.md`. Kein Kürzel startet ein Programm: Sway meldet es dem Daemon als IPC-Ereignis (`nop onehumanity-befehl befehl …`), der Daemon führt den Befehl aus wie `onectl befehl …`.
 
 ## Testschalter (nur Profil `dev`)
 Umgebungsvariablen des Daemons, nur für die VM-Tests. Setzen kann sie nur root (Drop-in der Unit). In anderen Profilen ignoriert der Daemon sie mit einer Warnung im Journal.

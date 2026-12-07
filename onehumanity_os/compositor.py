@@ -30,14 +30,18 @@ class EventHandler:
         """Alt + linke Maustaste über dem Raster (Beginn des Ziehens)."""
         pass
 
+    def on_shortcut(self, args):
+        """Ein Tastenkürzel wurde gedrückt: args wie in der Liste der Kürzel, z. B. ["befehl", "seite.weiter"]."""
+        pass
+
     def on_shutdown(self):
         pass
 
 
 class Compositor:
     """Tastenkürzel bekommt der Compositor beim Erzeugen als Liste
-    (Tasten, [onectl-Argumente]); er bindet sie an einen Aufruf des
-    CLI-Clients, der mit dem Daemon spricht."""
+    (Tasten, [Argumente wie für onectl]). Drückt man eines, meldet er es
+    dem EventHandler (on_shortcut), ohne einen Prozess zu starten."""
 
     def start(self):
         """Startet den Compositor und wartet, bis er bereit ist."""

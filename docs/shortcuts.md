@@ -1,6 +1,6 @@
 # Tastenkürzel
 
-Jedes Kürzel ruft genau einen Befehl auf: `onectl befehl <name> [werte]` (siehe `docs/api.md`, Abschnitt "Befehle"). In der Sway-Konfiguration steht keine Logik, nur diese Aufrufe. Erzeugt werden sie in `onehumanity_os/__main__.py` (`bindings()`); ein Unit-Test (`tests/unit/test_bindings.py`) prüft, dass kein Kürzel doppelt belegt ist und jedes einen gültigen Befehl mit gültigen Parametern aufruft.
+Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befehle"). In der Sway-Konfiguration steht keine Logik und kein Programmstart, nur `bindsym <tasten> nop onehumanity-befehl befehl <name> [werte]`. Sway führt dabei nichts aus und meldet die Belegung über IPC (Ereignis `binding`); der Daemon führt die Befehle der Reihe nach aus, wie `onectl befehl <name> [werte]`, Fehler stehen in seinem Journal. Bis 7.12. startete jedes Kürzel per `exec` einen eigenen `onectl`; direkt ist es 20 bis 30 ms schneller (`PLAN.md` 3l). Erzeugt werden sie in `onehumanity_os/__main__.py` (`bindings()`); ein Unit-Test (`tests/unit/test_bindings.py`) prüft, dass kein Kürzel doppelt belegt ist und jedes einen gültigen Befehl mit gültigen Parametern aufruft.
 
 **Super** ist die Windows-/Cmd-Taste. **Strg+Alt** ist der Ersatz für Umgebungen, in denen Super nicht ankommt (z. B. das QEMU-Fenster auf macOS).
 

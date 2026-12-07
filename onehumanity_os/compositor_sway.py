@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import os
 import re
-import shlex
 import subprocess
 import threading
 import time
@@ -27,6 +26,10 @@ _FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 _XKB_RE = re.compile(r"^[a-z]{2,3}$")
 
 DRAG_NOP = "onehumanity-ziehen"
+# Tastenkürzel: "nop" startet keinen Prozess; Sway meldet die Belegung samt Text als IPC-Ereignis, der Daemon führt
+# den Befehl aus. Vorher startete jedes Kürzel per exec (über /bin/sh) einen eigenen onectl (Python), bevor der
+# Daemon davon erfuhr (Befund vom 7.12., PLAN 3l).
+KUERZEL_NOP = "onehumanity-befehl"
 FRAME = 2  # Rahmenbreite der Kacheln in Pixeln (liegt innerhalb des Rechtecks)
 SCHLUCKEN_S = 2.0  # so lange gelten die Fokus-Ereignisse, die show() eines Fensters ohne Fokus erwartet
 
@@ -37,15 +40,13 @@ HEADLESS_OUTPUTS = [
 
 
 class SwayCompositor(Compositor):
-    def __init__(self, runtime_dir, bindings, ctl_path, headless=False, log_path=None, bg="#000000",
-                 akzent="#ffffff"):
+    def __init__(self, runtime_dir, bindings, headless=False, log_path=None, bg="#000000", akzent="#ffffff"):
         """bg/akzent: Farben schon in der ersten Sway-Konfiguration (gespeicherte Darstellung), damit beim Start
         nicht erst die Standardfarbe erscheint."""
         if not (_FARBE_RE.match(bg) and _FARBE_RE.match(akzent)):
             raise ValueError("ungültige Farbe")
         self.rt = runtime_dir
         self.bindings = list(bindings)
-        self.ctl_path = ctl_path
         self.headless = headless
         self.log_path = log_path
         self.proc = None
@@ -96,8 +97,7 @@ class SwayCompositor(Compositor):
         for keys, args in self.bindings:
             if not _KEYS_RE.match(keys) or not all(_ARG_RE.match(a) for a in args):
                 raise ValueError("ungültiges Tastenkürzel: %r %r" % (keys, args))
-            cmd = " ".join(shlex.quote(a) for a in [self.ctl_path] + list(args))
-            lines.append("bindsym %s exec %s" % (keys, cmd))
+            lines.append("bindsym %s nop %s %s" % (keys, KUERZEL_NOP, " ".join(args)))
         return "\n".join(lines) + "\n"
 
     # --- Lebenszyklus --------------------------------------------------
@@ -355,13 +355,21 @@ class SwayCompositor(Compositor):
                 return
             handler.on_window_focus(con.get("id"))
 
+    @staticmethod
+    def _belegung(obj, handler):
+        """IPC-Ereignis "binding": Ziehen mit Alt oder ein Tastenkürzel (nop mit den Argumenten, config_text)."""
+        teile = ((obj.get("binding") or {}).get("command") or "").split()
+        if teile == ["nop", DRAG_NOP]:
+            handler.on_drag_start()
+        elif len(teile) > 2 and teile[:2] == ["nop", KUERZEL_NOP]:
+            handler.on_shortcut(teile[2:])
+
     def run_events(self, handler):
         ev = SwayIPC(self.socket_path)
         try:
             for name, obj in ev.subscribe(["window", "output", "shutdown", "binding"]):
                 if name == "binding":
-                    if (obj.get("binding") or {}).get("command") == "nop " + DRAG_NOP:
-                        handler.on_drag_start()
+                    self._belegung(obj, handler)
                     continue
                 if name == "window":
                     self._fenster_ereignis(obj, handler)

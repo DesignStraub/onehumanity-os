@@ -171,6 +171,7 @@ class Core(EventHandler):
         self.first_shell_request = None
         self._erste_shell_mono = None    # dasselbe als time.monotonic() (Hinweis: erst nach einer Weile)
         self.bei_erster_shell = []   # Funktionen ohne Argument, einmal nach der ersten Shell-Anfrage
+        self.tastenkuerzel = None    # Funktion(args) für gedrückte Kürzel (commands.Tastenkuerzel, setzt __main__)
         self._seq = 0
         # Zusätzliche Zustandsteile (z. B. Favoriten): Name -> Funktion. Werden
         # außerhalb des Locks abgefragt (keine Lock-Verschachtelung).
@@ -2157,6 +2158,12 @@ class Core(EventHandler):
             self._anpassen_ende()
             self._bump()
             return {"abgebrochen": True, "ausgabe": a["ausgabe"], "layout": a["vorher"]}
+
+    def on_shortcut(self, args):
+        """Tastenkürzel (Ereignis-Thread des Compositors): weiter an tastenkuerzel, das in eigenem Thread ausführt."""
+        f = self.tastenkuerzel
+        if f is not None:
+            f(args)
 
     def on_drag_start(self):
         """Alt + linke Taste über einer Kachel: die Ebene fängt den Zeiger bis zum Loslassen."""

@@ -7,7 +7,6 @@ Umgebung:
   ONEHUMANITY_SHELL_DIR     Verzeichnis mit index.html, shell.js, shell.css
   ONEHUMANITY_STATE_DIR     Zustandsverzeichnis (~/.local/state/onehumanity-os)
   ONEHUMANITY_OLD_STATE_DIR altes Arbeitsraum-Verzeichnis, wird einmalig migriert
-  ONEHUMANITY_CTL           Pfad zu onectl (für Tastenkürzel)
   ONEHUMANITY_LAYOUT        Standard-Layout neuer Ausgaben (Standard halves)
   ONEHUMANITY_NETSPERRE     1 = Web-Kacheln nur in der gesperrten cgroup starten (sonst Abbruch)
   ONEHUMANITY_STABIL_NACH   Sekunden nach der ersten Shell-Anfrage, ab denen ein Start als stabil gilt (Standard 30)
@@ -52,7 +51,8 @@ log = logging.getLogger("onehumanity_os")
 
 
 def bindings():
-    """Tastenkürzel -> onectl befehl ... (keine Logik in der Sway-Konfiguration).
+    """Tastenkürzel -> Befehl wie bei onectl befehl … (keine Logik in der Sway-Konfiguration: Sway meldet das Kürzel,
+    der Daemon führt den Befehl aus, compositor_sway.KUERZEL_NOP, commands.Tastenkuerzel).
 
     Super (Mod4) ist die Hauptbelegung. Ctrl+Alt ist der Ersatz für Umgebungen,
     in denen Super nicht ankommt (z. B. QEMU-Fenster auf macOS).
@@ -294,7 +294,6 @@ def main():
         migrate(os.environ.get("ONEHUMANITY_OLD_STATE_DIR", ""), ws_dir)
     except OSError as e:  # Migration darf den Start nie verhindern
         log.error("Migration des alten Zustands fehlgeschlagen: %s", e)
-    ctl = os.environ.get("ONEHUMANITY_CTL", "/usr/local/bin/onectl")
     headless = os.environ.get("ONEHUMANITY_HEADLESS") == "1"
     profiles = os.path.join(rt, "profiles")
     os.makedirs(profiles, mode=0o700, exist_ok=True)
@@ -345,7 +344,7 @@ def main():
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
     bg, akzent = gespeicherte_farben(state_dir, DESKTOP_BG, AKZENT)
-    comp = SwayCompositor(rt, bindings(), ctl, headless=headless, log_path=os.path.join(rt, "sway.log"),
+    comp = SwayCompositor(rt, bindings(), headless=headless, log_path=os.path.join(rt, "sway.log"),
                           bg=bg, akzent=akzent)
     comp.start()
     log.info("Sway läuft (Wayland: %s)", comp.wayland_display)
@@ -600,6 +599,9 @@ def main():
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
                               sprung=sprung, appupdates=appupdates)
+    kuerzel = commands.Tastenkuerzel(registry)
+    kuerzel.starten()
+    core.tastenkuerzel = kuerzel.melden
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,

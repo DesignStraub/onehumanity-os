@@ -10,7 +10,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, RT, TEST, check, ctl, finish, http, info, restart_service, screenshot,  # noqa: E402
-                 shell_token, start_probe_server, tasten, tiles, unpainted_tiles, wait_painted, wait_until)
+                 shell_token, start_probe_server, swaymsg, tasten, tiles, unpainted_tiles, wait_painted,
+                 wait_until)
 
 STATE = "/home/one/.local/state/onehumanity-os"
 FAV = os.path.join(STATE, "favoriten.json")
@@ -88,24 +89,31 @@ def main():
                     json.dumps({"url": TEST + "/C.html"}).encode())
     check("Befehl mit falschem Host -> 403", st == 403)
 
-    # Tastenkürzel rufen nur onectl auf
+    # Tastenkürzel starten nichts: Sway meldet sie dem Daemon (nop, IPC-Ereignis "binding"), der führt den Befehl aus
     conf = (glob.glob(RT + "/sway.conf") + glob.glob(RT + "/*.conf"))
     lines = []
     for c in conf:
         with open(c) as f:
             lines += [l.strip() for l in f if l.strip().startswith("bindsym")]
     check("Sway-Konfiguration hat Tastenkürzel", len(lines) >= 40, conf)
-    # Einzige Ausnahme: Alt+Linksklick ist ein "nop" (startet nichts), den der Daemon als Ereignis sieht (Ziehen).
+    # Dazu Alt+Linksklick, ebenfalls ein "nop", das der Daemon als Ereignis sieht (Ziehen).
     ZIEHEN = "bindsym --whole-window Mod1+button1 nop onehumanity-ziehen"
     andere = [l for l in lines if l != ZIEHEN]
-    check("jedes Tastenkürzel ruft nur 'onectl befehl …' auf (außer dem Ziehen-nop)",
-          andere and all(" exec /usr/local/bin/onectl befehl " in l for l in andere),
-          [l for l in andere if " exec /usr/local/bin/onectl befehl " not in l][:3])
+
+    def nur_befehl(l):
+        return " nop onehumanity-befehl befehl " in l and " exec" not in " " + l
+
+    check("jedes Tastenkürzel meldet nur 'befehl …' an den Daemon (nop, kein exec)",
+          andere and all(nur_befehl(l) for l in andere), [l for l in andere if not nur_befehl(l)][:3])
     check("Ziehen-Belegung vorhanden", ZIEHEN in lines)
     check("Super+1..9 nicht belegt (reserviert für Arbeitsräume)",
           not any(l.split()[1] in ["Mod4+%d" % n for n in range(1, 10)] for l in lines))
     key("-M", "logo", "-M", "ctrl", "3", "-m", "ctrl", "-m", "logo")
     check("Super+Strg+3 -> layout thirds", wait_until(lambda: layout_of() == "thirds", 5))
+    # Nur ein Tastendruck löst ein Kürzel aus: Derselbe nop als IPC-Befehl erzeugt kein binding-Ereignis.
+    swaymsg("nop onehumanity-befehl befehl layout.setzen full")
+    time.sleep(1)
+    check("nop über Sway-IPC löst keinen Befehl aus (nur ein Tastendruck)", layout_of() == "thirds", layout_of())
 
     # Aktuelle URL
     print("E1 – aktuelle URL und Favoriten")

@@ -105,7 +105,7 @@ class KernMitRahmen(Base):
 
 class Sway(unittest.TestCase):
     def test_inhalt(self):
-        c = SwayCompositor("/nirgends", [], "/usr/local/bin/onectl")
+        c = SwayCompositor("/nirgends", [])
         self.assertEqual(c.inhalt((12, 12, 1256, 724)), (1256, 724))
         self.assertEqual(c.inhalt((12, 12, 1256, 724), frame=True), (1256 - 2 * FRAME, 724 - 2 * FRAME))
         self.assertEqual(c.inhalt((0, 0, 2, 3), frame=True), (1, 1))

@@ -46,7 +46,7 @@ class Handler:
 
 
 def compositor(fehler=()):
-    c = SwayCompositor("/nirgends", [], "/usr/local/bin/onectl")
+    c = SwayCompositor("/nirgends", [])
     c.ipc = FakeIpc(fehler)
     return c
 
@@ -246,6 +246,47 @@ class OhneFokus(unittest.TestCase):
         c, h = hinweis()
         c._fenster_ereignis({"change": "close", "container": {"id": 7}}, h)
         self.assertNotIn(7, c._ohne_fokus)
+
+
+
+class Tastenkuerzel(unittest.TestCase):
+    """Seit 7.12. startet ein Kürzel keinen Prozess mehr: Sway meldet es per IPC (nop), der Daemon führt aus."""
+
+    class Melder:
+        def __init__(self):
+            self.ereignisse = []
+
+        def on_shortcut(self, args):
+            self.ereignisse.append(("kuerzel", args))
+
+        def on_drag_start(self):
+            self.ereignisse.append(("ziehen",))
+
+    def test_config_nur_nop(self):
+        c = SwayCompositor("/nirgends", [("Mod4+Tab", ["befehl", "seite.weiter"]),
+                                         ("--release Super_L", ["befehl", "suche.umschalten"]),
+                                         ("Mod4+Shift+3", ["befehl", "favorit.oeffnen", "3"])])
+        zeilen = c.config_text().splitlines()
+        self.assertIn("bindsym Mod4+Tab nop onehumanity-befehl befehl seite.weiter", zeilen)
+        self.assertIn("bindsym --release Super_L nop onehumanity-befehl befehl suche.umschalten", zeilen)
+        self.assertIn("bindsym Mod4+Shift+3 nop onehumanity-befehl befehl favorit.oeffnen 3", zeilen)
+        self.assertEqual([z for z in zeilen if "exec" in z.split()], [])          # kein Prozess, keine Shell
+
+    def test_ungueltige_kuerzel_abgelehnt(self):
+        for keys, args in (("Mod4+Tab; exec foot", ["befehl", "x.y"]), ("Mod4+a", ["befehl", "x.y; exec foot"]),
+                           ("Mod4+a", ["befehl", "a b"])):
+            with self.assertRaises(ValueError, msg=(keys, args)):
+                SwayCompositor("/nirgends", [(keys, args)]).config_text()
+
+    def test_ereignis(self):
+        m = self.Melder()
+        for befehl in ("nop onehumanity-befehl befehl seite.weiter", "nop onehumanity-ziehen",
+                       "nop onehumanity-befehl befehl favorit.oeffnen 3", "nop onehumanity-befehl", "nop anderes x",
+                       "exec onectl befehl seite.weiter", ""):
+            SwayCompositor._belegung({"change": "run", "binding": {"command": befehl}}, m)
+        SwayCompositor._belegung({"change": "run"}, m)
+        self.assertEqual(m.ereignisse, [("kuerzel", ["befehl", "seite.weiter"]), ("ziehen",),
+                                        ("kuerzel", ["befehl", "favorit.oeffnen", "3"])])
 
 
 if __name__ == "__main__":

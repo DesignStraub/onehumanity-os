@@ -11,13 +11,18 @@ Parameter-Typen:
 """
 from __future__ import annotations
 
+import logging
+import queue
 import re
+import threading
 import unicodedata
 
 from . import ablegen as AB
 from . import layout as L
 from . import suche
 from .core import MAX_TILES, ApiError
+
+log = logging.getLogger(__name__)
 
 NAME_RE = re.compile(r"^[a-z]+\.[a-z]+(?:_[a-z]+)*$")   # z. B. update.apps_installieren (Auftrag U7b)
 TYPES = ("text", "zahl", "wahl")
@@ -129,6 +134,12 @@ class Registry:
     def list(self):
         return [self._cmds[n].describe() for n in self.names()]
 
+    def parameter(self, name):
+        """Parameter eines Befehls in ihrer Reihenfolge (Param); unbekannter Befehl: ApiError."""
+        if not isinstance(name, str) or name not in self._cmds:
+            raise unknown_command(name)
+        return list(self._cmds[name].params)
+
     def validate(self, name, args):
         """Prüft Name und Parameter; gibt (Befehl, geprüfte Parameter) zurück."""
         if not isinstance(name, str) or name not in self._cmds:
@@ -155,6 +166,55 @@ class Registry:
         cmd, clean = self.validate(name, args)
         result = cmd.fn(**clean)
         return {"befehl": name, "ergebnis": result}
+
+
+def werte_zuordnen(reg, name, werte):
+    """Werte ohne Namen (Tastenkürzel, wie bei onectl) der Reihe nach den Parametern des Befehls zuordnen; Werte für
+    Parameter vom Typ zahl werden Zahlen. Prüfen muss danach reg.call."""
+    params = reg.parameter(name)
+    if len(werte) > len(params):
+        raise bad_params("%s: zu viele Werte" % name)
+    return {p.name: int(v) if p.typ == "zahl" and v.lstrip("-").isdigit() else v for p, v in zip(params, werte)}
+
+
+class Tastenkuerzel:
+    """Führt Tastenkürzel aus, die Sway direkt meldet (compositor.EventHandler.on_shortcut): der Reihe nach, in einem
+    eigenen Thread, damit der Ereignis-Thread des Compositors nie auf einen Befehl wartet. Fehler landen im Journal
+    (wie vorher die Ausgabe von onectl im Log von Sway)."""
+
+    MAX_WARTEND = 32               # mehr gedrückte Kürzel, als warten dürfen: die weiteren fallen weg
+
+    def __init__(self, reg):
+        self.reg = reg
+        self._q = queue.Queue(self.MAX_WARTEND)
+        self._thread = None
+
+    def starten(self):
+        self._thread = threading.Thread(target=self._schleife, name="tastenkuerzel", daemon=True)
+        self._thread.start()
+
+    def melden(self, args):
+        try:
+            self._q.put_nowait(list(args))
+        except queue.Full:
+            log.warning("Tastenkürzel verworfen (%d warten noch): %s", self.MAX_WARTEND, " ".join(args[:2]))
+
+    def _schleife(self):
+        while True:
+            self.ausfuehren(self._q.get())
+
+    def ausfuehren(self, args):
+        if len(args) < 2 or args[0] != "befehl":
+            log.warning("Tastenkürzel ohne Befehl: %r", args[:3])
+            return None
+        name = args[1]
+        try:
+            return self.reg.call(name, werte_zuordnen(self.reg, name, args[2:]))
+        except ApiError as e:
+            log.info("Tastenkürzel %s: %s (%s)", name, e.message, e.code)
+        except Exception:
+            log.exception("Tastenkürzel %s", name)
+        return None
 
 
 # ---------------------------------------------------------------------------

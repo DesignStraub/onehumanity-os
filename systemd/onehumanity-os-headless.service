@@ -39,7 +39,6 @@ Environment=ONEHUMANITY_CACHE_DIR=/home/one/.cache/onehumanity-os
 # Arbeitstitel Raster-OS: alte Arbeitsräume einmalig übernehmen
 Environment=ONEHUMANITY_OLD_STATE_DIR=/var/lib/raster/workspaces
 Environment=ONEHUMANITY_SHELL_DIR=/usr/local/lib/onehumanity-os/aktuell/shell
-Environment=ONEHUMANITY_CTL=/usr/local/bin/onectl
 Environment=LANG=C.UTF-8
 
 # Härtung. Bewusst NICHT gesetzt (brechen die WebKit-Sandbox bwrap, in der VM per
