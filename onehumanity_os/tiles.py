@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 
+from . import app_eingang
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
 
@@ -157,12 +158,15 @@ class WebviewProcess:
     GRUPPE_KILL_S = 3.0
 
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
-                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None):
+                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None, eingang=None):
         self.key = key
         # Installierte App: cog liefert oneapp://… aus diesem Ordner (nur dieser Version) und speichert die Daten
         # der App (localStorage, IndexedDB) dauerhaft in daten_dir statt im Profil auf tmpfs.
         self.app_ordner = app_ordner
         self.daten_dir = daten_dir
+        # App mit "oeffnet" (Standard-Öffner, PLAN 3l Vorschlag 4): ihr Eingang (app_eingang). cog liefert dann
+        # einen Ordner im Profil aus: Symlinks auf die Einträge der Version und .eingang auf den Eingang.
+        self.eingang = eingang
         # App ohne "wasm": true: WebAssembly in JavaScriptCore ganz aus. Die CSP allein reicht nicht: WebKit 2.48
         # lässt WebAssembly auch ohne 'wasm-unsafe-eval' zu (in der VM geprüft, tests/vm/test_a2.py).
         self.wasm_aus = wasm_aus
@@ -236,7 +240,10 @@ class WebviewProcess:
         if self.bg:
             args += ["--bg-color=" + self.bg]
         if self.app_ordner:
-            args.append("--dir-handler=%s:%s" % (APP_SCHEMA, self.app_ordner))
+            ordner = self.app_ordner
+            if self.eingang:
+                ordner = app_eingang.verbinden(self.app_ordner, self.eingang, self.profile)
+            args.append("--dir-handler=%s:%s" % (APP_SCHEMA, ordner))
         if filter_pfad:
             args.append("--content-filter=" + filter_pfad)
         args.append(self.url)

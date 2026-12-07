@@ -57,8 +57,8 @@ STANDARD_BILDSCHIRM_AUS = 10
 STROMSPAREN = ("aus", "an", "automatisch")
 STANDARD_STROMSPAREN = "automatisch"
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
-BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "updates",
-            "info")
+BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "energie", "sprache", "suche", "dateien",
+            "updates", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
 MAX_DATEI = 16384               # einstellungen.json (heute < 1 KB)
 _ZONE_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$")
@@ -786,4 +786,6 @@ class Einstellungen:
                 "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),
                 "bildschirm_aus": self.bildschirm_aus, "bildschirm_aus_minuten": list(BILDSCHIRM_AUS_MINUTEN),
                 "stromsparen": self.stromsparen_zustand(), "stromsparen_modi": list(STROMSPAREN),
+                # Standard-Öffner (PLAN 3l, Vorschlag 4): je Typ von Datei die Wahl und was es zur Wahl gibt
+                "oeffnen": self.core.oeffnen.optionen() if getattr(self.core, "oeffnen", None) is not None else None,
                 "system": system_info()}

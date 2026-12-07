@@ -159,7 +159,8 @@ class TestInstallieren(Mit):
         s = b.start("max-rechner")
         self.assertEqual(s, {"url": "oneapp://max-rechner/index.html", "ordner": ordner, "titel": "Test-App",
                              "daten": os.path.join(self.state, "app-daten", "max-rechner"), "wasm": False,
-                             "inhaltsfilter": P.inhaltsfilter({"domains": ["api.example.org"]})})
+                             "inhaltsfilter": P.inhaltsfilter({"domains": ["api.example.org"]}), "oeffnet": []})
+        self.assertEqual(b.liste()[0]["oeffnet"], [])               # ohne "oeffnet" im Manifest: öffnet nichts
         self.assertEqual(b.symbol("max-rechner"), (SYMBOL, "image/svg+xml"))
 
     def test_versionen_wechseln(self):

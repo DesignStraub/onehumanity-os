@@ -305,19 +305,28 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                   Param("name", "text", "Dateiname", pflicht=False, max_len=255), ausgabe], dateien_oeffnen)
 
     def datei_oeffnen(ordner, name, ausgabe=None):
-        # Ansicht (7.12.): erst den Pfad prüfen (Ordner, reguläre Datei, kein Symlink), dann den Typ.
-        from . import ansicht as A
+        # Erst den Pfad prüfen (Ordner, reguläre Datei, kein Symlink), dann womit sich der Typ öffnet
+        # (Standard-Öffner, oeffnen.py): Ansicht (7.12.), eine gewählte App (bekommt genau diese Datei in ihren
+        # Eingang, app_eingang) oder nichts.
         from . import dateien as D
+        from . import oeffnen as O
         d = dat()
         ordner, name = D.pruefe_name(ordner, "Ordner"), D.pruefe_name(name)
-        d.inhalt(ordner, name, limit=0)
         typ = D.typ(name)
-        if typ not in A.TYPEN:
-            raise ApiError(415, "cannot_open",
-                           "Dateien dieses Typs lassen sich noch nicht öffnen (nur Bilder, Text und PDF)")
-        return core.datei_ansicht(ordner, name, typ, ausgabe)
-    reg.register("datei.oeffnen", "Öffnet eine Datei in einer eigenen Kachel (Ansicht): Bilder, Text und PDF. Ist "
-                 "sie schon offen, kommt ihre Kachel nach vorn.", [ordner, dname, ausgabe], datei_oeffnen)
+        with d.lesen(ordner, name) as quelle:
+            wahl = O.wirksam(typ, {}, []) if core.oeffnen is None else core.oeffnen.oeffner(typ)
+            if wahl == O.ANSICHT:
+                return core.datei_ansicht(ordner, name, typ, ausgabe)
+            if wahl:
+                return core.datei_an_app(wahl[len(O.APP):], quelle, name, typ, D.endung(name), ausgabe)
+        if core.oeffnen is not None and core.oeffnen.apps_fuer(typ):
+            raise ApiError(415, "choose_opener", "Womit sich %s öffnen, wählst du in Einstellungen → Dateien"
+                           % O.TITEL.get(typ, typ))
+        raise ApiError(415, "cannot_open", "Für %s gibt es noch nichts zum Öffnen – eine App dafür gibt es "
+                       "vielleicht im App-Store" % O.TITEL.get(typ, "diesen Typ"))
+    reg.register("datei.oeffnen", "Öffnet eine Datei: in einer Ansicht (Bilder, Text, PDF) oder mit der App, die "
+                 "man in Einstellungen → Dateien für ihren Typ gewählt hat. Ist sie schon offen, kommt ihre Kachel "
+                 "nach vorn.", [ordner, dname, ausgabe], datei_oeffnen)
     reg.register("ordner.anlegen", "Legt in Dateien einen Ordner (Projekt) an. Nur eine Ebene.",
                  [Param("name", "text", "Name des Ordners", max_len=255)], lambda name: dat().ordner_anlegen(name))
     reg.register("datei.umbenennen", "Benennt eine Datei um; die Endung bleibt.",
@@ -501,6 +510,20 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("stromsparen.setzen", "Stromsparen aus, an oder automatisch (wirkt dann nur auf einem Laptop).",
                  [Param("modus", "wahl", "Stromsparen", werte=list(STROMSPAREN))],
                  lambda modus: ein().stromsparen_setzen(modus))
+    # Standard-Öffner (PLAN 3l, Vorschlag 4; oeffnen.py): Einstellungen → Dateien
+    from . import oeffnen as OE
+
+    def oeffnen_mit():
+        if core.oeffnen is None:
+            raise ApiError(501, "not_available", "Standard-Öffner nicht verfügbar")
+        return core.oeffnen
+    reg.register("oeffnen.optionen", "Womit sich welcher Typ von Datei öffnet und was es zur Wahl gibt.", [],
+                 lambda: {"typen": oeffnen_mit().optionen()})
+    reg.register("oeffnen.setzen", "Wählt, womit sich ein Typ von Datei öffnet: ansicht (Bilder, Text, PDF), "
+                 "app:<kennung> (eine installierte App, die den Typ öffnet) oder standard.",
+                 [Param("typ", "wahl", "Typ der Datei", werte=list(OE.TYPEN)),
+                  Param("mit", "text", "ansicht, app:<kennung> oder standard", max_len=80)],
+                 lambda typ, mit: oeffnen_mit().setzen(typ, "" if mit == "standard" else mit))
     reg.register("suchmaschine.setzen", "Wählt die Suchmaschine für „Im Web suchen“.",
                  [Param("name", "wahl", "Suchmaschine", werte=list(suche.SUCHMASCHINEN))],
                  lambda name: ein().suchmaschine_setzen(name))

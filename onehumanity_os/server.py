@@ -137,7 +137,7 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren",
                                    "einrichtung.starten", "update.zuruecksetzen", "update.verlauf",
                                    "update.pruefen", "update.kanal", "update.apps_installieren",
-                                   "update.apps_automatisch", "store.oeffnen"])
+                                   "update.apps_automatisch", "store.oeffnen", "oeffnen.setzen"])
 
 
 class Roh:
@@ -288,7 +288,18 @@ class Api:
             seit = int(query.get("seit", "-1"))
         except ValueError:
             raise bad_request("bad_since", "seit muss eine Zahl sein")
-        return 200, self._need_dateien().warte(seit, timeout=0 if seit < 0 else 25.0)
+        stand = self._need_dateien().warte(seit, timeout=0 if seit < 0 else 25.0)
+        # Standard-Öffner (oeffnen.py): Typen, für die die Seite „Öffnen“ zeigt (Ansicht, gewählte App oder eine
+        # App zur Wahl: dann sagt datei.oeffnen, wo man wählt)
+        return 200, dict(stand, oeffnen=self._oeffenbar())
+
+    def _oeffenbar(self, wirksam=False):
+        """Typen, die sich öffnen lassen (wirksam: gerade, sonst auch mit einer App, die man erst wählen muss)."""
+        from . import ansicht as A
+        o = getattr(self.core, "oeffnen", None)
+        if o is None:
+            return list(A.TYPEN)
+        return [t["typ"] for t in o.optionen() if (t["wahl"] if wirksam else t["optionen"])]
 
     def get_datei_inhalt(self, _p, query, _b):
         """Vorschau: Bilder als Bytes (fester Bild-Typ, nie SVG), Text als JSON (höchstens 256 KB)."""
@@ -532,6 +543,7 @@ class Api:
             "suchmaschine": self.einstellungen.suchmaschine if self.einstellungen is not None
             else suche.STANDARD_SUCHMASCHINE,
             "apps": apps.suchquellen(self._apps()),
+            "oeffnen": self._oeffenbar(wirksam=True),
         }
         # Leere Anfrage: die Such-Seite zeigt die Apps als Raster über der Liste
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port),

@@ -52,6 +52,9 @@
     "d.unbekannt": "Unbekannte Quelle: Dieses Repo trägt nicht das Topic „onehumanity-app“. Installiere es nur, wenn du dem Besitzer vertraust.",
     "d.archiviert": "Das Repo ist archiviert: Es bekommt keine Updates mehr.",
     "d.wasm": "Die App nutzt WebAssembly.",
+    "d.oeffnet": "Die App kann {typen} öffnen. Eine Datei bekommt sie nur, wenn du sie dafür in Einstellungen → Dateien wählst.",
+    "d.typ.bild": "Bilder", "d.typ.pdf": "PDFs", "d.typ.text": "Text", "d.typ.audio": "Audio", "d.typ.video": "Videos",
+    "d.typ.dokument": "Dokumente", "d.typ.archiv": "Archive", "d.und": " und ",
     "d.ja_installieren": "Installieren", "d.ja_aktualisieren": "Aktualisieren", "d.installiert_gerade": "Wird installiert …",
     "d.entfernen_titel": "„{name}“ entfernen?",
     "d.entfernen_text": "Die App und alle ihre Daten auf diesem Gerät (z. B. Einstellungen und Inhalte, die sie gespeichert hat) werden gelöscht.",
@@ -111,6 +114,9 @@
     "d.unbekannt": "Unknown source: this repo does not carry the topic “onehumanity-app”. Only install it if you trust the owner.",
     "d.archiviert": "The repo is archived: it gets no more updates.",
     "d.wasm": "The app uses WebAssembly.",
+    "d.oeffnet": "The app can open {typen}. It only gets a file if you choose it for that in Settings → Files.",
+    "d.typ.bild": "images", "d.typ.pdf": "PDFs", "d.typ.text": "text", "d.typ.audio": "audio", "d.typ.video": "videos",
+    "d.typ.dokument": "documents", "d.typ.archiv": "archives", "d.und": " and ",
     "d.ja_installieren": "Install", "d.ja_aktualisieren": "Update", "d.installiert_gerade": "Installing …",
     "d.entfernen_titel": "Remove “{name}”?",
     "d.entfernen_text": "The app and all its data on this device (such as settings and content it saved) will be deleted.",
@@ -679,6 +685,12 @@
     if (geaendert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.domains_geaendert")]));
     if (t.archiviert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.archiviert")]));
     if (m.wasm) hinweise.push(el("p", { className: "hinweis" }, [T("d.wasm")]));
+    // Standard-Öffner: welche Typen von Dateien sie öffnen kann (nur bekannte Typen, vom Daemon geprüft)
+    if (m.oeffnet && m.oeffnet.length) {
+      const typen = m.oeffnet.map((x) => T("d.typ." + x));
+      const liste = typen.length > 1 ? typen.slice(0, -1).join(", ") + T("d.und") + typen[typen.length - 1] : typen[0];
+      hinweise.push(el("p", { className: "hinweis" }, [T("d.oeffnet", { typen: liste })]));
+    }
     dialog({
       titel: update ? T("d.aktualisieren_titel", { name: m.name, v: m.version }) : T("d.installieren_titel", { name: m.name }),
       text: update ? T("d.aktualisieren_text", { v: t.installiert.version }) : T("d.installieren_text"),

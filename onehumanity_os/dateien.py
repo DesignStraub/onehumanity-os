@@ -227,8 +227,10 @@ class Dateien:
         dateien.sort(key=lambda d: (-d["geaendert"], d["name"].lower()))
         return {"ordner": ordner, "dateien": dateien, "eingang": EINGANG, "version": self.version}
 
-    def inhalt(self, ordner, name, limit=MAX_VORSCHAU):
-        """(Bytes, Typ, Mime oder None, abgeschnitten) – nur reguläre Dateien, ohne Symlinks."""
+    def lesen(self, ordner, name):
+        """Öffnet eine reguläre Datei zum Lesen (ohne Symlinks, Pfad geprüft) und gibt das Dateiobjekt zurück;
+        der Aufrufer schließt es. Gelesen wird ohne Sperre: Das Objekt bleibt bei dieser Datei, auch wenn sie
+        inzwischen umbenannt oder in den Papierkorb gelegt wird (Kopie für eine App, app_eingang)."""
         name = pruefe_name(name)
         with self._lock:
             wfd = self._oeffne_wurzel()
@@ -241,14 +243,23 @@ class Dateien:
                         raise not_found("Datei %r gibt es nicht" % name)
                     except OSError as e:
                         raise ApiError(400, "not_a_file", "%r ist keine Datei (%s)" % (name, e.strerror))
-                    with os.fdopen(fd, "rb") as f:
-                        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                    try:
+                        if not stat.S_ISREG(os.fstat(fd).st_mode):      # Ordner, Pipe, Gerät: nie
                             raise ApiError(400, "not_a_file", "%r ist keine Datei" % name)
-                        data = f.read(limit + 1)
+                        return os.fdopen(fd, "rb")
+                    except BaseException:
+                        os.close(fd)
+                        raise
                 finally:
                     os.close(ofd)
             finally:
                 os.close(wfd)
+
+    def inhalt(self, ordner, name, limit=MAX_VORSCHAU):
+        """(Bytes, Typ, Mime oder None, abgeschnitten) – nur reguläre Dateien, ohne Symlinks."""
+        name = pruefe_name(name)
+        with self.lesen(ordner, name) as f:
+            data = f.read(limit + 1)
         return data[:limit], typ(name), MIME.get(endung(name)), len(data) > limit
 
     def groesse(self, ordner, name):

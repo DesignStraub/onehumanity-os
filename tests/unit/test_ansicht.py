@@ -343,7 +343,7 @@ class SeitenQuelltext(unittest.TestCase):
 
     def test_dateien_kennt_dieselben_typen(self):
         js = self.lesen("dateien.js")
-        typen = re.search(r"const OEFFNEN = \[([^\]]*)\]", js).group(1)
+        typen = re.search(r"const ANSICHT_TYPEN = \[([^\]]*)\]", js).group(1)   # bis die Liste vom Daemon da ist
         self.assertEqual(tuple(re.findall(r'"([a-z]+)"', typen)), ansicht.TYPEN)
 
 

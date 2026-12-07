@@ -371,7 +371,8 @@ def main():
                               cache=webcache if web and app is None else None,
                               app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None,
                               wasm_aus=bool(app) and not app["wasm"],
-                              inhaltsfilter=app["inhaltsfilter"] if app else inhaltsfilter)
+                              inhaltsfilter=app["inhaltsfilter"] if app else inhaltsfilter,
+                              eingang=app.get("eingang") if app else None)
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
@@ -433,6 +434,18 @@ def main():
     core.apps = InstallierteApps(state_dir)
     if core.apps.fehler:
         log.error("%s", core.apps.fehler)
+    # Standard-Öffner (PLAN 3l, Vorschlag 4): womit sich welcher Typ öffnet, und der Eingang der Apps – im Mount von
+    # ~/Dateien (dort reicht ein harter Link), als versteckter Ordner wie der Papierkorb. Vor dem Wiederherstellen:
+    # App-Kacheln mit "oeffnet" bekommen beim Start einen Eingang.
+    from .app_eingang import AppEingang
+    from .oeffnen import OeffnenMit
+    dateien_wurzel = os.environ.get("ONEHUMANITY_DATEIEN") or os.path.join(os.path.expanduser("~"), "Dateien")
+    core.eingang = AppEingang(os.path.join(dateien_wurzel, ".app-eingang"))
+    try:
+        core.eingang.aufraeumen()
+    except OSError as e:
+        log.error("Eingang der Apps nicht aufgeräumt: %s", e)
+    core.oeffnen = OeffnenMit(state_dir, core.apps)
     # App-Store: nur der Daemon spricht mit GitHub (im Profil dev wahlweise mit einem Testserver)
     from .github import GitHub, testbasis
     from .store import Store
@@ -486,8 +499,7 @@ def main():
     from .dateien import Dateien
     # Papierkorb im selben Mount wie ~/Dateien (rename über Mount-Grenzen geht nicht), als versteckter Ordner:
     # erscheint nie in der Liste und ist über die API nicht erreichbar (Namen mit Punkt sind ungültig).
-    wurzel = os.environ.get("ONEHUMANITY_DATEIEN") or os.path.join(os.path.expanduser("~"), "Dateien")
-    dateien = Dateien(wurzel, os.path.join(wurzel, ".papierkorb"))
+    dateien = Dateien(dateien_wurzel, os.path.join(dateien_wurzel, ".papierkorb"))
 
     def aufraeumen():
         while True:

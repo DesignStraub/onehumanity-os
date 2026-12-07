@@ -66,12 +66,17 @@ TYPEN = {
     ".mp4": "roh", ".webm": "roh", ".ogv": "roh",
 }
 SYMBOL_ENDUNGEN = (".png", ".svg", ".webp")
+# Standard-Öffner (PLAN.md 3l, Vorschlag 4): Typen von Dateien, die eine App öffnen kann ("oeffnet"), dieselben wie
+# dateien.TYPEN. Bekommt eine App eine Datei, liegt die Kopie in ihrer Kachel unter /.eingang/ (eingang.py): Diesen
+# Ordner darf ein Paket deshalb nicht haben.
+OEFFNET_TYPEN = ("bild", "pdf", "text", "audio", "video", "dokument", "archiv")
+EINGANG = ".eingang"
 START_ENDUNGEN = (".html", ".htm")
 # Reste von Packprogrammen (macOS, Windows): werden nicht entpackt, ebenso Quellkarten (*.map, nur für Entwickler)
 RESTE = (".DS_Store", "Thumbs.db", "desktop.ini")
 
 _MANIFEST_PFLICHT = frozenset(("name", "symbol", "version", "domains"))
-_MANIFEST_SCHLUESSEL = _MANIFEST_PFLICHT | {"start", "wasm"}
+_MANIFEST_SCHLUESSEL = _MANIFEST_PFLICHT | {"start", "wasm", "oeffnet"}
 _VERSION = re.compile(r"[0-9A-Za-z](?:[0-9A-Za-z._+-]{0,30}[0-9A-Za-z])?")
 _VERSION_TEILE = re.compile(r"[0-9]+|[^0-9]+")
 _LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
@@ -323,7 +328,9 @@ def pruefe_manifest(roh):
 
     Pflicht: name (Anzeigename), symbol (Bild im Paket: .png, .svg, .webp), version, domains (Hostnamen, die die
     App erreichen darf). Optional: start (Startseite, Standard index.html), wasm (WebAssembly erlauben, Standard
-    false). Unbekannte und doppelte Schlüssel werden abgelehnt.
+    false), oeffnet (Typen von Dateien, die die App öffnen kann, OEFFNET_TYPEN; nur in der Kopie, wenn das Manifest
+    ihn hat: So bleiben gespeicherte Manifeste von vorher in geprüfter Form, meine_apps). Unbekannte und doppelte
+    Schlüssel werden abgelehnt.
     """
     wo = MANIFEST
     if not isinstance(roh, (bytes, bytearray)):
@@ -363,7 +370,28 @@ def pruefe_manifest(roh):
     wasm = obj.get("wasm", False)
     if not isinstance(wasm, bool):
         _fehler(wo + ".wasm", "true oder false erwartet")
-    return {"name": name, "symbol": symbol, "version": version, "domains": sauber, "start": start, "wasm": wasm}
+    m = {"name": name, "symbol": symbol, "version": version, "domains": sauber, "start": start, "wasm": wasm}
+    if "oeffnet" in obj:
+        m["oeffnet"] = pruefe_oeffnet(obj["oeffnet"], wo + ".oeffnet")
+    return m
+
+
+def pruefe_oeffnet(liste, wo="oeffnet"):
+    """Typen von Dateien, die eine App öffnen kann: Liste ohne Doppel aus OEFFNET_TYPEN, in deren Reihenfolge."""
+    if not isinstance(liste, list) or len(liste) > len(OEFFNET_TYPEN):
+        _fehler(wo, "Liste mit Typen von Dateien erwartet (%s)" % ", ".join(OEFFNET_TYPEN))
+    for i, t in enumerate(liste):
+        stelle = "%s[%d]" % (wo, i)
+        if not isinstance(t, str) or t not in OEFFNET_TYPEN:
+            _fehler(stelle, "unbekannter Typ (erlaubt: %s)" % ", ".join(OEFFNET_TYPEN))
+        if t in liste[:i]:
+            _fehler(stelle, "doppelt: %s" % t)
+    return [t for t in OEFFNET_TYPEN if t in liste]
+
+
+def oeffnet(m):
+    """Typen von Dateien, die die App zu diesem (geprüften) Manifest öffnet; ohne den Schlüssel keine."""
+    return list(m.get("oeffnet") or ())
 
 
 # --- CSP ----------------------------------------------------------------------------------------------------
@@ -626,6 +654,8 @@ def _eintraege(zf, f, g):
             _fehler(wo, "Ordner ohne / am Ende")
         name = roh[:-1] if ist_ordner else roh
         teile = pruefe_pfad(name, wo, g.tiefe)
+        if teile[0] == EINGANG:
+            _fehler(wo, "Der Ordner %s ist reserviert: Dort bekommt die App Dateien, die man mit ihr öffnet" % EINGANG)
         if name in namen:
             _fehler(wo, "doppelt im Paket")
         namen.add(name)

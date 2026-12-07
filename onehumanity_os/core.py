@@ -108,6 +108,7 @@ class Tile:
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
         self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
         self.bereit = True          # Seite hat mit Inhalt gezeichnet (System-Kachel: meldet sie, UNSICHTBAR); Web: immer
+        self.eingang = False        # App-Kachel mit Eingang für Dateien (Standard-Öffner, app_eingang)
 
 
 class Shell:
@@ -176,6 +177,8 @@ class Core(EventHandler):
         self.extra_state = {}
         self.webcache = None             # webcache.WebCache (setzt __main__), sonst Cache nur im Profil
         self.apps = None                 # meine_apps.InstallierteApps (setzt __main__), sonst keine App-Kacheln
+        self.eingang = None              # app_eingang.AppEingang (setzt __main__): Dateien für Apps mit "oeffnet"
+        self.oeffnen = None              # oeffnen.OeffnenMit (setzt __main__): womit sich welcher Typ öffnet
         self.suche_url = suche_url
         self.vorlage_url = vorlage_url  # Funktion -> URL der Vorlagen-Seite (mit eigenem Token); None = ohne
         self.dateien_url = dateien_url  # Funktion -> URL der Dateien-Seite (mit eigenem Token); None = ohne
@@ -748,6 +751,15 @@ class Core(EventHandler):
             # Installierte App: Web-Kachel (Schlüssel "tile-" -> Web-cgroup, Netzsperre), dazu --dir-handler für
             # den Ordner der aktuellen Version und ein eigener, dauerhafter Datenordner (meine_apps).
             info = app or self.apps.start(t.app)
+            t.eingang = False
+            if info.get("oeffnet") and self.eingang is not None:
+                # Standard-Öffner (PLAN 3l, Vorschlag 4): Eingang für Dateien, die man mit ihr öffnet. Er bleibt bei
+                # einem Neustart der Kachel (Update) und geht erst mit ihr (_remove_tile).
+                try:
+                    info = dict(info, eingang=self.eingang.ordner(t.app))
+                    t.eingang = True
+                except OSError as e:
+                    log.error("App-Kachel %s (%s): kein Eingang für Dateien: %s", t.id, t.app, e)
             t.url = info["url"]
             t.nr += 1                                # neuer Prozess = neues Profil (das alte löscht sein _reap)
             key = "tile-" + t.id if t.nr == 1 else "tile-%s-%d" % (t.id, t.nr)
@@ -1144,6 +1156,12 @@ class Core(EventHandler):
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
+        if t.art == "app" and self.eingang is not None and not any(o.art == "app" and o.app == t.app
+                                                                   for o in self.tiles.values()):
+            try:
+                self.eingang.entfernen(t.app)
+            except OSError as e:
+                log.error("Eingang der App %s nicht gelöscht: %s", t.app, e)
         if self.focused_tile == t.id:
             self.focused_tile = None
         self._apply(t.output)
@@ -1680,7 +1698,7 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None, daneben=False, ersetze=None):
+                  ansicht=None, daneben=False, ersetze=None, mit_datei=False):
         with self.lock:
             info = None
             if art == ANSICHT:
@@ -1726,8 +1744,9 @@ class Core(EventHandler):
                 self._wachsen(name)
             elif slot is None:
                 slot, weg = self._feld_aus_suche(name)
-                if art == ANSICHT and not self._suche_offen():
-                    # Datei aus Dateien geöffnet: daneben, ist kein Feld frei, wächst die Aufteilung (wie Super+N)
+                if (art == ANSICHT or mit_datei) and not self._suche_offen():
+                    # Datei aus Dateien geöffnet (Ansicht oder App): daneben, ist kein Feld frei, wächst die
+                    # Aufteilung (wie Super+N)
                     self._wachsen(name)
             pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
@@ -1775,6 +1794,46 @@ class Core(EventHandler):
                     return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
             info = {"id": secrets.token_urlsafe(16), "ordner": ordner, "name": name, "typ": typ}
             return self.open_tile(None, output, art=ANSICHT, ansicht=info)
+
+    def datei_an_app(self, kennung, quelle, name, typ, endung, output=None):
+        """Gibt eine Datei der App, die man für ihren Typ gewählt hat (Standard-Öffner, oeffnen.py): in den Eingang
+        der App (app_eingang). quelle: zum Lesen geöffnete, geprüfte Datei (commands.datei_oeffnen). Ist die App
+        offen, kommt ihre Kachel nach vorn – mit dem Fokus liest die App ihren Eingang neu. Sonst startet sie daneben
+        (wie eine Ansicht) mit der Datei schon im Eingang. Die Datei kommt ohne das Lock in den Eingang (eine Kopie
+        kann dauern, wenn kein harter Link geht)."""
+        if self.apps is None or self.eingang is None:
+            raise ApiError(501, "not_available", "Apps nicht verfügbar")
+        with self.lock:
+            offen = self._app_kachel(kennung)
+            if offen is not None and not offen.eingang:
+                raise ApiError(409, "app_restart", "Die App läuft noch ohne Eingang für Dateien – bitte einmal "
+                                                   "schließen und wieder öffnen")
+            neu = offen is None and not self.eingang.hat(kennung)
+            if offen is None:
+                if not self.apps.start(kennung).get("oeffnet"):
+                    raise ApiError(409, "cannot_open", "Diese App öffnet keine Dateien")
+                self.eingang.ordner(kennung)
+        try:
+            eintrag = self.eingang.uebergeben(kennung, quelle, name, typ, endung)
+            with self.lock:
+                offen = self._app_kachel(kennung)
+                if offen is not None:
+                    self._focus(offen)
+                    self._bump()
+                    res = {"id": offen.id, "output": offen.output, "slot": self._eff(offen), "url": offen.url,
+                           "schon_offen": True}
+                else:
+                    res = self.open_tile(None, output, art="app", app=kennung, mit_datei=True)
+        except BaseException:
+            with self.lock:
+                if neu and self._app_kachel(kennung) is None:
+                    self.eingang.entfernen(kennung)   # die App startet nicht: ihr Eingang geht wieder
+            raise
+        log.info("Datei an die App %s (Kachel %s, Nr. %d)", kennung, res["id"], eintrag["nr"])
+        return dict(res, app=kennung, nr=eintrag["nr"])
+
+    def _app_kachel(self, kennung):
+        return next((t for t in self.tiles.values() if t.art == "app" and t.app == kennung), None)
 
     def ansicht_datei(self, kennung):
         """Die Datei der offenen Ansicht mit dieser Kennung: {"ordner", "name", "typ"}. Sonst 404 (auch nach dem

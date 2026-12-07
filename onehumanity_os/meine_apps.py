@@ -299,13 +299,15 @@ class InstallierteApps:
         with self.lock:
             out = [{"name": k, "titel": e["aktuell"]["manifest"]["name"], "repo": e["repo"],
                     "version": _version(e["aktuell"]), "tag": e["aktuell"]["tag"], "vorher": _version(e["vorher"]),
-                    "domains": list(e["aktuell"]["manifest"]["domains"])}
+                    "domains": list(e["aktuell"]["manifest"]["domains"]),
+                    "oeffnet": apppaket.oeffnet(e["aktuell"]["manifest"])}
                    for k, e in self._apps.items()]
         return sorted(out, key=lambda a: (a["titel"].casefold(), a["name"]))
 
     def start(self, kennung):
         """Was eine Kachel zum Starten braucht: Adresse, Ordner der aktuellen Version, Datenordner, Titel, ob die
-        App WebAssembly nutzen darf ("wasm" im Manifest) und den Inhaltsfilter (nur ihre Domains)."""
+        App WebAssembly nutzen darf ("wasm" im Manifest), den Inhaltsfilter (nur ihre Domains) und welche Typen
+        von Dateien sie öffnet ("oeffnet": dann bekommt ihre Kachel einen Eingang, app_eingang)."""
         with self.lock:
             e = self._eintrag(kennung)
             if kennung in self._belegt:
@@ -316,7 +318,7 @@ class InstallierteApps:
             raise ApiError(409, "app_missing", "Die Dateien der App %s fehlen – bitte neu installieren" % m["name"])
         return {"url": app_url(kennung, m["start"]), "ordner": ordner,
                 "daten": os.path.join(self.daten_wurzel, kennung), "titel": m["name"], "wasm": m["wasm"],
-                "inhaltsfilter": apppaket.inhaltsfilter(m)}
+                "inhaltsfilter": apppaket.inhaltsfilter(m), "oeffnet": apppaket.oeffnet(m)}
 
     def symbol(self, kennung):
         """Symbol der aktuellen Version: (Bytes, Inhaltstyp). Beim Installieren geprüft (SVG ohne aktive Teile)."""

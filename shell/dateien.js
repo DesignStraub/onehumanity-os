@@ -16,8 +16,10 @@
   let letzteAuswahl = null;   // zuletzt von der Suche gemeldete Auswahl
   let vorschauKey = "";
   let blobUrl = null;
-  // Diese Typen öffnet die Ansicht (wie ansicht.TYPEN im Daemon; der prüft selbst).
-  const OEFFNEN = ["bild", "text", "pdf"];
+  // Diese Typen lassen sich öffnen: Ansicht oder eine App (Standard-Öffner); die Liste kommt mit den Daten
+  // (daten.oeffnen), bis dahin die Typen der Ansicht. Der Daemon prüft selbst.
+  const ANSICHT_TYPEN = ["bild", "text", "pdf"];
+  const kannOeffnen = (d) => (daten.oeffnen || ANSICHT_TYPEN).includes(d.typ);
   const DOPPEL_MS = 450;
   let letzterKlick = { key: "", zeit: 0 };
   // Nach dem Öffnen zeigt eine schmale Kachel wieder die Liste (die Datei liegt ja daneben in ihrer Ansicht); die
@@ -170,10 +172,11 @@
     render();
   }
 
-  // Öffnen: Bilder, Text und PDF in einer eigenen Kachel daneben (Ansicht). Keine Meldung bei Erfolg: Die Kachel
-  // erscheint. Andere Typen lassen sich noch nicht öffnen; der Knopf fehlt dann.
+  // Öffnen: in einer eigenen Kachel daneben – Bilder, Text und PDF in einer Ansicht, andere Typen mit der App aus
+  // Einstellungen → Dateien (ist keine gewählt, sagt die Meldung das). Keine Meldung bei Erfolg: Die Kachel
+  // erscheint. Lässt sich ein Typ gar nicht öffnen, fehlt der Knopf.
   function oeffnen(d) {
-    if (!d || ordner === KORB || !OEFFNEN.includes(d.typ)) return;
+    if (!d || ordner === KORB || !kannOeffnen(d)) return;
     tun(async () => {
       await befehl("datei.oeffnen", { ordner: d.ordner, name: d.name });
       nurListe = true;
@@ -199,7 +202,7 @@
     $("v-info").textContent = imKorb
       ? "Aus " + d.ordner + " · endgültig gelöscht am " + new Date(d.endgueltig_am * 1000).toLocaleDateString("de-DE")
       : (kuerzel(d.name) || "Datei") + " · " + groesse(d.groesse) + " · " + datum(d.geaendert);
-    $("a-oeffnen").hidden = imKorb || !OEFFNEN.includes(d.typ);
+    $("a-oeffnen").hidden = imKorb || !kannOeffnen(d);
     $("a-umbenennen").hidden = imKorb;
     $("a-verschieben").parentNode.hidden = imKorb;
     $("a-loeschen").hidden = imKorb;
@@ -468,6 +471,17 @@
   document.addEventListener("keydown", (e) => {
     if (zug && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); zugEnde(); }
   }, true);
+
+  // Womit sich was öffnet, ändert sich in den Einstellungen (ohne neue Version der Dateien): beim Fokus nachsehen
+  window.addEventListener("focus", async () => {
+    try {
+      const d = await api("GET", "/api/dateien");
+      if (JSON.stringify(d.oeffnen) !== JSON.stringify(daten.oeffnen)) {
+        daten.oeffnen = d.oeffnen;
+        render();
+      }
+    } catch (e) { /* die Schleife meldet Verbindungsfehler */ }
+  });
 
   // --- Daten: Long-Poll -------------------------------------------------------------
   async function schleife() {

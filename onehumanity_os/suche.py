@@ -71,6 +71,7 @@ EINSTELLUNGS_BEREICHE = [
     ("Energie und Akku", "energie akku batterie neustart ausschalten stromsparen", "energie"),
     ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
     ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),
+    ("Dateien öffnen mit", "dateien öffnen oeffnen mit standard app programm typ bild pdf audio video", "dateien"),
     ("Updates", "updates update aktualisierung aktualisieren version neustart zurück kanal verlauf apps "
      "app-updates automatisch", "updates"),
     ("Über dieses Gerät", "info system version speicher kernel gerät", "info"),
@@ -225,15 +226,17 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             {"art": "system", "titel": "Layout bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
              "befehl": "layout.bearbeiten", "args": {"name": name}})
     # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an). Bilder, Text und PDF
-    # öffnet Enter gleich in einer Ansicht (7.12.), alle anderen zeigt die Dateien-Kachel.
+    # öffnet Enter gleich in einer Ansicht (7.12.), Typen mit gewählter App in der App (Standard-Öffner, oeffnen.py),
+    # alle anderen zeigt die Dateien-Kachel.
     n_dateien = 0
+    oeffenbar = quellen.get("oeffnen", ANSICHT_TYPEN)   # Standard-Öffner: Ansicht oder gewählte App
     for d in quellen.get("dateien", []) if q else []:
         p = _punkte(q, d["anzeige"], d["name"])      # nur der Name, nicht der Ordner
         if p > 0 and n_dateien < 8:
             n_dateien += 1
             add(p, 3, {"art": "datei", "titel": d["anzeige"],
                        "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"]),
-                       "befehl": "datei.oeffnen" if d["typ"] in ANSICHT_TYPEN else "dateien.oeffnen",
+                       "befehl": "datei.oeffnen" if d["typ"] in oeffenbar else "dateien.oeffnen",
                        "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,

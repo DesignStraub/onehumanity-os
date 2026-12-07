@@ -15,7 +15,13 @@
     "bereich.netz": "Netzwerk", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Ton",
     "bereich.darstellung": "Darstellung", "bereich.leiste": "Leiste", "bereich.sperre": "Sperrbildschirm",
     "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Browser & Suche",
-    "bereich.info": "Über dieses Gerät",
+    "bereich.info": "Über dieses Gerät", "bereich.dateien": "Dateien",
+    "dateien.text": "Womit sich eine Datei öffnet, wenn du sie in Dateien oder in der Suche öffnest",
+    "dateien.oeffnen_mit": "Öffnen mit", "dateien.ansicht": "Ansicht", "dateien.nicht_gewaehlt": "Nicht öffnen",
+    "dateien.keine_app": "Keine App installiert, die das öffnet",
+    "dateien.typ.bild": "Bilder", "dateien.typ.pdf": "PDF", "dateien.typ.text": "Text", "dateien.typ.audio": "Audio",
+    "dateien.typ.video": "Video", "dateien.typ.dokument": "Dokumente", "dateien.typ.archiv": "Archive",
+    "dateien.hilfe": "Eine App bekommt nur die Dateien, die du mit ihr öffnest, und nur, wenn du sie hier gewählt hast. Apps, die Dateien öffnen, findest du im App-Store.",
     "netz.text": "Verbindung über Kabel (LAN) oder WLAN", "netz.verbindung": "Verbindung", "netz.wlan": "WLAN",
     "netz.trennen": "Trennen", "netz.suchen": "Netze suchen", "netz.passwort": "WLAN-Passwort",
     "netz.verbinden": "Verbinden", "netz.lan": "Über Kabel verbunden ({g})", "netz.wlan_an": "Über WLAN verbunden ({g})",
@@ -147,7 +153,13 @@
     "bereich.netz": "Network", "bereich.bluetooth": "Bluetooth", "bereich.ton": "Sound",
     "bereich.darstellung": "Appearance", "bereich.leiste": "Bar", "bereich.sperre": "Lock screen",
     "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Browser & Search",
-    "bereich.info": "About this device",
+    "bereich.info": "About this device", "bereich.dateien": "Files",
+    "dateien.text": "What opens a file when you open it in Files or in search",
+    "dateien.oeffnen_mit": "Open with", "dateien.ansicht": "Viewer", "dateien.nicht_gewaehlt": "Don’t open",
+    "dateien.keine_app": "No installed app opens this",
+    "dateien.typ.bild": "Images", "dateien.typ.pdf": "PDF", "dateien.typ.text": "Text", "dateien.typ.audio": "Audio",
+    "dateien.typ.video": "Video", "dateien.typ.dokument": "Documents", "dateien.typ.archiv": "Archives",
+    "dateien.hilfe": "An app only gets the files you open with it, and only if you chose it here. Apps that open files are in the App Store.",
     "netz.text": "Connection via cable (Ethernet) or Wi-Fi", "netz.verbindung": "Connection", "netz.wlan": "Wi-Fi",
     "netz.trennen": "Disconnect", "netz.suchen": "Find networks", "netz.passwort": "Wi-Fi password",
     "netz.verbinden": "Connect", "netz.lan": "Connected via cable ({g})", "netz.wlan_an": "Connected via Wi-Fi ({g})",
@@ -304,6 +316,8 @@
       "power battery restart shut down screen off dim mode saver saving performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
+    dateien: "dateien öffnen mit standard app programm typ bilder pdf text audio video dokumente archive ansicht " +
+      "files open with default program type images documents archives viewer",
     updates: "updates update aktualisierung aktualisieren version neustart kanal vorschau verlauf zurück " +
       "upgrade restart channel preview history rollback",
     info: "info system gerät speicher kernel version about device memory storage",
@@ -1007,6 +1021,33 @@
     });
   }
 
+  // --- Dateien: Öffnen mit (Standard-Öffner) -----------------------------------------------------
+  // Je Typ eine Zeile: die Ansicht (Bilder, Text, PDF) und die Apps, die den Typ öffnen ("oeffnet" im Manifest;
+  // ihr Name nur als Text). Ohne Ansicht gibt es „Nicht öffnen“: Eine App bekommt Dateien nur, wenn man sie wählt.
+  function renderOeffnen(z) {
+    const typen = z.oeffnen || [];
+    const g = $("g-oeffnen"), key = JSON.stringify([typen, window.Texte.sprache()]);
+    if (gebaut.oeffnen === key || (g.contains(document.activeElement) && gebaut.oeffnen)) return;
+    gebaut.oeffnen = key;
+    g.replaceChildren(...typen.map((t) => {
+      const name = T("dateien.typ." + t.typ);
+      const text = el("div", { className: "z-text" }, [el("div", { className: "t" }, [name])]);
+      if (!t.optionen.length) {
+        text.appendChild(el("div", { className: "d" }, [T("dateien.keine_app")]));
+        return el("div", { className: "zeile" }, [text]);
+      }
+      const mitAnsicht = t.optionen.some((o) => o.wert === "ansicht");
+      const eintraege = (mitAnsicht ? [] : [{ wert: "", titel: T("dateien.nicht_gewaehlt") }]).concat(
+        t.optionen.map((o) => ({ wert: o.wert, titel: o.wert === "ansicht" ? T("dateien.ansicht") : o.titel })));
+      const s = el("select", {}, eintraege.map((e) => el("option", { value: e.wert }, [e.titel])));
+      s.setAttribute("aria-label", T("dateien.oeffnen_mit") + ": " + name);
+      s.dataset.typ = t.typ;
+      s.value = t.wahl || "";
+      s.addEventListener("change", () => tun(() => befehl("oeffnen.setzen", { typ: t.typ, mit: s.value || "standard" })));
+      return el("div", { className: "zeile" }, [text, el("span", { className: "sel" }, [s])]);
+    }));
+  }
+
   function renderCache(z) {
     const c = z.cache || {};
     schalter("cache-schalter", c.an, !!c.verfuegbar);
@@ -1224,6 +1265,7 @@
     renderEnergie(z);
     renderSprache(z);
     renderSuche(z);
+    renderOeffnen(z);
     renderCache(z);
     renderUpdates();
     renderInfo(z);
