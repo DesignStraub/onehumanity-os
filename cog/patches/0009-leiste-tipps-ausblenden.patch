@@ -1,0 +1,193 @@
+Description: Leiste: Raum für Tipps und Ausblenden (One Humanity OS)
+ Über der Leiste wird die Fläche um einen Raum für Tipps höher (Höhe wie bisher aus ONEHUMANITY_COG_START_HEIGHT).
+ Damit dieser Raum keine Klicks schluckt, nimmt nur die Leiste unten Eingaben an:
+ ONEHUMANITY_COG_LEISTE_EINGABE="<Leiste>,<Streifen>" (px) setzt die Eingabe-Region der Fläche auf die unteren
+ <Leiste> Pixel; darüber gehen Klicks an die Fenster.
+ Neue Befehle auf der Pipe des Daemons (je ein Byte, wie „1“ und „2“ aus Patch 0006): „o“ legt die Leiste auf die
+ Ebene „top“ (über die Fenster, ohne Tastatur: für einen Tipp über der Leiste und für die ausgeblendete Leiste),
+ „u“ zurück auf „bottom“; „z“ setzt die Eingabe auf die Leiste, „v“ auf den Streifen am unteren Rand (ausgeblendete
+ Leiste: Ruht der Zeiger dort, holt die Seite die Leiste). „2“ (Tastatur abgeben) kehrt zur Ebene zurück, die der
+ Daemon zuletzt wollte, statt immer zu „bottom“. Endet die Pipe: Tastatur abgeben, „bottom“, Eingabe auf die Leiste.
+ Ohne die Variable bleibt die Eingabe auf der ganzen Fläche, „z“ und „v“ wirken nicht.
+ Plan und Befund: PLAN.md 3l (Leiste neu, 7.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -347,6 +347,10 @@ static struct {
+     struct zwlr_layer_surface_v1 *surface;
+     char                         *ausgabe[G_N_ELEMENTS(wl_data.metrics)]; /* output names, index as in metrics */
+     bool                          tastatur; /* holds the keyboard: layer top, exclusive */
++    bool                          oben;     /* layer "top" without the keyboard ('o'; 'u': "bottom") */
++    int32_t                       leiste_h; /* input: the bar at the bottom edge (ONEHUMANITY_COG_LEISTE_EINGABE) */
++    int32_t                       streifen; /* input when hidden: a strip at the bottom edge */
++    int32_t                       eingabe;  /* input region now: leiste_h or streifen; 0: whole surface */
+ } oh_leiste;
+ 
+ /* Name of the output from ONEHUMANITY_COG_LEISTE, or NULL: no bar, a normal window. */
+@@ -1184,6 +1188,8 @@ static const struct xdg_toplevel_listener xdg_toplevel_listener = {
+     .close = xdg_toplevel_on_close,
+ };
+ 
++static void oh_leiste_eingabe_setzen(void);
++
+ static void
+ oh_leiste_on_configure(void                         *data,
+                        struct zwlr_layer_surface_v1 *surface,
+@@ -1196,10 +1202,26 @@ oh_leiste_on_configure(void                         *data,
+         return;
+     configure_surface_geometry((int32_t) width, (int32_t) height);
+     g_debug("New layer surface configuration: (%" PRIu32 ", %" PRIu32 ")", width, height);
++    oh_leiste_eingabe_setzen(); /* One Humanity OS (Patch 0009): the region counts from the bottom edge */
+     if (wpe_view_data.backend != NULL)
+         resize_window();
+ }
+ 
++/* One Humanity OS (Patch 0009): Above the bar the surface keeps room for tips. Only the bar itself (or, while it
++ * is hidden, a strip at the bottom edge) takes the pointer; the room above stays transparent and lets clicks through
++ * to the windows below. Double-buffered: takes effect with the next commit. */
++static void
++oh_leiste_eingabe_setzen(void)
++{
++    if (oh_leiste.surface == NULL || oh_leiste.eingabe < 1 || win_data.height < 1)
++        return;
++    int32_t           h = MIN(oh_leiste.eingabe, win_data.height);
++    struct wl_region *region = wl_compositor_create_region(wl_data.compositor);
++    wl_region_add(region, 0, win_data.height - h, 16384, h);
++    wl_surface_set_input_region(win_data.wl_surface, region);
++    wl_region_destroy(region);
++}
++
+ static void
+ oh_leiste_on_closed(void *data, struct zwlr_layer_surface_v1 *surface)
+ {
+@@ -1212,51 +1234,93 @@ static const struct zwlr_layer_surface_v1_listener oh_leiste_listener = {
+     .closed = oh_leiste_on_closed,
+ };
+ 
++/* Applies keyboard ('1'/'2'), layer ('o'/'u') and input region ('z'/'v'); 0 leaves that part as it is. The layer is
++ * "top" while the bar holds the keyboard or the daemon wants it there (hidden bar, tip above the bar). */
+ static void
+-oh_leiste_tastatur(bool holen)
++oh_leiste_anwenden(char tastatur, char ebene, char eingabe)
+ {
+-    if (oh_leiste.surface == NULL || oh_leiste.tastatur == holen)
++    if (oh_leiste.surface == NULL)
++        return;
++    bool    holen = tastatur ? tastatur == '1' : oh_leiste.tastatur;
++    bool    oben = ebene ? ebene == 'o' : oh_leiste.oben;
++    int32_t e = oh_leiste.eingabe;
++    if (eingabe && oh_leiste.leiste_h > 0)
++        e = eingabe == 'z' ? oh_leiste.leiste_h : oh_leiste.streifen;
++    if (holen == oh_leiste.tastatur && oben == oh_leiste.oben && e == oh_leiste.eingabe)
+         return;
++    bool war_oben = oh_leiste.tastatur || oh_leiste.oben;
++    if (holen != oh_leiste.tastatur) {
++        zwlr_layer_surface_v1_set_keyboard_interactivity(oh_leiste.surface,
++                                                         holen ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
++                                                               : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++        g_debug("Leiste: Tastatur %s", holen ? "geholt" : "abgegeben");
++    }
+     oh_leiste.tastatur = holen;
+-    zwlr_layer_surface_v1_set_layer(oh_leiste.surface,
+-                                    holen ? ZWLR_LAYER_SHELL_V1_LAYER_TOP : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM);
+-    zwlr_layer_surface_v1_set_keyboard_interactivity(oh_leiste.surface,
+-                                                     holen ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
+-                                                           : ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++    oh_leiste.oben = oben;
++    if ((holen || oben) != war_oben)
++        zwlr_layer_surface_v1_set_layer(oh_leiste.surface, (holen || oben) ? ZWLR_LAYER_SHELL_V1_LAYER_TOP
++                                                                           : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM);
++    if (e != oh_leiste.eingabe) {
++        oh_leiste.eingabe = e;
++        oh_leiste_eingabe_setzen();
++    }
+     wl_surface_commit(win_data.wl_surface);
+     wl_display_flush(wl_data.display);
+-    g_debug("Leiste: Tastatur %s", holen ? "geholt" : "abgegeben");
+ }
+ 
+-/* Commands of the daemon on the pipe: of all bytes read, the last '1' or '2' counts; others are ignored.
+- * End of the pipe or an error (daemon gone): give the keyboard back and stop listening. */
++/* Commands of the daemon on the pipe, one byte each: of all bytes read, the last of each kind counts ('1'/'2'
++ * keyboard, 'o'/'u' layer, 'z'/'v' input region); others are ignored. End of the pipe or an error (daemon gone): give
++ * the keyboard back, back to "bottom" with the bar taking input, stop listening. */
+ static gboolean
+ oh_leiste_befehl(gint fd, GIOCondition condition, gpointer data)
+ {
+     char puffer[64];
+-    char letzter = 0;
++    char tastatur = 0, ebene = 0, eingabe = 0;
+     for (;;) {
+         ssize_t n = read(fd, puffer, sizeof puffer);
+         if (n > 0) {
+             for (ssize_t i = 0; i < n; i++) {
+                 if (puffer[i] == '1' || puffer[i] == '2')
+-                    letzter = puffer[i];
++                    tastatur = puffer[i];
++                else if (puffer[i] == 'o' || puffer[i] == 'u')
++                    ebene = puffer[i];
++                else if (puffer[i] == 'z' || puffer[i] == 'v')
++                    eingabe = puffer[i];
+             }
+             continue;
+         }
+         if (n < 0 && errno == EINTR)
+             continue;
+         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+-            if (letzter != 0)
+-                oh_leiste_tastatur(letzter == '1');
++            oh_leiste_anwenden(tastatur, ebene, eingabe);
+             return G_SOURCE_CONTINUE;
+         }
+         close(fd);
+-        oh_leiste_tastatur(false);
++        oh_leiste_anwenden('2', 'u', 'z');
+         return G_SOURCE_REMOVE;
+     }
+ }
+ 
++/* ONEHUMANITY_COG_LEISTE_EINGABE="<bar>,<strip>" (px, 1 to 1024, strip at most the bar): Only that part at the bottom
++ * edge takes input (Patch 0009). Missing or invalid: the whole surface, as before. */
++static void
++oh_leiste_eingabe_lesen(void)
++{
++    const char *text = g_getenv("ONEHUMANITY_COG_LEISTE_EINGABE");
++    gint64      leiste = 0, streifen = 0;
++    if (text == NULL)
++        return;
++    g_auto(GStrv) teile = g_strsplit(text, ",", 3);
++    if (g_strv_length(teile) != 2 || !g_ascii_string_to_signed(teile[0], 10, 1, 1024, &leiste, NULL) ||
++        !g_ascii_string_to_signed(teile[1], 10, 1, 1024, &streifen, NULL) || streifen > leiste) {
++        g_warning("Leiste: ONEHUMANITY_COG_LEISTE_EINGABE ungültig, Eingabe auf der ganzen Fläche");
++        return;
++    }
++    oh_leiste.leiste_h = (int32_t) leiste;
++    oh_leiste.streifen = (int32_t) streifen;
++    oh_leiste.eingabe = oh_leiste.leiste_h;
++}
++
+ /* The read end of the daemon's pipe from ONEHUMANITY_COG_LEISTE_FD; -1 if missing or not a pipe. Not inherited by
+  * WebKit's processes (close-on-exec), non-blocking. */
+ static int
+@@ -1316,6 +1380,8 @@ oh_leiste_anlegen(void)
+     zwlr_layer_surface_v1_set_exclusive_zone(oh_leiste.surface, 0);
+     zwlr_layer_surface_v1_set_keyboard_interactivity(oh_leiste.surface,
+                                                      ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
++    oh_leiste_eingabe_lesen(); /* One Humanity OS (Patch 0009): only the bar takes input, not the room above */
++    oh_leiste_eingabe_setzen();
+     wl_surface_commit(win_data.wl_surface);
+     /* The first configure must be acknowledged before the first buffer. */
+     wl_display_roundtrip(wl_data.display);
+@@ -1327,6 +1393,9 @@ oh_leiste_anlegen(void)
+         g_unix_fd_add(kanal, G_IO_IN | G_IO_HUP | G_IO_ERR, oh_leiste_befehl, NULL);
+     g_message("Leiste als Ebene auf %s, %" PRId32 " px hoch", output ? ausgabe : "(Wahl des Compositors)",
+               win_data.height);
++    if (oh_leiste.leiste_h > 0)
++        g_message("Leiste: Eingabe unten %" PRId32 " px, versteckt %" PRId32 " px", oh_leiste.leiste_h,
++                  oh_leiste.streifen);
+     return true;
+ }
+ 
