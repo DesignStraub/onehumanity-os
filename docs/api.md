@@ -121,7 +121,7 @@ Zustand aller Ausgaben und Kacheln. Mit `since=N` wartet die Anfrage (Long-Poll,
 
 `meldung` (G): Hinweis der zuletzt geöffneten App mit Hinweis (`app.oeffnen`, siehe Apps). `nr` zählt ab 0 hoch. Die Leiste zeigt den Text 10 s lang, wenn sie eine neue `nr` sieht; die erste nach ihrem eigenen Start merkt sie sich nur.
 
-`layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole und bietet nur Layouts an, deren Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
+`layouts` / `layout_felder`: alle Layout-Namen (Standard zuerst, dann eigene alphabetisch; `layouts_standard` nennt die fünf festen) und je Layout seine Felder als Bruchteile `[x0, y0, x1, y1]` der Fläche. Die Leiste zeichnet daraus ihre Symbole. Die fünf Standard-Layouts bietet sie immer an (seit 7.12.: mit weniger Kacheln bleiben Felder frei, jedes mit Plus, und die Leiste springt nicht beim Öffnen und Schließen); eigene nur, wenn ihre Feldzahl ≤ Zahl der offenen Kacheln der Ausgabe ist (mindestens 1; das aktive immer).
 
 `anpassen` (Schritt 9): `null` oder, solange eine Aufteilung angepasst wird, `{"ausgabe", "vorher", "stand", "vorschlag", "felder": [[x0, y0, x1, y1]…]}` (Felder des Entwurfs als Bruchteile). `outputs[].anpassbar`: Der sichtbare Desktop zeigt das Layout der Ausgabe und es hat mindestens eine Teilung – nur dann zeigt die Leiste den Knopf "Aufteilung anpassen". `layout` und `seiten` nennen auch beim Anpassen das Layout davor. Siehe Aufteilung anpassen.
 

@@ -453,13 +453,18 @@
     });
   }
 
-  // Nur Aufteilungen anbieten, die zur Zahl der offenen Kacheln passen (mind. eine, aktive immer).
+  // Die fünf Standard-Aufteilungen stehen immer da (7.12.): Mit weniger Kacheln als Feldern bleiben Felder frei,
+  // jedes mit Plus für ein weiteres Fenster, und die Leiste springt nicht bei jedem Öffnen und Schließen. Vorher
+  // gab es nur Aufteilungen mit höchstens so vielen Feldern, wie Kacheln offen waren. Eigene Aufteilungen weiter
+  // nur, wenn sie zur Zahl der offenen Kacheln passen (bis zu 32 wären zu viele), die aktive immer.
   // Mehr Kacheln als Felder ist erlaubt: der Rest liegt auf weiteren Desktops.
   let layKey = "";
   function renderLayouts(o) {
     const f = felder();
     const n = Math.max(1, o ? o.tiles.length : 0);
-    const passend = state.layouts.filter((name) => (f[name] || [0]).length <= n || (o && o.layout === name));
+    const standard = new Set(state.layouts_standard || []);
+    const passend = state.layouts.filter((name) => standard.has(name) || (f[name] || [0]).length <= n
+      || (o && o.layout === name));
     const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name])]);
     if (lk === layKey) return;
     layKey = lk;

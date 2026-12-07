@@ -228,8 +228,9 @@ def pruefen():
         p2 = bild()
         links2 = erstes_weiss(p2)
         v = links2 - links if links2 is not None else None
-        # Bei 1280 px reicht der Platz rechts knapp nicht: das Dock gleitet etwas nach links (nie nach rechts)
-        check("Ein/Aus: Dock rückt höchstens etwas zur Seite", v is not None and -80 <= v <= 0, v)
+        # Bei 1280 px reicht der Platz rechts nicht ganz: das Dock gleitet etwas nach links (nie nach rechts). Seit
+        # 7.12. stehen immer alle fünf Aufteilungen in der Leiste; das Dock ist breiter und rückt rund 90 px.
+        check("Ein/Aus: Dock rückt höchstens etwas zur Seite", v is not None and -120 <= v <= 0, v)
         if v is not None:
             rechts2 = rechts + v
             check("Ein/Aus: Menü mit „Ausschalten“ (rot) rechts neben dem Dock", rote_pixel(p2, rechts2 + 1, W) > 15,
