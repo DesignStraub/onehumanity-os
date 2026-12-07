@@ -1,6 +1,7 @@
 """Tipps der Leiste (7.12., PLAN 3l): cog zeigt keine Tooltips (title). Ruht der Zeiger auf einem Element der Leiste,
 stehen seine Bedeutung und sein Tastenkürzel im Suchfeld (shell.js, tipp()). Geprüft: alle Texte der Leiste in beiden
-Sprachen, jeder benutzte Schlüssel vorhanden, jedes genannte Kürzel belegt (mit dem passenden Befehl)."""
+Sprachen, jeder benutzte Schlüssel vorhanden, jeder Tipp passt in das Suchfeld (Breite aus gemessenen Zeichen), jedes
+genannte Kürzel belegt (mit dem passenden Befehl)."""
 import os
 import re
 import unittest
@@ -20,6 +21,49 @@ BEFEHL = {
     "tipp.layout": "layout.setzen",
 }
 
+# Texte, die ohne eigenen tipp.*-Schlüssel als Tipp erscheinen (Gerätestatus, Blättern der Desktops)
+TIPP_AUCH = ("geraet.lan", "geraet.bt_aus", "geraet.bt_an", "geraet.ton", "geraet.stumm", "geraet.akku",
+             "geraet.akku_laedt", "geraet.akku_voll", "leiste.desktop_zurueck", "leiste.desktop_weiter")
+
+# Breite je Zeichen in px: Inter Variable (fonts-inter-variable), 13 px, Gewicht 500 wie in der Leiste, gemessen am
+# 7.12. in der VM mit WebKit (Zeichen zwischen zwei "x", ohne die "x"). Die Summe lag bei 132 gemessenen Texten
+# höchstens 3,9 px unter der echten Breite (Kerning) und 0,4 px darüber: daher 4 px Rand zur Breite des Feldes.
+BREITE = {
+    " ": 3.45, "!": 3.95, "\"": 6.42, "#": 8.30, "$": 8.39, "%": 12.91, "&": 8.48, "'": 4.06, "(": 4.78, ")": 4.78,
+    "*": 6.77, "+": 8.09, ",": 3.94, "-": 5.72, ".": 3.94, "/": 4.80, "0": 8.39, "1": 5.39, "2": 8.00, "3": 8.14,
+    "4": 8.53, "5": 7.83, "6": 8.19, "7": 7.42, "8": 8.17, "9": 8.19, ":": 3.94, ";": 4.09, "<": 8.67, "=": 7.80,
+    ">": 8.67, "?": 6.84, "@": 12.77, "A": 9.20, "B": 8.53, "C": 9.53, "D": 9.38, "E": 7.83, "F": 7.66, "G": 9.72,
+    "H": 9.67, "I": 3.53, "J": 7.47, "K": 8.94, "L": 7.34, "M": 11.86, "N": 9.83, "O": 9.95, "P": 8.33, "Q": 9.98,
+    "R": 8.42, "S": 8.39, "T": 7.12, "U": 9.61, "V": 9.20, "W": 13.03, "X": 9.11, "Y": 9.05, "Z": 8.33, "[": 4.78,
+    "\\": 4.80, "]": 4.78, "^": 6.19, "_": 6.02, "`": 4.38, "a": 7.36, "b": 7.75, "c": 6.94, "d": 7.75, "e": 7.06,
+    "f": 5.16, "g": 7.77, "h": 7.81, "i": 3.27, "j": 3.27, "k": 7.27, "l": 3.27, "m": 11.55, "n": 7.81, "o": 7.28,
+    "p": 7.75, "q": 7.75, "r": 5.22, "s": 7.00, "t": 4.66, "u": 7.81, "v": 7.47, "w": 10.77, "x": 7.23, "y": 7.47,
+    "z": 7.27, "{": 5.72, "|": 4.48, "}": 5.72, "~": 8.09, "°": 5.94, "·": 3.34, "Ä": 9.20, "Ö": 9.95, "×": 8.67,
+    "Ü": 9.61, "ß": 8.19, "à": 7.36, "ä": 7.36, "ç": 6.94, "è": 7.06, "é": 7.06, "ö": 7.28, "ü": 7.81, "–": 6.50,
+    "…": 11.83, "‹": 4.75, "›": 4.75, "€": 8.73, "←": 12.11, "→": 12.11,
+}
+
+
+def breite(text):
+    return sum(BREITE.get(z, 13.0) for z in text)
+
+
+def feld():
+    """Platz für den Text im Suchfeld (shell.css): Breite - Ränder - Lupe - Abstand."""
+    css = lesen("shell.css")
+    m = re.search(r"\.suche \{\s*width: (\d+)px; padding: 0 (\d+)px 0 (\d+)px;[^}]*gap: (\d+)px;", css)
+    lupe = re.search(r"\.suche svg\.ik \{ width: (\d+)px;", css)
+    w, rechts, links, abstand = (int(x) for x in m.groups())
+    return w - rechts - links - abstand - int(lupe.group(1))
+
+
+def eingesetzt(k, text, sprache):
+    """Platzhalter mit den breitesten Werten: Favorit 9, Desktop 16, 100 %, 99 Nachrichten."""
+    werte = {"{n}": "99" if k == "tipp.inbox" else "9", "{nr}": "16", "{p}": "100", "{s}": "4", "{namen}": "AirPods"}
+    for platz, wert in werte.items():
+        text = text.replace(platz, wert)
+    return text
+
 
 def lesen(name):
     with open(os.path.join(SHELL_DIR, name), encoding="utf-8") as f:
@@ -31,7 +75,7 @@ def texte():
     js = lesen("shell.js")
     teil = js.split("window.Texte.dazu({", 1)[1].split("\n  });", 1)[0]
     de, en = teil.split("\n  }, {", 1)
-    muster = re.compile(r'^\s+"([a-z_0-9]+\.[a-z_0-9.]+)": "((?:[^"\\]|\\.)*)"', re.M)
+    muster = re.compile(r'"([a-z_0-9]+\.[a-z_0-9.]+)": "((?:[^"\\]|\\.)*)"')      # auch mehrere je Zeile
     return js, dict(muster.findall(de)), dict(muster.findall(en))
 
 
@@ -58,12 +102,23 @@ class Texte(unittest.TestCase):
         js, de, en = texte()
         tipps = {k for k in de if k.startswith("tipp.")}
         self.assertLessEqual(set(BEFEHL), tipps)
-        for k in tipps:
-            for text in (de[k], en[k]):
-                # Platzhalter eingesetzt passt das in das Suchfeld (200 px); länger: "…" am Ende
-                self.assertLessEqual(len(text.replace("{n}", "1").replace("{nr}", "1")), 30, text)
-        benutzt = set(re.findall(r'"(tipp\.[a-z_]+)"(?!:)', js))
-        benutzt |= set(re.findall(r'data-t-tipp="(tipp\.[a-z_]+)"', lesen("index.html")))
+        platz = feld()
+        self.assertEqual(platz, 155)
+        layouts = {"de": [], "en": []}
+        for sprache, d in (("de", de), ("en", en)):
+            for name in ("full", "halves", "thirds", "columns", "quarters"):
+                layouts[sprache].append(d["layout." + name].split(" (")[0])   # Kurzname wie layoutTipp()
+        for k in sorted(tipps | set(TIPP_AUCH)):
+            for sprache, d in (("de", de), ("en", en)):
+                texte_k = [eingesetzt(k, d[k], sprache)]
+                if "{layout}" in d[k]:
+                    texte_k = [d[k].replace("{layout}", n).replace("{n}", str(i + 1))
+                               for i, n in enumerate(layouts[sprache])]
+                for text in texte_k:
+                    self.assertLessEqual(breite(text), platz - 4, "%s (%s): %r %.1f px" % (k, sprache, text,
+                                                                                       breite(text)))
+        benutzt = set(re.findall(r'"(tipp\.[a-z_0-9]+)"(?!:)', js))
+        benutzt |= set(re.findall(r'data-t-tipp="(tipp\.[a-z_0-9]+)"', lesen("index.html")))
         self.assertLessEqual(benutzt, tipps)
         self.assertEqual(tipps - benutzt, set())                  # kein Text ohne Element
 
@@ -97,6 +152,15 @@ class Quelltext(unittest.TestCase):
         self.assertRegex(js, r"ZEIGER_RUHE_MS = \d+;")
         self.assertIn("zeigerRuhe = setTimeout(hoverRuhe, ZEIGER_RUHE_MS)", js)
         self.assertIn("if (!tippFokus) tippWeg();", js)
+        # passt ein Tipp doch nicht (andere Schrift), bleibt das Kürzel ganz
+        self.assertIn('const i = tippText.lastIndexOf(" · ");', js)
+        # Gerätestatus: Titel lang (Bildschirmleser), Tipp kurz
+        self.assertIn("b.dataset.tipp = tipp;", js)
+        self.assertIn('$("uhr").dataset.tipp = format(', js)
+
+    def test_breite_schaetzen(self):
+        self.assertAlmostEqual(breite("Einstellungen · Super+I"), 140.5, delta=0.2)   # gemessen: 143,1 px
+        self.assertEqual(feld(), 155)
 
 
 if __name__ == "__main__":

@@ -57,18 +57,27 @@
     "leiste.kacheln": "{n} Kacheln",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
     // Tipps beim Zeigen (im Suchfeld, höchstens etwa 25 Zeichen)
-    "tipp.fenster": "Neues Fenster · Super+N",
+    "tipp.fenster": "Fenster · Super+N",
     "tipp.anpassen": "Anpassen · Super+R",
     "tipp.anpassen_aus": "Anpassen beenden",
-    "tipp.anpassen_nicht": "Anpassen ab zwei Feldern",
-    "tipp.merken": "Favorit merken · Super+M",
+    "tipp.anpassen_nicht": "Erst ab zwei Feldern",
+    "tipp.merken": "Merken · Super+M",
     "tipp.gemerkt": "Favorit {n} entfernen",
     "tipp.merken_nicht": "Nur Webseiten merkbar",
-    "tipp.favorit": "Favorit {n} · Super+Shift+{n}",
+    "tipp.favorit": "Öffnen · Super+Shift+{n}",
     "tipp.einstellungen": "Einstellungen · Super+I",
     "tipp.ein_aus": "Sperren, Neustart, Aus",
     "tipp.desktop": "Desktop {nr} · Super+Tab",
     "tipp.layout": "{layout} · Super+Strg+{n}",
+    "tipp.anpassen_name": "Erlaubt: A–Z, 0–9, _ . -",
+    "tipp.wlan": "WLAN · Empfang {s}/4",
+    "tipp.lan_ohne": "LAN ohne Verbindung",
+    "tipp.keins": "Kein Netzwerk",
+    "tipp.bt_verbunden": "Bluetooth: {namen}",
+    "tipp.akku_netz": "Akku {p} %, Netzteil",
+    "tipp.akku_niedrig": "Akku {p} %, fast leer",
+    "tipp.inbox1": "1 neue Nachricht",
+    "tipp.inbox": "{n} neue Nachrichten",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
@@ -128,15 +137,24 @@
     "tipp.fenster": "New window · Super+N",
     "tipp.anpassen": "Adjust · Super+R",
     "tipp.anpassen_aus": "Stop adjusting",
-    "tipp.anpassen_nicht": "Adjust needs two fields",
-    "tipp.merken": "Save favourite · Super+M",
+    "tipp.anpassen_nicht": "Needs two fields",
+    "tipp.merken": "Favourite · Super+M",
     "tipp.gemerkt": "Remove favourite {n}",
     "tipp.merken_nicht": "Only web pages",
-    "tipp.favorit": "Favourite {n} · Super+Shift+{n}",
+    "tipp.favorit": "Open · Super+Shift+{n}",
     "tipp.einstellungen": "Settings · Super+I",
     "tipp.ein_aus": "Lock, restart, shut down",
     "tipp.desktop": "Desktop {nr} · Super+Tab",
     "tipp.layout": "{layout} · Super+Ctrl+{n}",
+    "tipp.anpassen_name": "Allowed: A–Z, 0–9, _ . -",
+    "tipp.wlan": "Wi-Fi · signal {s}/4",
+    "tipp.lan_ohne": "Ethernet not connected",
+    "tipp.keins": "No network",
+    "tipp.bt_verbunden": "Bluetooth: {namen}",
+    "tipp.akku_netz": "Battery {p} %, on AC",
+    "tipp.akku_niedrig": "Battery {p} %, low",
+    "tipp.inbox1": "1 new message",
+    "tipp.inbox": "{n} new messages",
     "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
     "leiste.desktop_kurz": "Desktop {nr}",
     "leiste.desktop_zurueck": "Previous desktop",
@@ -419,7 +437,19 @@
   function zeigeAdresse() {
     const a = $("adresse");
     if (tippText) {
-      a.textContent = tippText;            // zu lang: "…" am Ende (shell.css, .suche.tipp)
+      // Die Texte passen in das Feld (gemessen, test_leiste_tipps.py). Mit einer anderen Schrift bleibt das Kürzel
+      // nach " · " ganz, gekürzt wird der Text davor; ohne Kürzel "…" am Ende (shell.css, .suche.tipp).
+      a.textContent = tippText;
+      const i = tippText.lastIndexOf(" · ");
+      if (i < 1 || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
+      const vorn = tippText.slice(0, i), kuerzel = tippText.slice(i);
+      let lo = 0, hi = vorn.length - 1;        // die meisten Zeichen von vorn, die mit "…" und dem Kürzel passen
+      while (lo < hi) {
+        const mitte = (lo + hi + 1) >> 1;
+        a.textContent = vorn.slice(0, mitte) + "…" + kuerzel;
+        if (a.scrollWidth <= a.clientWidth) lo = mitte; else hi = mitte - 1;
+      }
+      a.textContent = vorn.slice(0, lo).trimEnd() + "…" + kuerzel;
       return;
     }
     a.textContent = adrText;
@@ -630,16 +660,18 @@
 
   // --- Gerätestatus (state.geraete, geraete.py): nur zeigen, was es gibt -----------------------
   let geraetKey = "";
-  function titel(b, text) {
+  function titel(b, text, tipp) {            // tipp: kurz, passt in das Suchfeld (ohne "Klick: Einstellungen")
     b.title = text;
     b.setAttribute("aria-label", text);
+    b.dataset.tipp = tipp;
   }
   // Inbox (Updater U6b): Symbol nur, solange etwas ungelesen ist (wie Gerätesymbole nur mit Gerät)
   function renderInbox() {
     const n = ((state.inbox || {}).ungelesen) | 0;
     const b = $("inbox");
     b.hidden = n < 1;
-    if (n > 0) titel(b, n === 1 ? T("leiste.inbox1") : T("leiste.inbox", { n: n }));
+    if (n > 0) titel(b, n === 1 ? T("leiste.inbox1") : T("leiste.inbox", { n: n }),
+      n === 1 ? T("tipp.inbox1") : T("tipp.inbox", { n: n }));
   }
   function renderGeraete() {
     const g = state.geraete || {};
@@ -655,8 +687,9 @@
     nb.dataset.art = n.art === "wlan" || n.art === "lan" ? n.art : "keins";
     nb.dataset.staerke = String(n.staerke || 0);
     nb.dataset.verbunden = n.verbunden ? "1" : "0";
-    titel(nb, (n.art === "wlan" ? T("geraet.wlan", { s: n.staerke || 0 })
-      : n.art === "lan" ? T(n.verbunden ? "geraet.lan" : "geraet.lan_ohne") : T("geraet.keins")) + klick);
+    const nz = n.art === "wlan" ? ["geraet.wlan", "tipp.wlan"] : n.art !== "lan" ? ["geraet.keins", "tipp.keins"]
+      : n.verbunden ? ["geraet.lan", "geraet.lan"] : ["geraet.lan_ohne", "tipp.lan_ohne"];
+    titel(nb, T(nz[0], { s: n.staerke || 0 }) + klick, T(nz[1], { s: n.staerke || 0 }));
 
     // Bluetooth: nur mit Adapter; aus = blass, verbunden = Punkt
     const bt = g.bluetooth || {};
@@ -666,8 +699,9 @@
       const verbunden = (bt.verbunden || []).filter(Boolean);
       bb.dataset.an = bt.an ? "1" : "0";
       bb.dataset.verbunden = bt.an && verbunden.length ? "1" : "0";
-      titel(bb, (!bt.an ? T("geraet.bt_aus") : verbunden.length
-        ? T("geraet.bt_verbunden", { namen: verbunden.join(", ") }) : T("geraet.bt_an")) + klick);
+      const bz = !bt.an ? ["geraet.bt_aus", "geraet.bt_aus"] : verbunden.length
+        ? ["geraet.bt_verbunden", "tipp.bt_verbunden"] : ["geraet.bt_an", "geraet.bt_an"];
+      titel(bb, T(bz[0], { namen: verbunden.join(", ") }) + klick, T(bz[1], { namen: verbunden.join(", ") }));
     }
 
     // Ton: nur mit Soundkarte; Wellen nach Lautstärke, durchgestrichen wenn stumm
@@ -678,7 +712,8 @@
       const p = Math.max(0, Math.min(100, t.lautstaerke | 0));
       tb.dataset.stumm = t.stumm ? "1" : "0";
       tb.dataset.stufe = p === 0 ? "0" : p <= 50 ? "1" : "2";
-      titel(tb, (t.stumm ? T("geraet.stumm") : T("geraet.ton", { p: p })) + " – " + T("geraet.rad") + klick);
+      const tz = t.stumm ? T("geraet.stumm") : T("geraet.ton", { p: p });
+      titel(tb, tz + " – " + T("geraet.rad") + klick, tz);
     }
 
     // Akku: nur mit Akku (Laptop); Füllung nach Ladezustand, Blitz beim Laden, warnfarben unter 15 %
@@ -693,9 +728,10 @@
       ab.classList.toggle("niedrig", niedrig);
       $("akku-text").textContent = p + " %";
       $("akku-text").hidden = !leiste.prozent;
-      titel(ab, (a.voll ? T("geraet.akku_voll") : a.laedt ? T("geraet.akku_laedt", { p: p })
-        : niedrig ? T("geraet.akku_niedrig", { p: p }) : a.netzteil ? T("geraet.akku_netz", { p: p })
-          : T("geraet.akku", { p: p })) + klick);
+      const az = a.voll ? ["geraet.akku_voll", "geraet.akku_voll"] : a.laedt ? ["geraet.akku_laedt", "geraet.akku_laedt"]
+        : niedrig ? ["geraet.akku_niedrig", "tipp.akku_niedrig"] : a.netzteil ? ["geraet.akku_netz", "tipp.akku_netz"]
+          : ["geraet.akku", "geraet.akku"];
+      titel(ab, T(az[0], { p: p }) + klick, T(az[1], { p: p }));
     }
   }
 
@@ -743,6 +779,9 @@
     $("uhr-datum").hidden = !leiste.datum;
     $("uhr").title = format(jetzt, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, zone) +
       (zone ? " · " + zone.replace(/_/g, " ") : "");
+    // Tipp: das Datum mit Jahr, kürzer als der Titel (Donnerstag, 24. September 2026 passt nicht in das Suchfeld)
+    $("uhr").dataset.tipp = format(jetzt, leiste.datum ? { day: "numeric", month: "long", year: "numeric" }
+      : { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }, zone);
     const schritt = leiste.sekunden ? 1000 : 60000;
     uhrTimer = setTimeout(renderUhr, schritt - (jetzt.getTime() % schritt) + 25);
   }
