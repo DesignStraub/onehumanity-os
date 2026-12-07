@@ -397,6 +397,41 @@ if (p.get("lesen") === "1") lesen("lesen-laden");
 else { q.focus(); q.select(); }
 melden("bereit", "", {api: typeof navigator.clipboard, sicher: String(window.isSecureContext)});
 """
+# Textauswahl mit der Maus (7.12. abends gemeldet: Markieren ging nur mit Doppelklick; cog-Patch 0011). Feste Lagen,
+# damit der Test die Stellen kennt (Schrift 24 px, Zeile 36 px). Meldet Drücken, die ersten Bewegungen mit gedrückter
+# Taste und nach dem Loslassen den markierten Text (im Feld: den markierten Teil seines Werts).
+AUSWAHL_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/auswahl.js" defer></script>
+<style>
+body { margin: 0; background: #fff; color: #111; font: 24px/36px sans-serif; }
+.z { position: absolute; left: 40px; margin: 0; white-space: nowrap; }
+input, textarea { position: absolute; left: 40px; width: 700px; font: 24px/36px sans-serif; padding: 4px; border: 1px solid #888; }
+</style></head><body>
+<p class="z" id="a" style="top: 20px">Erste Zeile mit Worten zum Markieren.</p>
+<p class="z" id="b" style="top: 70px">Zweiter Absatz, damit man über Zeilen hinweg markieren kann.</p>
+<p class="z" id="k" style="top: 120px; -webkit-user-select: none; user-select: none">Dieser Satz lässt sich nicht markieren.</p>
+<p class="z" id="v" style="top: 170px">Hier verhindert die Seite das Markieren.</p>
+<p class="z" style="top: 220px"><a id="l" href="#ziel">Ein Verweis auf dieser Seite</a></p>
+<input id="e" style="top: 270px" value="Eingabefeld mit etwas Text zum Markieren">
+<textarea id="f" style="top: 330px; height: 152px">Erste Zeile im Feld
+Zweite Zeile im Feld
+Dritte Zeile, die so lang ist, dass sie im Feld umbricht und dann weitergeht</textarea>
+</body></html>"""
+
+AUSWAHL_JS = """const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "auswahl"}, d)));
+let zuege = 0;
+const auswahl = () => {
+  const f = document.activeElement;
+  if (f && (f.tagName === "TEXTAREA" || f.tagName === "INPUT")) return f.value.substring(f.selectionStart, f.selectionEnd);
+  return getSelection().toString();
+};
+document.getElementById("v").addEventListener("mousedown", (e) => e.preventDefault());
+document.addEventListener("mousedown", (e) => { zuege = 0; melden({art: "runter", ziel: e.target.id, knopf: e.button,
+  buttons: e.buttons, detail: e.detail}); });
+document.addEventListener("mousemove", (e) => { if (e.buttons && zuege++ < 3) melden({art: "zug", buttons: e.buttons}); });
+document.addEventListener("mouseup", (e) => setTimeout(() => melden({art: "hoch", detail: e.detail,
+  feld: (document.activeElement || {}).id || "", text: auswahl()}), 150));
+"""
+
 UPLOAD_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/upload.js" defer></script></head>
 <body style="margin:0;background:#fff;color:#111;font:24px sans-serif"><div style="padding:24px">
 <h1 style="margin:0 0 16px">Upload</h1>
@@ -511,6 +546,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, ZWA_HTML, "text/html")
         elif u.path == "/zwa.js":
             self._send(200, ZWA_JS, "text/javascript")
+        elif u.path == "/auswahl.html":
+            self._send(200, AUSWAHL_HTML, "text/html")
+        elif u.path == "/auswahl.js":
+            self._send(200, AUSWAHL_JS, "text/javascript")
         elif u.path == "/upload.html":
             self._send(200, UPLOAD_HTML, "text/html")
         elif u.path == "/upload.js":

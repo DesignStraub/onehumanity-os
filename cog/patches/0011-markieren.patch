@@ -1,0 +1,246 @@
+Description: Text mit der Maus markieren (One Humanity OS)
+ WPE WebKit ist ohne DRAG_SUPPORT gebaut (Voreinstellung des Ports; die Option schaltet laut WebKitFeatures.cmake auch
+ das Markieren von Text mit der Maus). EventHandler::handleMouseMoveEvent ruft handleMouseDraggedEvent dann nie auf:
+ Ziehen mit gedrückter Taste verlängert die Auswahl nicht, auch nicht mit Debians cog. Markieren ging nur mit Doppel-
+ und Dreifachklick (gemeldet 7.12. abends).
+ Ein Skript in der eigenen Welt „onehumanity-os“ (wie das für Strg+C aus Patch 0005, für die Seite unsichtbar, in allen
+ Frames) markiert beim Ziehen: Text der Seite mit caretRangeFromPoint (dieselbe Rechnung wie WebKit beim Klick),
+ einzeilige Textfelder über die Breite des Textes (Canvas, Schrift des Feldes), mehrzeilige zusätzlich mit den
+ Zeilenanfängen, wie WebKit umbricht (Selection.modify; Auswahl und Bildlauf des Feldes stellt es danach wieder her).
+ Über den oberen oder unteren Rand hinaus rollt die Seite mit. Wie in einem Browser nicht auf Verweisen, Bildern,
+ Knöpfen, Auswahllisten und ziehbaren Elementen, nicht bei user-select: none, nicht, wenn die Seite mousedown oder
+ selectstart verhindert, nicht auf Bildlaufleisten, nicht mit Umschalt-, Strg-, Alt- oder Super-Taste und nicht nach
+ einem Doppelklick (der markiert wie bisher ganze Wörter). Erst ab 3 px Bewegung; ein Klick bleibt ein Klick.
+ Lag der Druck auf einer Auswahl, hebt WebKit sie beim Loslassen auf; das Skript stellt die neue danach wieder her.
+ document.caretPositionFromPoint (auch für Textfelder) ist in WebKit 2.48 aus und nicht als Feature schaltbar.
+ Plan und Befund: PLAN.md 3l (Befund „Text markieren nur mit Doppelklick“, 7.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -3642,6 +3642,215 @@ cog_wl_platform_get_view_backend(CogPlat
+     return wk_view_backend;
+ }
+ 
++/* One Humanity OS: Text mit der Maus markieren. WPE WebKit ist ohne DRAG_SUPPORT gebaut (Voreinstellung des Ports,
++ * WebKitFeatures.cmake: „Toggle support of drag actions (including selection of text with mouse)“). Dann ruft
++ * EventHandler::handleMouseMoveEvent nie handleMouseDraggedEvent auf: Ziehen mit gedrückter Taste verlängert die Auswahl
++ * nicht, markieren ging nur mit Doppel- und Dreifachklick. Dieses Skript tut es, in einer eigenen Welt (für die Seite
++ * unsichtbar), in allen Frames: Text der Seite über caretRangeFromPoint (dieselbe Rechnung wie WebKit beim Klick),
++ * Textfelder über die Breite des Textes (Canvas) und in mehrzeiligen Feldern die Zeilenanfänge, wie WebKit umbricht
++ * (Selection.modify). Wie ein Browser nicht auf Verweisen, Bildern, Knöpfen und ziehbaren Elementen, nicht bei
++ * user-select: none, nicht, wenn die Seite mousedown oder selectstart verhindert, nicht auf Bildlaufleisten.
++ * document.caretPositionFromPoint (auch für Textfelder) ist in WebKit 2.48 aus und nicht als Feature schaltbar. */
++static const char oh_markieren_skript[] =
++    "(function () {\n"
++    "  var TEXTFELD = /^(text|search|url|tel|password)$/i;\n"
++    "  var NICHT = 'a[href], img, button, select, option, video, audio, canvas, iframe, [draggable=\"true\"]';\n"
++    "  var md = null, ss = null, anfang = null, feld = null, zieht = false, x0 = 0, y0 = 0, lx = 0, ly = 0, uhr = 0;\n"
++    "  var zeilen = null, mass = null;\n"
++    "  function textfeld(n) {\n"
++    "    return !!n && n.nodeType === 1 && (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && TEXTFELD.test(n.type)));\n"
++    "  }\n"
++    "  function waehlbar(n) {\n"
++    "    var e = n && (n.nodeType === 1 ? n : n.parentElement);\n"
++    "    if (!e)\n"
++    "      return false;\n"
++    "    var s = getComputedStyle(e);\n"
++    "    return (s.webkitUserSelect || s.userSelect) !== 'none';\n"
++    "  }\n"
++    "  function px(v) {\n"
++    "    return parseFloat(v) || 0;\n"
++    "  }\n"
++    "  /* Stelle im Text der Seite (caretRangeFromPoint: dieselbe Rechnung wie WebKit beim Klick) */\n"
++    "  function stelle(x, y) {\n"
++    "    var r = document.caretRangeFromPoint(Math.min(Math.max(x, 0), innerWidth - 1),\n"
++    "                                         Math.min(Math.max(y, 0), innerHeight - 1));\n"
++    "    return r && { n: r.startContainer, o: r.startOffset };\n"
++    "  }\n"
++    "  /* Breite von Text in der Schrift des Feldes; Tabulatoren als tab-size Leerzeichen, Passwörter als Punkte */\n"
++    "  function breite(f, text) {\n"
++    "    if (!mass) {\n"
++    "      var cs = getComputedStyle(f);\n"
++    "      mass = document.createElement('canvas').getContext('2d');\n"
++    "      mass.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;\n"
++    "      mass.tab = new Array((parseInt(cs.tabSize, 10) || 8) + 1).join(' ');\n"
++    "    }\n"
++    "    if (f.type === 'password')\n"
++    "      text = new Array(text.length + 1).join('•');\n"
++    "    return mass.measureText(text.replace(/\\t/g, mass.tab)).width;\n"
++    "  }\n"
++    "  /* Stelle in text (ab Feld-Offset von) zur waagerechten Lage x: die nächste Grenze zwischen zwei Zeichen */\n"
++    "  function spalte(f, text, x) {\n"
++    "    var lo = 0, hi = text.length;\n"
++    "    while (lo < hi) {\n"
++    "      var m = (lo + hi) >> 1;\n"
++    "      if (breite(f, text.slice(0, m + 1)) <= x)\n"
++    "        lo = m + 1;\n"
++    "      else\n"
++    "        hi = m;\n"
++    "    }\n"
++    "    if (lo < text.length && x - breite(f, text.slice(0, lo)) > breite(f, text.slice(0, lo + 1)) - x)\n"
++    "      lo++;\n"
++    "    return lo;\n"
++    "  }\n"
++    "  /* Anfänge der Zeilen einer textarea, wie WebKit sie umbricht: mit Selection.modify von Zeile zu Zeile (nur so\n"
++    "     weit wie nötig, für die Dauer des Ziehens gemerkt). Auswahl und Bildlauf des Feldes stellt es danach wieder her. */\n"
++    "  function zeilenAnfang(f, k) {\n"
++    "    if (!zeilen)\n"
++    "      zeilen = [0];\n"
++    "    if (k < zeilen.length || zeilen[zeilen.length - 1] >= f.value.length)\n"
++    "      return zeilen[Math.min(k, zeilen.length - 1)];\n"
++    "    var a = f.selectionStart, b = f.selectionEnd, d = f.selectionDirection, st = f.scrollTop, sl = f.scrollLeft;\n"
++    "    var s = getSelection();\n"
++    "    f.setSelectionRange(zeilen[zeilen.length - 1], zeilen[zeilen.length - 1]);\n"
++    "    while (zeilen.length <= k && zeilen[zeilen.length - 1] < f.value.length) {\n"
++    "      s.modify('move', 'forward', 'line');\n"
++    "      var n = f.selectionStart;\n"
++    "      if (n <= zeilen[zeilen.length - 1])\n"
++    "        n = f.value.length;\n"
++    "      zeilen.push(n);\n"
++    "    }\n"
++    "    f.setSelectionRange(a, b, d);\n"
++    "    f.scrollTop = st;\n"
++    "    f.scrollLeft = sl;\n"
++    "    return zeilen[Math.min(k, zeilen.length - 1)];\n"
++    "  }\n"
++    "  function feldStelle(f, x, y) {\n"
++    "    var cs = getComputedStyle(f), r = f.getBoundingClientRect();\n"
++    "    var links = r.left + px(cs.borderLeftWidth) + px(cs.paddingLeft) - f.scrollLeft;\n"
++    "    var oben = r.top + px(cs.borderTopWidth) + px(cs.paddingTop) - f.scrollTop;\n"
++    "    if (f.tagName === 'INPUT') {\n"
++    "      var frei = f.clientWidth - px(cs.paddingLeft) - px(cs.paddingRight) - breite(f, f.value);\n"
++    "      if (frei > 0 && (cs.textAlign === 'right' || cs.textAlign === 'end'))\n"
++    "        links += frei;\n"
++    "      else if (frei > 0 && cs.textAlign === 'center')\n"
++    "        links += frei / 2;\n"
++    "      return spalte(f, f.value, x - links);\n"
++    "    }\n"
++    "    var lh = px(cs.lineHeight) || px(cs.fontSize) * 1.2;\n"
++    "    var k = Math.floor((y - oben) / lh);\n"
++    "    if (k < 0)\n"
++    "      return 0;\n"
++    "    var a = zeilenAnfang(f, k);\n"
++    "    if (a >= f.value.length)\n"
++    "      return f.value.length;\n"
++    "    var e = zeilenAnfang(f, k + 1);\n"
++    "    var text = f.value.slice(a, e > a ? e : f.value.length).replace(/\\n$/, '');\n"
++    "    return a + spalte(f, text, x - links);\n"
++    "  }\n"
++    "  function ende() {\n"
++    "    md = null; anfang = null; feld = null; zieht = false; zeilen = null; mass = null;\n"
++    "    if (uhr) {\n"
++    "      clearInterval(uhr);\n"
++    "      uhr = 0;\n"
++    "    }\n"
++    "  }\n"
++    "  function markieren() {\n"
++    "    if (feld) {\n"
++    "      var o = feldStelle(feld, lx, ly);\n"
++    "      if (o < anfang)\n"
++    "        feld.setSelectionRange(o, anfang, 'backward');\n"
++    "      else\n"
++    "        feld.setSelectionRange(anfang, o, 'forward');\n"
++    "      return;\n"
++    "    }\n"
++    "    var p = stelle(lx, ly);\n"
++    "    if (p && !textfeld(p.n))\n"
++    "      getSelection().setBaseAndExtent(anfang.n, anfang.o, p.n, p.o);\n"
++    "  }\n"
++    "  function rollen() {\n"
++    "    var dy = ly < 0 ? ly : (ly >= innerHeight ? ly - innerHeight + 1 : 0);\n"
++    "    if (!dy || feld)\n"
++    "      return;\n"
++    "    scrollBy(0, Math.max(-40, Math.min(40, dy)));\n"
++    "    markieren();\n"
++    "  }\n"
++    "  addEventListener('mousedown', function (e) {\n"
++    "    ende();\n"
++    "    if (!e.isTrusted || e.button !== 0 || e.detail !== 1 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)\n"
++    "      return;\n"
++    "    var t = e.target;\n"
++    "    if (!t || t.nodeType !== 1 || t.closest(NICHT) || (t.tagName === 'INPUT' && !textfeld(t)))\n"
++    "      return;\n"
++    "    if ((t.scrollHeight > t.clientHeight && e.offsetX >= t.clientLeft + t.clientWidth) ||\n"
++    "        (t.scrollWidth > t.clientWidth && e.offsetY >= t.clientTop + t.clientHeight))\n"
++    "      return;\n"
++    "    if (textfeld(t)) {\n"
++    "      feld = t;\n"
++    "    } else {\n"
++    "      anfang = stelle(e.clientX, e.clientY);\n"
++    "      if (!anfang || textfeld(anfang.n) || !waehlbar(anfang.n))\n"
++    "        return;\n"
++    "    }\n"
++    "    md = e; ss = null; x0 = e.clientX; y0 = e.clientY;\n"
++    "  });\n"
++    "  addEventListener('selectstart', function (e) { ss = e; });\n"
++    "  addEventListener('mousemove', function (e) {\n"
++    "    if (!md)\n"
++    "      return;\n"
++    "    if (!(e.buttons & 1)) {\n"
++    "      ende();\n"
++    "      return;\n"
++    "    }\n"
++    "    lx = e.clientX; ly = e.clientY;\n"
++    "    if (!zieht) {\n"
++    "      if (Math.abs(lx - x0) < 3 && Math.abs(ly - y0) < 3)\n"
++    "        return;\n"
++    "      if (md.defaultPrevented || (ss && ss.defaultPrevented) || (feld && document.activeElement !== feld)) {\n"
++    "        ende();\n"
++    "        return;\n"
++    "      }\n"
++    "      if (feld)\n"
++    "        anfang = feld.selectionStart === feld.selectionEnd ? feld.selectionStart : feldStelle(feld, x0, y0);\n"
++    "      zieht = true;\n"
++    "      uhr = setInterval(rollen, 50);\n"
++    "    }\n"
++    "    markieren();\n"
++    "  });\n"
++    "  addEventListener('mouseup', function () {\n"
++    "    if (!zieht) {\n"
++    "      ende();\n"
++    "      return;\n"
++    "    }\n"
++    "    var f = feld, g = getSelection(), s, b;\n"
++    "    if (f)\n"
++    "      s = [f.selectionStart, f.selectionEnd, f.selectionDirection];\n"
++    "    else\n"
++    "      b = [g.anchorNode, g.anchorOffset, g.focusNode, g.focusOffset];\n"
++    "    ende();\n"
++    "    /* Lag der Druck auf einer Auswahl, hebt WebKit sie beim Loslassen auf (ohne DRAG_SUPPORT ist für WebKit nie\n"
++    "       gezogen worden): danach wiederherstellen */\n"
++    "    setTimeout(function () {\n"
++    "      if (f) {\n"
++    "        if (f.selectionStart === f.selectionEnd && s[0] !== s[1])\n"
++    "          f.setSelectionRange(s[0], s[1], s[2]);\n"
++    "      } else if (getSelection().isCollapsed && b[0] && (b[0] !== b[2] || b[1] !== b[3])) {\n"
++    "        getSelection().setBaseAndExtent(b[0], b[1], b[2], b[3]);\n"
++    "      }\n"
++    "    }, 0);\n"
++    "  });\n"
++    "  addEventListener('blur', ende);\n"
++    "})();\n";
++
++static void
++oh_markieren_web_view(WebKitWebView *view)
++{
++    WebKitUserScript *skript =
++        webkit_user_script_new_for_world(oh_markieren_skript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "onehumanity-os", NULL, NULL);
++    webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), skript);
++    webkit_user_script_unref(skript);
++}
++
+ static void
+ on_show_option_menu(WebKitWebView *view, WebKitOptionMenu *menu, WebKitRectangle *rectangle, gpointer *data)
+ {
+@@ -3654,6 +3863,7 @@ cog_wl_platform_init_web_view(CogPlatfor
+     g_signal_connect (view, "show-option-menu", G_CALLBACK (on_show_option_menu), NULL);
+     COG_WL_PLATFORM(platform)->web_view = view;
+     oh_zwa_web_view(view); /* One Humanity OS: shared clipboard */
++    oh_markieren_web_view(view); /* One Humanity OS: Text mit der Maus markieren */
+     oh_leiste_skalierung(); /* One Humanity OS: the bar's scale, now that the view listens */
+ }
+ 
