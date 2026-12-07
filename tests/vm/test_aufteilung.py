@@ -129,10 +129,20 @@ def main():
     marke = {}
 
     def mitten():
-        time.sleep(1.0)
-        ww, hh, rr = _pixels()
-        marke["neu"] = [x for x in range(ziel_x - 30, ziel_x + 31) if nah(px(rr, ww, x, mitte_y), akzent)]
-        marke["kacheln"] = rects()
+        """Während des Ziehens nachsehen. Der Zeiger hält am Ziel 1,6 s, bevor er loslässt; bis dahin alle 0,15 s ein
+        Bild. Ein festes Warten von 1 s kam unter Last zu früh (zeiger.py startet dann später, 7.12.). Ein Bild zählt
+        nur, wenn zeiger.py danach noch läuft, die Taste beim Bild also gedrückt war."""
+        bis = time.time() + 3.0
+        while time.time() < bis:
+            time.sleep(0.15)
+            ww, hh, rr = _pixels()
+            neu = [x for x in range(ziel_x - 30, ziel_x + 31) if nah(px(rr, ww, x, mitte_y), akzent)]
+            kacheln = rects()
+            if z.poll() is not None:
+                break
+            marke["neu"], marke["kacheln"] = neu, kacheln
+            if neu:
+                break
         screenshot("s9-2-ziehen")
     env = ["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display()]
     z = subprocess.Popen(env + ["python3", os.path.join(HERE, "zeiger.py"), "ziehen", str(linie), str(mitte_y),

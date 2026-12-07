@@ -22,7 +22,6 @@ from onehumanity_os import apps  # noqa: E402
 
 W, H = 1280, 800
 DOCK_Y = H - 52 + 4 + 19          # Mitte der schwebenden Leiste
-WEISS = (255, 255, 255)
 NOTIZEN = "/home/one/Dateien/Notizen"
 
 
@@ -33,13 +32,17 @@ def key(*args):
 
 
 def linker_rand():
-    """x des ersten weißen Pixels der Leiste (schwebend, mittig) – breiter = weiter links."""
+    """Linker Rand der Leiste (schwebend, mittig) in Höhe DOCK_Y – breiter = weiter links. Erste Stelle, die sich vom
+    Grund abhebt, wie in test_leiste_geraete. Bis 7.12. suchte der Test das erste weiße Pixel, und das war das Feld der
+    aktiven Aufteilung; seit den Farben der Apps hat es die Farbe der App (hier lila, Whiteboard)."""
+    bg = tuple(int(state()["darstellung"]["bg"][i:i + 2], 16) for i in (1, 3, 5))
     w, h, raw = _pixels()
-    for x in range(0, w // 2):
+    xs = []
+    for x in range(0, w):
         i = (DOCK_Y * w + x) * 3
-        if tuple(raw[i:i + 3]) == WEISS:
-            return x
-    return None
+        if max(abs(a - b) for a, b in zip(raw[i:i + 3], bg)) > 5:
+            xs.append(x)
+    return min(xs) if xs and max(xs) - min(xs) > 400 else None
 
 
 def fenster_system(t):
