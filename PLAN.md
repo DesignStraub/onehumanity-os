@@ -1255,10 +1255,12 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Stern: zeigt, ob die Seite schon ein Favorit ist; ein zweiter Klick entfernt ihn (`favorit.umschalten`).
 - Adressfeld mit fester Breite: Die Knöpfe rücken beim Wechsel der aktiven Kachel nicht mehr zur Seite. Zu lange Domains werden vorne gekürzt; das Ende bleibt sichtbar.
 - Hover bleibt nicht mehr stehen, wenn die Maus die Leiste verlässt (cog meldet das Verlassen nicht): Er endet nach einem Klick, beim Fokuswechsel und nach 4 s ohne Bewegung über der Leiste (7.12.).
-- Tipps beim Zeigen (7.12.): cog zeigt keine Tooltips. Ruht der Zeiger 0,6 s auf einem Element, stehen Bedeutung und Kürzel im Suchfeld an Stelle der Adresse, etwa „Neues Fenster · Super+N“, „Hälften · Super+Strg+2“, „Favorit 3 · Super+Shift+3“, „Sperren, Neustart, Aus“. Das Feld hat eine feste Breite, nichts rückt. Zum nächsten Element wechselt der Tipp sofort; mit der Tastatur (Super+Enter, Tab) erscheint er gleich. Ein Unit-Test prüft, dass jedes genannte Kürzel wirklich so belegt ist.
+- Tipps beim Zeigen (7.12.): cog zeigt keine Tooltips. Ruht der Zeiger 0,6 s auf einem Element, stehen Bedeutung und Kürzel im Suchfeld an Stelle der Adresse, etwa „Fenster · Super+N“, „Hälften · Super+Strg+2“, „Öffnen · Super+Shift+3“, „Sperren, Neustart, Aus“; bei Netz, Ton, Akku und Uhr der Zustand („LAN verbunden“, „Lautstärke 69 %“, „7. Dezember 2026“). Das Feld hat eine feste Breite, nichts rückt. Jeder Tipp passt hinein: Breiten in der VM gemessen (vorher endeten sieben mit „…“), ein Unit-Test schätzt die Breite aus den Breiten der Zeichen. Zum nächsten Element wechselt der Tipp sofort; mit der Tastatur (Super+Enter, Tab) erscheint er gleich. Ein Unit-Test prüft, dass jedes genannte Kürzel wirklich so belegt ist.
 - Animation wie bei einem Dock: erst blendet aus, was wegfällt, dann gleiten die übrigen, dann blendet das Neue in die offene Lücke. Ein Feld, das breiter wird, zieht dabei auf und liegt nicht mehr unter dem Nachbarn.
 - Neuer Knopf „+“: ein weiteres Fenster in dieser Ansicht.
 - Die fünf Standard-Aufteilungen (Voll, Hälften, Drittel, Spalten, Viertel) stehen immer da. Vorher hingen sie von der Zahl der Kacheln ab, und die Leiste änderte bei jedem Öffnen und Schließen ihre Breite. Freie Felder zeigen ein Plus für ein weiteres Fenster.
+- „Anpassen“ steht ebenso immer da (7.12.). Mit nur einem Feld ist der Knopf blass; sein Tipp sagt „Erst ab zwei Feldern“.
+- Viele Desktops (7.12.): Mit 16 Desktops lief die Leiste über den Bildschirm hinaus (Aufteilungen, „+“ und Uhr übereinander, Ein/Aus nicht zu sehen). Jetzt bis 5 Desktops Symbol und Nummer, bis 9 nur die Nummer, darüber ‹ 4 / 16 › zum Blättern. In der VM mit 2, 6, 8 und 16 Desktops angesehen.
 
 **Fenster per Tastatur**
 - Super+N: neues Fenster in dieser Ansicht (ins freie Feld; ist keins frei, wächst die Aufteilung: Voll → Hälften → Spalten → Viertel, danach ein weiterer Desktop). Shift+Enter in der Suche ebenso.
@@ -1290,6 +1292,7 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 ### Ungetestet
 - Alt+Tab auf dem Mac (QEMU fängt die Tastenkombination womöglich ab; in der VM per wtype geprüft).
 - Tipps mit einer echten Maus (in der VM mit einem virtuellen Zeiger geprüft, `tests/vm/test_tipps.py`). Der Klick auf „+“ ist inzwischen per Mausklick geprüft: Er öffnet die Suche für ein neues Fenster.
+- Tipps auf Englisch und die Tipps für Bluetooth, Akku und Inbox: nur die Breite per Unit-Test geprüft, nicht angesehen (die VM hat weder Bluetooth noch Akku).
 - Die Ansicht in 4K und mit großen Dateien (erlaubt: Bilder bis 16 MB, PDF bis 32 MB; geprüft mit kleinen Dateien).
 
 ### Vorschläge, deine Entscheidung
