@@ -1254,7 +1254,8 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 **Leiste**
 - Stern: zeigt, ob die Seite schon ein Favorit ist; ein zweiter Klick entfernt ihn (`favorit.umschalten`).
 - Adressfeld mit fester Breite: Die Knöpfe rücken beim Wechsel der aktiven Kachel nicht mehr zur Seite. Zu lange Domains werden vorne gekürzt; das Ende bleibt sichtbar.
-- Hover bleibt nicht mehr stehen, wenn die Maus die Leiste verlässt (cog meldet das Verlassen nicht).
+- Hover bleibt nicht mehr stehen, wenn die Maus die Leiste verlässt (cog meldet das Verlassen nicht): Er endet nach einem Klick, beim Fokuswechsel und nach 4 s ohne Bewegung über der Leiste (7.12.).
+- Tipps beim Zeigen (7.12.): cog zeigt keine Tooltips. Ruht der Zeiger 0,6 s auf einem Element, stehen Bedeutung und Kürzel im Suchfeld an Stelle der Adresse, etwa „Neues Fenster · Super+N“, „Hälften · Super+Strg+2“, „Favorit 3 · Super+Shift+3“, „Sperren, Neustart, Aus“. Das Feld hat eine feste Breite, nichts rückt. Zum nächsten Element wechselt der Tipp sofort; mit der Tastatur (Super+Enter, Tab) erscheint er gleich. Ein Unit-Test prüft, dass jedes genannte Kürzel wirklich so belegt ist.
 - Animation wie bei einem Dock: erst blendet aus, was wegfällt, dann gleiten die übrigen, dann blendet das Neue in die offene Lücke. Ein Feld, das breiter wird, zieht dabei auf und liegt nicht mehr unter dem Nachbarn.
 - Neuer Knopf „+“: ein weiteres Fenster in dieser Ansicht.
 - Die fünf Standard-Aufteilungen (Voll, Hälften, Drittel, Spalten, Viertel) stehen immer da. Vorher hingen sie von der Zahl der Kacheln ab, und die Leiste änderte bei jedem Öffnen und Schließen ihre Breite. Freie Felder zeigen ein Plus für ein weiteres Fenster.
@@ -1270,27 +1271,31 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Bild: eingepasst, ein Klick zeigt die Originalgröße. Text bis 1 MB in Schrift fester Breite. PDF bis 32 MB im eingebauten Betrachter von WebKit (Seiten, Zoom, Suche).
 - Die Leiste zeigt „Datei · Name“. Die Ansicht kommt nicht in den Arbeitsraum und nicht in `zuletzt.json`; nach einem Neustart ist sie weg.
 - Sicherheit: System-Kachel mit eigener Rolle `ansicht`. Sie liest nur die eine Datei ihrer zufälligen Kennung und darf keine Befehle. Ein Inhaltsfilter von WebKit lässt nur den Daemon zu: Ein Link in einer PDF führt nicht hinaus. Wie jede Kachel ohne Rechte (`--set-permissions=none`). Grenzen: `docs/security.md`, offener Punkt 30.
-- Tests: 26 Unit-Tests (`tests/unit/test_ansicht.py`), VM-Test `tests/vm/test_ansicht.py` 38 von 38, auch mit Gegenprobe für den Link (eine Web-Kachel folgt ihm, die Ansicht nicht). Screenshots `artifacts/ansicht-*.png`.
-- Grenze: Ein Klick auf einen Link in einer PDF zeigt die englische Fehlerseite von cog („blocked by a content blocker“). Schließen und neu öffnen hilft.
+- Link in einer PDF (7.12. nachts): Sein Ziel öffnet sich in einer Web-Kachel daneben (geprüft wie jede Adresse) und hat den Fokus. Die Ansicht startet dafür neu und zeigt wieder ihre Datei, von der ersten Seite an. Vorher stand dort die englische Fehlerseite von cog („blocked by a content blocker“). Höchstens 4 Links je Minute und Ansicht, gegen eine Datei, die selbst immer wieder hinaus will.
+- Tests: 30 Unit-Tests (`tests/unit/test_ansicht.py`), VM-Test `tests/vm/test_ansicht.py`, auch mit Gegenprobe für den Link (eine Web-Kachel folgt ihm; aus der Ansicht genau eine Anfrage, von der neuen Web-Kachel). Screenshots `artifacts/ansicht-*.png`.
+
+**Startgröße (7.12. nachts)**
+- Jede Kachel beginnt in der Größe ihres Feldes: Der Daemon gibt sie cog beim Start mit (`ONEHUMANITY_COG_START_WIDTH`/`…_HEIGHT`, mit Rahmen rundum 2 px weniger). Unser cog liest sie mit Patch 0003 (Paket `0.18.5-1+onehumanity3`, Branch `cog-dateiauswahl`), bevor er die Webview anlegt.
+- In der eigenen VM mit unserem cog geprüft: Das erste Bild hat schon die Größe des Feldes, Sway muss beim Zeigen nicht warten, und eine Seite, die noch lädt, füllt ihr Feld weiß. Mit Debians cog stand dort 3 s lang ein Kasten von 1024 × 768 mittig im Feld (Seite, die langsam antwortet). Debians cog ignoriert die Variablen; alles andere bleibt gleich (VM-Tests grün mit beiden).
+- Kommt ins System mit K5 (unser cog-Paket), deine Entscheidung.
 
 **Weitere Korrekturen:** Der Hinweis „Was ist neu?“ nimmt der Kachel nicht mehr die Tastatur. Kein Fokusrahmen über der offenen Suche. `make test` prüft auch die Syntax der Shell-Skripte.
 
 ### Befunde, noch offen
-- **Die Leiste steht beim Öffnen einer Kachel etwa 150 ms still.** Sway wendet Befehle als Transaktion an. Ändert eine die Größe eines Fensters, wartet Sway bis zu 200 ms auf dessen neues Bild. So lange zeigt es von allen schwebenden Fenstern des Desktops das alte Bild, auch von der Leiste. Mehr CPU-Anteil für Leiste und Sway (`cpu.weight`) half nicht. Abhilfe: cog beginnt gleich in der Größe seines Feldes, dann muss Sway nicht warten.
-- **Startgröße von cog:** cog liest `COG_PLATFORM_WL_VIEW_WIDTH` und `…_HEIGHT` erst beim ersten Configure von Sway; WebKit beginnt vorher mit 1024 × 768. Im Versuch mit den Variablen kam das neue Fenster ohne schwarzes Bild, dafür zeigten beide Kacheln kurz einen ungemalten Streifen. Den Versuch habe ich zurückgenommen.
-- **Ein bis zwei schwarze Bilder,** wenn eine Kachel in ein freies Feld des sichtbaren Desktops kommt. Dieselbe Ursache, dieselbe Abhilfe.
+- **Die Leiste steht bis zu 200 ms still, wenn sich die Größe eines Fensters ändert.** Sway wendet Befehle als Transaktion an. Ändert eine die Größe eines Fensters, wartet Sway bis zu 200 ms auf dessen neues Bild. So lange zeigt es von allen schwebenden Fenstern des Desktops das alte Bild, auch von der Leiste. Mehr CPU-Anteil für Leiste und Sway (`cpu.weight`) half nicht. Beim Öffnen behebt das die Startgröße (Patch 0003, mit K5). Beim Wechsel der Aufteilung, beim Schließen und Verschieben bleibt es: Vorschlag 8.
+- **Ein bis zwei schwarze Bilder,** wenn eine Kachel in ein freies Feld des sichtbaren Desktops kommt. Dieselbe Ursache; mit Patch 0003 wahrscheinlich behoben (nicht eigens gemessen).
 - **Zwischenablage nur innerhalb einer Kachel.** Geprüft: In Kachel A kopiert, in A eingefügt geht; in B kommt nichts an. Jede Kachel ist ein eigenes cog, und WPE hält die Zwischenablage im Prozess. Für Fenster, die miteinander arbeiten, ist das die größte Lücke.
 - **PDF in WPE:** Den Betrachter gibt es nur, wenn die PDF die ganze Seite ist; in einem iframe oder embed bleibt sie leer. Deshalb lädt die Ansicht die PDF als ganze Seite (blob).
 
 ### Ungetestet
 - Alt+Tab auf dem Mac (QEMU fängt die Tastenkombination womöglich ab; in der VM per wtype geprüft).
-- Der Klick auf „+“ selbst (in der VM per Befehl geprüft, nicht per Mausklick).
+- Tipps mit einer echten Maus (in der VM mit einem virtuellen Zeiger geprüft, `tests/vm/test_tipps.py`). Der Klick auf „+“ ist inzwischen per Mausklick geprüft: Er öffnet die Suche für ein neues Fenster.
 - Die Ansicht in 4K und mit großen Dateien (erlaubt: Bilder bis 16 MB, PDF bis 32 MB; geprüft mit kleinen Dateien).
 
 ### Vorschläge, deine Entscheidung
 1. **Merge nach main und in deine Anzeige-VM.** Branch `fehler-anzeige`, alle Tests grün. Deine Sitzung startet dabei einmal neu.
 2. **Gemeinsame Zwischenablage (Vorschlag: ja, als cog-Patch).** cog legt beim Kopieren in die Zwischenablage von Sway, was die Seite kopiert hat, und holt sie beim Einfügen von dort. Seiten lesen die Zwischenablage weiter nur, wenn du einfügst (keine Berechtigung `clipboard-read`). Patch auf `cog-dateiauswahl`, kommt mit K5 ins System. K5 würde dafür vor K4 gezogen.
-3. **Startgröße (Vorschlag: ja, im selben cog-Paket).** cog legt seine Ansicht gleich in der Größe des Feldes an. Behebt den Stillstand der Leiste und die schwarzen Bilder beim Öffnen. Der Daemon kennt das Feld schon beim Start (`_startgroesse`, im Versuch geprüft: 1256 × 724).
+3. **Startgröße: gebaut, wartet auf K5.** Patch 0003 im cog-Paket `+onehumanity3` (Branch `cog-dateiauswahl`), Daemon-Seite auf `fehler-anzeige` (siehe oben). Behebt den Kasten beim Laden und den Stillstand der Leiste beim Öffnen.
 4. **Standard-Öffner.** Vorschlag: Einstellungen → Dateien → „Öffnen mit“ je Typ (Bilder, Text, PDF): die Ansicht (Standard) oder eine installierte App, die im Manifest sagt, welche Typen sie öffnet. Die App bekommt dann nur auf deinen Klick eine Kopie der Datei in ihren Ordner. Offen: Brauchst du das jetzt, und dürfen Apps aus dem Store überhaupt Dateien bekommen? Bis dahin öffnet alles in der Ansicht.
 5. **Dateien zwischen Fenstern schieben.** Ziehen von einem Fenster ins andere kann WPE nicht: Jede Kachel ist ein eigener Prozess, und WPE kennt kein Ziehen über Prozessgrenzen. Wege:
    - Upload in Web-Seiten über die Dateien-Kachel: K4 (pausiert).
@@ -1298,6 +1303,8 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
    - Ziehen aus Dateien auf eine andere Kachel, die der Daemon auswertet (Ansicht öffnet, Notizen fügt ein). Geht ohne Patch, aber nur zu unseren eigenen Kacheln.
 6. **Ansicht als Web-Kachel** (`onedatei:` über den Verzeichnis-Handler wie bei Apps): stärker getrennt (Web-cgroup, keine Seite des Daemons), und Links in PDFs öffneten wie im Browser. Braucht eine zweite Ausnahme in der Regel „Kacheln nur http:/https:“. Vorschlag: so lassen, wie es ist.
 7. **Leisten-Entwurf** (Canvas vom 6.12.): wartet auf deine Rückmeldung; ich habe ihn nicht umgesetzt.
+8. **Leiste als Ebene (wlr-layer-shell), Vorschlag: ja, nach K5.** Flächen der Ebene hält Sway nicht in seinen Transaktionen fest: Die Leiste liefe auch weiter, während Sway auf ein Fenster wartet (Aufteilung wechseln, schließen, verschieben). Braucht einen cog-Patch (Fenster als Ebene statt als normales Fenster) und Umbau in `compositor_sway.py` (Platz der Leiste, Fokus per Tastatur). Die eigene Ebene des Systems (Python) nutzt das schon.
+9. **cog-Patch „Zeiger verlässt das Fenster“.** cog gibt das Verlassen nicht an WebKit weiter; deshalb bleibt Hover in Seiten stehen, bis der Zeiger zurückkommt, und endet in der Leiste erst nach einem Klick oder 4 s Ruhe. Mit dem Patch endet er sofort, wie im Browser. Klein, kommt mit K5.
 
 ## 4. Repo-Struktur (geplant)
 
