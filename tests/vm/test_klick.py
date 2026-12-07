@@ -2,7 +2,7 @@
 """Mausklicks kommen in Webseiten als click an (nicht als auxclick). Als root in der VM (Profil dev).
 
 Hintergrund: cog 0.18.4 (trixie) meldet jeden Linksklick als auxclick mit buttons=0; Knöpfe auf
-Webseiten und in der Leiste reagieren dann nicht. Behoben in cog 0.18.5 (gepinnt aus forky).
+Webseiten und in der Leiste reagieren dann nicht. Behoben in cog 0.18.5 (seit K5 unser Paket, PLAN.md 3k).
 """
 import os
 import re
