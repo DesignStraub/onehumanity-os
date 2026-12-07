@@ -1,0 +1,93 @@
+Description: Leiste: Zeiger und Tastatur, auch wenn die Geräte beim Start schon da sind (One Humanity OS)
+ Patch 0006 legt die Leiste in create_window() an und wartet dabei zweimal auf den Compositor (wl_display_roundtrip).
+ Den Sitz meldet cog aber erst danach an (init_input). name und capabilities des Sitzes kommen schon in diesen
+ Roundtrips; ohne Listener verwirft libwayland sie, und cog fragt nie nach Zeiger und Tastatur. Die Leiste bekommt
+ dann weder Klicks noch Tasten, bis sich an den Geräten etwas ändert (ein Gerät ab- und wieder angesteckt). In jeder
+ echten Sitzung sind die Geräte beim Start schon da; in den Tests ohne Geräte (headless) kamen sie erst später,
+ deshalb fiel es dort nicht auf.
+ Jetzt meldet cog_wl_platform_setup() den Sitz gleich nach init_wayland() an, zusammen mit dem xkb-Kontext, den
+ keyboard_on_keymap() braucht. init_input() tut das nur noch, wenn es nicht schon geschehen ist.
+ Plan und Befund: PLAN.md 3l (Befund „Leiste reagiert in der echten Sitzung nicht auf Klicks“, 7.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -2508,6 +2508,35 @@ static const struct wl_seat_listener sea
+ #endif /* WL_SEAT_NAME_SINCE_VERSION */
+ };
+ 
++/* One Humanity OS: Den Sitz anmelden, bevor create_window() die Leiste anlegt. oh_leiste_anlegen() wartet zweimal auf
++ * den Compositor (wl_display_roundtrip), dabei kommen schon name und capabilities des Sitzes. Ohne Listener verwirft
++ * libwayland sie: cog fragt nie nach Zeiger und Tastatur, und die Leiste bekommt weder Klicks noch Tasten, bis sich an
++ * den Geräten etwas ändert. In jeder echten Sitzung sind die Geräte beim Start schon da. Der xkb-Kontext entsteht hier
++ * mit, weil keyboard_on_keymap() ihn braucht, sobald die Tastatur da ist. */
++static bool oh_sitz_bereit = false;
++
++static void
++oh_sitz_anmelden(CogWlPlatform *self)
++{
++    if (oh_sitz_bereit || wl_data.seat == NULL)
++        return;
++    oh_sitz_bereit = true;
++
++    xkb_data.context = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
++    g_assert (xkb_data.context);
++    xkb_data.compose_table =
++        xkb_compose_table_new_from_locale (xkb_data.context,
++                                           setlocale (LC_CTYPE, NULL),
++                                           XKB_COMPOSE_COMPILE_NO_FLAGS);
++    if (xkb_data.compose_table != NULL) {
++        xkb_data.compose_state =
++            xkb_compose_state_new (xkb_data.compose_table,
++                                   XKB_COMPOSE_STATE_NO_FLAGS);
++    }
++
++    wl_seat_add_listener(wl_data.seat, &seat_listener, self);
++}
++
+ static void
+ registry_global_remove (void *data, struct wl_registry *registry, uint32_t name)
+ {
+@@ -3425,21 +3454,9 @@ static gboolean
+ init_input(CogWlPlatform *self, GError **error)
+ {
+     if (wl_data.seat != NULL) {
+-        wl_seat_add_listener(wl_data.seat, &seat_listener, self);
++        oh_sitz_anmelden(self); /* One Humanity OS: meist schon in cog_wl_platform_setup(), vor create_window() */
+         oh_zwa_init(); /* One Humanity OS: shared clipboard */
+ 
+-        xkb_data.context = xkb_context_new (XKB_CONTEXT_NO_FLAGS);
+-        g_assert (xkb_data.context);
+-        xkb_data.compose_table =
+-            xkb_compose_table_new_from_locale (xkb_data.context,
+-                                               setlocale (LC_CTYPE, NULL),
+-                                               XKB_COMPOSE_COMPILE_NO_FLAGS);
+-        if (xkb_data.compose_table != NULL) {
+-            xkb_data.compose_state =
+-                xkb_compose_state_new (xkb_data.compose_table,
+-                                       XKB_COMPOSE_STATE_NO_FLAGS);
+-        }
+-
+         if (wl_data.text_input_manager != NULL) {
+             struct zwp_text_input_v3 *text_input =
+                 zwp_text_input_manager_v3_get_text_input(wl_data.text_input_manager, wl_data.seat);
+@@ -3471,6 +3488,7 @@ clear_input(void)
+     g_clear_pointer(&xkb_data.compose_table, xkb_compose_table_unref);
+     g_clear_pointer(&xkb_data.keymap, xkb_keymap_unref);
+     g_clear_pointer(&xkb_data.context, xkb_context_unref);
++    oh_sitz_bereit = false;
+ }
+ 
+ static void
+@@ -3513,6 +3531,9 @@ cog_wl_platform_setup(CogPlatform *platf
+     if (!init_wayland (error))
+         return FALSE;
+ 
++    /* One Humanity OS: den Sitz vor den Roundtrips der Leiste anmelden, siehe oh_sitz_anmelden() */
++    oh_sitz_anmelden(COG_WL_PLATFORM(platform));
++
+     if (!init_egl (error)) {
+         clear_wayland ();
+         return FALSE;
