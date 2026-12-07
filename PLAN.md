@@ -1203,6 +1203,102 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Grenzen: Wechselt die Auflösung im laufenden Betrieb (QEMU-Vollbild), bleibt die Größe bis zum nächsten Start. QEMU meldet im EDID immer etwa 100 dpi; für den 4K-Test in der VM also 200 % wählen. „Jetzt neu starten“ startet das Gerät neu (`energie.neustart`), nicht nur die Sitzung.
 - **Ungetestet auf echter Hardware:** echte HiDPI-Bildschirme und EDIDs echter Monitore (die Tests nutzen nachgebaute EDIDs).
 
+### Fehler aus deinem Test am 6.12. abends – behoben (Branch `fehler-anzeige`, Patch 0002 auf `cog-dateiauswahl`)
+
+**Deine Meldung (6.12., 22 Uhr):** Webviews öffnen sich in der Mitte und fliegen auf ihr Feld. Neue Kacheln beenden sich nach zwei Sekunden selbst. Einmal stand nach einem Absturz etwas im Browser. Dazu Fragen zu Chromium, App-Store und Dateien. Ausgelöst hatte die Abstürze mein Neustart deiner Sitzung mit dem neuen Stand. Seitdem teste ich nur in einer eigenen VM (`build/vm-fehler`, ohne Fenster, mit niedriger Priorität) und fasse deine Anzeige-VM nicht an.
+
+**1. Kacheln flogen von der Mitte an ihr Feld – behoben.**
+- Ursache: Sway legt jedes neue Fenster schwebend in die Mitte (`for_window [all] floating enable`). Der Daemon verschob es erst danach. Dazwischen zeichnete Sway Bilder; bei 4K mit Software-Grafik sieht man das.
+- Jetzt legt die Regel neue Fenster sofort unsichtbar in den Scratchpad. Der Daemon zeigt sie mit einem einzigen Befehl an ihrem Platz (`scratchpad show, floating enable, resize …, move …`). Sway wendet eine Befehlsliste als eine Transaktion an.
+- Tests: 13 Unit-Tests (`tests/unit/test_compositor_sway.py`). Neuer VM-Test `tests/vm/test_neue_fenster.py`: Er liest beim Öffnen den Baum von Sway, so oft er kann. Auf main 2 Fehler (Kachel kurz bei −512, −448 in 2048 × 1536 sichtbar), mit der Änderung 6 von 6.
+
+**2. Neue Kacheln beendeten sich nach zwei Sekunden – behoben.**
+- Ursache: „Kachel beendet (Code -7)“ heißt SIGBUS. cog aus Debian legt seine Bildpuffer als Dateien in `/run` ab, im Profil der Kachel, weil es ohne `memfd_create` gebaut ist. Debian begrenzt `/run` auf 10 % des RAM (391 MB in der VM).
+- Bei 4K und 125 % zeichnet cog doppelt so groß, und Sway verkleinert: 6144 × 3456 Pixel, drei Puffer, rund 250 MB je Kachel im Vollbild. Beim Öffnen der 4. Kachel war `/run` voll, und cog starb beim Schreiben in den Puffer.
+- Abhilfe 1 (`fehler-anzeige`): `/run` bekommt 50 % des RAM (Zeile in `/etc/fstab`, sofort per remount). Der Selbsttest verlangt mindestens 40 %.
+- Abhilfe 2 (`cog-dateiauswahl`, Patch 0002): Unser cog legt die Puffer per `memfd` im RAM an, nicht mehr in `/run`. Kommt mit K5 ins System.
+- Geprüft in der 4K-VM mit 125 %: Debians cog und 10 %: zwei Kacheln mit SIGBUS beim Öffnen der 4. Debians cog und 50 %: kein SIGBUS bei 6 Kacheln. Unser cog und 10 %: `/run` bei 9 bis 14 MB, kein SIGBUS. Nach einem Neustart der VM: `/run` 1957 MB, Selbsttest 17 von 17.
+
+**3. Bei Speichermangel beendete der Kernel Sway – behoben.**
+- Mit 4 GB ging der RAM bei 4K und 125 % nach sechs bis acht Web-Kacheln aus. Dann wählte der OOM-Killer Sway (574 MB eingeblendete Puffer), und die ganze Sitzung startete neu.
+- Jetzt bekommen Web-Kacheln `oom_score_adj` 500 (`cgexec.py`), alles andere bleibt bei 0. Geprüft mit 6 Web-Kacheln und Einstellungen: zwei Web-Kacheln beendet (Code -9), Sway und Daemon liefen weiter. `test_s2` prüft die Werte.
+- Eine so beendete Kachel verschwindet ohne Meldung, wie jede abgestürzte Web-Kachel.
+
+**4. Nebenbefund: Wechsel zwischen Test-Dienst und Sitzung – behoben.** Beide nutzen `RuntimeDirectory=onehumanity-os`. systemd löschte den Ordner, als der eine endete, während der andere schon startete („sway.conf: No such file or directory“, Neustart nach 2 s). Die Sitzung startet jetzt erst nach dem Ende des Test-Dienstes (`After=`). Geprüft: je dreimal hin und her, kein Fehlstart. Betrifft nur Tests.
+
+**5. Die Absturzseite im Browser:** Wahrscheinlich dieselbe Ursache: Ein Prozess der Kachel starb, und WebKit zeigte seine Fehlerseite. Nicht nachgestellt.
+
+**6. Nebenbefund aus dem Regressionslauf: Der Hinweis „Was ist neu?“ nahm der Kachel das Tippen weg – behoben.**
+- Ursache: Seit Punkt 1 erscheint jedes Fenster erst im Scratchpad, auch der Hinweis. Sways `scratchpad show` gibt dem gezeigten Fenster immer den Fokus (`root_scratchpad_show` in Sway 1.10.1); die Regel `no_focus` gilt nur beim Erscheinen.
+- Jetzt zeigt der Sway-Adapter Fenster ohne Fokus mit `move container to workspace current`: Sie liegen genauso oben, und Sway gibt den Fokus im selben Befehl an das vorher fokussierte Fenster zurück, ohne dieses anzuheben (anheben tut nur der Befehl `focus`). Die zwei Fokus-Ereignisse dazwischen sieht der Daemon nicht. Nachgelesen im Quelltext von Sway 1.10.1, geprüft in der VM.
+- Tests: 11 Unit-Tests (`test_compositor_sway.py`). `test_hinweis` prüft zusätzlich, dass der Hinweis über der Kachel liegt.
+
+**Regressionstests:** 44 VM-Tests in der eigenen VM, ohne die vier reinen Netz-Tests (u2, a4, Werbeblocker, Sprung) und m1. 42 grün. `e1` scheiterte an einem Fehler im Test selbst: Er suchte das Fenster einer Kachel mit einem regulären Ausdruck aus ihrer Adresse, und `?` und `.` darin passten nicht. `hinweis` scheiterte an Punkt 6. Beides behoben, danach grün.
+
+**Offen, deine Entscheidung**
+- **Größe „Automatisch“ auf 4K:** Auf deinem Bildschirm ergibt sie 125 %. cog kann keine Zwischenstufen; es zeichnet doppelt so groß, und Sway verkleinert. Bei 125 % sind das 2,56-mal so viele Pixel wie bei 100 % oder 200 %, also 2,56-mal so viel Puffer-Speicher (bei 150 %: 1,78-mal). Vorschlag: Automatisch wählt nur 100 % oder 200 %; 125 und 150 % gibt es nur von Hand.
+- **Anzeige-VM mit 8 GB statt 4 GB:** Mehr Kacheln bei 4K, bevor der Kernel welche beendet. Dafür muss die VM neu starten.
+- **Korrekturen in deine Anzeige-VM:** erst nach deinem OK (Merge nach main, Sitzung startet dabei neu).
+
+## 3l. Wünsche vom 6.12. nachts – solide Basis, Leiste, Fenster, Dateien (Branch `fehler-anzeige`)
+
+**Dein Auftrag (6.12., 22:50):** Erst die Basis: Alles soll flüssig laufen, ohne Ruckler und ohne komische Animationen. Die Leiste soll Sinn ergeben. Weitere Fenster in die bestehende Ansicht holen und verändern, am besten per Tastenkürzel. Dateien öffnen und zwischen Fenstern schieben; ein Standard-Öffner in den Einstellungen. Was ohne dich ging, habe ich entschieden und gebaut. Was eine Regel berührt oder viel umbaut, steht unten als Vorschlag.
+
+### Erledigt (Unit-Tests grün, VM-Tests in der eigenen VM `build/vm-fehler`)
+
+**Ruckler beim Öffnen einer Kachel**
+- Befund aus Bildfolgen (grim, rund 20 Bilder/s, ganzer Bildschirm): Öffnete sich eine Kachel auf einem neuen Desktop, war der Bildschirm 0,3 bis 0,45 s schwarz. Der Daemon versteckte die alten Fenster sofort, das neue Fenster kam erst später.
+- Jetzt bleibt der alte Desktop sichtbar, bis das Fenster der neuen Kachel da ist (höchstens 1,5 s). Dazu zeigt der Daemon erst die neuen Fenster und versteckt danach die alten: Sway führt die Befehle der Reihe nach aus und wartet beim Zeigen in neuer Größe auf das neu gezeichnete Fenster.
+- Ein freies Feld, in dem eine Kachel lädt, behält seinen feinen Rand (ohne Plus), bis das Fenster erscheint. Vorher war dort ein schwarzes Loch.
+
+**Leiste**
+- Stern: zeigt, ob die Seite schon ein Favorit ist; ein zweiter Klick entfernt ihn (`favorit.umschalten`).
+- Adressfeld mit fester Breite: Die Knöpfe rücken beim Wechsel der aktiven Kachel nicht mehr zur Seite. Zu lange Domains werden vorne gekürzt; das Ende bleibt sichtbar.
+- Hover bleibt nicht mehr stehen, wenn die Maus die Leiste verlässt (cog meldet das Verlassen nicht).
+- Animation wie bei einem Dock: erst blendet aus, was wegfällt, dann gleiten die übrigen, dann blendet das Neue in die offene Lücke. Ein Feld, das breiter wird, zieht dabei auf und liegt nicht mehr unter dem Nachbarn.
+- Neuer Knopf „+“: ein weiteres Fenster in dieser Ansicht.
+- Die fünf Standard-Aufteilungen (Voll, Hälften, Drittel, Spalten, Viertel) stehen immer da. Vorher hingen sie von der Zahl der Kacheln ab, und die Leiste änderte bei jedem Öffnen und Schließen ihre Breite. Freie Felder zeigen ein Plus für ein weiteres Fenster.
+
+**Fenster per Tastatur**
+- Super+N: neues Fenster in dieser Ansicht (ins freie Feld; ist keins frei, wächst die Aufteilung: Voll → Hälften → Spalten → Viertel, danach ein weiterer Desktop). Shift+Enter in der Suche ebenso.
+- Super+F: aktives Fenster allein, noch einmal: vorige Aufteilung. Alt+Tab: Fokus reihum. Super+E: Dateien. Super+I: Einstellungen. Super+Strg+1 bis 5: die Standard-Aufteilungen (wie bisher).
+
+**Dateien öffnen: die Ansicht (7.12.)**
+- Bilder, Text und PDF öffnen sich in einer eigenen Kachel daneben, der „Ansicht“. Ist kein Feld frei, wächst die Aufteilung wie bei Super+N. Ist dieselbe Datei schon offen, kommt sie nur nach vorn.
+- In Dateien: Knopf „Öffnen“, Enter oder Doppelklick. Eine schmale Dateien-Kachel zeigt danach wieder die Liste.
+- In der Suche: Enter auf einem Bild, Text oder PDF öffnet die Ansicht gleich, nach der Regel vom 6.12. im Feld der aktiven Kachel (Shift+Enter: daneben). Andere Dateien zeigt weiter Dateien.
+- Bild: eingepasst, ein Klick zeigt die Originalgröße. Text bis 1 MB in Schrift fester Breite. PDF bis 32 MB im eingebauten Betrachter von WebKit (Seiten, Zoom, Suche).
+- Die Leiste zeigt „Datei · Name“. Die Ansicht kommt nicht in den Arbeitsraum und nicht in `zuletzt.json`; nach einem Neustart ist sie weg.
+- Sicherheit: System-Kachel mit eigener Rolle `ansicht`. Sie liest nur die eine Datei ihrer zufälligen Kennung und darf keine Befehle. Ein Inhaltsfilter von WebKit lässt nur den Daemon zu: Ein Link in einer PDF führt nicht hinaus. Wie jede Kachel ohne Rechte (`--set-permissions=none`). Grenzen: `docs/security.md`, offener Punkt 30.
+- Tests: 26 Unit-Tests (`tests/unit/test_ansicht.py`), VM-Test `tests/vm/test_ansicht.py` 38 von 38, auch mit Gegenprobe für den Link (eine Web-Kachel folgt ihm, die Ansicht nicht). Screenshots `artifacts/ansicht-*.png`.
+- Grenze: Ein Klick auf einen Link in einer PDF zeigt die englische Fehlerseite von cog („blocked by a content blocker“). Schließen und neu öffnen hilft.
+
+**Weitere Korrekturen:** Der Hinweis „Was ist neu?“ nimmt der Kachel nicht mehr die Tastatur. Kein Fokusrahmen über der offenen Suche. `make test` prüft auch die Syntax der Shell-Skripte.
+
+### Befunde, noch offen
+- **Die Leiste steht beim Öffnen einer Kachel etwa 150 ms still.** Sway wendet Befehle als Transaktion an. Ändert eine die Größe eines Fensters, wartet Sway bis zu 200 ms auf dessen neues Bild. So lange zeigt es von allen schwebenden Fenstern des Desktops das alte Bild, auch von der Leiste. Mehr CPU-Anteil für Leiste und Sway (`cpu.weight`) half nicht. Abhilfe: cog beginnt gleich in der Größe seines Feldes, dann muss Sway nicht warten.
+- **Startgröße von cog:** cog liest `COG_PLATFORM_WL_VIEW_WIDTH` und `…_HEIGHT` erst beim ersten Configure von Sway; WebKit beginnt vorher mit 1024 × 768. Im Versuch mit den Variablen kam das neue Fenster ohne schwarzes Bild, dafür zeigten beide Kacheln kurz einen ungemalten Streifen. Den Versuch habe ich zurückgenommen.
+- **Ein bis zwei schwarze Bilder,** wenn eine Kachel in ein freies Feld des sichtbaren Desktops kommt. Dieselbe Ursache, dieselbe Abhilfe.
+- **Zwischenablage nur innerhalb einer Kachel.** Geprüft: In Kachel A kopiert, in A eingefügt geht; in B kommt nichts an. Jede Kachel ist ein eigenes cog, und WPE hält die Zwischenablage im Prozess. Für Fenster, die miteinander arbeiten, ist das die größte Lücke.
+- **PDF in WPE:** Den Betrachter gibt es nur, wenn die PDF die ganze Seite ist; in einem iframe oder embed bleibt sie leer. Deshalb lädt die Ansicht die PDF als ganze Seite (blob).
+
+### Ungetestet
+- Alt+Tab auf dem Mac (QEMU fängt die Tastenkombination womöglich ab; in der VM per wtype geprüft).
+- Der Klick auf „+“ selbst (in der VM per Befehl geprüft, nicht per Mausklick).
+- Die Ansicht in 4K und mit großen Dateien (erlaubt: Bilder bis 16 MB, PDF bis 32 MB; geprüft mit kleinen Dateien).
+
+### Vorschläge, deine Entscheidung
+1. **Merge nach main und in deine Anzeige-VM.** Branch `fehler-anzeige`, alle Tests grün. Deine Sitzung startet dabei einmal neu.
+2. **Gemeinsame Zwischenablage (Vorschlag: ja, als cog-Patch).** cog legt beim Kopieren in die Zwischenablage von Sway, was die Seite kopiert hat, und holt sie beim Einfügen von dort. Seiten lesen die Zwischenablage weiter nur, wenn du einfügst (keine Berechtigung `clipboard-read`). Patch auf `cog-dateiauswahl`, kommt mit K5 ins System. K5 würde dafür vor K4 gezogen.
+3. **Startgröße (Vorschlag: ja, im selben cog-Paket).** cog legt seine Ansicht gleich in der Größe des Feldes an. Behebt den Stillstand der Leiste und die schwarzen Bilder beim Öffnen. Der Daemon kennt das Feld schon beim Start (`_startgroesse`, im Versuch geprüft: 1256 × 724).
+4. **Standard-Öffner.** Vorschlag: Einstellungen → Dateien → „Öffnen mit“ je Typ (Bilder, Text, PDF): die Ansicht (Standard) oder eine installierte App, die im Manifest sagt, welche Typen sie öffnet. Die App bekommt dann nur auf deinen Klick eine Kopie der Datei in ihren Ordner. Offen: Brauchst du das jetzt, und dürfen Apps aus dem Store überhaupt Dateien bekommen? Bis dahin öffnet alles in der Ansicht.
+5. **Dateien zwischen Fenstern schieben.** Ziehen von einem Fenster ins andere kann WPE nicht: Jede Kachel ist ein eigener Prozess, und WPE kennt kein Ziehen über Prozessgrenzen. Wege:
+   - Upload in Web-Seiten über die Dateien-Kachel: K4 (pausiert).
+   - Ziehen innerhalb von Dateien auf einen Ordner (heute: Auswahl „Verschieben …“). Geht ohne Patch.
+   - Ziehen aus Dateien auf eine andere Kachel, die der Daemon auswertet (Ansicht öffnet, Notizen fügt ein). Geht ohne Patch, aber nur zu unseren eigenen Kacheln.
+6. **Ansicht als Web-Kachel** (`onedatei:` über den Verzeichnis-Handler wie bei Apps): stärker getrennt (Web-cgroup, keine Seite des Daemons), und Links in PDFs öffneten wie im Browser. Braucht eine zweite Ausnahme in der Regel „Kacheln nur http:/https:“. Vorschlag: so lassen, wie es ist.
+7. **Leisten-Entwurf** (Canvas vom 6.12.): wartet auf deine Rückmeldung; ich habe ihn nicht umgesetzt.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
