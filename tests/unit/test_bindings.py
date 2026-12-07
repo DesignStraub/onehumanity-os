@@ -5,6 +5,7 @@ import unittest
 
 from onehumanity_os import commands
 from onehumanity_os.__main__ import bindings
+from onehumanity_os.server import Api
 from tests.unit.test_core import Base
 
 
@@ -52,43 +53,75 @@ class BindingsTest(Base):
 
 
 class Ausfuehren(Base):
-    """Kürzel führt der Daemon selbst aus, der Reihe nach in einem eigenen Thread (statt onectl je Tastendruck)."""
+    """Kürzel führt der Daemon selbst aus, der Reihe nach in einem eigenen Thread (statt onectl je Tastendruck), mit
+    denselben Prüfungen wie über den Unix-Socket (Api.handle, Rolle admin)."""
+
+    def kuerzel(self, pfade=None):
+        reg = commands.build(self.core, None, None)
+        api = Api(self.core, None, reg)
+
+        def handle(*a):
+            if pfade is not None:
+                pfade.append(a[1])
+            return api.handle(*a)
+        return commands.Tastenkuerzel(reg, handle)
+
+    def layout(self):
+        return self.core.snapshot()["outputs"][0]["layout"]
 
     def test_befehl_laeuft(self):
-        reg = commands.build(self.core, None, None)
-        k = commands.Tastenkuerzel(reg)
-        self.assertEqual(k.ausfuehren(["befehl", "layout.setzen", "quarters"])["befehl"], "layout.setzen")
-        self.assertEqual(self.core.snapshot()["outputs"][0]["layout"], "quarters")
+        st, r = self.kuerzel().ausfuehren(["befehl", "layout.setzen", "quarters"])
+        self.assertEqual((st, r["befehl"]), (200, "layout.setzen"))
+        self.assertEqual(self.layout(), "quarters")
+
+    def test_gesperrt_aendert_nichts(self):
+        """Wie CLI und Leiste: Gesperrt bekommt ein Kürzel 423 (vorher über onectl und den Socket genauso)."""
+        k, vorher = self.kuerzel(), self.layout()
+        self.core.gesperrt = True
+        with self.assertLogs("onehumanity_os.commands", "INFO") as cm:
+            st, r = k.ausfuehren(["befehl", "layout.setzen", "quarters"])
+        self.assertEqual((st, r["error"]["code"]), (423, "locked"))
+        self.assertEqual(self.layout(), vorher)
+        self.assertIn("423 locked", cm.output[0])
+
+    def test_einrichtung_aendert_nichts(self):
+        k, vorher = self.kuerzel(), self.layout()
+        self.core.einrichtung = True
+        with self.assertLogs("onehumanity_os.commands", "INFO"):
+            st, r = k.ausfuehren(["befehl", "layout.setzen", "quarters"])
+        self.assertEqual((st, r["error"]["code"]), (423, "setup_running"))
+        self.assertEqual(self.layout(), vorher)
 
     def test_fehler_nur_ins_journal(self):
-        k = commands.Tastenkuerzel(commands.build(self.core, None, None))
+        pfade = []
+        k = self.kuerzel(pfade)
         with self.assertLogs("onehumanity_os.commands", "INFO") as cm:
-            for args in (["befehl", "gibt.esnicht"], ["befehl", "layout.setzen", "gibtesnicht"], ["befehl"], []):
-                self.assertIsNone(k.ausfuehren(args))
-        self.assertEqual(len(cm.output), 4)
+            for args in (["befehl", "gibt.esnicht"], ["befehl", "layout.setzen", "gibtesnicht"],
+                         ["befehl", "layout.setzen/../x"], ["befehl"], []):
+                r = k.ausfuehren(args)
+                self.assertTrue(r is None or r[0] == 400, r)
+        self.assertEqual(len(cm.output), 5)
+        self.assertEqual(pfade, ["/api/befehle/layout.setzen"])     # nur Namen aus der Registry erreichen handle
 
     def test_reihenfolge_und_grenze(self):
         class Reg:
-            def __init__(self):
-                self.aufrufe = []
-
             def parameter(self, name):
                 return []
+        aufrufe = []
 
-            def call(self, name, args):
-                self.aufrufe.append(name)
-                return {"befehl": name}
-        reg = Reg()
-        k = commands.Tastenkuerzel(reg)
+        def handle(method, path, query, body):
+            aufrufe.append(path[len("/api/befehle/"):])
+            return 200, {"befehl": aufrufe[-1]}
+        k = commands.Tastenkuerzel(Reg(), handle)
         namen = ["a.b%d" % i for i in range(commands.Tastenkuerzel.MAX_WARTEND)]
         for n in namen:
             k.melden(["befehl", n])
         with self.assertLogs("onehumanity_os.commands", "WARNING"):
             k.melden(["befehl", "zu.viel"])           # mehr warten nicht: fällt weg
         k.starten()
-        self.assertTrue(wait(lambda: len(reg.aufrufe) == len(namen), 5), reg.aufrufe)
+        self.assertTrue(wait(lambda: len(aufrufe) == len(namen), 5), aufrufe)
         time.sleep(0.05)
-        self.assertEqual(reg.aufrufe, namen)          # der Reihe nach
+        self.assertEqual(aufrufe, namen)              # der Reihe nach
 
 
 if __name__ == "__main__":

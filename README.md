@@ -32,7 +32,7 @@ tty1 ─ systemd (onehumanity-os-session.service, Benutzer one, ohne Display-Man
              ├─ Kachel-Webviews (cog/WPE, je eigener Prozess + Profil,  │
              │   in cgroup "web": kein Loopback, kein privates Netz)   │
              └─ System-API ◄────────────────────────────────────────────┘
-                 └─ Unix-Socket 0600 ◄── onectl, Tastenkürzel, Tests
+                 └─ Unix-Socket 0600 ◄── onectl, Tests
 ```
 
 | Verzeichnis | Inhalt |

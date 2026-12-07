@@ -179,13 +179,16 @@ def werte_zuordnen(reg, name, werte):
 
 class Tastenkuerzel:
     """Führt Tastenkürzel aus, die Sway direkt meldet (compositor.EventHandler.on_shortcut): der Reihe nach, in einem
-    eigenen Thread, damit der Ereignis-Thread des Compositors nie auf einen Befehl wartet. Fehler landen im Journal
-    (wie vorher die Ausgabe von onectl im Log von Sway)."""
+    eigenen Thread, damit der Ereignis-Thread des Compositors nie auf einen Befehl wartet. Jeder Befehl geht durch
+    handle (server.Api.handle, Rolle admin) wie vorher über onectl und den Unix-Socket: dieselben Prüfungen, auch
+    gesperrt (nur Sperren und Entsperren) und während der Einrichtung (423). Fehler landen im Journal (wie vorher die
+    Ausgabe von onectl im Log von Sway)."""
 
     MAX_WARTEND = 32               # mehr gedrückte Kürzel, als warten dürfen: die weiteren fallen weg
 
-    def __init__(self, reg):
+    def __init__(self, reg, handle):
         self.reg = reg
+        self.handle = handle
         self._q = queue.Queue(self.MAX_WARTEND)
         self._thread = None
 
@@ -204,17 +207,24 @@ class Tastenkuerzel:
             self.ausfuehren(self._q.get())
 
     def ausfuehren(self, args):
+        """Gibt (Status, Antwort) von handle zurück, None, wenn der Befehl dort nicht ankam."""
         if len(args) < 2 or args[0] != "befehl":
             log.warning("Tastenkürzel ohne Befehl: %r", args[:3])
             return None
         name = args[1]
         try:
-            return self.reg.call(name, werte_zuordnen(self.reg, name, args[2:]))
+            werte = werte_zuordnen(self.reg, name, args[2:])     # nur Befehle der Registry (Namen ohne "/")
+            status, antwort = self.handle("POST", "/api/befehle/" + name, {}, werte)
         except ApiError as e:
             log.info("Tastenkürzel %s: %s (%s)", name, e.message, e.code)
+            return None
         except Exception:
             log.exception("Tastenkürzel %s", name)
-        return None
+            return None
+        if status != 200:
+            fehler = (antwort.get("error") or {}) if isinstance(antwort, dict) else {}
+            log.info("Tastenkürzel %s: %s (%s %s)", name, fehler.get("message"), status, fehler.get("code"))
+        return status, antwort
 
 
 # ---------------------------------------------------------------------------

@@ -599,11 +599,12 @@ def main():
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
                               sprung=sprung, appupdates=appupdates)
-    kuerzel = commands.Tastenkuerzel(registry)
-    kuerzel.starten()
-    core.tastenkuerzel = kuerzel.melden
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
+    # Tastenkürzel: wie über den Unix-Socket (Rolle admin), also auch gesperrt und während der Einrichtung 423
+    kuerzel = commands.Tastenkuerzel(registry, api.handle)
+    kuerzel.starten()
+    core.tastenkuerzel = kuerzel.melden
     tcp = TcpServer(port, {"shell": token, "suche": suche_token, "vorlage": vorlage_token, "dateien": dateien_token,
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,

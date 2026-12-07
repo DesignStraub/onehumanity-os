@@ -49,6 +49,12 @@ def fehlercode(r):
     return ((r or {}).get("error") or {}).get("code")
 
 
+def abgelehnt_im_journal(start, befehl, code):
+    """Der Daemon hat ein Tastenkürzel abgelehnt (commands.Tastenkuerzel schreibt es ins Journal)."""
+    _rc, out, _e = sh(["journalctl", "-u", SERVICE, "--since", "@%d" % int(start), "-o", "cat", "-a", "--no-pager"])
+    return any(befehl + ":" in z and "(%s)" % code in z for z in out.splitlines())
+
+
 def sperre_token():
     pid = sperre_pid()
     if pid is None:
@@ -194,6 +200,15 @@ def ablauf(sprache_vorher):
     check("die Leiste darf sperren (Menüpunkt Sperren)", st == 200 and wait_until(gesperrt, 5), (st, r))
     check("nur die Sperr-Seite ist sichtbar", wait_until(nur_sperre_sichtbar, 10), sichtbar())
     time.sleep(1.2)
+    # Tastenkürzel gehen gesperrt durch dieselbe Prüfung wie CLI und Leiste: 423, nichts ändert sich
+    start, n = time.time() - 1, len(tiles())
+    key("-M", "logo", "-k", "q", "-m", "logo")                 # Kachel schließen
+    key("-M", "logo", "-k", "Tab", "-m", "logo")               # nächster Desktop
+    check("gesperrt: Super+Q und Super+Tab kommen beim Daemon an und bekommen 423",
+          wait_until(lambda: abgelehnt_im_journal(start, "kachel.schliessen", "423 locked")
+                     and abgelehnt_im_journal(start, "seite.weiter", "423 locked"), 5))
+    check("gesperrt: keine Kachel geschlossen, nur die Sperr-Seite sichtbar",
+          gesperrt() and len(tiles()) == n and nur_sperre_sichtbar(), (len(tiles()), sichtbar()))
     key("falsch999", "-k", "Return")
     time.sleep(1.5)
     screenshot("s5-2-falsches-passwort")

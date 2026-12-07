@@ -248,7 +248,7 @@ class Api:
                     if fn == self.post_bereit:
                         return fn(role)
                     # Gesperrt: nichts ändern außer Entsperren/Sperren – gilt für jede Rolle und den Socket
-                    # (Tastenkürzel laufen über onectl und damit hier durch).
+                    # (Tastenkürzel laufen über commands.Tastenkuerzel ebenfalls hier durch).
                     if method != "GET" and getattr(self.core, "gesperrt", False) and not (
                             fn == self.run_command and mt.group("cmd") in OHNE_ENTSPERREN):
                         return 423, {"error": {"code": "locked", "message": "Das Gerät ist gesperrt"}}

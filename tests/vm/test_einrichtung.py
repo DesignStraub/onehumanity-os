@@ -51,6 +51,12 @@ def befehl(*args):
     return ctl("befehl", *args)
 
 
+def abgelehnt_im_journal(start, befehl, code):
+    """Der Daemon hat ein Tastenkürzel abgelehnt (commands.Tastenkuerzel schreibt es ins Journal)."""
+    _rc, out, _e = sh(["journalctl", "-u", SERVICE, "--since", "@%d" % int(start), "-o", "cat", "-a", "--no-pager"])
+    return any(befehl + ":" in z and "(%s)" % code in z for z in out.splitlines())
+
+
 def fehlercode(r):
     return ((r or {}).get("error") or {}).get("code")
 
@@ -204,7 +210,13 @@ def ablauf(alt):
 
     # 2. Rechte während der Einrichtung
     rc, r = befehl("kachel.oeffnen", "url=" + TEST + "/B.html")
-    check("CLI (Tastenkürzel): 423 setup_running", rc != 0 and fehlercode(r) == "setup_running", r)
+    check("CLI: 423 setup_running", rc != 0 and fehlercode(r) == "setup_running", r)
+    start = time.time() - 1
+    vorher = [o["layout"] for o in ctl("state")[1]["outputs"]]
+    key("-M", "logo", "-M", "ctrl", "3", "-m", "ctrl", "-m", "logo")       # Layout Drittel
+    check("Tastenkürzel (Super+Strg+3): kommt beim Daemon an und bekommt 423 setup_running",
+          wait_until(lambda: abgelehnt_im_journal(start, "layout.setzen", "423 setup_running"), 5))
+    check("Tastenkürzel: Layout bleibt", [o["layout"] for o in ctl("state")[1]["outputs"]] == vorher, vorher)
     st, r = api("POST", "/api/befehle/layout.setzen", shell, {"layout": "full"})
     check("Leiste: 423 setup_running", st == 423 and fehlercode(r) == "setup_running", (st, r))
     st, r = api("POST", "/api/befehle/kachel.oeffnen", tok, {"url": TEST + "/B.html"})
