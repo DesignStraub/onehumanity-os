@@ -49,11 +49,12 @@ def neue(vorher, schluessel):
 
 
 def warnfarbe_im_dock():
-    """Das Dock zeigt die Adresse der aktiven Kachel; http erscheint in Warnfarbe (#b25000)."""
+    """Das Dock zeigt die Adresse der aktiven Kachel; http erscheint in Warnfarbe (#b25000). Seit dem Umbau der Leiste
+    (6.12. nachts) steht die Adresse links im Suchfeld, nicht mehr in der Mitte: ganze Breite der Leiste."""
     w, h, raw = _pixels()
     n = 0
     for y in range(h - 44, h - 12):
-        for x in range(w // 2 - 300, w // 2 + 100):
+        for x in range(w):
             i = (y * w + x) * 3
             r, g, b = raw[i], raw[i + 1], raw[i + 2]
             n += r > 150 and 60 < g < 130 and b < 70
