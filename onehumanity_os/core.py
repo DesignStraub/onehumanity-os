@@ -41,6 +41,9 @@ SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Ei
 # Ansicht (7.12., ansicht.py): eine geöffnete Datei in einer System-Kachel. Nicht in SYSTEM_ARTEN: Es gibt sie nur mit
 # einer Datei (datei_ansicht), nicht leer aus der Suche, dem App-Raster oder einem Arbeitsraum.
 ANSICHT = "ansicht"
+# Links aus einer Ansicht (_on_ansicht_url): höchstens so viele je Minute und Ansicht. Schutz gegen eine Datei, die
+# selbst immer wieder hinaus will (Neustart, Laden, Ziel, …); danach bleibt die Fehlerseite von cog stehen.
+ANSICHT_LINKS_JE_MINUTE = 4
 DIRECTIONS = ("next", "prev", "other-output")
 SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
 # Hinweis „Was ist neu?“ (Updater U6b, hinweis.py): Fenster (Karte mit 6 px durchsichtigem Rand) unten mittig über
@@ -89,8 +92,9 @@ class Tile:
         self.art = "web"            # "web", "app" (installierte App), "ansicht" oder eine System-Kachel (SYSTEM_ARTEN)
         self.app = None             # Kennung der installierten App (art "app"), sonst None
         self.ansicht = None         # art "ansicht": {"id", "ordner", "name", "typ"} der gezeigten Datei
-        self.neustart = False       # App-Kachel: nach dem Ende des Prozesses sofort neu starten (andere Version)
-        self.nr = 0                 # App-Kachel: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
+        self.neustart = False       # nach dem Ende des Prozesses sofort neu starten (App: andere Version; Ansicht: Link)
+        self.nr = 0                 # App-Kachel, Ansicht: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
+        self.links = []             # Ansicht: Zeitpunkte (monotonic) der Links, die sie geöffnet hat
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
         self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
 
@@ -675,9 +679,13 @@ class Core(EventHandler):
             return
         if t.art == ANSICHT:
             # Ansicht (7.12.): Seite vom Daemon (Rolle "ansicht"), die Kennung der Datei im Fragment; nicht in der
-            # Web-cgroup. Der Inhaltsfilter lässt nur den Daemon zu: Ein Link in einer PDF führt nie hinaus.
-            t.proc = self.make_process("sys-ansicht-%s" % t.id, self._system_url(ANSICHT)(t.ansicht["id"]), self.bg,
-                                       self._on_process_exit, inhaltsfilter=ansicht_filter(self.api_port))
+            # Web-cgroup. Der Inhaltsfilter lässt nur den Daemon zu: Ein Link in einer PDF führt nie hinaus, sein
+            # Ziel öffnet _on_ansicht_url in einer Web-Kachel daneben (die Ansicht startet dafür neu).
+            t.nr += 1                                # neuer Prozess = neues Profil (das alte löscht sein _reap)
+            key = "sys-ansicht-%s" % t.id if t.nr == 1 else "sys-ansicht-%s-%d" % (t.id, t.nr)
+            t.proc = self.make_process(key, self._system_url(ANSICHT)(t.ansicht["id"]), self.bg,
+                                       self._on_process_exit, self._on_ansicht_url,
+                                       inhaltsfilter=ansicht_filter(self.api_port))
             self._proc_starten(t)
             log.info("Ansicht %s gestartet (PID %s)", t.id, t.proc.pid)
             return
@@ -929,14 +937,43 @@ class Core(EventHandler):
                 t.current_url = url
                 self._bump()
 
+    def _on_ansicht_url(self, proc, url):
+        """Navigation in einer Ansicht (7.12.). Ein Link in einer PDF führt nie hinaus (Inhaltsfilter); cog zeigte
+        statt der Datei eine Fehlerseite. Statt dessen öffnet der Kern das Ziel, geprüft wie jede Adresse (nur
+        http/https, nie der Port des Daemons), in einer Web-Kachel daneben (open_tile mit daneben) und startet die
+        Ansicht neu: Sie zeigt wieder ihre Datei. Eigene Adressen (Daemon, blob: der PDF, Betrachter von WebKit)
+        lehnt check_url ab; sie bleiben, wie sie sind."""
+        try:
+            ziel = check_url(url, blocked_ports=(self.api_port,))
+        except UrlError:
+            return
+        with self.lock:
+            t = next((t for t in self.tiles.values() if t.proc is proc), None)
+            if t is None or t.art != ANSICHT or t.neustart or self.shutting_down:
+                return                               # cog meldet dieselbe Adresse mehrmals (Laden, Fehlerseite)
+            jetzt = time.monotonic()
+            t.links = [z for z in t.links if jetzt - z < 60.0]
+            if len(t.links) >= ANSICHT_LINKS_JE_MINUTE:
+                log.warning("Ansicht %s: mehr als %d Links in einer Minute – dieser bleibt zu", t.id,
+                            ANSICHT_LINKS_JE_MINUTE)
+                return
+            t.links.append(jetzt)
+            t.neustart = True
+            proc.stop()
+            try:
+                self.open_tile(ziel, t.output, daneben=True)
+            except ApiError as e:
+                log.warning("Link aus der Ansicht %s nicht geöffnet: %s", t.id, e.message)
+
     def _on_process_exit(self, proc):
         with self.lock:
             if self.shutting_down:
                 return
             for t in list(self.tiles.values()):
                 if t.proc is proc:
-                    if t.neustart and t.art == "app":
-                        # Zurücksetzen/Update: erst jetzt (alter Prozess beendet, Datenordner frei) neu starten
+                    if t.neustart and t.art in ("app", ANSICHT):
+                        # App nach Zurücksetzen/Update: erst jetzt (alter Prozess beendet, Datenordner frei) neu
+                        # starten. Ansicht nach einem Link (_on_ansicht_url): wieder mit ihrer Datei.
                         t.neustart = False
                         t.win = None
                         t.applied = None
@@ -1543,7 +1580,7 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None):
+                  ansicht=None, daneben=False):
         with self.lock:
             info = None
             if art == ANSICHT:
@@ -1578,7 +1615,11 @@ class Core(EventHandler):
             # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
             # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt; sie geht.
             weg = None
-            if slot is None:
+            if slot is None and daneben:
+                # Link aus einer Ansicht (_on_ansicht_url): daneben, unabhängig von der Suche; ist kein Feld frei,
+                # wächst die Aufteilung (wie Super+N)
+                self._wachsen(name)
+            elif slot is None:
                 slot, weg = self._feld_aus_suche(name)
                 if art == ANSICHT and not self._suche_offen():
                     # Datei aus Dateien geöffnet: daneben, ist kein Feld frei, wächst die Aufteilung (wie Super+N)

@@ -2,10 +2,12 @@
 import json
 import os
 import re
+import time
 import unittest
 from unittest import mock
 
 from onehumanity_os import ansicht, schema, suche
+from onehumanity_os import core as C
 from onehumanity_os.core import SYSTEM_ARTEN, ApiError
 from onehumanity_os.server import CSP, CSP_SEITE, DATEIEN_BEFEHLE, ROLES, STATIC
 from onehumanity_os.workspace import Workspaces
@@ -122,6 +124,83 @@ class Kern(Base):
         kacheln = [k for o in out["outputs"] for k in o["tiles"]]
         self.assertEqual(kacheln, [{"url": "https://a.example/", "slot": 0}])
         schema.validate(out)
+
+    def test_link_oeffnet_daneben_und_die_ansicht_startet_neu(self):
+        self.core.set_layout("OUT-1", "full")
+        d = self.core.open_tile(None, art="dateien")["id"]
+        self.map_all()
+        r = self.oeffnen("Verweis.pdf", "pdf")
+        t = self.core.tiles[r["id"]]
+        alt = t.proc
+        # cog meldet auch die PDF (blob:), Seiten des Daemons und den Betrachter von WebKit: dabei passiert nichts
+        for eigen in ("blob:http://127.0.0.1:7777/0b1c2d", "http://127.0.0.1:7777/ansicht", "about:blank",
+                      "webkit-pdfjs-viewer://pdfjs/web/viewer.html", "file:///etc/passwd", "javascript:alert(1)",
+                      "http://localhost:7777/api/state"):
+            alt.on_url(alt, eigen)
+        self.assertEqual(sorted(self.core.tiles), sorted([d, r["id"]]))
+        self.assertFalse(alt.stopping)
+        # Link in der PDF: sein Ziel in einer Web-Kachel daneben (Hälften -> Spalten), sie hat den Fokus
+        alt.on_url(alt, "https://example.org/info")
+        alt.on_url(alt, "https://example.org/info")       # cog: Fehlerseite unter derselben Adresse – kein zweites Mal
+        self.map_all()
+        web = [k for k in self.core.tiles.values() if k.art == "web"]
+        self.assertEqual([k.url for k in web], ["https://example.org/info"])
+        self.assertEqual(self.core.snapshot()["outputs"][0]["layout"], "columns")
+        self.assertEqual([self.rect(i)[0] for i in (d, r["id"], web[0].id)], sorted(self.rect(i)[0] for i in
+                                                                                   (d, r["id"], web[0].id)))
+        self.assertEqual(self.core.focused_tile, web[0].id)
+        # Die Ansicht startet neu, sobald ihr alter Prozess beendet ist: dieselbe Datei, derselbe Platz
+        self.assertTrue(alt.stopping and t.neustart)
+        alt.on_exit(alt)
+        self.map_all()
+        neu = self.core.tiles[r["id"]].proc
+        self.assertIsNot(neu, alt)
+        self.assertEqual(neu.key, "sys-ansicht-%s-2" % r["id"])
+        self.assertEqual(neu.url, alt.url)
+        self.assertEqual([k for k, _f in self.filter], ["sys-ansicht-" + r["id"], "sys-ansicht-%s-2" % r["id"]])
+        self.assertFalse(self.core.tiles[r["id"]].neustart)
+        self.assertEqual(self.core.focused_tile, web[0].id)    # der Fokus bleibt beim Link
+        self.assertEqual(self.rect(r["id"])[0], sorted(self.rect(i)[0] for i in self.core.tiles)[1])
+        # auch der neue Prozess meldet Links
+        neu.on_url(neu, "https://example.org/zwei")
+        self.assertEqual(sorted(k.url for k in self.core.tiles.values() if k.art == "web"),
+                         ["https://example.org/info", "https://example.org/zwei"])
+
+    def test_link_ohne_platz_die_ansicht_kommt_trotzdem_wieder(self):
+        r = self.oeffnen("Verweis.pdf", "pdf")
+        alt = self.core.tiles[r["id"]].proc
+        with mock.patch.object(C, "MAX_TILES", 1):
+            alt.on_url(alt, "https://example.org/")
+        self.assertEqual(list(self.core.tiles), [r["id"]])
+        alt.on_exit(alt)
+        self.map_all()
+        self.assertIsNot(self.core.tiles[r["id"]].proc, alt)
+
+    def test_hoechstens_vier_links_je_minute(self):
+        # Eine Datei, die selbst immer wieder hinaus will (nach jedem Neustart gleich wieder): begrenzt
+        r = self.oeffnen("Verweis.pdf", "pdf")
+        for i in range(6):
+            p = self.core.tiles[r["id"]].proc
+            p.on_url(p, "https://example.org/%d" % i)
+            if p.stopping:
+                p.on_exit(p)
+                self.map_all()
+        web = [k.url for k in self.core.tiles.values() if k.art == "web"]
+        self.assertEqual(len(web), C.ANSICHT_LINKS_JE_MINUTE)
+        t = self.core.tiles[r["id"]]
+        self.assertFalse(t.neustart or t.proc.stopping)      # danach bleibt sie, wie sie ist (Fehlerseite)
+        with mock.patch.object(C.time, "monotonic", return_value=time.monotonic() + 61):
+            t.proc.on_url(t.proc, "https://example.org/spaeter")
+        self.assertIn("https://example.org/spaeter", [k.url for k in self.core.tiles.values()])
+
+    def test_link_dann_geschlossen_kein_neustart(self):
+        r = self.oeffnen("Verweis.pdf", "pdf")
+        alt = self.core.tiles[r["id"]].proc
+        alt.on_url(alt, "https://example.org/")
+        self.core.close_tile(r["id"])
+        alt.on_exit(alt)
+        self.assertNotIn(r["id"], self.core.tiles)
+        self.assertEqual([k.url for k in self.core.tiles.values()], ["https://example.org/"])
 
     def test_nur_mit_datei(self):
         for kw in ({"art": "ansicht"}, {"art": "ansicht", "ansicht": None}):

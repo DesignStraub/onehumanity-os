@@ -4,8 +4,9 @@
 Prüft: Platz daneben (die Aufteilung wächst), Inhalt sichtbar (Pixel), PDF im Betrachter von WebKit in voller Größe,
 eigener Prozess mit Inhaltsfilter außerhalb der Web-cgroup, Rolle "ansicht" darf nur lesen, Öffnen aus Dateien
 (Enter, Doppelklick) und aus der Suche, dieselbe Datei kein zweites Mal, nicht im gespeicherten Stand. Dazu der
-Inhaltsfilter mit einer PDF, deren ganze Seite ein Link ist: In einer Web-Kachel folgt WebKit dem Link (Gegenprobe),
-in der Ansicht darf keine Anfrage hinausgehen."""
+Inhaltsfilter mit einer PDF, deren ganze Seite ein Link ist: In einer Web-Kachel folgt WebKit dem Link (Gegenprobe).
+In der Ansicht geht keine Anfrage hinaus; das Ziel öffnet der Daemon in einer Web-Kachel daneben, und die Ansicht
+zeigt wieder ihre PDF (vorher: Fehlerseite von cog „blocked by a content blocker“)."""
 import json
 import os
 import shutil
@@ -94,6 +95,26 @@ def api(method, path, token, body=None):
         return st, json.loads(raw)
     except ValueError:
         return st, raw
+
+
+def ansicht_prozess():
+    """(PID, Argumente) des ersten cog einer Ansicht (Token und Kennung im Fragment); (None, []) ohne."""
+    _rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/ansicht#token="])
+    for pid in out.split():
+        try:
+            with open("/proc/%s/cmdline" % pid, "rb") as f:
+                args = [a.decode("utf-8", "replace") for a in f.read().split(b"\0") if a]
+        except OSError:
+            continue
+        return int(pid), args
+    return None, []
+
+
+def fehlerseite(rect):
+    """Zeigt das Rechteck die Fehlerseite von cog? Sie beginnt mit einem dunkelgrauen Balken „Page load error“;
+    der Betrachter der PDF hat oben eine helle Werkzeugleiste."""
+    x0, y0, w, _h = rect
+    return anteil((x0, y0, w, 70), lambda p: 60 <= min(p) and max(p) <= 110, raster=2) > 0.15
 
 
 def probe_anfragen(pfad):
@@ -254,14 +275,36 @@ def main():
     rc, verweis, r = oeffnen("Verweis.pdf")
     wait_until(lambda: (tiles().get(verweis) or {}).get("ready"), 15)
     time.sleep(4.0)
+    pid_vorher, _args = ansicht_prozess()
     zeiger("klick", 640, 420)
-    time.sleep(3.0)
-    screenshot("ansicht-7-link")
+    ziel = TEST + "/ansicht-link-test"
+    web = wait_until(lambda: [t for t in tiles().values() if t.get("art") == "web" and t.get("url") == ziel], 10)
     if gegenprobe:
-        check("Link in der PDF einer Ansicht: keine Anfrage hinaus (Inhaltsfilter)",
-              probe_anfragen("/ansicht-link-test") == 0, probe_anfragen("/ansicht-link-test"))
+        check("Link in der PDF einer Ansicht: das Ziel öffnet eine Web-Kachel", bool(web), tiles())
     else:
         info("UNGETESTET: Link in der PDF – auch die Web-Kachel folgte ihm nicht (Klick daneben?)")
+    if web:
+        w = web[0]
+        o = state()["outputs"][0]
+        a = tiles().get(verweis) or {}
+        check("  daneben: Voll -> Hälften, die Ansicht links, das Ziel rechts",
+              o["layout"] == "halves" and a.get("rect", {}).get("x", 9999) < w["rect"]["x"],
+              (o["layout"], a.get("rect"), w["rect"]))
+        check("  das Ziel hat den Fokus", state().get("focused_tile") == w["id"], state().get("focused_tile"))
+        check("  die Ansicht bleibt und startet neu (neuer Prozess)",
+              wait_until(lambda: ansicht_prozess()[0] not in (None, pid_vorher), 10), (pid_vorher, ansicht_prozess()))
+        pid_neu, args_neu = ansicht_prozess()
+        check("  wieder mit Inhaltsfilter und ohne Rechte", any(x.startswith("--content-filter=") for x in args_neu)
+              and "--set-permissions=none" in args_neu, args_neu[:-1])
+        wait_until(lambda: (tiles().get(verweis) or {}).get("ready"), 15)
+        time.sleep(4.0)
+        rr = rechteck(tiles()[verweis])
+        weiss = anteil(rr, lambda p: min(p) > 235)
+        check("  und zeigt wieder ihre PDF (keine Fehlerseite von cog)", weiss > 0.10 and not fehlerseite(rr),
+              (round(weiss, 3), fehlerseite(rr)))
+        check("  eine Anfrage beim Ziel: von der Web-Kachel (die Ansicht selbst schickt keine, Inhaltsfilter)",
+              probe_anfragen("/ansicht-link-test") == 1, probe_anfragen("/ansicht-link-test"))
+    screenshot("ansicht-7-link")
 
     # 10. Nicht im gespeicherten Stand und nicht nach einem Neustart
     time.sleep(1.5)
