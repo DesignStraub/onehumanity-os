@@ -36,6 +36,22 @@ class SelbsttestTest(unittest.TestCase):
         self.assertTrue(selbsttest.run_gross_genug(ram // 2, ram))           # install.sh: 50 %
         self.assertFalse(selbsttest.run_gross_genug(ram, 0))                 # RAM unbekannt: nicht bestanden
 
+    def test_cog_stufe(self):
+        self.assertEqual(selbsttest.cog_stufe("0.18.5-1+onehumanity4"), 4)
+        self.assertEqual(selbsttest.cog_stufe("0.18.5-1+onehumanity12"), 12)
+        for anderes in ("0.18.5-1+b1", "0.18.4-1+b1", "", None, "0.18.5-1+onehumanity", "0.18.5-1+onehumanity4~x",
+                        "0.18.5-1+onehumanity4\n", "0.18.5-1+onehumanity٤"):
+            self.assertEqual(selbsttest.cog_stufe(anderes), 0, anderes)
+
+    def test_apt_policy(self):
+        text = ("cog:\n  Installed: 0.18.5-1+onehumanity4\n  Candidate: 0.18.5-1+onehumanity4\n  Version table:\n"
+                " *** 0.18.5-1+onehumanity4 1001\n        100 /var/lib/dpkg/status\n")
+        self.assertEqual(selbsttest.apt_policy(text), ("0.18.5-1+onehumanity4", "0.18.5-1+onehumanity4"))
+        self.assertEqual(selbsttest.apt_policy("cog:\n  Installed: (none)\n  Candidate: 0.18.4-1+b1\n"),
+                         ("(none)", "0.18.4-1+b1"))
+        self.assertEqual(selbsttest.apt_policy(""), ("", ""))
+        self.assertEqual(selbsttest.apt_policy("N: Unable to locate package cog\n"), ("", ""))
+
     def test_lauschende_ports(self):
         self.assertEqual(selbsttest.listening_ports(TCP), {7777, 22})
 

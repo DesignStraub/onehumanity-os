@@ -12,6 +12,7 @@ Er liest nur, ändert nichts und nimmt keine Eingaben entgegen.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 import time
@@ -67,8 +68,26 @@ def listening_ports(proc_net_text):
     return ports
 
 
-def run(args):
-    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
+def cog_stufe(version):
+    """Stufe unseres cog-Pakets aus seiner Version ("0.18.5-1+onehumanity4" -> 4); 0 für jedes andere cog.
+    Reine Funktion."""
+    m = re.search(r"\+onehumanity([0-9]{1,4})\Z", version or "")
+    return int(m.group(1)) if m else 0
+
+
+def apt_policy(text):
+    """(installiert, Kandidat) aus der Ausgabe von "apt-cache policy <paket>" (LC_ALL=C); fehlt etwas: "".
+    Reine Funktion."""
+    werte = {}
+    for line in text.splitlines()[1:4]:
+        teil = line.strip().split(": ", 1)
+        if len(teil) == 2 and teil[0] in ("Installed", "Candidate"):
+            werte[teil[0]] = teil[1].strip()
+    return werte.get("Installed", ""), werte.get("Candidate", "")
+
+
+def run(args, env=None):
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, env=env)
     return p.returncode, p.stdout.decode(errors="replace").strip()
 
 
@@ -138,6 +157,13 @@ def checks(p):
         if not ok:
             time.sleep(2)
     check("Shell erreicht den Daemon", ok)
+
+    # Webview: unser cog (PLAN.md 3k, K5), und apt behält es (Pin aus install.sh): Debians cog hat weder die
+    # Dateiauswahl noch die anderen Patches.
+    version = run(["dpkg-query", "-W", "-f", "${Version}", "cog"])[1]
+    installiert, kandidat = apt_policy(run(["apt-cache", "policy", "cog"], env=dict(os.environ, LC_ALL="C"))[1])
+    check("Webview: unser cog, apt behält es", cog_stufe(version) > 0 and installiert == kandidat == version,
+          "%s, Kandidat %s" % (version or "-", kandidat or "-"))
 
     mi = mount_options(read("/proc/self/mountinfo"))
     for m in WRITABLE:
