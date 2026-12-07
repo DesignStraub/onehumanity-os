@@ -933,6 +933,21 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 - Geprüft (7.12., Test-VM, cog `+onehumanity9`): `make test` mit 1761 Tests grün (Python 3.9 und 3.12). `test_h2` 43 von 43, zweimal hintereinander (wiederholbar). Dazu 15 VM-Tests, die Sperre, Einrichtung, Einstellungs-Dienst, Einstellungen und Leiste berühren, alle grün: `sperre`, `einrichtung`, `s5`, `f5`, `s0`, `fokus`, `leiste_ebene`, `ausblenden`, `oeffnen`, `s1`, `u5`, `u6`, `u7b`, `cache`, `skalierung` (`u2` nicht, er erreicht echte Hosts). `make vm-test-user` (frische VM im Profil user, ohne SSH): grün, beide Starts 20 von 20; die Sitzung beginnt mit der Einrichtung. Bilder: `artifacts/h2-1-konto.png` (Einstellungen › Konto), `artifacts/h2-2-pflicht-passwort.png` (Passwort-Schritt ohne „Überspringen“), `artifacts/e2-user-profil.png`. Nebenbefund dabei: die Uhrzeit der Einrichtung (3l, „Befunde, noch offen“).
 - Offen bleibt die bekannte Grenze oben (Rücksprung auf eine Version vor H2).
 
+**Stand 7.12. abends: H3 vorgeprüft, gebaut ist nichts** (Test-VM, an einem Probe-Dateisystem in einer Datei; die Platte der VM blieb unberührt, fscrypt ist danach wieder entfernt, Paketliste wie vorher).
+- Paket `fscrypt` 0.3.5-1+b5 (trixie), 5,8 MiB, hängt nur an `libc6` und `libpam0g` (beide schon da). `libpam-fscrypt` ist nur vorgeschlagen; wir brauchen es nicht.
+- Kernel: `CONFIG_FS_ENCRYPTION=y`, die Verfahren als Module (`AES_ARM64_CE`, `XTS`, `ADIANTUM`). Die CPU der VM meldet `aes` und `pmull`, der Pi 5 (Cortex-A76) hat sie auch; Adiantum steht für Geräte ohne AES-Befehle bereit.
+- Dem Wurzel-Dateisystem fehlt `encrypt` weiterhin (bestätigt). Der Ordner des Zustands ist ein Bind-Mount davon (`/dev/vda1[/home/one/.local/state/onehumanity-os]`, `nosuid,nodev,noexec`). fscrypt braucht also `encrypt` auf `/` und legt seine Metadaten in `/.fscrypt` ab. Ob `tune2fs -O encrypt` im laufenden Betrieb geht, prüfe ich beim Bau.
+- Ohne Terminal geprüft:
+  - `fscrypt setup` schreibt `/etc/fscrypt.conf`: Policy v2, AES-256-XTS für Inhalte, AES-256-CTS für Namen, Argon2id mit 128 MiB und 4 Threads, auf das Gerät eingemessen.
+  - `fscrypt encrypt --source=custom_passphrase` und `fscrypt unlock` nehmen das Passwort von stdin, nie als Argument.
+  - Gesperrt zeigt der Ordner nur verschlüsselte Namen, und Lesen schlägt fehl. Ein falsches Passwort lehnt `unlock` ab („incorrect key provided“); mit dem richtigen ist der Inhalt wieder lesbar.
+  - Die Datei des Schutzes liegt root `0600` in `.fscrypt/protectors`.
+- Für den Bau folgt daraus:
+  - Der Einstellungs-Dienst entsperrt beim ersten Entsperren nach dem Start; er prüft das Passwort ohnehin (H2).
+  - Ein neues Passwort (`konto.setzen`) ändert auch die Passphrase des Schutzes (`fscrypt metadata change-passphrase`; ohne Terminal noch ungeprüft).
+  - `encrypt` und `fscrypt setup` einmal bei der Installation.
+- Offen: Profil dev ohne Passwort (dann ohne Verschlüsselung?) und Daten, die vor H3 unverschlüsselt im Ordner liegen.
+
 **Geprüft (nicht geraten), 5.12.**
 - **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
 - **Was cog für diesen Auftrag fehlt:**
