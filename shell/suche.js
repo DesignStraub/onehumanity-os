@@ -505,7 +505,12 @@
     void k.offsetWidth;  // Animation neu starten
     k.classList.add("auf");
   }
-  window.addEventListener("focus", () => q.focus());
+  // Das Fenster bekommt die Tastatur (seit cog-Patch 0007 meldet WebKit das wirklich): ins Suchfeld – außer ein Editor
+  // der Seite ist offen (Vorlage, Layout); dessen Feld bekommt die Schreibmarke von WebKit selbst zurück.
+  window.addEventListener("focus", () => {
+    const k = $("karte").classList;
+    if (!k.contains("bearbeiten") && !k.contains("layout")) q.focus();
+  });
 
   // Super+N (suche.neues_fenster): Was die Suche öffnet, kommt als weiteres Fenster in die Ansicht. Das sagen
   // Platzhalter und Fußzeile; Enter wirkt dann wie Shift+Enter (der Daemon kennt den Modus schon).

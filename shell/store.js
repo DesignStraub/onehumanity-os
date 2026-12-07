@@ -794,5 +794,8 @@
 
   meineLaden().then(() => updatesLaden(true));       // beim Öffnen nach Updates sehen
   anfrageSchleife();
-  window.addEventListener("focus", () => { if (!$("installiert").hidden) { meineLaden(); updatesLaden(true); } });
+  // Kachel bekommt die Tastatur (seit cog-Patch 0007 kommt das Ereignis wirklich): die bekannte Liste neu holen, ohne
+  // GitHub zu fragen – sonst kostete jeder Wechsel zwischen den Kacheln eine Abfrage je App (Limit 60 je Stunde).
+  // Nachgesehen wird beim Öffnen, beim Reiter „Installiert“ und mit „Jetzt prüfen“.
+  window.addEventListener("focus", () => { if (!$("installiert").hidden) { meineLaden(); updatesLaden(false); } });
 })();
