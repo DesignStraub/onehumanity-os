@@ -1,8 +1,10 @@
 """Hilfen für VM-Tests. Laufen als root in der VM (python3 …)."""
+import atexit
 import glob
 import itertools
 import json
 import os
+import pwd
 import shutil
 import struct
 import subprocess
@@ -376,6 +378,27 @@ def png(w, h, rgb):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
     return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
             ch(b"IDAT", zlib.compress(raw)) + ch(b"IEND", b""))
+
+
+def tastatur_halten():
+    """Eine virtuelle Tastatur (wtype, das nur wartet) bis zum Ende des Tests oder der Sitzung (restart_service beendet
+    sie mit Sway; danach neu aufrufen). Die Test-Sitzung (headless, ohne libinput) hat sonst keine, und ohne Tastatur
+    meldet Sway keiner Fläche die Tastatur: Keine Seite hat dann den Fokus (test_fokus.py), was nur mit Fokus gilt
+    (:focus, die kräftig blaue Auswahl der Dateien), sieht man nicht. Echte Geräte und die tty1-Sitzung (QEMU
+    usb-kbd) haben immer eine Tastatur."""
+    if not wait_until(lambda: glob.glob(RT + "/wayland-[0-9]"), 30):
+        raise RuntimeError("keine Wayland-Sitzung")
+    pw = pwd.getpwnam("one")
+    t = subprocess.Popen(["/usr/bin/wtype", "-s", "600000"], user=pw.pw_uid, group=pw.pw_gid, extra_groups=[],
+                         env={"XDG_RUNTIME_DIR": RT, "WAYLAND_DISPLAY": wayland_display()})
+
+    def weg():
+        if t.poll() is None:
+            t.terminate()
+            t.wait(10)
+    atexit.register(weg)
+    time.sleep(0.5)
+    return t
 
 
 def tasten(*args):

@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (_pixels, check, ctl, finish, http, png, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, tasten, tiles, wait_until, wayland_display)
+                 start_probe_server, state, tastatur_halten, tasten, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = "/home/one/Dateien"
@@ -87,6 +87,7 @@ def main():
     vorbereiten()
     start_probe_server()
     restart_service()
+    tastatur_halten()     # wie ein echtes Gerät: mit Tastatur, sonst hat die Kachel nie den Fokus
     ctl("befehl", "layout.setzen", "full")
     rc, r = ctl("befehl", "dateien.oeffnen")
     check("dateien.oeffnen öffnet eine Kachel", rc == 0 and r, r)
@@ -118,15 +119,17 @@ def main():
         st, o = api(method, path, tok, body)
         check("Dateien-Token: %s %s verboten (403)" % (method, path), st == 403, st)
 
-    # Echte Klicks und Tasten: Zeile anklicken -> Vorschau; Entf -> Papierkorb
+    # Echte Klicks und Tasten: Eingang links öffnen, Zeile anklicken -> gewählt; Entf -> Papierkorb.
+    # Lage (dateien.css): Seitenleiste 210 px, Baum ab 128 px (Eingang zuerst, Mitte 142), Zeilen ab 130 px, je 34 px
     time.sleep(1.5)
     x, y, w, h = tile_rect("dateien")
-    klick(x + 196 + 200, y + 81)        # erste Zeile (Brief an Anna, neueste)
+    klick(x + 90, y + 142)              # Eingang
+    klick(x + 210 + 200, y + 147)       # erste Zeile (nach Namen: Brief an Anna)
     time.sleep(0.8)
     ww, hh, raw = _pixels()
-    i = ((y + 81) * ww + x + 196 + 400) * 3
+    i = ((y + 147) * ww + x + 210 + 400) * 3
     px = tuple(raw[i:i + 3])
-    check("Klick wählt die Zeile (hellblau hinterlegt)", px[2] > px[0] + 8 and px[2] > 230, px)
+    check("Klick wählt die Zeile (blau hinterlegt)", px[2] > 180 and px[0] < 80, px)
     st, o = api("GET", "/api/dateien/inhalt?ordner=Eingang&name=Brief%20an%20Anna.txt", tok)
     check("Textvorschau liefert den Text", st == 200 and o.get("text", "").startswith("Liebe Anna"), st)
     screenshot("f6-1-vorschau")
@@ -168,7 +171,7 @@ def main():
     time.sleep(1.2)
     screenshot("f6-2-aus-der-suche")
 
-    # Schmale Kachel (Viertel): Auswahl statt Seitenleiste
+    # Schmale Kachel (Viertel): ohne Seitenleiste (Knopf oben links)
     ctl("befehl", "layout.setzen", "quarters")
     time.sleep(1.5)
     screenshot("f6-3-viertel")

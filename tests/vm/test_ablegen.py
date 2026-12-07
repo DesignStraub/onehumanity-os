@@ -25,9 +25,9 @@ from probe_server import pdf  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = "/home/one/Dateien"
 BLAU = (98, 182, 240)
-# Liste der Dateien-Seite (schmal, ohne Seitenleiste): Zeilen ab 58 px, je 44 px hoch (dateien.css)
+# Liste der Dateien-Seite (schmal, ohne Seitenleiste): Zeilen ab 130 px, je 34 px hoch, nach Namen (dateien.css)
 ZEILE_X = 200
-ZEILEN = {"Bild.png": 80, "Plan.pdf": 124, "Abgelegt.txt": 168, "Paket.zip": 212}
+ZEILEN = {"Abgelegt.txt": 147, "Bild.png": 181, "Paket.zip": 215, "Plan.pdf": 249}
 TEXT = "Abgelegt aus Dateien: Grüße aus Köln\r\nZweite Zeile\r\n"
 
 
@@ -43,7 +43,7 @@ def vorbereiten():
     os.makedirs(D + "/Eingang")
     inhalte = {"Bild.png": png(640, 400, BLAU), "Plan.pdf": pdf("Ablegen-Test"), "Abgelegt.txt": TEXT.encode(),
                "Paket.zip": b"PK\x05\x06" + b"\0" * 18}
-    for alter, name in enumerate(ZEILEN):           # neueste zuerst: Reihenfolge wie ZEILEN
+    for alter, name in enumerate(ZEILEN):
         with open(os.path.join(D, "Eingang", name), "wb") as f:
             f.write(inhalte[name])
         t = time.time() - 60 * alter
@@ -97,9 +97,9 @@ def main():
     start_probe_server()
     restart_service()
     ctl("layout", "halves", "--output", "HEADLESS-1")
-    ctl("befehl", "dateien.oeffnen")
+    ctl("befehl", "dateien.oeffnen", "ordner=Eingang", "name=Abgelegt.txt")     # zeigt den Eingang
     dat = wait_until(lambda: kachel("dateien"), 15)
-    check("Dateien-Kachel links offen", dat and dat[1][0] < 100, dat)
+    check("Dateien-Kachel links offen (schmal: ohne Seitenleiste)", dat and dat[1][0] < 100 and dat[1][2] < 640, dat)
     time.sleep(2.0)
     _d, quelle, _t = dat
     x, y, w, h = quelle

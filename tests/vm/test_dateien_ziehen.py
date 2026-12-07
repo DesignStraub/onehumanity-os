@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dateien: eine Datei auf einen Ordner ziehen (7.12., PLAN 3l). Als root in der VM (Profil dev).
+"""Dateien: eine Datei auf einen Ordner ziehen (7.12., Oberfläche neu 8.12., PLAN 3l). Als root in der VM (Profil dev).
 
 WPE kennt kein Ziehen und Ablegen von HTML; die Dateien-Kachel zieht selbst mit Zeiger-Ereignissen. Geprüft mit dem
 virtuellen Zeiger (zeiger.py ziehen): Ein Klick wählt weiter, eine Zeile auf einen Ordner links verschiebt die Datei,
@@ -14,19 +14,21 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, sh, tiles,  # noqa: E402
-                 wait_until, wayland_display)
+from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
+                 tastatur_halten, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = "/home/one/Dateien"
 KORB = D + "/.papierkorb"
-# Lage in der Kachel (dateien.css): Seitenleiste 196 px; Ordner ab 40 px, je 30 px hoch, nach dem letzten ein Trenner
-# (17 px), dann der Papierkorb. Liste rechts davon: Zeilen ab 58 px, je 44 px hoch.
+# Lage in der Kachel (dateien.css, seit 8.12.): Seitenleiste 210 px; Orte Zuletzt, Dateien, Papierkorb (Mitte 24, 52,
+# 80), der Baum ab 128 px (Eingang zuerst), Zeilen je 28 px ab 8 px vom Rand. Liste rechts davon: Zeilen ab 130 px,
+# je 34 px hoch, nach Namen sortiert.
 SEITE_X = 90
-ORDNER_Y = (55, 85)             # Eingang, Projekt Sonne
-KORB_Y = 132
-ZEILE_X = 196 + 200
-ZEILE_Y = (80, 124)
+ORDNER_Y = (142, 170)           # Eingang, Projekt Sonne
+KORB_Y = 80
+RING_X = 9                      # linker Innenrand einer Zeile der Seitenleiste (2 px Akzent ab 8 px)
+ZEILE_X = 210 + 200
+ZEILE_Y = (147, 181)
 
 
 def zeiger(*args):
@@ -88,22 +90,24 @@ def main():
     print("Dateien – eine Datei auf einen Ordner ziehen")
     vorbereiten()
     restart_service()
+    tastatur_halten()     # wie ein echtes Gerät: mit Tastatur, sonst hat die Kachel nie den Fokus
     ctl("befehl", "layout.setzen", "full")
     rc, r = ctl("befehl", "dateien.oeffnen")
     check("Dateien-Kachel offen", rc == 0 and wait_until(lambda: tile_rect("dateien"), 15), r)
     time.sleep(2.0)
     x, y, w, h = tile_rect("dateien")
     info("Kachel bei %d,%d (%dx%d)" % (x, y, w, h))
+    klick(x + SEITE_X, y + ORDNER_Y[0])           # in den Eingang (die Kachel beginnt bei „Dateien“)
 
     # 1) Ein Klick wählt weiter (der Druck wird erst ab 6 px Weg zum Zug)
     klick(x + ZEILE_X, y + ZEILE_Y[0])
-    check("Klick wählt die Zeile (hellblau hinterlegt)", blau(px(x + ZEILE_X + 200, y + ZEILE_Y[0])),
+    check("Klick wählt die Zeile (blau hinterlegt)", blau(px(x + ZEILE_X + 200, y + ZEILE_Y[0])),
           px(x + ZEILE_X + 200, y + ZEILE_Y[0]))
 
     # 2) Ziehen auf "Projekt Sonne", während des Haltens: Ziel umrandet
     z = subprocess.Popen(zeiger("ziehen", x + ZEILE_X, y + ZEILE_Y[0], x + SEITE_X, y + ORDNER_Y[1], 1280, 800, 1200))
     time.sleep(1.4)
-    rand = px(x + 11, y + ORDNER_Y[1])            # linker Innenrand der Zeile (2 px Akzent)
+    rand = px(x + RING_X, y + ORDNER_Y[1])        # linker Innenrand der Zeile (2 px Akzent)
     flaeche = px(x + 170, y + ORDNER_Y[1])        # rechts in der Zeile: Hintergrund (leicht blau)
     screenshot("dateien-ziehen-1-ueber-ordner")
     check("beim Ziehen: Ziel umrandet und hinterlegt", blau(rand) and blau(flaeche), (rand, flaeche))
@@ -113,7 +117,7 @@ def main():
           wait_until(lambda: os.path.exists(D + "/Projekt Sonne/Brief an Anna.txt"), 5)
           and not os.path.exists(D + "/Eingang/Brief an Anna.txt"), sorted(os.listdir(D + "/Projekt Sonne")))
     time.sleep(1.0)
-    check("  Umrandung danach weg", not blau(px(x + 11, y + ORDNER_Y[1])), px(x + 11, y + ORDNER_Y[1]))
+    check("  Umrandung danach weg", not blau(px(x + RING_X, y + ORDNER_Y[1])), px(x + RING_X, y + ORDNER_Y[1]))
     screenshot("dateien-ziehen-2-verschoben")
 
     # 3) Auf den eigenen Ordner: nichts geschieht

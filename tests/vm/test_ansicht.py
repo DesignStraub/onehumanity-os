@@ -221,7 +221,9 @@ def main():
     time.sleep(1.5)
     d = [t for t in tiles().values() if t.get("art") == "dateien"][0]
     x, y, w, h = rechteck(d)
-    zeiger("klick", x + 196 + 200, y + 81)              # erste Zeile: Notiz (neueste)
+    zeiger("klick", x + 90, y + 142)                    # links der Eingang (die Kachel beginnt bei „Dateien“)
+    # Zeilen nach Namen (dateien.css: ab 130 px, je 34 px): Liste.zip, Notiz.txt, Plan.pdf, Urlaub.png, Verweis.pdf
+    zeiger("klick", x + 210 + 200, y + 181)             # zweite Zeile: Notiz
     time.sleep(0.6)
     tasten("-k", "Return")
     check("Enter in Dateien öffnet die gewählte Datei",
@@ -231,14 +233,14 @@ def main():
     # Dateien ist jetzt schmal (linke Hälfte): Sie zeigt wieder die Liste, nicht die Vorschau der geöffneten Datei
     d = [t for t in tiles().values() if t.get("art") == "dateien"][0]
     x, y, w, h = rechteck(d)
-    # linker Rand des Symbols der Zeile Urlaub (grün, ohne Schrift): Liste 8 px + Zeile 10 px vom Rand der Kachel
-    gruen = anteil((x + 19, y + 114, 8, 20), lambda p: p[1] > 150 and p[0] < 120 and p[2] < 140, raster=2)
+    # linker Rand des Symbols der Zeile Urlaub (grün, ohne Schrift): Liste 8 px + Zeile 10 px vom Rand der Kachel,
+    # vierte Zeile (130 + 3 * 34 = 232, Symbol 22 px in der Mitte)
+    gruen = anteil((x + 19, y + 240, 8, 18), lambda p: p[1] > 150 and p[0] < 120 and p[2] < 140, raster=2)
     check("schmale Dateien-Kachel zeigt nach dem Öffnen die Liste (Symbol der Zeile Urlaub)", gruen > 0.6,
           round(gruen, 2))
 
-    # 7. Doppelklick: Der erste Klick wählt (die Vorschau legt sich in der schmalen Kachel über die Liste), der
-    # zweite trifft die Vorschau und öffnet nur die Datei
-    zeiger("doppelklick", x + 196 + 150, y + 81 + 44)   # zweite Zeile: Urlaub
+    # 7. Doppelklick öffnet (schmal: ohne Seitenleiste, die Liste beginnt am Rand); nichts landet im Papierkorb
+    zeiger("doppelklick", x + 150, y + 249)             # vierte Zeile: Urlaub
     check("Doppelklick öffnet die Datei",
           wait_until(lambda: [a for a in ansichten().values() if a.get("titel") == "Urlaub.png"], 10), ansichten())
     check("dabei nichts im Papierkorb", os.path.isfile(D + "/Eingang/Urlaub.png")
