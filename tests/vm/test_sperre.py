@@ -25,7 +25,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, TEST, _pixels, check, clear_zuletzt, ctl, finish, http, info, png,  # noqa: E402
-                 restart_service, screenshot, sh, shell_token, shell_windows, sperre_pid, start_probe_server, state,
+                 restart_service, screenshot, sh, shell_token, leisten, sperre_pid, start_probe_server, state,
                  swaymsg, tasten, tiles, wait_painted, wait_until, windows)
 
 PW = "sperre5test"              # nur für diesen Test; wird am Ende wieder entfernt
@@ -214,7 +214,7 @@ def ablauf(sprache_vorher):
     screenshot("s5-3-start-gesperrt")
     key(PW, "-k", "Return")
     check("Neustart: Passwort getippt → entsperrt", wait_until(lambda: not gesperrt(), 8))
-    check("Neustart: Leiste danach sichtbar", wait_until(lambda: [w for w in shell_windows() if not w["scratch"]], 10))
+    check("Neustart: Leiste danach sichtbar", wait_until(lambda: [w for w in leisten() if not w["scratch"]], 10))
 
     # --- 6. Hintergrund: Verlauf und eigenes Bild aus Dateien -------------------------------------------------
     rc, r = befehl("sperre.hintergrund", "nacht")

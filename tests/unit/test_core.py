@@ -14,9 +14,17 @@ class FakeProc:
         self.pid = None
         self.stopping = False
         self.polite = None
+        self.leiste = None       # Leiste als Ebene: Name der Ausgabe (setzt der Kern)
+        self.befehle = []        # leiste_befehl: True = Tastatur holen, False = abgeben
 
     def start(self):
         self.pid = next(_pids)
+
+    def leiste_befehl(self, holen):
+        if self.leiste is None or self.pid is None or self.stopping:
+            return False
+        self.befehle.append(holen)
+        return True
 
     def stop(self, polite=0.0, grace=3.0):
         self.stopping = True

@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (ARTIFACTS, TEST, check, ctl, finish, info, screenshot, sh,  # noqa: E402
-                 shell_windows, start_probe_server, tiles, wait_painted, wait_until)
+                 leisten, start_probe_server, tiles, wait_painted, wait_until)
 
 OUT = "Virtual-1"
 PSS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pss.py")
@@ -68,7 +68,7 @@ def main():
     check("Benutzer one hat kein sudo", rc != 0)
     daemon = run(["pgrep", "-u", "one", "-f", "python3 -E -s -B -m onehumanity_os"])
     check("Daemon läuft als one", daemon != "", daemon)
-    wins = wait_until(lambda: shell_windows(), 30) or []
+    wins = wait_until(lambda: leisten(), 30) or []
     check("Shell sichtbar auf dem echten Bildschirm (%s, 1280x40)" % OUT,
           any(w["output"] == OUT and w["rect"] == (0, 748, 1280, 52) for w in wins), wins)
 

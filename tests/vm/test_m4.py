@@ -7,7 +7,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, RT, SERVICE, TEST, bad, check, ctl, finish, http, info, ok, reports,  # noqa: E402
-                 restart_service, screenshot, sh, unpainted_tiles, wait_painted, shell_token, shell_windows, start_probe_server,
+                 restart_service, screenshot, sh, unpainted_tiles, wait_painted, shell_token, leisten, start_probe_server,
                  state, suche_pid, tiles, visible_overlaps, wait_tile_rect, wait_until, window_of_tile, windows)
 
 H = 52  # Höhe der Leiste (Dock) am unteren Rand
@@ -45,7 +45,7 @@ def main():
     restart_service()
 
     # --- Shell --------------------------------------------------------------
-    sw = shell_windows()
+    sw = leisten()
     check("Leiste unten auf HEADLESS-1 %s" % (SHELL,),
           len(sw) == 1 and sw[0]["rect"] == SHELL and sw[0]["output"] == "HEADLESS-1", sw)
     check("Shell hat die API mit Token erreicht",

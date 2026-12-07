@@ -102,7 +102,7 @@ def restart_service(keep_state=False, wait_shell=True):
         clear_zuletzt()
     shutil.rmtree(RT, ignore_errors=True)
     sh(["systemctl", "start", SERVICE], check_rc=True)
-    if wait_shell and not wait_until(lambda: shell_windows(), 30):
+    if wait_shell and not wait_until(lambda: leisten(), 30):
         raise RuntimeError("Shell erscheint nicht")
 
 
@@ -209,8 +209,63 @@ def suche_window():
 
 
 def shell_windows():
+    """Leisten, die Sway als Fenster kennt (ohne unser cog ab +onehumanity6). Für „die Leiste“: leisten()."""
     pids = set(shell_pids())
     return [w for w in windows() if w["pid"] in pids]
+
+
+LEISTE_H = 52       # core.BAR_HEIGHT
+
+
+def ausgaben_rects():
+    return {o["name"]: (o["rect"]["x"], o["rect"]["y"], o["rect"]["width"], o["rect"]["height"])
+            for o in swaymsg("-t", "get_outputs") if o.get("active")}
+
+
+def leiste_ebene_von(pid):
+    """Ausgabe, für die der Daemon diese Leiste als Ebene gestartet hat (ONEHUMANITY_COG_LEISTE), sonst None."""
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            for teil in f.read().split(b"\0"):
+                if teil.startswith(b"ONEHUMANITY_COG_LEISTE="):
+                    return teil.split(b"=", 1)[1].decode()
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
+
+
+def leiste_als_ebene_angelegt(name):
+    """Hat cog die Leiste dieser Ausgabe als Ebene angelegt (Patch 0006 schreibt das ins Log der Leiste)?"""
+    try:
+        with open(os.path.join(RT, "logs", "shell-%s.log" % name), "rb") as f:
+            return ("Leiste als Ebene auf %s," % name).encode() in f.read()
+    except OSError:
+        return False
+
+
+def leisten():
+    """Die Leisten je Ausgabe, wie windows(): {id, pid, output, rect, scratch, focused, ebene}. Als Fenster (Sway)
+    oder als Ebene von wlr-layer-shell (unser cog ab +onehumanity6, Patch 0006): Sway kennt dann kein Fenster; der
+    Daemon hat sie mit ONEHUMANITY_COG_LEISTE gestartet, cog hat sie als Ebene angelegt. Ihr Rechteck ist der untere
+    Rand der Ausgabe (unten verankert, volle Breite, 52 px). Eine Ebene ist nie im Scratchpad: Vorhang, Suche und
+    alle Fenster liegen über ihr."""
+    fenster = {w["pid"]: w for w in windows()}
+    rects = None
+    res = []
+    for pid in shell_pids():
+        if pid in fenster:
+            res.append(dict(fenster[pid], ebene=False))
+            continue
+        name = leiste_ebene_von(pid)
+        if name is None or not leiste_als_ebene_angelegt(name):
+            continue
+        if rects is None:
+            rects = ausgaben_rects()
+        if name in rects:
+            x, y, w, h = rects[name]
+            res.append({"id": None, "pid": pid, "output": name, "scratch": False, "focused": False, "ebene": True,
+                        "rect": (x, y + h - LEISTE_H, w, LEISTE_H)})
+    return res
 
 
 def visible_overlaps():

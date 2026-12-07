@@ -116,6 +116,30 @@ html,body{margin:0;height:100%;font:28px sans-serif}
 <button id="o" type="button">window.open</button><button id="k" type="button">nur melden</button>
 <a id="l" href="/C.html?blank=1" target="_blank">target=_blank</a>
 </body></html>"""
+# Leiste als Ebene (Vorschlag 8): Welche Tasten kommen in der Kachel an? Meldet jedes Zeichen (keine Umschalttasten).
+TASTEN_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>tasten</title><script src="/tasten.js"></script>'
+               '</head><body style="margin:0;background:#8fe08a;font:48px sans-serif"><h1 id="z" style="margin:20px">Tasten'
+               '</h1></body></html>')
+# Meldungen mit laufender Nummer (nr): Die Reihenfolge, in der sie ankommen, ist nicht sicher die der Ereignisse.
+# fokus: focus/blur von window, hat: document.hasFocus() beim Laden, sicht: Sichtbarkeit. ?zaehler=1: Bild für Bild
+# eine Zahl hochzählen, statt der Überschrift (zeigt, ob die Kachel weiter zeichnet).
+TASTEN_JS = """const q = new URLSearchParams(location.search), name = q.get("name") || "";
+let nr = 0;
+const melden = (p) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "tasten", name: name, nr: ++nr}, p)));
+document.addEventListener("keydown", (e) => { if (e.key.length === 1) melden({taste: e.key}); });
+window.addEventListener("focus", () => melden({fokus: "1"}));
+window.addEventListener("blur", () => melden({fokus: "0"}));
+document.addEventListener("visibilitychange", () => melden({sicht: document.visibilityState}));
+window.addEventListener("load", () => {
+  melden({bereit: "1", hat: document.hasFocus() ? "1" : "0", sicht: document.visibilityState});
+  if (q.get("zaehler") === "1") {
+    const z = document.getElementById("z");
+    let n = 0;
+    const schritt = () => { z.textContent = String(++n); requestAnimationFrame(schritt); };
+    requestAnimationFrame(schritt);
+  }
+});
+"""
 POPUP_JS = """document.addEventListener("mousedown", (e) => fetch("/report?" + new URLSearchParams({maus: e.clientX + "," + e.clientY})));
 document.addEventListener("mouseup", (e) => fetch("/report?" + new URLSearchParams({hoch: e.target.id || e.target.tagName})));
 document.addEventListener("click", (e) => fetch("/report?" + new URLSearchParams({click: e.target.id || e.target.tagName})), true);
@@ -479,6 +503,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, SKALA_HTML, "text/html")
         elif u.path == "/skala.js":
             self._send(200, SKALA_JS, "text/javascript")
+        elif u.path == "/tasten.html":
+            self._send(200, TASTEN_HTML, "text/html")
+        elif u.path == "/tasten.js":
+            self._send(200, TASTEN_JS, "text/javascript")
         elif u.path == "/zwa.html":
             self._send(200, ZWA_HTML, "text/html")
         elif u.path == "/zwa.js":

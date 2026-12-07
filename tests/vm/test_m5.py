@@ -6,7 +6,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (TEST, check, ctl, finish, info, restart_service, screenshot, shell_pids,  # noqa: E402
-                 shell_windows, sperre_pid, start_probe_server, state, suche_pid, swaymsg, tasten, tiles,
+                 leisten, sperre_pid, start_probe_server, state, suche_pid, swaymsg, tasten, tiles,
                  unpainted_tiles, visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
 
 # Abstand 12 px rundum und zwischen den Kacheln
@@ -31,7 +31,7 @@ def main():
 
     swaymsg("create_output")
     check("zweite Ausgabe HEADLESS-2 erkannt", wait_until(lambda: outputs() == ["HEADLESS-1", "HEADLESS-2"], 10), outputs())
-    sw = wait_until(lambda: len(shell_windows()) == 2 and shell_windows(), 15) or []
+    sw = wait_until(lambda: len(leisten()) == 2 and leisten(), 15) or []
     check("je Ausgabe eine Shell-Leiste",
           sorted(w["rect"] for w in sw) == [(0, 748, 1280, 52), (1280, 748, 1280, 52)], [w["rect"] for w in sw])
 

@@ -77,6 +77,8 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ziehen.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_klick.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_zwischenablage.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_ebene.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_fokus.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_f3.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_f6.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ansicht.py

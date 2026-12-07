@@ -28,7 +28,7 @@ import time
 
 sys.dont_write_bytecode = True     # ospaket wird aus dem Versionsordner geladen: dort entsteht kein __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import SERVICE, check, finish, info, restart_service, sh, shell_windows, wait_until  # noqa: E402
+from lib import SERVICE, check, finish, info, restart_service, sh, leisten, wait_until  # noqa: E402
 from test_u3 import (DATEIEN, EINST, LIB, SESSION, ZUSTAND, aktuell, cwd, geraetestart, lies, schreibe,  # noqa: E402
                      setze_aktuell)
 
@@ -301,7 +301,7 @@ def gueltig(w, t, v, gut, gut_sig, vorher):
     restart_service()
     ziel = os.path.join(LIB, "versionen", t)
     check("Sitzung und Einstellungs-Dienst laufen aus %s" % t,
-          cwd(SERVICE) == ziel and cwd(EINST) == ziel and shell_windows(), (cwd(SERVICE), cwd(EINST)))
+          cwd(SERVICE) == ziel and cwd(EINST) == ziel and leisten(), (cwd(SERVICE), cwd(EINST)))
     st = dienst("update.stand").get("ergebnis") or {}
     check("update.stand: aktiv %s, vorherige %s" % (t, v), st.get("aktiv") == t and st.get("vorherige") == v, st)
 

@@ -8,7 +8,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, check, ctl, finish, info, reports, restart_service, screenshot, shell_windows,  # noqa: E402
+from lib import (TEST, check, ctl, finish, info, reports, restart_service, screenshot, leisten,  # noqa: E402
                  start_probe_server, state, swaymsg, tiles, wait_until, window_of_tile)
 
 AUSGABEN = []          # aktive Ausgaben beim Start (headless: HEADLESS-1)
@@ -45,7 +45,7 @@ def bericht(nach, passt):
 
 
 def leiste(name="HEADLESS-1"):
-    return {w["output"]: w["rect"] for w in shell_windows()}.get(name)
+    return {w["output"]: w["rect"] for w in leisten()}.get(name)
 
 
 def leiste_unten(breite, hoehe):

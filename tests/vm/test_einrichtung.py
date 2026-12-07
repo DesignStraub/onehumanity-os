@@ -26,8 +26,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, TEST, check, clear_zuletzt, ctl, finish, http, info,  # noqa: E402
-                 restart_service, screenshot, sh, shell_pids, shell_token, start_probe_server, state, stop_service,
-                 swaymsg, tasten, tiles, wait_until, window_of_tile, windows)
+                 leisten, restart_service, screenshot, sh, shell_token, start_probe_server, state,
+                 stop_service, swaymsg, tasten, tiles, wait_until, window_of_tile, windows)
 
 MERKER = os.path.join(STATE_DIR, "einrichtung.json")
 EINST = os.path.join(STATE_DIR, "einstellungen.json")
@@ -178,8 +178,10 @@ def ablauf(alt):
     check("Erster Start: Einrichtungs-Seite läuft (eigener Prozess)", pid)
     check("nur die Einrichtung sichtbar (ganze Ausgabe, Fokus)", wait_until(lambda: nur(einr_pid()), 20),
           sichtbar())
+    # Als Fenster liegt die Leiste im Scratchpad; als Ebene (cog ab +onehumanity6) unter dem Vorhang: Ebene „bottom“,
+    # und die Einrichtung deckt die ganze Ausgabe (nur(): einziges sichtbares Fenster, ganze Ausgabe).
     check("Leiste läuft, liegt aber verdeckt", wait_until(lambda: any(
-        w["scratch"] for w in windows() if w["pid"] in shell_pids()), 10))
+        w["scratch"] or (w["ebene"] and nur(einr_pid())) for w in leisten()), 10), leisten())
     check("Kachel A wiederhergestellt, aber verdeckt", wait_until(kachel_verdeckt, 15), tiles())
     rc, out, _ = sh(["journalctl", "-u", SERVICE, "-b", "-o", "cat", "--no-pager", "-n", "200"])
     check("Protokoll: Erster Start mit Einrichtung", "Erster Start: Einrichtung" in out)
@@ -282,8 +284,9 @@ def ablauf(alt):
     e = lesen(EINST) or {}
     check("keine Darstellung in der Einrichtung: Farben wie vorher",
           (e.get("hintergrund"), e.get("akzent")) == (alt["hintergrund"], alt["akzent"]), e)
-    check("Desktop: Kachel A und Leiste sichtbar", wait_until(lambda: len(sichtbar()) >= 2 and any(
-        p in shell_pids() for p in sichtbar()), 10), sichtbar())
+    check("Desktop: Kachel A und Leiste sichtbar", wait_until(lambda: any(
+        t["visible"] and window_of_tile(i) and not window_of_tile(i)["scratch"] for i, t in tiles().items()) and any(
+        not w["scratch"] for w in leisten()), 10), (sichtbar(), leisten()))
     rc, r = befehl("layout.setzen", "halves")
     check("Befehle gehen wieder", rc == 0, r)
     time.sleep(1.0)

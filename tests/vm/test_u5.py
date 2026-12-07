@@ -33,7 +33,7 @@ from urllib.parse import urlencode
 sys.dont_write_bytecode = True     # ospaket wird aus dem Versionsordner geladen: dort entsteht kein __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
-                 shell_windows, tiles, wait_until)
+                 leisten, tiles, wait_until)
 from test_s1 import api, token  # noqa: E402
 from test_a3 import DROPIN_DIR, UNIT, befehl, dropin, server_starten, steuer  # noqa: E402
 from test_u3 import (DATEIEN, EINST, LIB, SESSION, ZUSTAND, aktuell, cwd, geraetestart, lies, schreibe,  # noqa: E402
@@ -275,7 +275,7 @@ def gueltig(t, v, vorab, vorher, ok, erg):
     restart_service(keep_state=True)
     ziel = os.path.join(LIB, "versionen", t)
     check("Sitzung und Einstellungs-Dienst laufen aus %s" % t,
-          cwd(SERVICE) == ziel and cwd(EINST) == ziel and shell_windows(), (cwd(SERVICE), cwd(EINST)))
+          cwd(SERVICE) == ziel and cwd(EINST) == ziel and leisten(), (cwd(SERVICE), cwd(EINST)))
     ok, erg = befehl("update.pruefen")
     check("danach: aktuell (%s), nichts geladen" % t,
           ok and erg.get("ergebnis") == "aktuell" and erg.get("version") == t and downloads() == vorher_dl, erg)

@@ -29,7 +29,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import SERVICE, check, ctl, finish, info, restart_service, sh, shell_windows, stop_service, wait_until  # noqa: E402
+from lib import SERVICE, check, ctl, finish, info, restart_service, sh, leisten, stop_service, wait_until  # noqa: E402
 from lib import RT  # noqa: E402
 
 LIB = "/usr/local/lib/onehumanity-os"
@@ -195,7 +195,7 @@ def startfehler_ruecksprung(v):
     check("nach 2 Starts ohne Erfolg zurück auf %s" % v, zurueck and fehlstarts == 2
           and "nach 2 Starts nicht stabil" in log, (aktuell(), fehlstarts, log[-600:]))
     check("Sitzung läuft danach wieder (aus %s)" % v,
-          wait_until(lambda: wert(SESSION, "ActiveState") == "active" and shell_windows(), 60)
+          wait_until(lambda: wert(SESSION, "ActiveState") == "active" and leisten(), 60)
           and cwd(SESSION) == os.path.join(LIB, "versionen", v), (wert(SESSION, "ActiveState"), cwd(SESSION)))
     check("Einstellungs-Dienst neu gestartet, läuft aus %s" % v,
           wait_until(lambda: wert(EINST, "MainPID") not in ("0", pid_einst)
