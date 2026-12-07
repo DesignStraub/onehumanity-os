@@ -1304,6 +1304,12 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Grenze: Bei einer PDF meldet die Ansicht, bevor WebKits Betrachter übernimmt; der baut die PDF danach selbst auf (erst dunkle Fläche, dann die Seite). Kein schwarzes Bild.
 - Tests: `tests/unit/test_bereit.py` (15), VM-Test `tests/vm/test_bereit.py` (42 von 42). Alle VM-Tests mit Vorschlag 10 und unserem cog `+onehumanity4` in der eigenen VM (7.12. vormittags): **50 von 50 grün, 1430 Prüfungen**, dazu der Starttest m7 (15 von 15). Wie immer ohne m1 und die Tests, die echte Hosts erreichen. `make test` 1610 Unit-Tests.
 
+**Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, 7.12., Branch `ablegen` auf `v10`, nicht auf main)**
+- Zieht man eine Datei aus der Dateien-Kachel hinaus, meldet die Seite dem Daemon die Lage des Zeigers. Er bestimmt das Ziel (`ablegen.py`), und die System-Ebene zieht einen Ring wie den Fokusrahmen um das Ziel, ein freies Feld wird zudem getönt. So lange fehlt der Fokusrahmen, der Ring zeigt also nur, wo die Datei hinfällt.
+- Ziele: eine **Ansicht** (Bilder, Text, PDF: eine neue Ansicht zeigt die Datei an ihrer Stelle), ein **freies Feld** mit Plus (Ansicht dort) und **Notizen** (Textdatei bis 100000 Byte: ihr Text kommt an die Schreibmarke, als eigener Absatz, und wird gespeichert wie beim Tippen). Danach hat das Ziel den Fokus. Web-Kacheln, Apps und die übrigen System-Kacheln nehmen nichts an; Web-Seiten bekämen Dateien nur über K4.
+- Dateien zieht jetzt auch in einer schmalen Kachel (ohne Seitenleiste); dort gibt es nur die Ziele außerhalb. Esc bricht ab. Meldet die Seite 3 s nichts (hängt, geschlossen), endet der Ring von selbst.
+- Tests: `tests/unit/test_ablegen.py` (25), VM-Test `tests/vm/test_ablegen.py` mit dem virtuellen Zeiger (14 von 14), dazu 13 verwandte VM-Tests grün (Dateien, Ansicht, bereit, Notizen, Ebene, Suche, Klicks). `make test` 1635.
+
 **Weitere Korrekturen:** Der Hinweis „Was ist neu?“ nimmt der Kachel nicht mehr die Tastatur. Kein Fokusrahmen über der offenen Suche. `make test` prüft auch die Syntax der Shell-Skripte.
 
 ### Befunde, noch offen
@@ -1329,7 +1335,7 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 5. **Dateien zwischen Fenstern schieben.** Ziehen von einem Fenster ins andere kann WPE nicht: Jede Kachel ist ein eigener Prozess, und WPE kennt kein Ziehen über Prozessgrenzen. Wege:
    - Upload in Web-Seiten über die Dateien-Kachel: K4 (pausiert).
    - Ziehen innerhalb von Dateien auf einen Ordner: gebaut (7.12., siehe oben), ohne Patch.
-   - Ziehen aus Dateien auf eine andere Kachel, die der Daemon auswertet (Ansicht öffnet, Notizen fügt ein). Geht ohne Patch, aber nur zu unseren eigenen Kacheln.
+   - Ziehen aus Dateien auf eine andere Kachel, die der Daemon auswertet: **gebaut (7.12., Branch `ablegen`), wartet auf Merge**, siehe „Erledigt“. Ziele: Ansicht, Notizen, freies Feld.
 6. **Ansicht als Web-Kachel** (`onedatei:` über den Verzeichnis-Handler wie bei Apps): stärker getrennt (Web-cgroup, keine Seite des Daemons), und Links in PDFs öffneten wie im Browser. Braucht eine zweite Ausnahme in der Regel „Kacheln nur http:/https:“. Vorschlag: so lassen, wie es ist.
 7. **Leisten-Entwurf** (Canvas vom 6.12.): wartet auf deine Rückmeldung; ich habe ihn nicht umgesetzt.
 8. **Leiste als Ebene (wlr-layer-shell), Vorschlag: ja, nach K5.** Flächen der Ebene hält Sway nicht in seinen Transaktionen fest: Die Leiste liefe auch weiter, während Sway auf ein Fenster wartet (Aufteilung wechseln, schließen, verschieben). Braucht einen cog-Patch (Fenster als Ebene statt als normales Fenster) und Umbau in `compositor_sway.py` (Platz der Leiste, Fokus per Tastatur). Die eigene Ebene des Systems (Python) nutzt das schon.
