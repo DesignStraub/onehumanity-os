@@ -1,0 +1,60 @@
+Description: Leiste mit Skalierung (One Humanity OS)
+ Die Leiste als Ebene (0006) blieb bei Skalierung 2 unsichtbar (Sway meldet 150 % und 200 % als ganze Stufe 2).
+ WebKit erfährt Größe und Skalierung aus dem configure (resize_window()) und aus wl_surface.enter. Das erste
+ configure der Leiste kommt in oh_leiste_anlegen(), noch bevor es eine Ansicht gibt; resize_window() fiel dort aus.
+ WebKit zeichnete also mit 1x, die Export-Funktionen verwarfen jedes Bild als falsch groß, die Fläche bekam nie
+ einen Puffer, wurde nie gezeigt und bekam deshalb nie enter, das die Skalierung gesetzt hätte. Bei 100 % passten
+ die Größen zufällig, Fenster bekommen ihr configure erst später.
+ Jetzt nimmt die Leiste von Anfang an die Ausgabe, auf der sie liegt (current_output), und init_web_view() setzt
+ die Pufferskalierung und meldet Größe und Skalierung, sobald die Ansicht zuhört.
+ Plan und Befund: PLAN.md 3l, Vorschlag 8 (Leiste als Ebene).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-07
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1297,6 +1297,8 @@ oh_leiste_anlegen(void)
+         if (wl_data.metrics[i].output != NULL && oh_leiste.ausgabe[i] != NULL &&
+             strcmp(oh_leiste.ausgabe[i], ausgabe) == 0) {
+             output = wl_data.metrics[i].output;
++            /* Skalierung dieser Ausgabe von Anfang an (sonst die der ersten Ausgabe bis wl_surface.enter) */
++            wl_data.current_output = &wl_data.metrics[i];
+             break;
+         }
+     }
+@@ -1328,6 +1330,26 @@ oh_leiste_anlegen(void)
+     return true;
+ }
+ 
++/* One Humanity OS: Größe und Skalierung erfährt WebKit sonst aus dem configure (resize_window()) und aus
++ * wl_surface.enter. Das erste configure der Leiste kommt aber in oh_leiste_anlegen(), bevor es eine Ansicht gibt. Ohne
++ * Skalierung zeichnet WebKit mit 1x, bei Skalierung 2 verwerfen die Export-Funktionen jedes Bild (falsche Größe), die
++ * Fläche bekommt nie einen Puffer, wird nie gezeigt und bekommt nie enter: Die Leiste blieb unsichtbar. Aufruf aus
++ * init_web_view(), dann hört die Ansicht zu. */
++static void
++oh_leiste_skalierung(void)
++{
++    if (oh_leiste.surface == NULL || wl_data.current_output == NULL || wpe_view_data.backend == NULL)
++        return;
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    if (wl_surface_get_version(win_data.wl_surface) < WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
++        return;
++    wl_surface_set_buffer_scale(win_data.wl_surface, wl_data.current_output->scale);
++    resize_window();
++    g_message("Leiste: Skalierung %" PRIi32 ", %" PRId32 " x %" PRId32, wl_data.current_output->scale,
++              win_data.width, win_data.height);
++#endif /* WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION */
++}
++
+ static void
+ xdg_popup_on_configure(void *data, struct xdg_popup *xdg_popup, int32_t x, int32_t y, int32_t width, int32_t height)
+ {
+@@ -3542,6 +3564,7 @@ cog_wl_platform_init_web_view(CogPlatform *platform, WebKitWebView *view)
+     g_signal_connect (view, "show-option-menu", G_CALLBACK (on_show_option_menu), NULL);
+     COG_WL_PLATFORM(platform)->web_view = view;
+     oh_zwa_web_view(view); /* One Humanity OS: shared clipboard */
++    oh_leiste_skalierung(); /* One Humanity OS: the bar's scale, now that the view listens */
+ }
+ 
+ static WebKitInputMethodContext *
