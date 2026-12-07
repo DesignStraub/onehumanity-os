@@ -1305,7 +1305,7 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Die Ansicht in 4K und mit großen Dateien (erlaubt: Bilder bis 16 MB, PDF bis 32 MB; geprüft mit kleinen Dateien).
 
 ### Vorschläge, deine Entscheidung
-1. **Merge nach main und in deine Anzeige-VM.** Branch `fehler-anzeige`, alle Tests grün. Deine Sitzung startet dabei einmal neu.
+1. **Merge nach main und in deine Anzeige-VM.** Branch `fehler-anzeige`, alle Tests grün: Abschlusslauf am 7.12. gegen 4 Uhr in der eigenen VM mit Debians cog, 49 VM-Tests mit 1381 Prüfungen (ohne m1 und die Tests, die echte Hosts erreichen; F3 nach einem Testfix wiederholt), `make test` 1587 Unit-Tests. Deine Sitzung startet dabei einmal neu.
 2. **Gemeinsame Zwischenablage (Vorschlag: ja, als cog-Patch).** cog legt beim Kopieren in die Zwischenablage von Sway, was die Seite kopiert hat, und holt sie beim Einfügen von dort. Seiten lesen die Zwischenablage weiter nur, wenn du einfügst (keine Berechtigung `clipboard-read`). Patch auf `cog-dateiauswahl`, kommt mit K5 ins System. K5 würde dafür vor K4 gezogen.
 3. **Startgröße: gebaut, wartet auf K5.** Patch 0003, jetzt im cog-Paket `+onehumanity4` mit den Patches 0001 bis 0004 (Branch `cog-dateiauswahl`), Daemon-Seite auf `fehler-anzeige` (siehe oben). Behebt den Kasten beim Laden und den Stillstand der Leiste beim Öffnen.
 4. **Standard-Öffner.** Vorschlag: Einstellungen → Dateien → „Öffnen mit“ je Typ (Bilder, Text, PDF): die Ansicht (Standard) oder eine installierte App, die im Manifest sagt, welche Typen sie öffnet. Die App bekommt dann nur auf deinen Klick eine Kopie der Datei in ihren Ordner. Offen: Brauchst du das jetzt, und dürfen Apps aus dem Store überhaupt Dateien bekommen? Bis dahin öffnet alles in der Ansicht.
