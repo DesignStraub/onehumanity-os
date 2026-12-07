@@ -49,6 +49,89 @@ class Katalog(unittest.TestCase):
         self.assertIn("app", s)
 
 
+class FarbeInDerLeiste(unittest.TestCase):
+    """Leiste (7.12.): Kachel -> mitgelieferte App, für die Farbe in der Aufteilung und unter den Desktops."""
+
+    def name(self, art, url):
+        a = A.app_von(art, url)
+        return a["name"] if a else None
+
+    def test_system_kacheln_nach_art(self):
+        for a in A.APPS:
+            if "art" in a:
+                self.assertEqual(self.name(a["art"], SYSTEM_ARTEN[a["art"]]), a["name"])
+        for art in ("vorlage", "app", "ansicht"):
+            self.assertIsNone(self.name(art, "oneapp://spiel/"))
+
+    def test_web_apps_nach_host_und_pfad(self):
+        for a in A.APPS:
+            if "url" in a:
+                self.assertEqual(self.name("web", a["url"]), a["name"])
+        self.assertEqual(self.name("web", "https://cryptpad.fr/doc/#/2/doc/edit/abc/"), "dokument")
+        self.assertEqual(self.name("web", "https://cryptpad.fr/sheet/#/2/sheet/edit/x/"), "tabelle")
+        self.assertEqual(self.name("web", "https://cryptpad.fr/doc"), "dokument")
+        self.assertEqual(self.name("web", "https://CryptPad.fr/kanban/"), "aufgaben")
+        self.assertEqual(self.name("web", "https://de.wikipedia.org/wiki/Erde"), "wikipedia")
+        self.assertEqual(self.name("web", "https://excalidraw.com/#room=1,2"), "whiteboard")
+
+    def test_andere_seiten_keine_app(self):
+        for url in ("https://cryptpad.fr/", "https://cryptpad.fr/drive/", "https://cryptpad.fr/document/",
+                    "http://cryptpad.fr/doc/", "https://cryptpad.fr.example/doc/", "https://x.cryptpad.fr/doc/",
+                    "https://en.wikipedia.org/", "https://excalidraw.com.evil.example/", "https://a.example/",
+                    "", None, "https://[::1/", "notizen:"):
+            self.assertIsNone(self.name("web", url), url)
+
+    def test_felder_fuer_den_zustand(self):
+        self.assertEqual(A.farbe_der_kachel("notizen", "notizen:"), {"app_farbe": {
+            "name": "notizen", "titel": "Notizen", "farbe": "#ffb800", "dunkel": "#ffb800", "hell": "#a67800"}})
+        self.assertEqual(A.farbe_der_kachel("web", "https://cryptpad.fr/doc/")["app_farbe"]["dunkel"], "#7592bd")
+        self.assertEqual(A.farbe_der_kachel("web", "https://a.example/"), {})
+        self.assertEqual(A.farbe_der_kachel("app", "oneapp://spiel/"), {})
+
+    def test_kontrast_nach_wcag(self):
+        self.assertAlmostEqual(A.kontrast("#000000", "#ffffff"), 21.0)
+        self.assertAlmostEqual(A.kontrast("#ffffff", "#000000"), 21.0)
+        self.assertAlmostEqual(A.kontrast("#777777", "#777777"), 1.0)
+        self.assertAlmostEqual(A.kontrast("#767676", "#ffffff"), 4.54, places=2)    # bekannter Grenzwert für Text
+
+    def test_jede_farbe_hebt_sich_auf_der_leiste_ab(self):
+        """Auf jedem Grund der Leiste mindestens 3:1; was schon reicht, bleibt unverändert (Wiedererkennen)."""
+        for a in A.APPS:
+            for art, gruende in A.LEISTE_GRUND.items():
+                f = A.farbe_der_kachel(a.get("art", "web"), a.get("url"))["app_farbe"][art]
+                self.assertRegex(f, r"^#[0-9a-f]{6}$")
+                for g in gruende:
+                    self.assertGreaterEqual(A.kontrast(f, g), A.MIN_KONTRAST, (a["name"], art, g, f))
+                if all(A.kontrast(a["farbe"], g) >= A.MIN_KONTRAST for g in gruende):
+                    self.assertEqual(f, a["farbe"], (a["name"], art))
+        # dunkle Farben werden auf der dunklen Leiste heller, helle auf der hellen dunkler
+        self.assertGreater(A.leuchtdichte(A.auf_der_leiste("#2b579a", "dunkel")), A.leuchtdichte("#2b579a"))
+        self.assertLess(A.leuchtdichte(A.auf_der_leiste("#ffb800", "hell")), A.leuchtdichte("#ffb800"))
+        self.assertEqual(A.auf_der_leiste("#000000", "dunkel"), "#8c8c8c")      # Schwarz: 55 % Weiß
+
+    def test_gruende_wie_in_der_leiste(self):
+        """Die hellen Gründe sind genau die hellen Leistenfarben der Einstellungen (Regel wie shell.js: Helligkeit ab
+        150), die dunklen die Standard-Leiste und die gedrückten Knöpfe darauf (aus den Werten in shell.css)."""
+        from onehumanity_os import leiste
+        hell = [f for _n, f in leiste.FARBEN
+                if 0.299 * int(f[1:3], 16) + 0.587 * int(f[3:5], 16) + 0.114 * int(f[5:7], 16) >= 150]
+        self.assertEqual(set(hell), set(A.LEISTE_GRUND["hell"]))
+        self.assertEqual(leiste.STANDARD["farbe"], A.LEISTE_GRUND["dunkel"][0])
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                               "shell", "shell.css"), encoding="utf-8") as f:
+            css = f.read()
+        self.assertIn("--flaeche: rgba(255, 255, 255, .08);", css)
+        self.assertIn("--aktiv: rgba(255, 255, 255, .18);", css)
+
+        def weiss_ueber_schwarz(*alphas):          # Weiß mit diesen Deckungen übereinander auf Schwarz
+            rest = 1.0
+            for a in alphas:
+                rest *= 1 - a
+            return "#%02x%02x%02x" % ((int(round(255 * (1 - rest))),) * 3)
+        self.assertEqual(A.LEISTE_GRUND["dunkel"][1], weiss_ueber_schwarz(.18))
+        self.assertEqual(A.LEISTE_GRUND["dunkel"][2], weiss_ueber_schwarz(.08, .18))
+
+
 class Oeffnen(Base):
     def setUp(self):
         Base.setUp(self)
@@ -72,6 +155,25 @@ class Oeffnen(Base):
         self.assertEqual(r2, {"focused": r["id"]})
         self.assertEqual(self.core.focused_tile, r["id"])
         self.assertEqual(len([x for x in self.core.tiles.values() if x.art == "notizen"]), 1)
+
+    def test_farbe_im_zustand(self):
+        """Jede Kachel einer mitgelieferten App trägt im Zustand Farbe, Zeichen und Name; eine Web-Kachel folgt ihrer
+        aktuellen Adresse."""
+        n = A.oeffnen(self.core, "notizen")["id"]
+        d = A.oeffnen(self.core, "dokument")["id"]
+        w = self.open("https://a.example/")
+        self.map_all()
+
+        def kachel(tid):
+            return next(t for t in self.core.snapshot()["outputs"][0]["tiles"] if t["id"] == tid)
+        self.assertEqual((kachel(n)["app_farbe"]["farbe"], kachel(n)["app_farbe"]["titel"]), ("#ffb800", "Notizen"))
+        self.assertEqual((kachel(d)["app_farbe"]["name"], kachel(d)["app_farbe"]["farbe"]), ("dokument", "#2b579a"))
+        self.assertNotIn("app_farbe", kachel(w))
+        t = self.core.tiles[d]
+        t.proc.on_url(t.proc, "https://cryptpad.fr/sheet/#/2/sheet/edit/x/")
+        self.assertEqual(kachel(d)["app_farbe"]["titel"], "Tabelle")
+        t.proc.on_url(t.proc, "https://a.example/weiter")
+        self.assertNotIn("app_farbe", kachel(d))
 
     def test_unbekannte_app(self):
         with self.assertRaises(ApiError) as cm:

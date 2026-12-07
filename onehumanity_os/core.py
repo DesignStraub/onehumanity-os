@@ -1722,6 +1722,7 @@ class Core(EventHandler):
                         "ready": t.win is not None,
                         "rect": dict(zip("xywh", place[t.id].rect)),
                         **self._app_felder(t),
+                        **self._app_farbe(t),
                     } for t in tiles],
                 })
             return {
@@ -1749,6 +1750,13 @@ class Core(EventHandler):
         if t.art != "app":
             return {}
         return {"app": t.app, "titel": (self.apps.titel(t.app) if self.apps is not None else None) or t.app}
+
+    @staticmethod
+    def _app_farbe(t):
+        """Mitgelieferte App der Kachel mit ihrer Farbe (Leiste: Felder der Aufteilung, Punkte unter den Desktops).
+        apps braucht core (ApiError), deshalb erst hier geladen."""
+        from . import apps
+        return apps.farbe_der_kachel(t.art, t.current_url or t.url)
 
     def _anpassbar(self, name, sichtbar):
         if sichtbar == L.ENTWURF:

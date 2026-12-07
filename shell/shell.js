@@ -339,12 +339,12 @@
   }
 
   // Layout-Symbol: die Felder als kleine runde Flächen (Prozentangaben über CSSOM, CSP-konform).
-  // belegt (Set von Feldnummern): belegte Felder voll, freie als Umriss (Desktop-Übersicht).
-  function ikon(name, belegt) {
+  // farben (Feldnummer -> app_farbe): Felder mit einer App in deren Farbe (aktive Aufteilung, feldFarben).
+  function ikon(name, farben) {
     const box = el("span", { className: "ikon" });
     (felder()[name] || []).forEach((f, i) => {
       const x = el("i");
-      if (belegt) x.className = belegt.has(i) ? "voll" : "frei";
+      if (farben && farben[i]) faerben(x, farben[i]);
       x.style.left = (f[0] * 100) + "%";
       x.style.top = (f[1] * 100) + "%";
       x.style.width = ((f[2] - f[0]) * 100) + "%";
@@ -352,6 +352,34 @@
       box.appendChild(x);
     });
     return box;
+  }
+
+  // Farben der Apps (7.12., Wunsch): Der Daemon gibt jeder Kachel einer mitgelieferten App deren Farbe mit (apps.py,
+  // farbe_der_kachel), je eine für dunkle und helle Leisten, die sich vom Grund abhebt. Die Leiste zeigt sie in den
+  // Feldern der aktiven Aufteilung und als Punkte unter den Desktops; welche gilt, sagt shell.css (body.leiste-hell).
+  const FARBE = /^#[0-9a-f]{6}$/i;
+  function appFarbe(t) {
+    const f = t && t.app_farbe;
+    return f && FARBE.test(f.dunkel || "") && FARBE.test(f.hell || "") ? f : null;
+  }
+  function faerben(e, f) {
+    e.className = "app";
+    e.style.setProperty("--app", f.dunkel);
+    e.style.setProperty("--app-hell", f.hell);
+  }
+  function kachelVon(o, id) {
+    return o.tiles.find((t) => t.id === id) || null;
+  }
+  // Feldnummer -> Farbe auf dem sichtbaren Desktop; null, wenn er eine andere Aufteilung zeigt (übrige Kacheln
+  // einzeln), die Aufteilung gerade angepasst wird (die Felder des Entwurfs sind andere) oder keine App darauf liegt.
+  function feldFarben(o) {
+    const s = o && o.seiten && o.seiten[o.seite];
+    if (!s || s.layout !== o.layout || (state.anpassen && state.anpassen.ausgabe === o.name)) return null;
+    const farben = [];
+    o.tiles.forEach((t) => {
+      if (t.seite === o.seite && appFarbe(t)) farben[t.slot] = appFarbe(t);
+    });
+    return farben.length ? farben : null;
   }
 
   // --- Sprache ---------------------------------------------------------------------
@@ -515,10 +543,23 @@
   // DESKTOPS_ENG. Beides baut renderDesktops, welches zu sehen ist, sagt shell.css (Klassen viele, etliche, eng-4).
   const DESKTOPS_KOMPAKT = 9, DESKTOPS_ENG = 4;
   let deskKey = "";
-  function deskTitel(s, i, n) {
+  function deskTitel(o, s, i, n) {
     const k = s.kacheln.length;
+    const apps = s.kacheln.map((id) => appFarbe(kachelVon(o, id))).filter(Boolean).map((f) => f.titel || "");
     return T("leiste.desktop", { nr: i + 1, n: n, layout: layoutTitel(s.layout),
-      kacheln: k === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: k }) });
+      kacheln: (k === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: k })) + (apps.length ? " · " + apps.join(", ") : "") });
+  }
+  // Unter jeder Nummer ein Punkt je Fenster des Desktops (höchstens PUNKTE_MAX), in der Farbe seiner App; Fenster
+  // ohne App (Webseiten, installierte Apps, Ansicht) leise.
+  const PUNKTE_MAX = 4;
+  function punkte(o, s) {
+    const box = el("span", { className: "punkte" });
+    s.kacheln.slice(0, PUNKTE_MAX).forEach((id) => {
+      const p = el("i"), farbe = appFarbe(kachelVon(o, id));
+      if (farbe) faerben(p, farbe);
+      box.appendChild(p);
+    });
+    return box;
   }
   function blaetterKnopf(text, titel, befehlName) {      // Tipp = Titel ("Voriger Desktop"; mit Kürzel zu breit)
     const b = el("button", { type: "button", className: "desk pfeil bl" }, [el("span", { className: "nr" }, [text])]);
@@ -536,7 +577,8 @@
       return;
     }
     const viele = seiten.length > DESKTOPS_KOMPAKT;
-    const k = JSON.stringify([seiten.map((s) => [s.layout, s.kacheln.length]), o.seite]);
+    const k = JSON.stringify([seiten.map((s) => [s.layout, s.kacheln.map((id) => appFarbe(kachelVon(o, id)))]),
+      o.seite]);
     if (k === deskKey) return;
     deskKey = k;
     box.classList.toggle("viele", viele);
@@ -545,8 +587,8 @@
     if (!viele) {
       seiten.forEach((s, i) => {
         const b = el("button", { type: "button", className: "desk nummer" },
-          [el("span", { className: "nr" }, [String(i + 1)])]);
-        b.title = deskTitel(s, i, seiten.length);
+          [el("span", { className: "nr" }, [String(i + 1)]), punkte(o, s)]);
+        b.title = deskTitel(o, s, i, seiten.length);
         b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
         b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
         b.setAttribute("aria-pressed", String(i === o.seite));
@@ -557,7 +599,7 @@
     }
     if (seiten.length >= DESKTOPS_ENG) {
       const stand = el("span", { className: "desk-stand bl" }, [(o.seite + 1) + " / " + seiten.length]);
-      stand.title = deskTitel(seiten[o.seite], o.seite, seiten.length);
+      stand.title = deskTitel(o, seiten[o.seite], o.seite, seiten.length);
       stand.dataset.tipp = T("tipp.desktop", { nr: o.seite + 1 });
       box.append(blaetterKnopf("‹", T("leiste.desktop_zurueck"), "seite.zurueck"), stand,
         blaetterKnopf("›", T("leiste.desktop_weiter"), "seite.weiter"));
@@ -576,11 +618,14 @@
     const standard = new Set(state.layouts_standard || []);
     const passend = state.layouts.filter((name) => standard.has(name) || (f[name] || [0]).length <= n
       || (o && o.layout === name));
-    const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name])]);
+    // Im Symbol der aktiven Aufteilung trägt jedes Feld die Farbe der App darin (sichtbarer Desktop)
+    const farben = feldFarben(o);
+    const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name]), farben]);
     if (lk === layKey) return;
     layKey = lk;
     const knopf = (name) => {
-      const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name)]);
+      const b = el("button", { type: "button", title: layoutTitel(name) },
+        [ikon(name, o && o.layout === name ? farben : null)]);
       b.setAttribute("aria-label", layoutTitel(name));
       b.dataset.tipp = layoutTipp(name);
       b.dataset.layout = name;

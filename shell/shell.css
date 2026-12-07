@@ -125,6 +125,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
 .layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
+/* Farben der Apps (7.12.): Felder der aktiven Aufteilung in der Farbe der App darin (shell.js, feldFarben); je eine
+   Farbe für dunkle und helle Leisten, die sich vom Grund abhebt (apps.py, auf_der_leiste) */
+.layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app); }
+body.leiste-hell .layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app-hell); }
 /* Auf schmalen Bildschirmen (eng-3): nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle in einer
    Auswahl über der Leiste (#layout-wahl, zu nach der Wahl, mit Esc oder einem Klick daneben) */
 body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }
@@ -149,6 +153,13 @@ body.eng-3 #layouts > button[aria-pressed="true"]::after {
 }
 .desktops .desk[aria-pressed="true"] { background: var(--fg); color: var(--leiste); box-shadow: none; }
 .desk .nr { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+/* Unter jeder Nummer ein Punkt je Fenster, in der Farbe seiner App (7.12.); Fenster ohne App leise */
+.desk.nummer { position: relative; }
+.desk .punkte { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; display: flex; gap: 2px;
+  pointer-events: none; }
+.desk .punkte i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--dim); opacity: .6; }
+.desk .punkte i.app { background: var(--app); opacity: 1; }
+body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }
 .desk.pfeil { box-shadow: none; padding: 0 7px; }
 .desk.pfeil .nr { font-size: 15px; font-weight: 500; }
 .desk-stand { min-width: 46px; justify-content: center; color: var(--fg); font-size: 11px; font-weight: 600;

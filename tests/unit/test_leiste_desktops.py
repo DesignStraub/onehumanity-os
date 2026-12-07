@@ -46,6 +46,33 @@ class Desktops(unittest.TestCase):
         self.assertIn("layoutWahl(!layoutWahlOffen);", js)
 
 
+class AppFarben(unittest.TestCase):
+    """Farben der Apps (7.12.): Felder der aktiven Aufteilung und Punkte unter den Desktops (Verhalten: VM-Test
+    test_leiste_farben.py). Farben nur geprüft (#rrggbb) und nur über CSSOM, Namen nur als Text."""
+
+    def test_leiste(self):
+        js = lesen("shell.js")
+        self.assertIn("const FARBE = /^#[0-9a-f]{6}$/i;", js)
+        self.assertIn('e.style.setProperty("--app", f.dunkel);', js)
+        self.assertIn('e.style.setProperty("--app-hell", f.hell);', js)
+        # sichtbarer Desktop in dieser Aufteilung, nicht beim Anpassen (Felder des Entwurfs)
+        self.assertIn("if (!s || s.layout !== o.layout || (state.anpassen && state.anpassen.ausgabe === o.name)) "
+                      "return null;", js)
+        self.assertIn("[ikon(name, o && o.layout === name ? farben : null)]", js)
+        self.assertIn("s.kacheln.slice(0, PUNKTE_MAX)", js)
+        self.assertNotIn(".innerHTML", js)
+
+    def test_css(self):
+        css = lesen("shell.css")
+        for regel in ('.layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--app); }',
+                      'body.leiste-hell .layouts button[aria-pressed="true"] .ikon i.app::before '
+                      '{ background: var(--app-hell); }',
+                      ".desk .punkte i.app { background: var(--app); opacity: 1; }",
+                      "body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }"):
+            self.assertIn(regel, css)
+        self.assertRegex(css, r"\.desk \.punkte \{[^}]*pointer-events: none;")    # Klicks gehen an den Knopf
+
+
 class Anpassen(unittest.TestCase):
     def test_immer_da_ohne_teilung_blass(self):
         js = lesen("shell.js")

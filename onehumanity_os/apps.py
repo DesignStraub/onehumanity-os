@@ -20,6 +20,7 @@ zeigt ihn nach dem Öffnen kurz an (state.meldung, Klasse Meldung).
 from __future__ import annotations
 
 import threading
+from urllib.parse import urlsplit
 
 from .core import ApiError
 from .urlcheck import check_url
@@ -86,6 +87,89 @@ FARBE_INSTALLIERT = "#3a3a3c"
 for _a in APPS:
     if "url" in _a:
         assert _a["url"].startswith("https://") and check_url(_a["url"]) == _a["url"], _a["name"]
+
+
+# Kachel -> mitgelieferte App (Leiste, 7.12.): System-Kacheln nach ihrer Art, Web-Kacheln nach Host und Pfad
+_NACH_ART = {a["art"]: a for a in APPS if "art" in a}
+_WEB = [(urlsplit(a["url"]).netloc.lower(), urlsplit(a["url"]).path.rstrip("/"), a) for a in APPS if "url" in a]
+
+# Farben auf der Leiste (7.12.): Die Felder der aktiven Aufteilung liegen auf dem Grund des gedrückten Knopfs, die
+# Punkte unter den Desktops auf der Leiste selbst. Damit sich jede Farbe abhebt (WCAG 1.4.11, Grafik: mindestens
+# 3:1), mischt die Leiste sie so weit wie nötig mit Weiß (dunkle Leiste) bzw. Schwarz (helle Leiste). Die Leiste
+# wählt nach ihrer Farbe (shell.js, body.leiste-hell). Gründe, gegen die geprüft wird (shell.css):
+# - dunkel: die Standard-Leiste Schwarz, darauf der gedrückte Knopf (--aktiv, 18 % Weiß) in der Auswahl über der
+#   Leiste (#2e2e2e) und in der Gruppe der Aufteilungen (--flaeche, 8 % Weiß, darunter: #3f3f3f). Auf den dunklen
+#   Leistenfarben Graphit und Grau heben sich manche Farben weniger ab.
+# - hell: die hellen Leistenfarben der Einstellungen (leiste.FARBEN); der gedrückte Knopf ist dort Weiß.
+LEISTE_GRUND = {"dunkel": ("#000000", "#2e2e2e", "#3f3f3f"),
+                "hell": ("#ffffff", "#f2f2f7", "#f4eee3", "#e4ece1", "#e2ecf6")}
+MIN_KONTRAST = 3.0
+
+
+def _rgb(farbe):
+    return [int(farbe[i:i + 2], 16) for i in (1, 3, 5)]
+
+
+def leuchtdichte(farbe):
+    """Relative Leuchtdichte nach WCAG 2 (#rrggbb)."""
+    def linear(c):
+        c /= 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (linear(c) for c in _rgb(farbe))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def kontrast(a, b):
+    """Kontrastverhältnis nach WCAG 2, 1 bis 21."""
+    hell, dunkel = sorted((leuchtdichte(a), leuchtdichte(b)), reverse=True)
+    return (hell + 0.05) / (dunkel + 0.05)
+
+
+def auf_der_leiste(farbe, art):
+    """Farbe für eine dunkle oder helle Leiste (art): in Schritten von 5 % zum Gegenpol gemischt, bis sie sich von
+    jedem Grund dieser Art mit mindestens MIN_KONTRAST abhebt."""
+    ziel = _rgb("#ffffff" if art == "dunkel" else "#000000")
+    quelle = _rgb(farbe)
+    for schritt in range(21):
+        f = "#%02x%02x%02x" % tuple(int(round(q + (z - q) * schritt / 20.0)) for q, z in zip(quelle, ziel))
+        if all(kontrast(f, g) >= MIN_KONTRAST for g in LEISTE_GRUND[art]):
+            return f
+    return "#%02x%02x%02x" % tuple(ziel)
+
+
+_AUF_DER_LEISTE = {a["name"]: {art: auf_der_leiste(a["farbe"], art) for art in LEISTE_GRUND} for a in APPS}
+
+
+def app_von(art, url):
+    """Mitgelieferte App, zu der eine Kachel gehört, sonst None. Für die Leiste: Sie zeigt die Farbe der App in der
+    Aufteilung und unter den Desktops (7.12., Wunsch des Nutzers).
+    - System-Kacheln nach ihrer Art (Notizen, Rechner, Dateien, Einstellungen, App-Store, Inbox).
+    - Web-Kacheln nach ihrer Adresse: https, derselbe Host und ein Pfad unter dem der App (cryptpad.fr/doc/… ist
+      Dokument, cryptpad.fr/sheet/… Tabelle). Folgt man in einer App einem Verweis auf eine andere Seite, gehört die
+      Kachel zu keiner App mehr.
+    - Keine App: installierte Apps (sie haben ein Bild statt einer Farbe), Vorlage, Ansicht, andere Webseiten."""
+    if art != "web":
+        return _NACH_ART.get(art)
+    try:
+        u = urlsplit(url or "")
+    except ValueError:
+        return None
+    if u.scheme.lower() != "https":
+        return None
+    host, pfad = u.netloc.lower(), u.path
+    for h, p, a in _WEB:
+        if host == h and (not p or pfad == p or pfad.startswith(p + "/")):
+            return a
+    return None
+
+
+def farbe_der_kachel(art, url):
+    """Für den Zustand jeder Kachel (core.snapshot): {"app_farbe": {"name", "titel", "farbe", "dunkel", "hell"}} der
+    mitgelieferten App oder {}. farbe wie in der Suche; dunkel und hell für die Leiste (auf_der_leiste)."""
+    a = app_von(art, url)
+    if a is None:
+        return {}
+    return {"app_farbe": dict(name=a["name"], titel=a["titel"], farbe=a["farbe"], **_AUF_DER_LEISTE[a["name"]])}
 
 
 def katalog(installiert=None):
