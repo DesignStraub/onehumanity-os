@@ -2,6 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dateien</title>
 <link rel="stylesheet" href="/dateien.css">
 <script src="/bereit.js" defer></script>
@@ -9,37 +10,50 @@
 </head>
 <body>
 <div id="app">
-  <nav id="seite" aria-label="Ordner">
-    <div class="kopf">Dateien</div>
-    <ul id="ordner" role="listbox" aria-label="Ordner"></ul>
-    <button id="neu-ordner" type="button" class="leise"><span class="plus" aria-hidden="true"></span>Neuer Ordner</button>
+  <nav id="seite" aria-label="Orte und Ordner">
+    <ul id="orte" class="baum" aria-label="Orte"></ul>
+    <div class="abschnitt">Ordner</div>
+    <ul id="baum" class="baum" aria-label="Ordner"></ul>
   </nav>
   <main id="haupt">
-    <header id="leiste">
-      <span class="sel"><select id="ordner-wahl" aria-label="Ordner"></select></span>
-      <h1 id="titel"></h1>
-      <input id="filter" type="search" placeholder="Suchen" aria-label="In diesem Ordner suchen" autocomplete="off" spellcheck="false">
-      <button id="sortierung" type="button" class="leise" title="Sortierung wechseln">Neueste</button>
+    <header id="kopf">
+      <button id="seite-zeigen" type="button" class="symbol" aria-label="Orte und Ordner"></button>
+      <button id="zurueck" type="button" class="symbol" aria-label="Zurück (Alt+Pfeil links)" title="Zurück"></button>
+      <button id="vor" type="button" class="symbol" aria-label="Vor (Alt+Pfeil rechts)" title="Vor"></button>
+      <nav id="pfad" aria-label="Pfad"></nav>
+      <input id="filter" type="search" placeholder="Alle Dateien durchsuchen" aria-label="Alle Dateien durchsuchen"
+             autocomplete="off" spellcheck="false">
+      <span class="umschalter" role="group" aria-label="Darstellung">
+        <button id="als-liste" type="button" class="symbol" aria-label="Liste" title="Liste" aria-pressed="true"></button>
+        <button id="als-raster" type="button" class="symbol" aria-label="Symbole" title="Symbole" aria-pressed="false"></button>
+      </span>
     </header>
+    <div id="werkzeuge" role="toolbar" aria-label="Aktionen"></div>
     <div id="inhalt">
-      <ul id="liste" role="listbox" aria-label="Dateien" tabindex="0"></ul>
-      <section id="vorschau" hidden aria-label="Vorschau">
-        <header class="vkopf">
-          <button id="zurueck" type="button" class="leise" aria-label="Zurück zur Liste">‹</button>
-          <div class="vtitel"><div id="v-name"></div><div id="v-info"></div></div>
-        </header>
+      <div id="flaeche">
+        <div id="spalten" role="row"></div>
+        <ul id="liste" role="listbox" aria-multiselectable="true" aria-label="Dateien und Ordner" tabindex="0"></ul>
+      </div>
+      <aside id="vorschau" hidden aria-label="Vorschau">
         <div id="v-flaeche"></div>
-        <footer id="v-aktionen">
-          <button id="a-oeffnen" type="button" class="haupt" title="Öffnen (Enter oder Doppelklick)">Öffnen</button>
-          <button id="a-umbenennen" type="button">Umbenennen</button>
-          <span class="sel"><select id="a-verschieben" aria-label="Verschieben nach"></select></span>
-          <button id="a-loeschen" type="button" class="gefahr">In den Papierkorb</button>
-          <button id="a-wiederherstellen" type="button" hidden>Wiederherstellen</button>
-        </footer>
-      </section>
+        <div id="v-name"></div>
+        <dl id="v-info"></dl>
+      </aside>
     </div>
     <div id="meldung" role="status"></div>
   </main>
+</div>
+<div id="menue" role="menu" tabindex="-1" hidden></div>
+<div id="dialog-hg" hidden>
+  <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="d-titel">
+    <h2 id="d-titel"></h2>
+    <p id="d-text"></p>
+    <ul id="d-baum" class="baum" role="listbox" aria-label="Zielordner"></ul>
+    <div id="d-knoepfe"></div>
+  </div>
+</div>
+<div id="blick-hg" hidden>
+  <div id="blick" role="dialog" aria-modal="true" aria-label="Vorschau"></div>
 </div>
 </body>
 </html>
