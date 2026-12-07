@@ -422,7 +422,7 @@ def main():
                                                      "&ansicht=" + quote(kennung, safe="")),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
-    # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0006, sonst wie bisher als Fenster
+    # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0008 (LEISTE_EBENE_AB), sonst Fenster
     from .selbsttest import cog_stufe
     from .tiles import LEISTE_EBENE_AB, cog_version
     cog = cog_version()

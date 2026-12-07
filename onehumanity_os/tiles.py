@@ -31,8 +31,10 @@ log = logging.getLogger("onehumanity_os.tiles")
 # geprüft (Stromsparen S3b, 6.12.): Mit Aufnahmegerät und Ton-Paketen bekommt getUserMedia NotAllowedError, nur mit
 # "all" bekäme die Seite das Mikrofon (docs/security.md).
 WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
-# Leiste als Ebene von wlr-layer-shell (PLAN 3l, Vorschlag 8): kann unser cog ab Paket +onehumanity6 (Patch 0006).
-LEISTE_EBENE_AB = 6
+# Leiste als Ebene von wlr-layer-shell (PLAN 3l, Vorschlag 8): kann unser cog ab Paket +onehumanity6 (Patch 0006),
+# bei Skalierung 2 (150 und 200 %) aber erst ab +onehumanity8 (Patch 0008, vorher blieb sie dort unsichtbar). Darum
+# erst ab 8; mit älterem cog bleibt sie ein Fenster.
+LEISTE_EBENE_AB = 8
 
 
 def cog_version():

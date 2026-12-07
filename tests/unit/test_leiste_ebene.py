@@ -1,7 +1,8 @@
-"""Leiste als Ebene (7.12., PLAN 3l, Vorschlag 8): Mit unserem cog ab +onehumanity6 (Patch 0006) ist die Leiste kein
-Fenster, sondern eine Fläche von wlr-layer-shell unter allen Fenstern. Der Kern startet sie mit dem Namen ihrer
-Ausgabe, lässt sie mit Super+Enter (leiste.fokus) über die Fenster kommen und die Tastatur holen und gibt sie wieder
-ab, sobald ein Fenster den Fokus bekommt, man eins anklickt oder Esc drückt. Befehle gehen über eine Pipe zu cog."""
+"""Leiste als Ebene (7.12., PLAN 3l, Vorschlag 8): Mit unserem cog ab +onehumanity8 (Patch 0006 und 0008) ist die
+Leiste kein Fenster, sondern eine Fläche von wlr-layer-shell unter allen Fenstern. Der Kern startet sie mit dem Namen
+ihrer Ausgabe, lässt sie mit Super+Enter (leiste.fokus) über die Fenster kommen und die Tastatur holen und gibt sie
+wieder ab, sobald ein Fenster den Fokus bekommt, man eins anklickt oder Esc drückt. Befehle gehen über eine Pipe zu
+cog."""
 import io
 import os
 import shutil
@@ -270,10 +271,12 @@ class CogVersion(unittest.TestCase):
         with mock.patch.object(tiles.subprocess, "run", side_effect=FileNotFoundError()):
             self.assertEqual(tiles.cog_version(), "")
 
-    def test_ab_stufe_6(self):
+    def test_ab_stufe_8(self):
+        """Ab 8: Mit 6 und 7 (Patch 0006 ohne 0008) blieb die Leiste bei Skalierung 2 unsichtbar."""
         from onehumanity_os.selbsttest import cog_stufe
         self.assertFalse(cog_stufe("0.18.5-1+onehumanity5") >= tiles.LEISTE_EBENE_AB)
-        self.assertTrue(cog_stufe("0.18.5-1+onehumanity6") >= tiles.LEISTE_EBENE_AB)
+        self.assertFalse(cog_stufe("0.18.5-1+onehumanity7") >= tiles.LEISTE_EBENE_AB)
+        self.assertTrue(cog_stufe("0.18.5-1+onehumanity8") >= tiles.LEISTE_EBENE_AB)
         self.assertFalse(cog_stufe("0.18.5-1+b1") >= tiles.LEISTE_EBENE_AB)
 
 

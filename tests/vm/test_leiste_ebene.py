@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Leiste als Ebene (7.12., PLAN.md 3l, Vorschlag 8; cog-Patch 0006, Paket ab +onehumanity6). Als root in der VM
-(Profil dev).
+"""Leiste als Ebene (7.12., PLAN.md 3l, Vorschlag 8; cog-Patch 0006 und 0008, Paket ab +onehumanity8). Als root in
+der VM (Profil dev).
 
 Mit unserem cog ist die Leiste kein Fenster mehr, sondern eine Fläche von wlr-layer-shell unter allen Fenstern (Ebene
 „bottom“): Sway hält sie nicht mehr an, während es auf neue Bilder der Kacheln wartet. Geprüft:
@@ -95,7 +95,7 @@ def umgebung(pid):
 def main():
     print("Leiste als Ebene (Vorschlag 8)")
     stufe = cog_stufe()
-    check("unser cog mit Patch 0006 (+onehumanity6 oder neuer)", stufe >= 6, stufe)
+    check("unser cog mit Patch 0006 und 0008 (+onehumanity8 oder neuer)", stufe >= 8, stufe)
     start_probe_server()
     restart_service()
     ctl("befehl", "layout.setzen", "halves")

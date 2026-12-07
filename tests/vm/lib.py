@@ -209,7 +209,7 @@ def suche_window():
 
 
 def shell_windows():
-    """Leisten, die Sway als Fenster kennt (ohne unser cog ab +onehumanity6). Für „die Leiste“: leisten()."""
+    """Leisten, die Sway als Fenster kennt (ohne unser cog ab +onehumanity8). Für „die Leiste“: leisten()."""
     pids = set(shell_pids())
     return [w for w in windows() if w["pid"] in pids]
 
@@ -245,7 +245,7 @@ def leiste_als_ebene_angelegt(name):
 
 def leisten():
     """Die Leisten je Ausgabe, wie windows(): {id, pid, output, rect, scratch, focused, ebene}. Als Fenster (Sway)
-    oder als Ebene von wlr-layer-shell (unser cog ab +onehumanity6, Patch 0006): Sway kennt dann kein Fenster; der
+    oder als Ebene von wlr-layer-shell (unser cog ab +onehumanity8, Patch 0006 und 0008): Sway kennt kein Fenster; der
     Daemon hat sie mit ONEHUMANITY_COG_LEISTE gestartet, cog hat sie als Ebene angelegt. Ihr Rechteck ist der untere
     Rand der Ausgabe (unten verankert, volle Breite, 52 px). Eine Ebene ist nie im Scratchpad: Vorhang, Suche und
     alle Fenster liegen über ihr."""

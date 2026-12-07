@@ -184,7 +184,7 @@ def ablauf(alt):
     check("Erster Start: Einrichtungs-Seite läuft (eigener Prozess)", pid)
     check("nur die Einrichtung sichtbar (ganze Ausgabe, Fokus)", wait_until(lambda: nur(einr_pid()), 20),
           sichtbar())
-    # Als Fenster liegt die Leiste im Scratchpad; als Ebene (cog ab +onehumanity6) unter dem Vorhang: Ebene „bottom“,
+    # Als Fenster liegt die Leiste im Scratchpad; als Ebene (cog ab +onehumanity8) unter dem Vorhang: Ebene „bottom“,
     # und die Einrichtung deckt die ganze Ausgabe (nur(): einziges sichtbares Fenster, ganze Ausgabe).
     check("Leiste läuft, liegt aber verdeckt", wait_until(lambda: any(
         w["scratch"] or (w["ebene"] and nur(einr_pid())) for w in leisten()), 10), leisten())

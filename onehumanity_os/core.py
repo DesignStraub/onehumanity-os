@@ -200,7 +200,7 @@ class Core(EventHandler):
         self.ebene = None
         self._neue_fenster = {}      # Fenster -> Zeit des Erscheinens (Sways eigener Fokus auf neue Fenster)
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
-        # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (Paket ab +onehumanity6).
+        # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
         self._leiste_tastatur = None  # Ausgabe, deren Leiste (Ebene) gerade die Tastatur hält (leiste.fokus)
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
