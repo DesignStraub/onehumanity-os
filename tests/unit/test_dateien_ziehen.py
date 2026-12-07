@@ -22,7 +22,8 @@ class Ziehen(unittest.TestCase):
 
     def test_nur_befehle_der_rolle(self):
         befehle = set(re.findall(r'befehl\("([a-z_.]+)"', self.teil))
-        self.assertEqual(befehle, {"datei.verschieben", "datei.loeschen"})
+        # dazu aus der Kachel hinaus (Vorschlag 5, test_ablegen.py)
+        self.assertEqual(befehle, {"datei.verschieben", "datei.loeschen", "datei.ziehen", "datei.ablegen"})
         self.assertLessEqual(befehle, server.DATEIEN_BEFEHLE)
 
     def test_klick_bleibt_klick(self):
