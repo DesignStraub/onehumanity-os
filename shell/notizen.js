@@ -64,11 +64,24 @@
     $("loeschen").disabled = !aktuell;
   }
 
+  // Text aus einer in Notizen abgelegten Datei (Vorschlag 5): kommt mit dem Long-Poll ("einfuegen", Nummer "ein").
+  let ein = -1;
   async function liste(seit) {
-    const r = await api("GET", "/api/notizen" + (seit !== undefined ? "?seit=" + seit : ""));
+    const r = await api("GET", "/api/notizen" + (seit !== undefined ? "?seit=" + seit + "&ein=" + ein : ""));
     notizen = r.notizen;
     zeichnen();
+    if (typeof r.einfuegen === "string" && ein >= 0) einfuegen(r.einfuegen);
+    ein = r.ein;
     return r.version;
+  }
+  // An der Schreibmarke wie Einfügen, als eigener Absatz; danach speichern wie beim Tippen
+  function einfuegen(t) {
+    const v = text.value, a = text.selectionStart, b = text.selectionEnd;
+    const vorne = a > 0 && v[a - 1] !== "\n" ? "\n" : "";
+    const hinten = b < v.length && v[b] !== "\n" && !t.endsWith("\n") ? "\n" : "";
+    text.focus();
+    text.setRangeText(vorne + t + hinten, a, b, "end");
+    text.dispatchEvent(new Event("input"));
   }
 
   async function speichern() {

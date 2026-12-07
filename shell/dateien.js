@@ -364,10 +364,10 @@
   // Eine Datei aus der Liste auf einen Ordner links legen: verschieben; auf den Papierkorb: löschen (wie die Knöpfe,
   // ohne Meldung: Die Zeile verschwindet, die Zahl am Ordner wächst). Ziehen und Ablegen von HTML kennt WPE nicht,
   // deshalb selbst mit Zeiger-Ereignissen. Erst ab ZUG_AB_PX Weg wird aus dem Druck ein Zug: Ein Klick wählt weiter,
-  // ein Doppelklick öffnet. Esc bricht ab. Schmal (ohne Seitenleiste) gibt es kein Ziel und keinen Zug.
+  // ein Doppelklick öffnet. Esc bricht ab. Schmal (ohne Seitenleiste) gibt es hier kein Ziel, nur außerhalb (unten).
   const ZUG_AB_PX = 6;
   function zugStart(e, d) {
-    if (e.button !== 0 || e.pointerType === "touch" || !$("seite").offsetWidth) return;
+    if (e.button !== 0 || e.pointerType === "touch") return;
     zug = { d: d, x: e.clientX, y: e.clientY, id: e.pointerId, geist: null, ziel: null };
   }
   function zugZiel(x, y) {
@@ -382,7 +382,57 @@
     if (zug.geist) zug.geist.remove();
     document.body.classList.remove("zieht");
     zug = null;
+    aussenZurueck();
     if (nachZug) { nachZug = false; render(); }
+  }
+
+  // --- Aus der Kachel hinaus ziehen (Vorschlag 5, ablegen.py) ---------------------------------
+  // Verlässt der Zeiger beim Ziehen die Seite, kommen seine Bewegungen weiter hierher (Wayland gibt sie bis zum
+  // Loslassen der Fläche, auf der der Druck begann). Die Seite meldet dem Daemon die Lage (datei.ziehen, in
+  // Zehntausendsteln ihrer Fläche); er bestimmt das Ziel (Ansicht, Notizen, freies Feld), und die System-Ebene hebt es
+  // hervor. Loslassen dort: datei.ablegen. Steht der Zeiger still, wiederholt die Seite die Lage jede Sekunde (sonst
+  // endet die Hervorhebung nach 3 s). Die Meldungen gehen der Reihe nach (kette), höchstens eine wartet: Sie nimmt
+  // beim Senden die neueste Lage. Ohne Ziel lässt der Daemon das Loslassen ohne Folgen.
+  const SKALA = 10000, GRENZE = 40 * SKALA;
+  const aussen = { d: null, lage: null, geplant: false, kette: Promise.resolve(), takt: 0 };
+  const istDraussen = (e) => e.clientX < 0 || e.clientY < 0 || e.clientX >= innerWidth || e.clientY >= innerHeight;
+  function lageVon(e) {
+    const k = (v, n) => Math.max(-GRENZE, Math.min(GRENZE, Math.round(v / Math.max(1, n) * SKALA)));
+    return { x: k(e.clientX, innerWidth), y: k(e.clientY, innerHeight) };
+  }
+  function aussenSenden() {
+    if (aussen.geplant || !aussen.d) return;
+    aussen.geplant = true;
+    aussen.kette = aussen.kette.then(() => {
+      aussen.geplant = false;
+      const d = aussen.d, l = aussen.lage;
+      if (!d) return undefined;
+      if (!l) aussen.d = null;                       // zurück über der Seite oder abgebrochen: Ende melden
+      return befehl("datei.ziehen", Object.assign({ ordner: d.ordner, name: d.name },
+        l ? { x: l.x, y: l.y } : { x: 0, y: 0, ende: "ja" })).catch(() => {});
+    });
+  }
+  function aussenLage(e) {
+    if (!istDraussen(e)) { aussenZurueck(); return; }
+    aussen.d = zug.d;
+    aussen.lage = lageVon(e);
+    document.body.classList.add("draussen");
+    aussenSenden();
+    if (!aussen.takt) aussen.takt = setInterval(aussenSenden, 1000);
+  }
+  function aussenZurueck() {
+    document.body.classList.remove("draussen");
+    clearInterval(aussen.takt);
+    aussen.takt = 0;
+    if (aussen.lage) { aussen.lage = null; aussenSenden(); }
+  }
+  function aussenAblegen(e) {
+    const d = zug.d, l = lageVon(e);
+    aussen.lage = null;                              // kein Ende melden: ablegen beendet die Hervorhebung
+    aussen.d = null;
+    zugEnde();
+    aussen.kette = aussen.kette.then(() => tun(() => befehl("datei.ablegen",
+      { ordner: d.ordner, name: d.name, x: l.x, y: l.y })));
   }
   document.addEventListener("pointermove", (e) => {
     // Nicht e.buttons prüfen: cog meldet bei Bewegungen nie eine gedrückte Taste (button_modifier vergleicht die
@@ -396,6 +446,7 @@
       document.body.classList.add("zieht");
     }
     zug.geist.style.transform = "translate(" + (e.clientX + 14) + "px, " + (e.clientY + 10) + "px)";
+    aussenLage(e);
     const li = zugZiel(e.clientX, e.clientY);
     if (li !== zug.ziel) {
       if (zug.ziel) zug.ziel.classList.remove("ziel");
@@ -405,6 +456,7 @@
   });
   document.addEventListener("pointerup", (e) => {
     if (!zug || e.pointerId !== zug.id) return;
+    if (zug.geist && istDraussen(e)) { aussenAblegen(e); return; }
     const d = zug.d, li = zug.geist ? zugZiel(e.clientX, e.clientY) : null;
     zugEnde();
     if (!li) return;

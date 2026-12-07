@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from . import ablegen as AB
 from . import layout as L
 from . import suche
 from .core import MAX_TILES, ApiError
@@ -328,6 +329,51 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("datei.wiederherstellen", "Holt eine Datei aus dem Papierkorb zurück.",
                  [Param("kennung", "text", "Kennung im Papierkorb", max_len=16)],
                  lambda kennung: dat().wiederherstellen(kennung))
+
+    # Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py). Nur für die Dateien-Seite.
+    lage = [Param("x", "zahl", "Zeiger waagrecht in Zehntausendsteln der Dateien-Seite (0 bis 10000: innerhalb)",
+                  min=-AB.GRENZE, max=AB.GRENZE),
+            Param("y", "zahl", "Zeiger senkrecht in Zehntausendsteln der Dateien-Seite (0 bis 10000: innerhalb)",
+                  min=-AB.GRENZE, max=AB.GRENZE)]
+
+    def gezogen(ordner, name):
+        """(Ordner, Name, Typ, passt in Notizen) einer gezogenen Datei; prüft den Pfad (reguläre Datei, kein
+        Symlink), liest sie aber nicht."""
+        from . import dateien as D
+        from .notizen import MAX_EINFUEGEN
+        ordner, name = D.pruefe_name(ordner, "Ordner"), D.pruefe_name(name)
+        typ = D.typ(name)
+        groesse = dat().groesse(ordner, name)
+        return ordner, name, typ, typ == "text" and notizen is not None and groesse <= MAX_EINFUEGEN
+
+    def datei_ziehen(ordner, name, x, y, ende=None):
+        if ende == "ja":
+            return core.datei_ziehen(0, 0, None, False, ende=True)
+        _o, _n, typ, passt = gezogen(ordner, name)
+        return core.datei_ziehen(x, y, typ, passt)
+    reg.register("datei.ziehen", "Dateien-Seite: Lage des Zeigers beim Ziehen einer Datei außerhalb ihrer Fläche; "
+                 "die System-Ebene hebt das Ziel hervor. Mit ende=ja ist das Ziehen vorbei.",
+                 [ordner, dname] + lage + [Param("ende", "wahl", "ja: Ziehen vorbei", pflicht=False, werte=("ja",))],
+                 datei_ziehen)
+
+    def datei_ablegen(ordner, name, x, y):
+        from .notizen import MAX_EINFUEGEN, einfuegbar
+        ordner, name, typ, passt = gezogen(ordner, name)
+        text = None
+        if passt:
+            roh, _t, _m, zu_gross = dat().inhalt(ordner, name, limit=MAX_EINFUEGEN)
+            if zu_gross:                                  # inzwischen gewachsen
+                passt = False
+            else:
+                text = einfuegbar(roh)
+        res = core.datei_ablegen(x, y, ordner, name, typ, passt)
+        if res.get("abgelegt") == "notizen":
+            notizen.einfuegen(text)
+        return res
+    reg.register("datei.ablegen", "Dateien-Seite: Datei außerhalb ihrer Fläche losgelassen. Über einer Ansicht zeigt "
+                 "eine neue Ansicht die Datei an ihrer Stelle, über einem freien Feld öffnet sie dort, über Notizen "
+                 "kommt der Text (Textdatei) an die Schreibmarke. Sonst passiert nichts.",
+                 [ordner, dname] + lage, datei_ablegen)
 
     # Einstellungen (F5): Systemänderungen gehen an den root-Dienst (einstellungen_dienst.py)
     def ein():

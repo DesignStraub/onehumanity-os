@@ -29,6 +29,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
               "ausgaben": {NAME: {"kacheln": [[x,y,w,h],...], "fokus": [x,y,w,h]|null,
                                   "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
                                   "laden": [[x,y,w,h],...],                                    (nur wenn welche)
+                                  "ablage": [x,y,w,h],          (Datei aus Dateien gezogen: Ziel, Vorschlag 5)
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
@@ -379,6 +380,17 @@ def loecher_von(a):
         return ()
 
 
+def ablage_von(a):
+    """Ziel einer aus Dateien gezogenen Datei (Vorschlag 5) – geprüft; ungültig oder keins: None."""
+    roh = a.get("ablage") if isinstance(a, dict) else None
+    if roh is None:
+        return None
+    try:
+        return _rect(roh)
+    except ValueError:
+        return None
+
+
 def plus_bei(felder, x, y):
     """Index des Plus-Feldes, in dem (x, y) liegt, sonst None."""
     for i, (fx, fy, fw, fh) in enumerate(felder):
@@ -455,6 +467,13 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
             lw.flaeche(f, radius, akzent, 0.16)
             lw.ring(f, radius, 0.0 - RING_BREITE, RING_BREITE, akzent, 0.9)
         return
+    ab = ablage_von(a)
+    if ab is not None:
+        # Datei aus Dateien gezogen (Vorschlag 5): Ring wie der Fokusrahmen außen um das Ziel (über hellen Kacheln wäre
+        # eine Tönung kaum zu sehen; der Daemon lässt den Fokusrahmen so lange weg). Ein freies Feld zudem getönt.
+        if ab in plus_von(a):
+            lw.flaeche(ab, radius, akzent, 0.16)
+        lw.ring(ab, radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
     if a.get("fokus"):
         lw.ring(_rect(a["fokus"]), radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
     griffe = griffe_von(a)

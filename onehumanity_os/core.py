@@ -10,6 +10,7 @@ import secrets
 import threading
 import time
 
+from . import ablegen as AB
 from . import anzeige
 from . import layout as L
 from .ansicht import inhaltsfilter as ansicht_filter
@@ -65,6 +66,9 @@ DESKTOP_WARTET_S = 1.5
 # Höchstens bis desktop_bis, dann wird es auch ohne "bereit" sichtbar.
 UNSICHTBAR = "unsichtbar"       # Tile.applied[1], solange das Fenster unsichtbar in seinem Feld liegt
 VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste versteckt; die Nachkontrolle lässt sie)
+# Vorschlag 5 (ablegen.py): Meldet die Dateien-Seite beim Ziehen so lange nichts mehr (hängt, geschlossen), endet die
+# Hervorhebung des Ziels. Steht der Zeiger still, meldet sie jede Sekunde dieselbe Lage.
+ABLAGE_S = 3.0
 
 
 class ApiError(Exception):
@@ -180,6 +184,9 @@ class Core(EventHandler):
         self._suche_lage = None      # Rechteck der offenen Suche (darunter zeichnet die Ebene kein Plus)
         self._suche_ziel = None      # Suche über einem Plus geöffnet: (Ausgabe, Feld) – das Neue kommt dorthin
         self._suche_frei = False     # Shift+Enter: das Nächste aus der Suche ins nächste freie Feld (gilt einmal)
+        self._ablage = None          # Datei aus Dateien gezogen (Vorschlag 5): Ziel unter dem Zeiger (ablegen.ziel)
+        self._ablage_bis = 0.0       # ohne neue Meldung bis dahin endet die Hervorhebung (ABLAGE_S)
+        self._ablage_timer = None
         self._vor_allein = {}        # Ausgabe -> Layout vor "kachel.allein" (Super+F schaltet zurück)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
@@ -257,8 +264,9 @@ class Core(EventHandler):
             loecher = []
             if suche_hier and not any(tuple(t.applied[0]) == tuple(s) for t in mine):
                 loecher.append(lokal(s))
-            # Fokusrahmen nur, wenn es mehr als eine sichtbare Kachel gibt (sonst ist klar, wo der Fokus ist)
-            if len(sichtbar) > 1 and not suche_hier:
+            # Fokusrahmen nur, wenn es mehr als eine sichtbare Kachel gibt (sonst ist klar, wo der Fokus ist). Nicht, solange
+            # eine Datei aus Dateien über einem Ziel hängt: Dann trägt das Ziel den Ring (Vorschlag 5).
+            if len(sichtbar) > 1 and not suche_hier and self._ablage is None:
                 for t in mine:
                     if t.id == self.focused_tile:
                         fokus = lokal(t.applied[0])
@@ -276,6 +284,9 @@ class Core(EventHandler):
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
             if self._hinweis_ort is not None and self._hinweis_ort[0] == o.name:
                 loecher.append(lokal(self._hinweis_ort[1]))
+            ab = self._ablage
+            if ab is not None and o.x <= ab["rect"][0] < o.x + o.w and o.y <= ab["rect"][1] < o.y + o.h:
+                ausgaben[o.name]["ablage"] = lokal(ab["rect"])      # Datei wird gezogen: hier fällt sie hin
             if loecher:
                 ausgaben[o.name]["loecher"] = loecher
             if self._vorhang_zu():
@@ -1624,7 +1635,7 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None, daneben=False):
+                  ansicht=None, daneben=False, ersetze=None):
         with self.lock:
             info = None
             if art == ANSICHT:
@@ -1651,6 +1662,8 @@ class Core(EventHandler):
                     raise bad_request("bad_url", str(e))
             if len(self.tiles) >= MAX_TILES:
                 raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
+            if ersetze is not None:
+                output = ersetze.output
             if output in (None, "", "focused") and self._suche_offen() and self._suche_ziel is not None:
                 output = self._suche_ziel[0]     # Suche über einem Plus: auf dessen Ausgabe
             name = self._resolve_output(output)
@@ -1659,7 +1672,10 @@ class Core(EventHandler):
             # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
             # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt; sie geht.
             weg = None
-            if slot is None and daneben:
+            if ersetze is not None:
+                # Datei auf eine Ansicht gezogen (datei_ablegen): die neue kommt in ihr Feld, sie geht (wie ein Tab)
+                slot, weg = self._eff(ersetze), ersetze
+            elif slot is None and daneben:
                 # Link aus einer Ansicht (_on_ansicht_url): daneben, unabhängig von der Suche; ist kein Feld frei,
                 # wächst die Aufteilung (wie Super+N)
                 self._wachsen(name)
@@ -2092,6 +2108,99 @@ class Core(EventHandler):
                      (" (Tausch mit %s)" % u.id) if u else "")
             return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel,
                     "getauscht": u.id if u else None}
+
+    # --- Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py) ------------------------
+    def _ablage_daten(self):
+        """(Fläche der Dateien-Seite, sichtbare Kacheln, freie Felder, verdeckt), alles global, für ablegen.ziel.
+        None ohne sichtbare Dateien-Kachel, gesperrt oder während der Einrichtung."""
+        if self.gesperrt or self._vorhang_zu():
+            return None
+        quelle, kacheln = None, []
+        for t in self.tiles.values():
+            if t.win is None or not t.applied or t.applied[1] is not True:    # versteckt oder unsichtbar wartend
+                continue
+            r = tuple(t.applied[0])
+            if t.art == "dateien":
+                cw, ch = self.comp.inhalt(r, frame=self.rahmen)
+                quelle = (r[0] + (r[2] - cw) // 2, r[1] + (r[3] - ch) // 2, cw, ch)
+            kacheln.append((t.id, t.art, r))
+        if quelle is None:
+            return None
+        freie = [(o.name, feld, tuple(r)) for o in self.outputs for feld, r in self._plus_felder(o.name)]
+        verdeckt = [tuple(self._suche_lage)] if self._suche_offen() and self._suche_lage else []
+        return quelle, kacheln, freie, verdeckt
+
+    def _ablage_ziel(self, x, y, typ, notiz_passt):
+        d = self._ablage_daten()
+        if d is None:
+            return None
+        px, py = AB.punkt(d[0], x, y)
+        return AB.ziel(px, py, d[1], d[2], typ, notiz_passt, d[3])
+
+    def _ablage_setzen(self, z):
+        """Ziel unter dem Zeiger merken; die Ebene zeichnet nur neu, wenn es sich ändert."""
+        if not AB.gleich(z, self._ablage):
+            self._ablage = z
+            self._ebene_senden()
+        self._ablage_bis = time.monotonic() + ABLAGE_S
+        if z is not None and self._ablage_timer is None and not self.shutting_down:
+            self._ablage_timer_starten(ABLAGE_S)
+
+    def _ablage_timer_starten(self, sekunden):
+        timer = threading.Timer(sekunden, self._ablage_ablauf)
+        timer.daemon = True
+        timer.start()
+        self._ablage_timer = timer
+
+    def _ablage_ablauf(self):
+        """Timer: Kam ABLAGE_S lang keine Meldung der Dateien-Seite, endet die Hervorhebung."""
+        with self.lock:
+            self._ablage_timer = None
+            if self._ablage is None or self.shutting_down:
+                return
+            rest = self._ablage_bis - time.monotonic()
+            if rest > 0:
+                self._ablage_timer_starten(rest + 0.05)
+                return
+            self._ablage = None
+            self._ebene_senden()
+
+    def datei_ziehen(self, x, y, typ, notiz_passt, ende=False):
+        """datei.ziehen: Lage des Zeigers beim Ziehen einer Datei aus Dateien (x, y in Zehntausendsteln der Fläche
+        der Dateien-Seite). Bestimmt das Ziel und lässt die Ebene es hervorheben. ende: Ziehen vorbei (zurück über
+        Dateien, abgebrochen). Rückgabe: {"ziel": "ansicht" | "notizen" | "feld" | None}."""
+        with self.lock:
+            z = None if ende else self._ablage_ziel(x, y, typ, notiz_passt)
+            self._ablage_setzen(z)
+            return {"ziel": z["art"] if z else None}
+
+    def datei_ablegen(self, x, y, ordner, name, typ, notiz_passt):
+        """datei.ablegen: Loslassen außerhalb der Dateien-Kachel (Ordner, Name und Typ schon geprüft). Über einer
+        Ansicht: Eine neue Ansicht mit dieser Datei ersetzt sie (zeigt sie die Datei schon, kommt sie nur nach vorn).
+        Über einem freien Feld: dort eine Ansicht. Über Notizen: Notizen kommt nach vorn, den Text fügt der Aufrufer
+        ein (commands). Sonst nichts. Rückgabe: {"abgelegt": Art des Ziels oder None, ...}."""
+        with self.lock:
+            z = self._ablage_ziel(x, y, typ, notiz_passt)
+            self._ablage_setzen(None)
+            if z is None:
+                return {"abgelegt": None}
+            info = {"id": secrets.token_urlsafe(16), "ordner": ordner, "name": name, "typ": typ}
+            if z["art"] == "notizen":
+                t = self.tiles[z["id"]]
+                self._focus(t)
+                self._bump()
+                return {"abgelegt": "notizen", "id": t.id}
+            if z["art"] == "feld":
+                res = self.open_tile(None, z["ausgabe"], slot=z["feld"], art=ANSICHT, ansicht=info)
+            else:
+                alt = self.tiles[z["id"]]
+                if (alt.ansicht["ordner"], alt.ansicht["name"]) == (ordner, name):
+                    self._focus(alt)
+                    self._bump()
+                    return {"abgelegt": "ansicht", "id": alt.id, "schon_offen": True}
+                res = self.open_tile(None, art=ANSICHT, ansicht=info, ersetze=alt)
+            log.info("Datei aus Dateien abgelegt: %s -> %s (Kachel %s)", typ, z["art"], res["id"])
+            return dict(res, abgelegt=z["art"])
 
     def focus_shell(self, output):
         with self.lock:

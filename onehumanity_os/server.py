@@ -125,7 +125,7 @@ INBOX_BEFEHLE = frozenset(["inbox.liste", "inbox.gelesen", "inbox.entfernen", "e
 HINWEIS_BEFEHLE = frozenset(["inbox.oeffnen"])
 # Nur diese Befehle darf die Dateien-Kachel ausführen. datei.oeffnen: in einer Ansicht (7.12.).
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
-                             "datei.wiederherstellen", "datei.oeffnen"])
+                             "datei.wiederherstellen", "datei.oeffnen", "datei.ziehen", "datei.ablegen"])
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "energieprofil.setzen",
@@ -350,14 +350,23 @@ class Api:
         return self.notizen
 
     def get_notizen(self, _p, query, _b):
+        """Liste der Notizen. Mit seit=<version>: Long-Poll, zurück, sobald sich in ~/Dateien etwas ändert. Mit
+        ein=<Nummer> auch, sobald es Text zum Einfügen gibt (Datei aus Dateien abgelegt, Vorschlag 5); dann steht er
+        in "einfuegen". "ein" ist immer die aktuelle Nummer."""
         n = self._need_notizen()
         try:
             seit = int(query.get("seit", "-1"))
+            ein = int(query.get("ein", "-1"))
         except ValueError:
-            raise bad_request("bad_since", "seit muss eine Zahl sein")
+            raise bad_request("bad_since", "seit und ein müssen Zahlen sein")
         if seit >= 0:
-            n.dateien.warte_nur(seit, timeout=25.0)   # Long-Poll: zurück, sobald sich in ~/Dateien etwas ändert
-        return 200, n.liste()
+            n.warte(seit, ein if ein >= 0 else n.ein[0], timeout=25.0)
+        nr, text = n.ein
+        out = n.liste()
+        out["ein"] = nr
+        if ein >= 0 and nr != ein:
+            out["einfuegen"] = text
+        return 200, out
 
     def get_notiz(self, _p, query, _b):
         return 200, self._need_notizen().lesen(query.get("name", ""))

@@ -14,12 +14,36 @@ ORDNER = "Notizen"
 ENDUNGEN = (".txt", ".md")
 MAX_TEXT = 200 * 1024            # Byte UTF-8 je Notiz
 MAX_LISTE = 500
+# Vorschlag 5: Textdatei aus Dateien in Notizen abgelegt. Höchstens so viele Byte (also auch höchstens so viele Zeichen,
+# wie notiz.speichern annimmt); die Seite fügt den Text an der Schreibmarke ein und speichert wie beim Tippen.
+MAX_EINFUEGEN = 100000
+
+
+def einfuegbar(roh):
+    """Text einer abgelegten Datei für eine Notiz: UTF-8 (Ungültiges als U+FFFD), Zeilenenden als \\n, ohne
+    Steuerzeichen außer Tab und Zeilenumbruch (die nähme notiz.speichern nicht an)."""
+    text = roh.decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+    return "".join(c for c in text if c in "\n\t" or not (ord(c) < 0x20 or 0x7f <= ord(c) < 0xa0))
 
 
 class Notizen:
     def __init__(self, dateien, uhr=time.time):
         self.dateien = dateien
         self.uhr = uhr
+        self.ein = (0, "")     # (Nummer, Text): zuletzt in Notizen abgelegte Textdatei (Vorschlag 5, warte)
+
+    def einfuegen(self, text):
+        """Text aus einer in Notizen abgelegten Datei (schon einfuegbar): Die Seite holt ihn mit dem nächsten
+        Long-Poll und fügt ihn an der Schreibmarke ein. Gibt seine Nummer zurück."""
+        def setzen():
+            self.ein = (self.ein[0] + 1, text)
+        self.dateien.wecken(setzen)
+        return self.ein[0]
+
+    def warte(self, seit, ein, timeout=25.0):
+        """Long-Poll der Seite: zurück, sobald sich in ~/Dateien etwas ändert (Version != seit) oder es neuen Text
+        zum Einfügen gibt (Nummer != ein)."""
+        self.dateien.warte_bis(lambda: self.dateien.version != seit or self.ein[0] != ein, timeout)
 
     def _name(self, name):
         name = pruefe_name(name)

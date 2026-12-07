@@ -107,6 +107,8 @@ body.zieht, body.zieht * { cursor: grabbing; }
 }
 .geist .typ { flex: none; }
 .geist .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Zeiger außerhalb der Kachel (Vorschlag 5): das Ziel zeigt die System-Ebene, der Geist hinge am Rand fest */
+body.draussen .geist { visibility: hidden; }
 
 /* Typsymbol: rundes Quadrat mit Kürzel */
 .typ {

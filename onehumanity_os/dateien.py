@@ -155,6 +155,19 @@ class Dateien:
             self._geaendert()
         return dict(self.auswahl)
 
+    def warte_bis(self, bedingung, timeout=25.0):
+        """Wartet, bis bedingung() wahr ist (geprüft unter dem Lock), höchstens timeout. Für Long-Polls, die außer der
+        Version noch etwas anderes beobachten (Notizen: Text zum Einfügen, Vorschlag 5). Gibt die Version zurück."""
+        with self._lock:
+            self._lock.wait_for(bedingung, timeout)
+            return self.version
+
+    def wecken(self, aenderung):
+        """Führt aenderung() unter dem Lock aus und weckt alle Long-Polls, ohne neue Version (warte_bis)."""
+        with self._lock:
+            aenderung()
+            self._lock.notify_all()
+
     def warte_nur(self, seit, timeout=25.0):
         """Wartet nur, bis version != seit (oder timeout); ohne Liste (Notizen holen ihre selbst)."""
         with self._lock:
@@ -237,6 +250,20 @@ class Dateien:
             finally:
                 os.close(wfd)
         return data[:limit], typ(name), MIME.get(endung(name)), len(data) > limit
+
+    def groesse(self, ordner, name):
+        """Größe einer regulären Datei in Byte, ohne sie zu lesen (Pfad geprüft wie bei inhalt, keine Symlinks)."""
+        name = pruefe_name(name)
+        with self._lock:
+            wfd = self._oeffne_wurzel()
+            try:
+                ofd = self._ordner(wfd, ordner)
+                try:
+                    return self._datei_stat(ofd, name).st_size
+                finally:
+                    os.close(ofd)
+            finally:
+                os.close(wfd)
 
     # --- Ändern ---------------------------------------------------------------
     def text_schreiben(self, ordner, name, data, neu=False):
