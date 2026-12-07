@@ -1302,7 +1302,7 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Web-Kacheln und Apps bleiben, wie sie sind: Sie können nicht melden, dort hilft die Startgröße (Patch 0003).
 - Gemessen in der eigenen VM, Bildfolge mit rund 20 Bildern/s, neun Fälle über einer gelben Web-Kachel (alle System-Kacheln außer dem App-Store, der beim Öffnen GitHub fragt; die Ansicht mit Bild, Text und PDF): kein schwarzes Bild mehr; erst die alte Kachel, dann gleich die fertige Seite (das erste neue Bild gleicht dem 1,5 s späteren). Sichtbar nach 0,37 bis 0,41 s, Einstellungen nach 0,53 s. Bei der Ansicht teilt sich die Fläche sofort; bis zu ihrer Meldung (nach rund 0,4 s) zeigt ihr Feld die dunkle Fläche eines freien Feldes.
 - Grenze: Bei einer PDF meldet die Ansicht, bevor WebKits Betrachter übernimmt; der baut die PDF danach selbst auf (erst dunkle Fläche, dann die Seite). Kein schwarzes Bild.
-- Tests: `tests/unit/test_bereit.py` (15), VM-Test `tests/vm/test_bereit.py` (42 von 42).
+- Tests: `tests/unit/test_bereit.py` (15), VM-Test `tests/vm/test_bereit.py` (42 von 42). Alle VM-Tests mit Vorschlag 10 und unserem cog `+onehumanity4` in der eigenen VM (7.12. vormittags): **50 von 50 grün, 1430 Prüfungen**, dazu der Starttest m7 (15 von 15). Wie immer ohne m1 und die Tests, die echte Hosts erreichen. `make test` 1610 Unit-Tests.
 
 **Weitere Korrekturen:** Der Hinweis „Was ist neu?“ nimmt der Kachel nicht mehr die Tastatur. Kein Fokusrahmen über der offenen Suche. `make test` prüft auch die Syntax der Shell-Skripte.
 
