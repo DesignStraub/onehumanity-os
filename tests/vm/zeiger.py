@@ -10,7 +10,11 @@
   zeiger.py bewegen X Y BREITE HOEHE [HALTEN_MS]
                                   nur hinbewegen (z. B. damit kein Element mehr "hover" hat); mit HALTEN_MS
                                   bleibt das Gerät so lange da – ohne Zeigegerät gilt der Zeiger als weg
-                                  (Sway meldet "leave"), Hover endet dann sofort
+                                  (Sway meldet "leave"; ob WebKit davon erfährt, hängt vom cog ab, siehe pfad)
+  zeiger.py pfad BREITE HOEHE X1 Y1 HALTEN1_MS [X2 Y2 HALTEN2_MS ...]
+                                  ein Gerät für den ganzen Weg: zu jedem Punkt in 10 Schritten (150 ms), dort
+                                  halten; gibt je Punkt "an X Y ZEIT" aus (time.monotonic). So verlässt der Zeiger
+                                  eine Fläche wie eine echte Maus, nicht weil das Gerät endet
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -92,6 +96,20 @@ def main(argv):
         c.roundtrip()
         if len(argv) > 5:
             time.sleep(int(argv[5]) / 1000.0)
+    elif cmd == "pfad":
+        w, h = int(argv[1]), int(argv[2])
+        punkte = [tuple(int(v) for v in argv[i:i + 3]) for i in range(3, len(argv) - 2, 3)]
+        x0, y0 = punkte[0][0] - 4, punkte[0][1] - 4
+        move(x0, y0, w, h)
+        c.roundtrip()
+        for x, y, halten in punkte:
+            for i in range(1, 11):
+                time.sleep(0.015)
+                move(x0 + (x - x0) * i // 10, y0 + (y - y0) * i // 10, w, h)
+                c.roundtrip()
+            print("an %d %d %.3f" % (x, y, time.monotonic()), flush=True)
+            time.sleep(halten / 1000.0)
+            x0, y0 = x, y
     else:
         print(__doc__)
         return 2

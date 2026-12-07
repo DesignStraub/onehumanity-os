@@ -148,10 +148,15 @@ class Quelltext(unittest.TestCase):
         # nie über dem Suchfeld selbst, den Meldungen und dem Hinweis (deren title ist ihr Text)
         self.assertIn('e.closest("#suche, #msg, #hinweis")', js)
         # cog meldet nicht, wenn der Zeiger die Leiste verlässt: ruht er, gehen Hover und Tipp von selbst
-        self.assertRegex(js, r"TIPP_NACH_MS = \d+;")
+        self.assertRegex(js, r"TIPP_NACH_MS = \d+, TIPP_LUECKE_MS = \d+;")
+        # über der Lücke zwischen zwei Knöpfen bleibt der Tipp kurz stehen (sonst flackert er und kommt erst nach der
+        # Pause wieder)
+        self.assertIn('if (!e) { if (tippText) tippAn = setTimeout(() => tipp(""), TIPP_LUECKE_MS); }', js)
         self.assertRegex(js, r"ZEIGER_RUHE_MS = \d+;")
         self.assertIn("zeigerRuhe = setTimeout(hoverRuhe, ZEIGER_RUHE_MS)", js)
         self.assertIn("if (!tippFokus) tippWeg();", js)
+        # unser cog ab Patch 0004 meldet das Verlassen: dann sofort (mit Debians cog kommt das Ereignis nie)
+        self.assertIn('document.documentElement.addEventListener("mouseleave", hoverRuhe);', js)
         # passt ein Tipp doch nicht (andere Schrift), bleibt das Kürzel ganz
         self.assertIn('const i = tippText.lastIndexOf(" · ");', js)
         # Gerätestatus: Titel lang (Bildschirmleser), Tipp kurz

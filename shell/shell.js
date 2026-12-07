@@ -900,11 +900,12 @@
 
   // Tipps (7.12.): cog zeigt keine Tooltips (title). Ruht der Zeiger TIPP_NACH_MS auf einem Element der Leiste,
   // steht seine Bedeutung samt Tastenkürzel im Suchfeld an Stelle der Adresse. Das Feld hat eine feste Breite: nichts
-  // rückt. Zum nächsten Element wechselt der Tipp sofort. Weg ist er über einer leeren Stelle, nach einem Klick,
-  // wenn eine andere Kachel den Fokus bekommt und wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe: cog meldet
-  // nicht, wenn er die Leiste verlässt). Mit der Tastatur (Super+Enter, Tab) erscheint er sofort und bleibt, solange
-  // das Element den Fokus hat. Text: data-tipp, sonst title.
-  const TIPP_NACH_MS = 600;
+  // rückt. Zum nächsten Element wechselt der Tipp sofort, auch über die Lücke zwischen zwei Knöpfen (dort bleibt
+  // er TIPP_LUECKE_MS stehen: kein Flackern, keine neue Pause). Weg ist er über einer leeren Stelle, nach einem Klick,
+  // wenn eine andere Kachel den Fokus bekommt, wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe: Debians cog
+  // meldet nicht, wenn er die Leiste verlässt) und, mit unserem cog, sobald er sie verlässt. Mit der Tastatur
+  // (Super+Enter, Tab) erscheint er sofort und bleibt, solange das Element den Fokus hat. Text: data-tipp, sonst title.
+  const TIPP_NACH_MS = 600, TIPP_LUECKE_MS = 250;
   let tippEl = null, tippAn = null, tippFokus = false, tippLage = "";
   function tippVon(ziel) {
     const e = ziel && ziel.closest ? ziel.closest("[data-tipp], [title]") : null;
@@ -934,7 +935,7 @@
     tippEl = e;
     tippFokus = false;
     clearTimeout(tippAn);
-    if (!e) tipp("");
+    if (!e) { if (tippText) tippAn = setTimeout(() => tipp(""), TIPP_LUECKE_MS); }
     else if (tippText) tipp(tippZu(e));
     else tippAn = setTimeout(() => tipp(tippZu(tippEl)), TIPP_NACH_MS);
   }, { passive: true });
@@ -950,10 +951,11 @@
   });
   document.addEventListener("focusout", () => { if (tippFokus) tippWeg(); });
 
-  // Hover bliebe sonst stehen: cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
+  // Hover bliebe sonst stehen: Debians cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
   // (pointer_on_leave ist leer). Nach einem Klick in der Leiste, wenn eine andere Kachel den Fokus bekommt (der
   // Zeiger ist dann meist woanders) und wenn sich der Zeiger ZEIGER_RUHE_MS lang nicht über der Leiste bewegt hat
   // (7.12.: meist hat er sie verlassen), zeigt die Leiste kein Hover und keinen Tipp, bis er sich wieder bewegt.
+  // Unser cog ab Patch 0004 (docs/webview.md) meldet das Verlassen: dann gleich (mouseleave am Dokument).
   // shell.css: Die :hover-Regeln gelten nur ohne die Klasse "ohne-hover" (:where hält ihre Spezifität gleich).
   const ZEIGER_RUHE_MS = 4000;
   let zeigerLage = "", zeigerRuhe = null, letzterFokus;
@@ -971,6 +973,7 @@
     zeigerRuhe = setTimeout(hoverRuhe, ZEIGER_RUHE_MS);
   }, { passive: true });
   document.addEventListener("click", hoverRuhe, true);
+  document.documentElement.addEventListener("mouseleave", hoverRuhe);
 
   function render() {
     let fehler = null;

@@ -3,19 +3,22 @@
 stehen seine Bedeutung und sein Tastenkürzel im Suchfeld an Stelle der Adresse. Das Feld hat eine feste Breite: die
 Leiste rückt nicht. Als root in der VM (Profil dev), Form der Leiste: schwebend (Standard).
 
-Geprüft: Tipp erst nach einer Pause (nicht bei jedem Vorbeifahren), Wechsel zum nächsten Element sofort, weg über einer
-leeren Stelle der Leiste; ruht der Zeiger (cog meldet nicht, wenn er die Leiste verlässt), gehen nach etwa 4 s Tipp
-und Hover; mit der Tastatur (Super+Enter, Tab) sofort und solange das Element den Fokus hat; kein eigenes Fenster und
-keine Bewegung der Leiste.
+Geprüft: Tipp erst nach einer Pause (nicht bei jedem Vorbeifahren), Wechsel zum nächsten Element sofort (der Zeiger
+fährt über die Lücke zwischen den Knöpfen), weg über einer leeren Stelle der Leiste; verlässt der Zeiger die Leiste,
+gehen Tipp und Hover: mit Debians cog (meldet das WebKit nicht) nach etwa 4 s Ruhe, mit unserem cog ab Patch 0004
+sofort; mit der Tastatur (Super+Enter, Tab) sofort und solange das Element den Fokus hat; kein eigenes Fenster und keine
+Bewegung der Leiste. Der Zeiger fährt seine Wege mit einem Gerät (zeiger.py pfad): Endet ein Gerät, meldet Sway
+"leave", als hätte der Zeiger die Leiste verlassen.
 """
 import os
+import re
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, state, suche_window,  # noqa: E402
-                 swaymsg, tasten, wait_until, wayland_display)
+from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, sh, state,  # noqa: E402
+                 suche_window, swaymsg, tasten, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
@@ -24,10 +27,30 @@ TEXT_X, TEXT_B = 35, 160        # Text im Suchfeld: ab 35 px rechts vom Rand der
 
 
 def zeiger_halten(x, y, ms):
-    """Zeiger hinbewegen und das Gerät ms lang behalten (läuft nebenher). Endet es, meldet Sway "leave"; cog gibt
-    das nicht an WebKit weiter: Für die Leiste bleibt der Zeiger, wo er war."""
+    """Zeiger hinbewegen und das Gerät ms lang behalten (läuft nebenher). Endet es, meldet Sway "leave"."""
     return subprocess.Popen(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
                              os.path.join(HERE, "zeiger.py"), "bewegen", str(x), str(y), str(W), str(H), str(ms)])
+
+
+def zeiger_pfad(*punkte):
+    """Ein Gerät für den ganzen Weg (läuft nebenher): punkte = (x, y, halten_ms), ... angekommen(z) wartet auf den
+    nächsten Punkt und gibt die Zeit der Ankunft (time.monotonic)."""
+    args = [str(v) for p in punkte for v in p]
+    return subprocess.Popen(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
+                             os.path.join(HERE, "zeiger.py"), "pfad", str(W), str(H)] + args,
+                            stdout=subprocess.PIPE, universal_newlines=True)
+
+
+def angekommen(z):
+    t = z.stdout.readline().split()
+    return float(t[3]) if len(t) == 4 and t[0] == "an" else None
+
+
+def unser_cog():
+    """Unser cog ab Patch 0004 (+onehumanity4, docs/webview.md) meldet WebKit, wenn der Zeiger die Fläche verlässt."""
+    _rc, out, _err = sh(["dpkg-query", "-W", "-f", "${Version}", "cog"])
+    m = re.search(r"\+onehumanity(\d+)", out)
+    return bool(m) and int(m.group(1)) >= 4, out.strip()
 
 
 def hex_rgb(s):
@@ -88,6 +111,8 @@ def fenster():
 
 def main():
     print("Tipps der Leiste – Bedeutung und Kürzel im Suchfeld")
+    eigen, version = unser_cog()
+    info("cog %s (%s)" % (version, "meldet das Verlassen" if eigen else "meldet das Verlassen nicht"))
     restart_service()
     ctl("layout", "full", "--output", "HEADLESS-1")
     check("Leiste und Suche da", wait_until(lambda: suche_window(), 15))
@@ -108,9 +133,9 @@ def main():
     def mit_tipp(a):
         return anders(a[2], ruhe) > 30
 
-    # 1) Zeiger ruht auf Ein/Aus: Tipp nach einer Pause
-    z = zeiger_halten(ein_aus, DOCK_Y, 2500)
-    t_erst, a = warte_auf(bg, mit_tipp, 4.0)
+    # 1) Zeiger ruht auf Ein/Aus: Tipp nach einer Pause. Ein Gerät für 1) bis 3): Ein- und Ausstecken wäre "leave".
+    z = zeiger_pfad((ein_aus, DOCK_Y, 3000), (einst, DOCK_Y, 1500), (max(4, links - 60), DOCK_Y, 1200))
+    t_erst, a = warte_auf(bg, mit_tipp, 4.0)                # ab dem Start des Zeigers
     check("Tipp zu Ein/Aus erscheint im Suchfeld", t_erst is not None, anders(a[2], ruhe))
     check("  erst nach einer Pause (nicht bei jedem Vorbeifahren)", t_erst is not None and t_erst >= 0.6, t_erst)
     check("  die Leiste rückt nicht (gleiche Ränder)", (a[0], a[1]) == (links, rechts), (a[0], a[1], links, rechts))
@@ -118,34 +143,40 @@ def main():
     check("  Ein/Aus zeigt Hover", anders(a[3], knopf_ruhe, 8) > 20, anders(a[3], knopf_ruhe, 8))
     screenshot("tipps-1-ein-aus")
     tipp_ein_aus = a[2]
-    z.wait()
+    angekommen(z)                                           # Ein/Aus
 
     # 2) zum nächsten Element: sofort sein Tipp
-    z = zeiger_halten(einst, DOCK_Y, 1500)
+    angekommen(z)                                           # Einstellungen
     t_wechsel, a = warte_auf(bg, lambda x: mit_tipp(x) and anders(x[2], tipp_ein_aus) > 30, 4.0)
     check("Zeiger auf Einstellungen: dessen Tipp", t_wechsel is not None, anders(a[2], tipp_ein_aus))
-    check("  ohne Pause (schneller als der erste Tipp)",
-          t_wechsel is not None and t_erst is not None and t_wechsel < t_erst, (t_wechsel, t_erst))
+    check("  ohne Pause, auch über die Lücke zwischen den Knöpfen", t_wechsel is not None and t_wechsel <= 0.3,
+          (t_wechsel, t_erst))
     screenshot("tipps-2-einstellungen")
-    z.wait()
 
     # 3) leere Stelle der Leiste: Tipp weg, wieder "Suchen"
-    z = zeiger_halten(max(4, links - 60), DOCK_Y, 1200)
+    angekommen(z)
     t, a = warte_auf(bg, lambda x: anders(x[2], ruhe) <= 5, 3.0)
     check("über einer leeren Stelle der Leiste ist der Tipp weg", t is not None, anders(a[2], ruhe))
     z.wait()
 
-    # 4) Zeiger verlässt die Leiste (cog meldet das nicht): Tipp und Hover gehen nach etwa 4 s Ruhe
-    z = zeiger_halten(ein_aus, DOCK_Y, 1200)
+    # 4) Zeiger verlässt die Leiste (über den Desktop). Debians cog meldet das WebKit nicht: Tipp und Hover gehen nach
+    #    etwa 4 s Ruhe (ZEIGER_RUHE_MS ab der letzten Bewegung über der Leiste). Unser cog ab Patch 0004: sofort.
+    z = zeiger_pfad((ein_aus, DOCK_Y, 1500), (640, 200, 500))
+    t_ruht = angekommen(z)
     t, a = warte_auf(bg, mit_tipp, 4.0)
     check("Tipp wieder da", t is not None)
-    t_da = time.monotonic()
-    z.wait()
-    zeiger_halten(640, 200, 0).wait()
+    t_weg = angekommen(z)
     t, a = warte_auf(bg, lambda x: anders(x[2], ruhe) <= 5 and anders(x[3], knopf_ruhe, 8) <= 5, 9.0)
-    dauer = time.monotonic() - t_da
-    check("Zeiger weg von der Leiste: Tipp und Hover gehen nach etwa 4 s Ruhe", t is not None and 2.5 <= dauer <= 6.0,
-          (round(dauer, 2), anders(a[2], ruhe), anders(a[3], knopf_ruhe, 8)))
+    jetzt = time.monotonic()
+    z.wait()
+    if eigen:
+        dauer = jetzt - t_weg
+        check("Zeiger verlässt die Leiste (cog meldet es): Tipp und Hover sofort weg", t is not None and dauer <= 1.0,
+              (round(dauer, 2), anders(a[2], ruhe), anders(a[3], knopf_ruhe, 8)))
+    else:
+        dauer = jetzt - t_ruht
+        check("Zeiger verlässt die Leiste (cog meldet es nicht): Tipp und Hover gehen nach etwa 4 s Ruhe",
+              t is not None and 3.0 <= dauer <= 6.0, (round(dauer, 2), anders(a[2], ruhe), anders(a[3], knopf_ruhe, 8)))
 
     # 5) Tastatur: Super+Enter, Tab -> Tipp sofort
     tasten("-M", "logo", "-k", "Return", "-m", "logo")
@@ -166,7 +197,8 @@ def main():
     zeiger_halten(max(4, links - 60), DOCK_Y, 600).wait()
     t, a = warte_auf(bg, lambda x: anders(x[2], ruhe) <= 5, 3.0)
     check("  Zeiger auf eine leere Stelle: Tipp weg", t is not None, anders(a[2], ruhe))
-    info("Zeiten: erster Tipp %.2f s, Wechsel %.2f s (je mit Start des Zeigers)" % (t_erst or -1, t_wechsel or -1))
+    info("Zeiten: erster Tipp %.2f s (ab Start des Zeigers), Wechsel %.2f s (ab Ankunft)" % (t_erst or -1,
+                                                                                     t_wechsel or -1))
     restart_service()
     finish()
 
