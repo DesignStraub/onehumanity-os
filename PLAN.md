@@ -1300,7 +1300,7 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Alt+Tab auf dem Mac (QEMU fängt die Tastenkombination womöglich ab; in der VM per wtype geprüft).
 - Tipps mit einer echten Maus (in der VM mit einem virtuellen Zeiger geprüft, `tests/vm/test_tipps.py`). Der Klick auf „+“ ist inzwischen per Mausklick geprüft: Er öffnet die Suche für ein neues Fenster.
 - Patch 0004 mit einer echten Maus und mit Skalierung über 100 % (geprüft mit virtuellem Zeiger, 1280 × 800, 100 %).
-- Tipps auf Englisch und die Tipps für Bluetooth, Akku und Inbox: nur die Breite per Unit-Test geprüft, nicht angesehen (die VM hat weder Bluetooth noch Akku).
+- Die Tipps für Bluetooth, Akku und Inbox: nur die Breite per Unit-Test geprüft, nicht angesehen (die VM hat weder Bluetooth noch Akku). Die englischen Tipps sind in der VM angesehen (7.12. nachts): alle passen.
 - Die Ansicht in 4K und mit großen Dateien (erlaubt: Bilder bis 16 MB, PDF bis 32 MB; geprüft mit kleinen Dateien).
 
 ### Vorschläge, deine Entscheidung
