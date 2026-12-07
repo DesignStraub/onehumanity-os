@@ -125,8 +125,10 @@ def main():
     with open(os.path.join(RT, "logs", "shell-HEADLESS-1.log"), "rb") as f:
         log = f.read().decode(errors="replace")
     check("Log der Leiste: als Ebene angelegt, 52 px hoch", "Leiste als Ebene auf HEADLESS-1, 52 px hoch" in log)
-    check("ohne Warnung von cog (Befehlskanal, Ausgabe)", "Leiste:" not in log, [l for l in log.splitlines()
-                                                                                    if "Leiste:" in l][:3])
+    check("Log der Leiste: Skalierung an WebKit gemeldet (Patch 0008)", "Leiste: Skalierung 1, 1280 x 52" in log,
+          [l for l in log.splitlines() if "Leiste: Skalierung" in l][:3])
+    warnungen = [l for l in log.splitlines() if "Leiste:" in l and "WARNING" in l]
+    check("ohne Warnung von cog (Befehlskanal, Ausgabe)", not warnungen, warnungen[:3])
     _rc, j, _e = sh(["journalctl", "-u", SERVICE, "-b", "-o", "cat", "--no-pager", "-n", "300"])
     check("Daemon: cog erkannt, Leiste als Ebene", re.search(r"cog \S+\+onehumanity\d+: Leiste als Ebene", j), "")
     o = (state().get("outputs") or [{}])[0]
