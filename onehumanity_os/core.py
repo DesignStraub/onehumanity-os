@@ -245,6 +245,9 @@ class Core(EventHandler):
                 "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
                 "plus": [lokal(r) for _feld, r in self._plus_felder(o.name)],
             }
+            laden = [lokal(r) for r in self._laden_felder(o.name)]
+            if laden:
+                ausgaben[o.name]["laden"] = laden
             a = self.anpassen
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
@@ -435,6 +438,16 @@ class Core(EventHandler):
             frei = [(i, r) for i, r in frei
                     if r[0] >= s[0] + s[2] or s[0] >= r[0] + r[2] or r[1] >= s[1] + s[3] or s[1] >= r[1] + r[3]]
         return frei
+
+    def _laden_felder(self, name):
+        """Felder des sichtbaren Desktops, deren Kachel noch kein Fenster hat (eben gestartet): Die Ebene zeichnet dort
+        den feinen Rand eines freien Feldes ohne Plus. So bleibt das Feld zu sehen, bis das Fenster erscheint, statt
+        eines schwarzen Lochs (Befund 6.12.). Nicht unter der offenen Suche: die Ebene liegt auch über ihr."""
+        place, _teile, _seite = self._plan(name)
+        s = self._suche_lage if self._suche_offen() else None
+        return [p.rect for tid, p in place.items() if p.visible and self.tiles[tid].win is None
+                and (s is None or p.rect[0] >= s[0] + s[2] or s[0] >= p.rect[0] + p.rect[2]
+                     or p.rect[1] >= s[1] + s[3] or s[1] >= p.rect[1] + p.rect[3])]
 
     def _setze(self, t, target, pos):
         """Kachel t an Position pos der Ausgabe target. Liegt dort eine andere Kachel, tauschen beide

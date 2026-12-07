@@ -66,6 +66,21 @@ class FreieFelder(PlusBasis):
         self.core.open_tile("https://a.example/")                # Prozess läuft, Fenster kommt noch
         self.assertEqual(self.plus(), [RECHTS])
 
+    def test_feld_einer_ladenden_kachel_hat_rand(self):
+        """Bis ihr Fenster erscheint, zeichnet die Ebene im Feld den feinen Rand ohne Plus (Befund 6.12.: sonst ein
+        schwarzes Loch, wo eben noch das Plus war)."""
+        self.core.open_tile("https://a.example/")
+        self.assertEqual(self.e.bilder[-1]["ausgaben"]["OUT-1"]["laden"], [list(LINKS)])
+        self.map_all()
+        self.assertNotIn("laden", self.e.bilder[-1]["ausgaben"]["OUT-1"])
+
+    def test_kein_rand_unter_der_offenen_suche(self):
+        self.core.plus_klick("OUT-1", 900, 300)                  # Suche über dem rechten Feld
+        self.core.open_tile("https://n.example/")                # kommt dorthin, Fenster fehlt noch
+        self.assertNotIn("laden", self.e.bilder[-1]["ausgaben"]["OUT-1"])
+        self.core.close_search()
+        self.assertEqual(self.e.bilder[-1]["ausgaben"]["OUT-1"]["laden"], [list(RECHTS)])
+
     def test_mit_abstand(self):
         self.core.set_darstellung(gap=12)
         self.assertEqual(self.plus(), [(12, 12, 622, 724), (646, 12, 622, 724)])
@@ -269,6 +284,22 @@ class PlusZeichnen(unittest.TestCase):
         self.assertEqual((n, len(E._KREISE)), (1, 1))            # beim Darüberfahren wird nur kopiert
         lw = self.zeichne(felder=[[120, 90, 120, 120]])          # Feld ragt über die Leinwand: kein Fehler
         self.assertGreater(px(lw, 199, 159)[3], 0)
+
+    def test_ladende_kachel_nur_rand(self):
+        lw = E.Leinwand(bytearray(200 * 160 * 4), 200, 160)
+        bild = {"bg": "#1d1d1f", "akzent": "#0071e3", "radius": 10,
+                "ausgaben": {"A": {"kacheln": [], "fokus": None, "felder": [], "plus": [], "laden": [self.FELD]}}}
+        E.zeichne(lw, bild, "A")
+        mx, my = self.MITTE
+        self.assertEqual(px(lw, 10, my), px(self.zeichne(), 10, my))   # derselbe Rand wie beim freien Feld
+        self.assertGreater(px(lw, 10, my)[3], 0)
+        self.assertEqual((px(lw, mx, my)[3], px(lw, 9, my)[3], px(lw, 30, 30)[3]), (0, 0, 0))   # kein Plus
+        E.zeichne(lw, bild, "A", ohne_plus=True)                  # beim Alt+Ziehen nicht
+        self.assertEqual(lw.buf, bytes(200 * 160 * 4))
+        self.assertEqual(E.laden_von({"laden": [[1, 2, 3, 4]]}), [(1, 2, 3, 4)])
+        for bad in ([[1, 2, 3]], "x", [[0, 0, 1, 1]] * 65):
+            self.assertEqual(E.laden_von({"laden": bad}), [])
+        self.assertEqual(E.laden_von({}), [])
 
     def test_kleines_feld_nur_rand(self):
         lw = self.zeichne(felder=[[10, 10, 30, 30]])

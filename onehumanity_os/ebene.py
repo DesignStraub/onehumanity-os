@@ -16,6 +16,7 @@ Ebene die Stufe. Den Entwurf ändert nur der Daemon – danach kommt ein neues B
 Freie Felder ("plus" im Bild, auch der ganze leere Bildschirm): feiner Rand und in der Mitte ein Plus. Nur diese
 Felder fangen die Maus; darüber hebt sich das Feld wie eine Kachel (eigener Hand-Zeiger, kein Cursor-Thema
 nötig), ein Klick (Drücken und Loslassen im selben Feld) wird gemeldet – der Daemon öffnet dort die Suche.
+Felder einer Kachel, deren Fenster noch fehlt ("laden" im Bild): nur der feine Rand, bis das Fenster erscheint.
 
 Außerdem misst sie den Leerlauf (ext-idle-notify-v1): "leerlauf" im Bild ist die Zeit bis zum automatischen
 Sperren in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}. Ebenso
@@ -27,6 +28,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
     {"bild": {"bg": "#rrggbb", "akzent": "#rrggbb", "radius": r,
               "ausgaben": {NAME: {"kacheln": [[x,y,w,h],...], "fokus": [x,y,w,h]|null,
                                   "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
+                                  "laden": [[x,y,w,h],...],                                    (nur wenn welche)
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
@@ -349,15 +351,20 @@ def hell(rgb):
     return 0.299 * r + 0.587 * g + 0.114 * b >= HELL_AB
 
 
-def plus_von(a):
+def plus_von(a, schluessel="plus"):
     """Plus-Felder einer Ausgabe aus dem Bild – geprüft (Rechtecke aus ganzen Zahlen); ungültig: keine."""
-    roh = a.get("plus") if isinstance(a, dict) else None
+    roh = a.get(schluessel) if isinstance(a, dict) else None
     if not isinstance(roh, list) or len(roh) > MAX_PLUS:
         return []
     try:
         return [_rect(v) for v in roh]
     except ValueError:
         return []
+
+
+def laden_von(a):
+    """Felder, deren Kachel noch kein Fenster hat ("laden") – geprüft wie die Plus-Felder; ungültig: keine."""
+    return plus_von(a, "laden")
 
 
 def loecher_von(a):
@@ -383,6 +390,11 @@ def plus_bei(felder, x, y):
 def eingabe_rects(a):
     """Eingabe-Region einer Ausgabe außerhalb des Alt+Ziehens: Griff-Streifen und Plus-Felder (meist: keine)."""
     return tuple(griff_rect(g) for g in griffe_von(a)) + tuple(plus_von(a))
+
+
+def _rand(lw, f, radius, hell_bg):
+    """Feld einer Kachel, deren Fenster noch fehlt: nur der feine Rand eines ruhigen freien Feldes, ohne Plus."""
+    lw.ring(f, radius, -1.0, 1.0, (0, 0, 0) if hell_bg else (255, 255, 255), 0.10)
 
 
 def _plus(lw, f, radius, hell_bg, zustand=None):
@@ -430,6 +442,8 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
         hb = hell(bg)
         for i, f in enumerate(plus_von(a)):
             _plus(lw, f, radius, hb, plus[1] if plus is not None and plus[0] == i else None)
+        for f in laden_von(a):
+            _rand(lw, f, radius, hb)
     for k in a.get("kacheln", []):
         lw.ecken(_rect(k), radius, bg)
     if ziel is not None or quelle is not None:
