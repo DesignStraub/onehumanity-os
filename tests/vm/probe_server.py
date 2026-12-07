@@ -22,6 +22,7 @@ Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
@@ -290,6 +291,12 @@ class H(BaseHTTPRequestHandler):
         if name in COLORS:
             self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
                             '<h1 style="margin:20px">Kachel %s</h1></body></html>' % (COLORS[name], name), "text/html")
+        elif u.path == "/langsam.html":
+            # Startgröße (7.12.): Antwort erst nach 3 s, wie eine Seite im Internet, die lange lädt. Bis dahin zeigt
+            # die Kachel nur ihr erstes Bild (ohne Patch 0003: 1024 x 768, mittig im Feld).
+            time.sleep(3.0)
+            self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
+                            '<h1 style="margin:20px">langsam</h1></body></html>' % COLORS["D"], "text/html")
         elif u.path == "/nav.html":
             # Navigiert nach dem Laden selbst weiter (für den Test "aktuelle URL").
             self._send(200, '<!DOCTYPE html><html><head><script src="/nav.js"></script></head>'

@@ -63,6 +63,7 @@ vm-test:
 	./tests/vm/test_m1_reboot.sh
 	./vm/deploy.sh
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_neue_fenster.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_startgroesse.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_fenster.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_m5.py
