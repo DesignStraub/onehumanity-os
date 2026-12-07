@@ -338,6 +338,14 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda ausgabe=None: core.focus_shell(ausgabe))
     reg.register("leiste.fokus_ende", "Esc in der Leiste: Die Tastatur geht zurück an die gewählte Kachel (oder an "
                  "die offene Suche).", [], lambda: core.leiste_fokus_ende())
+    reg.register("leiste.zeigen", "Ausgeblendete Leiste holen (ihre Seite, wenn der Zeiger am unteren Rand ruht).",
+                 [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, True))
+    reg.register("leiste.verbergen", "Ausgeblendete Leiste wieder verbergen (ihre Seite, wenn der Zeiger sie "
+                 "verlassen hat).", [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, False))
+    reg.register("leiste.tipp", "Ein Tipp steht über der Leiste (an) oder ist weg (aus): Die angeheftete Leiste "
+                 "liegt dafür über den Fenstern.",
+                 [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],
+                 lambda an, ausgabe=None: core.leiste_tipp(an == "an", ausgabe))
 
     # Vorlagen-Kachel (E4)
     def vorl():
@@ -613,14 +621,15 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     an_aus = ["an", "aus"]
 
     def leiste_setzen(farbe=None, form=None, elemente=None, datum=None, sekunden=None, animationen=None,
-                      prozent=None):
+                      prozent=None, ausblenden=None):
         if elemente is not None:
             try:
                 elemente = LEISTE.elemente_aus_text(elemente)
             except ValueError as e:
                 raise bad_params(str(e))
         schalter = {k: (v == "an") for k, v in (("datum", datum), ("sekunden", sekunden),
-                                                ("animationen", animationen), ("prozent", prozent))
+                                                ("animationen", animationen), ("prozent", prozent),
+                                                ("ausblenden", ausblenden))
                     if v is not None}
         return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, elemente=elemente,
                                    **schalter)
@@ -629,7 +638,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [Param("farbe", "text", farbe, pflicht=False, max_len=7),
                   Param("form", "wahl", "schwebend (rund, mittig) oder breit (volle Breite)", pflicht=False,
                         werte=[n for n, _t in LEISTE.FORMEN]),
-                  Param("elemente", "text", "Reihenfolge und Ort, z. B. suche:links,uhr:rechts,energie:aus "
+                  Param("elemente", "text", "Reihenfolge und Ort, z. B. desktops:links,uhr:rechts,energie:aus "
                         "(Orte: links, mitte, rechts, aus; Elemente: %s). Nicht genannte stehen an ihrem "
                         "Standardort." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
                   Param("datum", "wahl", "Datum neben der Uhr", pflicht=False, werte=an_aus),
@@ -637,7 +646,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                   Param("animationen", "wahl", "Ein- und Ausblenden in der Leiste animieren", pflicht=False,
                         werte=an_aus),
                   Param("prozent", "wahl", "Ladezustand des Akkus als Zahl neben dem Symbol", pflicht=False,
-                        werte=an_aus)],
+                        werte=an_aus),
+                  Param("ausblenden", "wahl", "Leiste ausblenden: Die Kacheln bekommen die ganze Höhe, die Leiste "
+                        "kommt, wenn der Zeiger am unteren Rand ruht (nur mit unserem cog ab Patch 0009)",
+                        pflicht=False, werte=an_aus)],
                  leiste_setzen)
     reg.register("leiste.zuruecksetzen", "Setzt die Leiste auf den Standard zurück.", [],
                  lambda: ein().leiste_zuruecksetzen())

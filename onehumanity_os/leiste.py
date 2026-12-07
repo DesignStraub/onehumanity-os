@@ -9,6 +9,10 @@ einstellungen.json unter "leiste" (einstellungen.py), geändert über den Befehl
 Jedes Element steht an einem Ort: links, mitte, rechts oder aus (ausgeblendet). Innerhalb eines Ortes
 gilt die Reihenfolge der Liste. Form "schwebend": eine runde Leiste mittig, die Orte nacheinander mit
 Trennstrich. Form "breit": volle Breite, links am linken Rand, mitte in der Mitte, rechts am rechten Rand.
+
+Ausblenden (7.12.): Mit "ausblenden" bekommen die Kacheln die ganze Höhe, die Leiste verschwindet und kommt, wenn
+der Zeiger eine Weile am unteren Rand ruht. Das kann nur die Leiste als Ebene mit unserem cog ab Patch 0009
+(cog_lage, tiles.LEISTE_PLUS_AB); sonst bleibt sie stehen.
 """
 from __future__ import annotations
 
@@ -19,23 +23,29 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # oder auslösen, geht auch über die Suche und die Einstellungs-Kachel. Gerätesymbole (netz, bluetooth, ton,
 # akku) erscheinen nur, wenn es das Gerät gibt (geraete.py); ein Klick öffnet den passenden Bereich der
 # Einstellungen.
-ELEMENTE = [("suche", "Suche und Adresse"), ("desktops", "Desktops"), ("layouts", "Aufteilungen"),
-            ("fenster", "Neues Fenster"), ("anpassen", "Aufteilung anpassen"), ("favoriten", "Favoriten"),
+# adresse: Domain der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung; System-Kacheln zeigen nichts).
+# anheften: Leiste anheften oder automatisch ausblenden (Schalter "ausblenden").
+ELEMENTE = [("desktops", "Desktops"), ("layouts", "Aufteilungen"), ("fenster", "Neues Fenster"),
+            ("anpassen", "Aufteilung anpassen"), ("adresse", "Adresse der Seite"), ("favoriten", "Favoriten"),
             ("netz", "Netzwerk"), ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
-            ("inbox", "Inbox"), ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
+            ("inbox", "Inbox"), ("anheften", "Anheften"), ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
+# Bis 7.12. gab es "suche" (Suchfeld mit der Adresse; entfernt, die Adresse zeigt jetzt "adresse"). Gespeicherte
+# Einstellungen damit bleiben gültig: Der Eintrag fällt beim Prüfen weg.
+ALTE_NAMEN = ("suche",)
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
-STANDARD_ORTE = {"suche": "links", "desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "links",
-                 "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts", "akku": "rechts",
-                 "uhr": "rechts", "inbox": "rechts", "einstellungen": "rechts", "energie": "rechts"}
-# prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol
+STANDARD_ORTE = {"desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "links",
+                 "adresse": "mitte", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
+                 "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "rechts", "einstellungen": "rechts",
+                 "energie": "rechts"}
+# prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
-            "prozent": True}
-SCHALTER = ("datum", "sekunden", "animationen", "prozent")
+            "prozent": True, "ausblenden": False}
+SCHALTER = ("datum", "sekunden", "animationen", "prozent", "ausblenden")
 SCHLUESSEL = tuple(STANDARD) + ("elemente",)
 MAX_TEXT = 300                  # Länge der Textform von "elemente" (onectl, Befehl leiste.setzen)
 
@@ -45,13 +55,16 @@ def _kurz(wert):
 
 
 def pruefe_elemente(liste):
-    """Liste von {"name", "ort"}: bekannte Namen, je höchstens einmal, gültige Orte."""
-    if not isinstance(liste, list) or len(liste) > len(NAMEN):
+    """Liste von {"name", "ort"}: bekannte Namen, je höchstens einmal, gültige Orte. Einträge mit einem früheren
+    Namen (ALTE_NAMEN) fallen weg."""
+    if not isinstance(liste, list) or len(liste) > len(NAMEN) + len(ALTE_NAMEN):
         raise ValueError("leiste.elemente: Liste mit höchstens %d Einträgen erwartet" % len(NAMEN))
     gesehen, aus = set(), []
     for e in liste:
         if not isinstance(e, dict) or set(e) != {"name", "ort"}:
             raise ValueError("leiste.elemente: Einträge mit genau name und ort erwartet")
+        if e["name"] in ALTE_NAMEN:
+            continue
         if not isinstance(e["name"], str) or e["name"] not in NAMEN:
             raise ValueError("leiste.elemente: unbekanntes Element %s (bekannt: %s)" % (_kurz(e["name"]), ", ".join(NAMEN)))
         if e["name"] in gesehen:
@@ -127,7 +140,7 @@ def wirksam(gespeichert=None):
 
 
 def elemente_aus_text(text):
-    """'suche:links, uhr:rechts, energie:aus' -> geprüfte Liste (Textform für onectl und leiste.setzen)."""
+    """'desktops:links, uhr:rechts, energie:aus' -> geprüfte Liste (Textform für onectl und leiste.setzen)."""
     if not isinstance(text, str) or len(text) > MAX_TEXT:
         raise ValueError("leiste.elemente: Text mit höchstens %d Zeichen erwartet" % MAX_TEXT)
     liste = []
@@ -146,6 +159,20 @@ def elemente_aus_text(text):
 
 def elemente_als_text(liste):
     return ",".join("%s:%s" % (e["name"], e["ort"]) for e in liste)
+
+
+def cog_lage(ausblenden, sichtbar, tipp, verdeckt):
+    """Was die Leiste als Ebene (cog ab Patch 0009) sein soll, als Befehlsbytes für ihr cog: (Ebene, Eingabe).
+    Ebene b"o": über den Fenstern, b"u": darunter. Eingabe b"z": die Leiste nimmt Zeiger und Klicks an, b"v": nur ein
+    Streifen am unteren Rand (ausgeblendet: ruht der Zeiger dort, holt die Seite die Leiste).
+    Verdeckt (gesperrt, Einrichtung): immer unter den Fenstern, also unter der Sperr-Seite. Ausblenden: immer über den
+    Fenstern (die Kacheln haben die ganze Höhe). Angeheftet: darunter, nur für einen Tipp darüber (er steht über der
+    Leiste, also über dem unteren Rand der Kacheln)."""
+    if verdeckt:
+        return b"u", b"z"
+    if ausblenden:
+        return b"o", (b"z" if sichtbar else b"v")
+    return (b"o" if tipp else b"u"), b"z"
 
 
 def katalog():

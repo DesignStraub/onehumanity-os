@@ -1,6 +1,8 @@
 """Leiste (7.12., PLAN 3l): Mit vielen Desktops lief sie über den Bildschirm hinaus (16 Desktops: Aufteilungen, „+“
-und Uhr übereinander, Ein/Aus weg). Jetzt bis 5 Desktops Symbol und Nummer, bis 9 nur die Nummer, darüber blättert
-sie (‹ 4 / 16 ›). Der Knopf Anpassen steht immer da; ohne Teilung ist er blass und tut nichts."""
+und Uhr übereinander, Ein/Aus weg). Jetzt nur Nummern in runden Marken (mit dem Symbol ihres Layouts sahen sie aus wie
+die Aufteilungen), bis 9 alle, darüber blättert sie (‹ 4 / 16 ›); auf schmalen Bildschirmen (eng-4) schon ab 4.
+Schmale Bildschirme: Stufe für Stufe kleiner, bis die Leiste passt. Der Knopf Anpassen steht immer da; ohne Teilung
+ist er blass und tut nichts."""
 import os
 import re
 import unittest
@@ -18,14 +20,30 @@ def lesen(name):
 class Desktops(unittest.TestCase):
     def test_stufen(self):
         js = lesen("shell.js")
-        voll, kompakt = map(int, re.search(r"const DESKTOPS_VOLL = (\d+), DESKTOPS_KOMPAKT = (\d+);", js).groups())
-        self.assertLess(voll, kompakt)
+        kompakt, eng = map(int, re.search(r"const DESKTOPS_KOMPAKT = (\d+), DESKTOPS_ENG = (\d+);", js).groups())
+        self.assertLess(eng, kompakt)
         self.assertLess(kompakt, MAX_TILES)               # so viele Desktops kann es geben (eine Kachel je Desktop)
         self.assertIn('"seite.zurueck"', js)
         self.assertIn('"seite.weiter"', js)
         css = lesen("shell.css")
-        for regel in (".desktops.kompakt .desk", ".desk.pfeil", ".desk-stand"):
+        for regel in (".desktops .bl { display: none; }", ".desktops.viele .bl, body.eng-4 .desktops.etliche .bl",
+                      "body.eng-4 .desktops.etliche .nummer { display: none; }", ".desk.pfeil", ".desk-stand"):
             self.assertIn(regel, css)
+        # keine Layout-Symbole mehr in den Desktops
+        self.assertNotIn(".desk .ikon", css)
+
+    def test_schmal_stufen(self):
+        js = lesen("shell.js")
+        css = lesen("shell.css")
+        stufen = re.findall(r'"(eng-\d)"', re.search(r"const ENG = \[([^\]]*)\];", js).group(1))
+        self.assertEqual(stufen, ["eng-%d" % i for i in range(1, 7)])
+        for s in stufen:
+            self.assertIn("body.%s " % s, css)                # jede Stufe macht etwas
+        self.assertIn("body.messen #dock { width: max-content !important; max-width: none !important; }", css)
+        # die aktive Aufteilung bleibt, ein Klick zeigt alle; Anpassen bleibt, solange es läuft
+        self.assertIn('body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }', css)
+        self.assertIn('body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }', css)
+        self.assertIn("layoutWahl(!layoutWahlOffen);", js)
 
 
 class Anpassen(unittest.TestCase):

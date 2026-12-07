@@ -35,6 +35,8 @@ WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
 # bei Skalierung 2 (150 und 200 %) aber erst ab +onehumanity8 (Patch 0008, vorher blieb sie dort unsichtbar). Darum
 # erst ab 8; mit älterem cog bleibt sie ein Fenster.
 LEISTE_EBENE_AB = 8
+# Raum für Tipps über der Leiste und Ausblenden (Patch 0009: Eingabe nur unten, Befehle o/u und z/v): ab +onehumanity9.
+LEISTE_PLUS_AB = 9
 
 
 def cog_version():
@@ -184,6 +186,7 @@ class WebviewProcess:
         # (Patch 0006) legt die Leiste dann als Fläche von wlr-layer-shell an statt als Fenster und liest Befehle
         # aus einer Pipe (leiste_befehl). Keine Signale: WebKit nutzt SIGUSR1 und SIGUSR2 selbst.
         self.leiste = None
+        self.leiste_eingabe = None      # "<Leiste>,<Streifen>" (px, Patch 0009): nur dieser Teil unten nimmt Eingaben
         self._leiste_w = None           # Schreib-Ende der Pipe zu cog
         self._leiste_lock = threading.Lock()
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
@@ -263,6 +266,8 @@ class WebviewProcess:
                 os.set_blocking(leiste_w, False)
                 env["ONEHUMANITY_COG_LEISTE"] = self.leiste
                 env["ONEHUMANITY_COG_LEISTE_FD"] = str(leiste_r)
+                if self.leiste_eingabe:
+                    env["ONEHUMANITY_COG_LEISTE_EINGABE"] = self.leiste_eingabe
             if self.cgroup_dir:
                 # Eigene cgroup je Kachel (S2): cgexec.py tritt ein, erst dann startet cog (fail-closed)
                 self.gruppe = KachelGruppe(self.cgroup_dir, self.key)
@@ -289,11 +294,16 @@ class WebviewProcess:
     def leiste_befehl(self, holen):
         """Leiste als Ebene: Tastatur holen (True: Ebene „top“, Tastatur exklusiv) oder abgeben (False), je ein Byte
         in die Pipe zu cog (Patch 0006). False, wenn das nicht geht (keine Leiste als Ebene, cog beendet, Pipe voll)."""
+        return self.leiste_senden(b"1" if holen else b"2")
+
+    def leiste_senden(self, befehle):
+        """Befehlsbytes an das cog der Leiste (Patch 0006: 1/2, Patch 0009: o/u, z/v; cog wendet je Art das letzte
+        an). False, wenn das nicht geht (keine Leiste als Ebene, cog beendet, Pipe voll)."""
         with self._leiste_lock:
             if self._leiste_w is None or self.stopping:
                 return False
             try:
-                os.write(self._leiste_w, b"1" if holen else b"2")
+                os.write(self._leiste_w, befehle)
             except OSError:         # BlockingIOError: Pipe voll (cog hängt), BrokenPipeError: cog beendet
                 return False
             return True

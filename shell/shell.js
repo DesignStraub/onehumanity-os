@@ -1,7 +1,10 @@
 "use strict";
 // One-Humanity-Leiste unten – selbst eine Webview. Elemente nach Einstellung (state.leiste) an drei Orten:
-// Suche/Adresse, Desktops, Aufteilungen, Neues Fenster, Anpassen, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Einstellungen,
-// Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das Gerät gibt (state.geraete).
+// Desktops, Aufteilungen, Neues Fenster, Anpassen, Adresse, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Inbox,
+// Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das Gerät gibt
+// (state.geraete). Gruppen (Desktops | Raster | Seite | System) trennt ein feiner Strich.
+// Mit unserem cog ab Patch 0009 (outputs[].leiste_plus) ist die Seite höher als die Leiste: Darüber steht ein Tipp,
+// und die Leiste kann sich ausblenden (state.leiste.ausblenden). Schmale Bildschirme: Stufen eng-1 bis eng-6.
 // Spricht nur mit der System-API des Daemons (gleicher Ursprung). Kein Framework, kein innerHTML.
 // Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API), Texte über texte.js.
 (function () {
@@ -17,8 +20,10 @@
 
   window.Texte.dazu({
     "leiste.zustand_laden": "Letzten Zustand trotzdem laden",
-    "leiste.suche": "Suchen (Super antippen oder Super+Leertaste)",
-    "leiste.suche_kurz": "Suchen",
+    "leiste.adresse": "Adresse der aktiven Kachel",
+    "leiste.anheften_an": "Leiste angeheftet – klicken: automatisch ausblenden",
+    "leiste.anheften_aus": "Leiste blendet sich aus – klicken: anheften",
+    "leiste.layout_wahl": "Aufteilung wählen",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Aufteilung",
     "leiste.fenster": "Neues Fenster in dieser Ansicht (Super+N)",
@@ -36,7 +41,6 @@
     "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
     "leiste.merken_nicht": "Merken geht bei Webseiten (die aktive Kachel ist keine)",
     "leiste.gemerkt": "Gemerkt als Favorit {n} – klicken entfernt ihn",
-    "leiste.suche_feld": "Suchen",
     "leiste.einstellungen": "Einstellungen",
     "leiste.ein_aus": "Ein/Aus",
     "leiste.sperren": "Sperren",
@@ -56,8 +60,10 @@
     "leiste.kachel": "1 Kachel",
     "leiste.kacheln": "{n} Kacheln",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
-    // Tipps beim Zeigen (im Suchfeld, höchstens etwa 25 Zeichen)
+    // Tipps beim Zeigen (Blase über der Leiste, eine Zeile)
     "tipp.fenster": "Fenster · Super+N",
+    "tipp.anheften_an": "Automatisch ausblenden",
+    "tipp.anheften_aus": "Leiste anheften",
     "tipp.anpassen": "Anpassen · Super+R",
     "tipp.anpassen_aus": "Anpassen beenden",
     "tipp.anpassen_nicht": "Erst ab zwei Feldern",
@@ -102,8 +108,10 @@
     "geraet.akku_niedrig": "Akku {p} % – bald aufladen",
   }, {
     "leiste.zustand_laden": "Load last state anyway",
-    "leiste.suche": "Search (tap Super or Super+Space)",
-    "leiste.suche_kurz": "Search",
+    "leiste.adresse": "Address of the active tile",
+    "leiste.anheften_an": "Bar pinned – click to hide it automatically",
+    "leiste.anheften_aus": "Bar hides itself – click to pin it",
+    "leiste.layout_wahl": "Choose a layout",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Layout",
     "leiste.fenster": "New window in this view (Super+N)",
@@ -121,7 +129,6 @@
     "leiste.merken": "Save the active tile as a favourite (Super+M)",
     "leiste.merken_nicht": "Only web pages can be saved (the active tile is not one)",
     "leiste.gemerkt": "Saved as favourite {n} – click to remove",
-    "leiste.suche_feld": "Search",
     "leiste.einstellungen": "Settings",
     "leiste.ein_aus": "Power",
     "leiste.sperren": "Lock",
@@ -135,6 +142,8 @@
     "leiste.nicht_geladen": "Last state not loaded: {fehler}",
     "leiste.unverschluesselt": "Not encrypted: ",
     "tipp.fenster": "New window · Super+N",
+    "tipp.anheften_an": "Hide automatically",
+    "tipp.anheften_aus": "Pin the bar",
     "tipp.anpassen": "Adjust · Super+R",
     "tipp.anpassen_aus": "Stop adjusting",
     "tipp.anpassen_nicht": "Needs two fields",
@@ -199,13 +208,20 @@
   }
 
   // Element -> ID im Dokument
-  const ELEMENT_ID = { suche: "suche", desktops: "desktops", layouts: "layouts", fenster: "fenster", anpassen: "anpassen",
-    favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku", uhr: "uhr",
-    inbox: "inbox", einstellungen: "einst", energie: "energie" };
+  const ELEMENT_ID = { desktops: "desktops", layouts: "layouts", fenster: "fenster", anpassen: "anpassen",
+    adresse: "adresse", favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku",
+    uhr: "uhr", inbox: "inbox", anheften: "anheften", einstellungen: "einst", energie: "energie" };
+  // Gruppen (7.12.): Stehen an einem Ort Elemente zweier Gruppen nebeneinander, trennt sie ein feiner Strich
+  // (zonenPflegen). Desktops (welcher Desktop) und Raster (wie die Fenster dieses Desktops liegen) sind so klar getrennt.
+  const GRUPPE = { desktops: "desktops", layouts: "raster", fenster: "raster", anpassen: "raster", adresse: "seite",
+    favoriten: "seite", netz: "system", bluetooth: "system", ton: "system", akku: "system", uhr: "system",
+    inbox: "system", anheften: "system", einst: "system", energie: "system" };
   // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
   const STANDARD = { farbe: "#000000", form: "schwebend", datum: true, sekunden: false, animationen: true,
-    prozent: true,
-    elemente: [{ name: "suche", ort: "links" }, { name: "layouts", ort: "links" }, { name: "favoriten", ort: "mitte" }] };
+    prozent: true, ausblenden: false,
+    elemente: [{ name: "desktops", ort: "links" }, { name: "layouts", ort: "links" }, { name: "fenster", ort: "links" },
+      { name: "favoriten", ort: "mitte" }] };
+  const LEISTE_H = 52;          // = BAR_HEIGHT in core.py; darüber (Patch 0009) der Raum für Tipps
   // Was beim Umbau gleitet: die Elemente in den Orten und die Trennstriche (nie Kinder davon: doppelte Bewegung)
   const AUSWAHL = ".zone > .el, #dock > .trenner";
 
@@ -238,9 +254,13 @@
       m.hidden = !text;
       m.classList.toggle("ok", art === "ok");
       zonenPflegen();
+      einpassen();
       energieNachfuehren();
     });
     if (text) msgTimer = setTimeout(() => msg(""), dauer || 6000);
+    // Ausgeblendet: Meldungen holen die Leiste (sonst sähe sie niemand); danach geht sie wieder
+    if (text && versteckt()) zeigenWunsch(true);
+    else if (!text && ausblendModus() && !zeigerDrin) verbergenBald();
   }
 
   // Hinweis einer eben geöffneten App (state.meldung, apps.py): einmal zeigen, etwas länger als sonst.
@@ -362,6 +382,15 @@
       Math.abs(helligkeit(akz) - helligkeit(leiste.farbe)) < 70 ? "var(--fg)" : akz);
   }
 
+  // Nur umhängen, was sich ändert. Nimmt man das Element unter dem Zeiger aus dem DOM (auch nur kurz), vergisst WebKit
+  // es: Verlässt der Zeiger die Leiste danach ohne weitere Bewegung in ihr, kommt kein mouseleave (die ausgeblendete
+  // Leiste blieb nach einem Klick auf Anheften stehen, 7.12.). Ein Knopf mit Tastaturfokus verlöre ihn auch.
+  function kinderSetzen(zone, liste) {
+    const jetzt = zone.children;
+    if (jetzt.length === liste.length && liste.every((e, i) => jetzt[i] === e)) return;
+    zone.replaceChildren(...liste);
+  }
+
   let leisteKey = "";
   function renderLeiste() {
     const cfg = state.leiste || STANDARD;
@@ -371,6 +400,7 @@
     leiste = cfg;
     geraetKey = "";
     B.setzen(cfg.animationen);
+    document.body.classList.toggle("still", !cfg.animationen);     // CSS: Tipp-Blase, Ausblenden ohne Bewegung
     $("dock-hg").style.backgroundColor = cfg.farbe;
     document.documentElement.style.setProperty("--leiste", cfg.farbe);   // auch für das Ein/Aus-Menü
     // Standard: dunkle Leiste mit heller Schrift; helle Leistenfarbe -> dunkle Schrift und Flächen
@@ -389,11 +419,11 @@
     orte.mitte.push($("msg"));
     Object.keys(ELEMENT_ID).forEach((name) => {
       const id = ELEMENT_ID[name];
-      if (!gezeigt.has(id)) $("vorrat").appendChild($(id));
+      if (!gezeigt.has(id) && $(id).parentNode !== $("vorrat")) $("vorrat").appendChild($(id));
     });
-    $("z-links").replaceChildren(...orte.links);
-    $("z-mitte").replaceChildren(...orte.mitte);
-    $("z-rechts").replaceChildren(...orte.rechts);
+    kinderSetzen($("z-links"), orte.links);
+    kinderSetzen($("z-mitte"), orte.mitte);
+    kinderSetzen($("z-rechts"), orte.rechts);
     if (!gezeigt.has("energie")) energie(false);
   }
 
@@ -401,9 +431,17 @@
     return $(id).parentNode !== $("vorrat");
   }
 
-  // Leere Orte ausblenden; Trennstriche nur zwischen zwei gefüllten Orten (Form "schwebend")
+  // Leere Orte ausblenden; Trennstriche nur zwischen zwei gefüllten Orten (Form "schwebend"). Innerhalb eines Ortes
+  // bekommt das erste Element einer neuen Gruppe einen feinen Strich davor (Klasse gruppe-neu, shell.css).
   function zonenPflegen() {
     const voll = ["z-links", "z-mitte", "z-rechts"].map((id) => {
+      let vorher = null;
+      Array.from($(id).children).forEach((c) => {
+        const g = GRUPPE[c.id] || null;
+        const sichtbar = !c.hidden && getComputedStyle(c).display !== "none";
+        c.classList.toggle("gruppe-neu", !!(sichtbar && g && vorher && g !== vorher));
+        if (sichtbar) vorher = g || vorher;
+      });
       const v = Array.from($(id).children).some((c) => !c.hidden);
       $(id).classList.toggle("leer", !v);
       return v;
@@ -427,33 +465,15 @@
     $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
   }
 
-  // Domain der aktiven Kachel (Schutz vor Täuschung: cog öffnet Popups im selben Fenster).
-  // URL.hostname liefert IDN als Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf.
-  // Das Feld hat eine feste Breite (shell.css), damit die Leiste beim Wechsel der aktiven Kachel nicht springt.
-  // Passt eine Domain nicht hinein, fällt ihr Anfang weg, nicht ihr Ende: Bei "bank.de.anmelden.example" bleibt
-  // "…anmelden.example" stehen, die Domain, die wirklich zählt (6.12.).
-  let adrKey = "", adrText = "", adrDomain = false;
-  let tippText = "";        // Tipp zum Element unter dem Zeiger (steht an Stelle der Adresse, siehe tipp())
+  // Adresse (7.12., statt des Suchfelds): Domain der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung: cog öffnet
+  // Popups im selben Fenster). System-Kacheln und Apps unter oneapp:// zeigen nichts (ihr Name steht ohnehin im Bild).
+  // URL.hostname liefert IDN als Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf. Passt eine Domain nicht,
+  // fällt ihr Anfang weg, nicht ihr Ende: Bei "bank.de.anmelden.example" bleibt "…anmelden.example" stehen (6.12.).
+  let adrKey = "", adrText = "";
   function zeigeAdresse() {
-    const a = $("adresse");
-    if (tippText) {
-      // Die Texte passen in das Feld (gemessen, test_leiste_tipps.py). Mit einer anderen Schrift bleibt das Kürzel
-      // nach " · " ganz, gekürzt wird der Text davor; ohne Kürzel "…" am Ende (shell.css, .suche.tipp).
-      a.textContent = tippText;
-      const i = tippText.lastIndexOf(" · ");
-      if (i < 1 || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
-      const vorn = tippText.slice(0, i), kuerzel = tippText.slice(i);
-      let lo = 0, hi = vorn.length - 1;        // die meisten Zeichen von vorn, die mit "…" und dem Kürzel passen
-      while (lo < hi) {
-        const mitte = (lo + hi + 1) >> 1;
-        a.textContent = vorn.slice(0, mitte) + "…" + kuerzel;
-        if (a.scrollWidth <= a.clientWidth) lo = mitte; else hi = mitte - 1;
-      }
-      a.textContent = vorn.slice(0, lo).trimEnd() + "…" + kuerzel;
-      return;
-    }
+    const a = $("adresse-text");
     a.textContent = adrText;
-    if (!adrDomain || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
+    if (!adrText || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
     let lo = 1, hi = adrText.length - 1;     // kleinste Zahl Zeichen, die vorne wegfallen müssen
     while (lo < hi) {
       const mitte = (lo + hi) >> 1;
@@ -462,12 +482,10 @@
     }
     a.textContent = "…" + adrText.slice(lo);
   }
-  window.addEventListener("resize", zeigeAdresse);
   function renderAdresse(o) {
     const t = o && o.tiles.find((x) => x.id === state.focused_tile);
     let host = "", unsicher = false, voll = "";
-    // App-Kachel: unter oneapp:// der Name der App (aus dem Manifest, nur als Text); hat die App auf eine
-    // Web-Seite weitergeleitet, deren Domain wie bei jeder Web-Kachel.
+    // App-Kachel: nur wenn sie auf eine Web-Seite weitergeleitet hat, deren Domain wie bei jeder Web-Kachel
     const inApp = t && t.art === "app" && /^oneapp:/i.test(t.current_url || t.url || "");
     if (t && (t.art === "web" || (t.art === "app" && !inApp))) {
       try {
@@ -476,34 +494,26 @@
         unsicher = u.protocol !== "https:";
         voll = u.origin;
       } catch (e) { host = ""; }
-    } else if (inApp) {
-      host = T("system.app", { name: t.titel || t.app || "" });
-    } else if (t && t.art === "ansicht") {
-      host = T("system.ansicht", { name: t.titel || "" });     // Name der geöffneten Datei (nur als Text)
-    } else if (t) {
-      host = T("system." + t.art);
-      if (host === "system." + t.art) host = "";
     }
-    const k = host + "|" + unsicher + "|" + !!voll;
+    const k = host + "|" + unsicher;
     if (k === adrKey) return;
     adrKey = k;
     const a = $("adresse");
+    a.hidden = !host;
     a.classList.toggle("unsicher", unsicher);
-    a.classList.toggle("leer", !host);
-    a.classList.toggle("domain", !!voll);
-    adrText = host || T("leiste.suche_feld");
-    adrDomain = !!voll;
+    adrText = host;
+    a.title = voll ? (unsicher ? T("leiste.unverschluesselt") : "") + voll : "";
+    a.dataset.tipp = a.title;
+    a.setAttribute("aria-label", T("leiste.adresse") + (voll ? ": " + voll : ""));
     zeigeAdresse();
-    $("suche").title = (host && voll ? (unsicher ? T("leiste.unverschluesselt") : "") + voll + " – " : "") +
-      T("leiste.suche");
   }
 
-  // Desktops: erscheinen, sobald mehr Kacheln offen sind, als das Layout Felder hat.
-  // Symbol = Layout des Desktops, belegte Felder voll; ein Klick zeigt den Desktop.
-  // Viele Desktops (7.12.): bis DESKTOPS_VOLL Symbol und Nummer, bis DESKTOPS_KOMPAKT nur die Nummer, darüber
-  // blättert die Leiste (‹ 4 / 16 ›). Vorher lief sie mit 16 Desktops über den Bildschirm hinaus (Aufteilungen,
-  // „+“ und Uhr übereinander, Ein/Aus nicht mehr zu sehen).
-  const DESKTOPS_VOLL = 5, DESKTOPS_KOMPAKT = 9;
+  // Desktops: erscheinen, sobald mehr Kacheln offen sind, als das Layout Felder hat; ein Klick zeigt den Desktop.
+  // Nur Nummern in runden Marken (7.12. nachmittags): Mit dem Symbol ihres Layouts sahen sie aus wie die Aufteilungen
+  // daneben. Bis DESKTOPS_KOMPAKT stehen alle Nummern da, darüber blättert die Leiste (‹ 4 / 16 ›); vorher lief sie mit
+  // 16 Desktops über den Bildschirm hinaus. Auf schmalen Bildschirmen (Stufe eng-4) blättert sie schon ab
+  // DESKTOPS_ENG. Beides baut renderDesktops, welches zu sehen ist, sagt shell.css (Klassen viele, etliche, eng-4).
+  const DESKTOPS_KOMPAKT = 9, DESKTOPS_ENG = 4;
   let deskKey = "";
   function deskTitel(s, i, n) {
     const k = s.kacheln.length;
@@ -511,7 +521,7 @@
       kacheln: k === 1 ? T("leiste.kachel") : T("leiste.kacheln", { n: k }) });
   }
   function blaetterKnopf(text, titel, befehlName) {      // Tipp = Titel ("Voriger Desktop"; mit Kürzel zu breit)
-    const b = el("button", { type: "button", className: "desk pfeil" }, [el("span", { className: "nr" }, [text])]);
+    const b = el("button", { type: "button", className: "desk pfeil bl" }, [el("span", { className: "nr" }, [text])]);
     b.title = titel;
     b.setAttribute("aria-label", titel);
     b.addEventListener("click", () => act(() => befehl(befehlName, { ausgabe: output })));
@@ -521,34 +531,37 @@
     const box = $("desktops");
     const seiten = o ? o.seiten : [];
     box.hidden = seiten.length < 2;
-    const modus = seiten.length <= DESKTOPS_VOLL ? "voll" : seiten.length <= DESKTOPS_KOMPAKT ? "kompakt" : "blaettern";
-    const belegung = seiten.map((_s, i) => o.tiles.filter((t) => t.seite === i).map((t) => t.slot));
-    const k = JSON.stringify([modus, seiten.map((s) => [s.layout, felder()[s.layout]]), belegung, o && o.seite]);
+    if (box.hidden) {
+      deskKey = "";
+      return;
+    }
+    const viele = seiten.length > DESKTOPS_KOMPAKT;
+    const k = JSON.stringify([seiten.map((s) => [s.layout, s.kacheln.length]), o.seite]);
     if (k === deskKey) return;
     deskKey = k;
-    box.classList.toggle("kompakt", modus === "kompakt");
-    box.classList.toggle("blaettern", modus === "blaettern");
+    box.classList.toggle("viele", viele);
+    box.classList.toggle("etliche", seiten.length >= DESKTOPS_ENG);
     box.replaceChildren();
-    if (modus === "blaettern") {
-      const stand = el("span", { className: "desk-stand" }, [(o.seite + 1) + " / " + seiten.length]);
+    if (!viele) {
+      seiten.forEach((s, i) => {
+        const b = el("button", { type: "button", className: "desk nummer" },
+          [el("span", { className: "nr" }, [String(i + 1)])]);
+        b.title = deskTitel(s, i, seiten.length);
+        b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
+        b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
+        b.setAttribute("aria-pressed", String(i === o.seite));
+        b.dataset.desktop = String(i + 1);
+        b.addEventListener("click", () => act(() => befehl("seite.zeigen", { nummer: i + 1, ausgabe: output })));
+        box.appendChild(b);
+      });
+    }
+    if (seiten.length >= DESKTOPS_ENG) {
+      const stand = el("span", { className: "desk-stand bl" }, [(o.seite + 1) + " / " + seiten.length]);
       stand.title = deskTitel(seiten[o.seite], o.seite, seiten.length);
       stand.dataset.tipp = T("tipp.desktop", { nr: o.seite + 1 });
       box.append(blaetterKnopf("‹", T("leiste.desktop_zurueck"), "seite.zurueck"), stand,
         blaetterKnopf("›", T("leiste.desktop_weiter"), "seite.weiter"));
-      return;
     }
-    seiten.forEach((s, i) => {
-      const inhalt = modus === "voll" ? [ikon(s.layout, new Set(belegung[i]))] : [];
-      const b = el("button", { type: "button", className: "desk" },
-        inhalt.concat([el("span", { className: "nr" }, [String(i + 1)])]));
-      b.title = deskTitel(s, i, seiten.length);
-      b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
-      b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
-      b.setAttribute("aria-pressed", String(i === o.seite));
-      b.dataset.desktop = String(i + 1);
-      b.addEventListener("click", () => act(() => befehl("seite.zeigen", { nummer: i + 1, ausgabe: output })));
-      box.appendChild(b);
-    });
   }
 
   // Die fünf Standard-Aufteilungen stehen immer da (7.12.): Mit weniger Kacheln als Feldern bleiben Felder frei,
@@ -566,17 +579,51 @@
     const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name])]);
     if (lk === layKey) return;
     layKey = lk;
-    const lay = $("layouts");
-    lay.replaceChildren();
-    passend.forEach((name) => {
+    const knopf = (name) => {
       const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name)]);
       b.setAttribute("aria-label", layoutTitel(name));
       b.dataset.tipp = layoutTipp(name);
       b.dataset.layout = name;
       b.setAttribute("aria-pressed", String(!!o && o.layout === name));
-      b.addEventListener("click", () => act(() => befehl("layout.setzen", { name: name, ausgabe: output })));
-      lay.appendChild(b);
-    });
+      return b;
+    };
+    // Auf schmalen Bildschirmen (eng-3) steht nur die aktive da; ein Klick auf sie zeigt alle (#layout-wahl)
+    const lay = $("layouts"), wahl = $("layout-wahl");
+    lay.replaceChildren(...passend.map((name) => {
+      const b = knopf(name);
+      b.addEventListener("click", () => {
+        if (document.body.classList.contains("eng-3") && b.getAttribute("aria-pressed") === "true") {
+          layoutWahl(!layoutWahlOffen);
+          return;
+        }
+        act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
+      });
+      return b;
+    }), wahl);
+    wahl.replaceChildren(...passend.map((name) => {
+      const b = knopf(name);
+      b.addEventListener("click", () => {
+        layoutWahl(false);
+        act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
+      });
+      return b;
+    }));
+  }
+  // Auswahl der Aufteilungen auf schmalen Bildschirmen: legt sich über die Leiste (wie das Ein/Aus-Menü), bleibt im
+  // Bildschirm; zu nach der Wahl, mit Esc, einem Klick daneben oder nach 8 s.
+  let layoutWahlOffen = false, layoutWahlTimer = 0;
+  function layoutWahl(auf) {
+    clearTimeout(layoutWahlTimer);
+    if (auf && !document.body.classList.contains("eng-3")) auf = false;
+    layoutWahlOffen = auf;
+    const w = $("layout-wahl");
+    w.hidden = !auf;
+    w.style.left = "";
+    if (!auf) return;
+    const r = w.getBoundingClientRect();
+    const zuviel = r.right - (window.innerWidth - 6);
+    if (zuviel > 0) w.style.left = (-zuviel) + "px";
+    layoutWahlTimer = setTimeout(() => layoutWahl(false), 8000);
   }
 
   // Anpassen: Der Knopf steht immer da (7.12.; vorher erschien er erst mit einer Teilung, und die Leiste änderte beim
@@ -660,7 +707,7 @@
 
   // --- Gerätestatus (state.geraete, geraete.py): nur zeigen, was es gibt -----------------------
   let geraetKey = "";
-  function titel(b, text, tipp) {            // tipp: kurz, passt in das Suchfeld (ohne "Klick: Einstellungen")
+  function titel(b, text, tipp) {            // tipp: kurz, für die Blase (ohne "Klick: Einstellungen")
     b.title = text;
     b.setAttribute("aria-label", text);
     b.dataset.tipp = tipp;
@@ -779,7 +826,7 @@
     $("uhr-datum").hidden = !leiste.datum;
     $("uhr").title = format(jetzt, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, zone) +
       (zone ? " · " + zone.replace(/_/g, " ") : "");
-    // Tipp: das Datum mit Jahr, kürzer als der Titel (Donnerstag, 24. September 2026 passt nicht in das Suchfeld)
+    // Tipp: das Datum mit Jahr, kürzer als der Titel (ohne Wochentag; die Blase bleibt schmal)
     $("uhr").dataset.tipp = format(jetzt, leiste.datum ? { day: "numeric", month: "long", year: "numeric" }
       : { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }, zone);
     const schritt = leiste.sekunden ? 1000 : 60000;
@@ -789,9 +836,11 @@
   // Ein/Aus: erster Klick zeigt "Sperren", "Neu starten" und "Ausschalten", der zweite führt aus. Das Menü
   // verdeckt nichts von der Leiste: Form "schwebend" – eine eigene kleine Pille neben dem Dock, auf der Seite des
   // Knopfs; reicht dort der Platz nicht, gleitet das Dock so weit zur Seite wie nötig. Form "breit" – in der freien
-  // Fläche neben der Gruppe des Knopfs (zur Bildmitte hin). Nur wenn das alles nicht passt (sehr schmaler
-  // Bildschirm), legt es sich wie früher neben dem Knopf über die Leiste. Klicks in den ersten 450 ms zählen
-  // nicht (kein versehentlicher Doppelklick). Schließt nach 8 s, mit Escape oder einem Klick daneben.
+  // Fläche neben der Gruppe des Knopfs (zur Bildmitte hin); steht die Mitte im Weg, rückt sie so weit wie nötig zur
+  // anderen Seite (7.12.: mit Adresse und Anheften reichte bei 1280 px der Platz sonst nicht). Nur wenn das alles
+  // nicht passt (sehr schmaler Bildschirm), legt es sich wie früher neben dem Knopf über die Leiste. Klicks in den
+  // ersten 450 ms zählen nicht (kein versehentlicher Doppelklick). Schließt nach 8 s, mit Escape oder einem Klick
+  // daneben.
   const SPERRE_MS = 450;
   const MENUE_LUFT = 8;          // Abstand zwischen Menü und Dock bzw. Nachbar
   const MENUE_RAND = 6;          // Mindestabstand zum Bildschirmrand
@@ -799,6 +848,7 @@
   let energieTimer = 0;
   let energieSeit = 0;
   let energieVersatz = 0;        // wie weit das Dock gerade zur Seite gerückt ist (Form "schwebend")
+  let mitteVersatz = 0;          // wie weit die Mitte gerade zur Seite gerückt ist (Form "breit")
 
   // Lage ohne das Rücken des Docks (das gilt für alles in der Leiste gleich)
   function ohneVersatz(r) {
@@ -829,18 +879,34 @@
     }
     // Form "breit": freie Fläche neben der Gruppe (Ort) des Knopfs, bis zum nächsten Element eines anderen Orts
     const zone = $("energie").parentNode;
-    const gruppe = huelle(sichtbareElemente(zone).map((e) => ohneVersatz(e.getBoundingClientRect())));
-    const andere = [];
-    ["z-links", "z-mitte", "z-rechts"].forEach((id) => {
-      if ($(id) !== zone) sichtbareElemente($(id)).forEach((e) => andere.push(ohneVersatz(e.getBoundingClientRect())));
+    const lagen = (id) => sichtbareElemente($(id)).map((e) => {
+      const r = ohneVersatz(e.getBoundingClientRect());
+      return id === "z-mitte" ? { left: r.left - mitteVersatz, right: r.right - mitteVersatz } : r;
     });
+    const gruppe = huelle(lagen(zone.id));
+    const andere = [];
+    ["z-links", "z-mitte", "z-rechts"].forEach((id) => { if (id !== zone.id) andere.push(...lagen(id)); });
     const grenzeL = Math.max(MENUE_RAND, ...andere.filter((r) => r.right <= gruppe.left).map((r) => r.right + MENUE_LUFT));
     const grenzeR = Math.min(w - MENUE_RAND, ...andere.filter((r) => r.left >= gruppe.right).map((r) => r.left - MENUE_LUFT));
-    const links = { x: gruppe.left - MENUE_LUFT - mw, versatz: 0, rechts: false };
-    const rechts = { x: gruppe.right + MENUE_LUFT, versatz: 0, rechts: true };
+    const links = { x: gruppe.left - MENUE_LUFT - mw, versatz: 0, mitte: 0, rechts: false };
+    const rechts = { x: gruppe.right + MENUE_LUFT, versatz: 0, mitte: 0, rechts: true };
     const passt = (z) => z.x >= grenzeL && z.x + mw <= grenzeR;
     const reihe = (gruppe.left + gruppe.right) / 2 > w / 2 ? [links, rechts] : [rechts, links];   // zur Bildmitte hin
-    return reihe.find(passt) || null;
+    const ziel = reihe.find(passt);
+    if (ziel || zone.id === "z-mitte") return ziel || null;
+    // Die Mitte steht im Weg: sie rückt so weit wie nötig zur anderen Seite, wenn sie dort Platz hat
+    const mitte = lagen("z-mitte");
+    if (!mitte.length) return null;
+    const m = huelle(mitte), z = reihe[0];
+    const gegen = lagen(zone.id === "z-links" ? "z-rechts" : "z-links");
+    if (z.rechts) {
+      const s = z.x + mw + MENUE_LUFT - m.left;
+      const frei = Math.min(w - MENUE_RAND, ...gegen.filter((r) => r.left >= m.right).map((r) => r.left - MENUE_LUFT));
+      return m.left >= gruppe.right && s > 0 && m.right + s <= frei ? Object.assign(z, { mitte: s }) : null;
+    }
+    const s = m.right + MENUE_LUFT - z.x;
+    const frei = Math.max(MENUE_RAND, ...gegen.filter((r) => r.right <= m.left).map((r) => r.right + MENUE_LUFT));
+    return m.right <= gruppe.left && s > 0 && m.left - s >= frei ? Object.assign(z, { mitte: -s }) : null;
   }
 
   // Menü (sichtbar) an seinen Platz legen; das Dock rückt dabei, falls nötig (gleitet mit der Leiste)
@@ -858,6 +924,7 @@
       m.style.left = m.style.right = "";
     }
     dockRuecken(ziel ? ziel.versatz : 0);
+    mitteRuecken(ziel ? ziel.mitte || 0 : 0);
     return rechts;
   }
   function dockRuecken(v) {
@@ -865,6 +932,13 @@
     if (v === energieVersatz) return;
     energieVersatz = v;
     $("dock").style.transform = v ? "translateX(" + v + "px)" : "";
+  }
+  // Form "breit": die Mitte gleitet (ihre Elemente gleiten im Umbau mit, wie beim Dock)
+  function mitteRuecken(v) {
+    v = v < 0 ? -Math.ceil(-v) : Math.ceil(v);
+    if (v === mitteVersatz) return;
+    mitteVersatz = v;
+    $("z-mitte").style.transform = v ? "translateX(" + v + "px)" : "";
   }
 
   function energie(auf) {
@@ -883,7 +957,7 @@
       energieTimer = setTimeout(() => energie(false), 8000);
     } else {
       B.ausblenden(m, () => { if (!energieOffen) m.hidden = true; });
-      if (energieVersatz) umbau(() => dockRuecken(0));
+      if (energieVersatz || mitteVersatz) umbau(() => { dockRuecken(0); mitteRuecken(0); });
     }
   }
   // Ändert sich die Leiste bei offenem Menü (Uhr, Meldung, Zustand): Platz neu bestimmen (innerhalb des Umbaus)
@@ -898,26 +972,65 @@
     };
   }
 
-  // Tipps (7.12.): cog zeigt keine Tooltips (title). Ruht der Zeiger TIPP_NACH_MS auf einem Element der Leiste,
-  // steht seine Bedeutung samt Tastenkürzel im Suchfeld an Stelle der Adresse. Das Feld hat eine feste Breite: nichts
-  // rückt. Zum nächsten Element wechselt der Tipp sofort, auch über die Lücke zwischen zwei Knöpfen (dort bleibt
-  // er TIPP_LUECKE_MS stehen: kein Flackern, keine neue Pause). Weg ist er über einer leeren Stelle, nach einem Klick,
-  // wenn eine andere Kachel den Fokus bekommt, wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe: Debians cog
-  // meldet nicht, wenn er die Leiste verlässt) und, mit unserem cog, sobald er sie verlässt. Mit der Tastatur
-  // (Super+Enter, Tab) erscheint er sofort und bleibt, solange das Element den Fokus hat. Text: data-tipp, sonst title.
-  const TIPP_NACH_MS = 600, TIPP_LUECKE_MS = 250;
-  let tippEl = null, tippAn = null, tippFokus = false, tippLage = "";
+  // Tipps (7.12.): cog zeigt keine Tooltips (title). Ruht der Zeiger TIPP_NACH_MS auf einem Element der Leiste, steht
+  // seine Bedeutung samt Tastenkürzel in einer Blase darüber (#tipp; seit 7.12. nachmittags, vorher im Suchfeld). Dafür
+  // ist die Seite mit unserem cog ab Patch 0009 höher als die Leiste; der Raum darüber ist durchsichtig und lässt Klicks
+  // durch. Angeheftet liegt die Leiste unter den Fenstern: Für die Blase kommt sie darüber (leiste.tipp). Ohne den Raum
+  // (älteres cog) gibt es keine Blase. Zum nächsten Element wechselt der Tipp sofort, auch über die Lücke zwischen zwei
+  // Knöpfen (dort bleibt er TIPP_LUECKE_MS stehen: kein Flackern, keine neue Pause). Weg ist er über einer leeren Stelle,
+  // nach einem Klick, wenn eine andere Kachel den Fokus bekommt, wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe)
+  // und sobald er die Leiste verlässt. Mit der Tastatur (Super+Enter, Tab) erscheint er sofort und bleibt, solange das
+  // Element den Fokus hat. Text: data-tipp, sonst title.
+  const TIPP_NACH_MS = 600, TIPP_LUECKE_MS = 250, TIPP_ABSTAND = 8;
+  let tippText = "", tippEl = null, tippAn = null, tippFokus = false, tippLage = "";
+  let tippDaemonAn = false, tippAusTimer = 0;
   function tippVon(ziel) {
     const e = ziel && ziel.closest ? ziel.closest("[data-tipp], [title]") : null;
-    // Suchfeld (zeigt den Tipp selbst), Meldungen und Hinweis (ihr title ist ihr Text): kein Tipp
-    if (!e || e.closest("#suche, #msg, #hinweis") || !$("dock").contains(e)) return null;
+    // Meldungen und Hinweis (ihr title ist ihr Text): kein Tipp
+    if (!e || e.closest("#msg, #hinweis") || !$("dock").contains(e)) return null;
     return e;
   }
+  function tippRaum() {
+    return window.innerHeight - LEISTE_H >= 28;
+  }
+  // Angeheftet liegt die Leiste unter den Fenstern: Für die Blase kommt sie darüber (Daemon -> cog, Befehl „o“)
+  function tippDaemon(an) {
+    clearTimeout(tippAusTimer);
+    const o = state && ausgabe();
+    if (!o || !o.leiste_plus || o.leiste_aus) {
+      tippDaemonAn = false;
+      return;
+    }
+    if (an && !tippDaemonAn) {
+      tippDaemonAn = true;
+      befehl("leiste.tipp", { an: "an", ausgabe: output }).catch(() => {});
+    } else if (!an && tippDaemonAn) {
+      tippAusTimer = setTimeout(() => {
+        tippDaemonAn = false;
+        befehl("leiste.tipp", { an: "aus", ausgabe: output }).catch(() => {});
+      }, 150);
+    }
+  }
+  // Blase mittig über dem Element, im Bildschirm
+  function tippLegen() {
+    const b = $("tipp");
+    if (!tippText || !tippEl || !tippRaum() || document.body.classList.contains("versteckt") ||
+        !tippEl.isConnected || tippEl.getClientRects().length === 0) {
+      b.hidden = true;
+      tippDaemon(false);
+      return;
+    }
+    b.textContent = tippText;
+    b.hidden = false;
+    const r = tippEl.getBoundingClientRect();
+    const w = b.offsetWidth;
+    b.style.left = Math.round(Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2))) + "px";
+    b.style.bottom = Math.round(window.innerHeight - r.top + TIPP_ABSTAND) + "px";
+    tippDaemon(true);
+  }
   function tipp(text) {
-    if (text === tippText) return;
     tippText = text;
-    $("suche").classList.toggle("tipp", !!text);
-    zeigeAdresse();
+    tippLegen();
   }
   function tippWeg() {
     clearTimeout(tippAn);
@@ -975,6 +1088,165 @@
   document.addEventListener("click", hoverRuhe, true);
   document.documentElement.addEventListener("mouseleave", hoverRuhe);
 
+  // --- Ausblenden (7.12.): Leiste weg, Kacheln mit ganzer Höhe ---------------------------------------------------
+  // Mit state.leiste.ausblenden (Knopf „Anheften“) und unserem cog ab Patch 0009 (outputs[].leiste_aus): Die Leiste
+  // gleitet nach unten weg, nur ein Streifen am unteren Rand (2 px) nimmt den Zeiger an. Ruht er dort ZEIGEN_NACH_MS
+  // (fährt er weiter als ZEIGEN_SPIEL px, beginnt die Wartezeit neu: Vorbeifahren holt sie nicht), kommt sie
+  // (leiste.zeigen); verlässt er sie, geht sie nach VERBERGEN_NACH_MS wieder (leiste.verbergen), außer etwas
+  // in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Meldung, Tastatur). Super+Enter holt sie mit der Tastatur (Daemon),
+  // Meldungen holen sie auch. wunsch: eigene Absicht, bis der Zustand des Daemons sie zeigt (sonst flackert sie).
+  const ZEIGEN_NACH_MS = 600, VERBERGEN_NACH_MS = 900, ZEIGEN_SPIEL = 24;
+  let zeigenTimer = 0, zeigenAb = null, verbergenTimer = 0, wunsch = null, wunschSeit = 0, zeigerDrin = false;
+  let warAus = false;
+  function ausblendModus() {
+    const o = state && ausgabe();
+    return !!(o && o.leiste_aus);
+  }
+  function versteckt() {
+    const o = state && ausgabe();
+    if (!o || !o.leiste_aus) return false;
+    return wunsch !== null ? !wunsch : !o.leiste_sichtbar;
+  }
+  function renderVersteckt() {
+    const o = state && ausgabe();
+    if (wunsch !== null && (!o || !o.leiste_aus || o.leiste_sichtbar === wunsch ||
+        performance.now() - wunschSeit > 3000)) wunsch = null;
+    const aus = ausblendModus();
+    document.body.classList.toggle("ausblenden", aus);
+    const v = versteckt();
+    if (document.body.classList.contains("versteckt") !== v) {
+      document.body.classList.toggle("versteckt", v);
+      if (v) {
+        tippWeg();
+        energie(false);
+        layoutWahl(false);
+      }
+    }
+    // Eben eingeschaltet (Knopf oder Einstellungen): Ist der Zeiger nicht über der Leiste, geht sie gleich
+    if (aus && !warAus && !v && !zeigerDrin) verbergenBald();
+    warAus = aus;
+  }
+  // Was die Leiste hält. Fokus nur, wenn er von der Tastatur kommt (Tab: :focus-visible); nach einem Mausklick hat der
+  // Knopf auch den Fokus, und die Leiste bliebe stehen (7.12. in der VM gefunden, test_ausblenden)
+  function festhalten() {
+    const a = document.activeElement;
+    return energieOffen || layoutWahlOffen || anpassenAktiv || !$("msg").hidden || !$("hinweis").hidden ||
+      !!(a && a !== document.body && $("dock").contains(a) && tastaturFokus(a));
+  }
+  function tastaturFokus(a) {
+    try { return a.matches(":focus-visible"); } catch (e) { return true; }
+  }
+  function zeigenWunsch(an) {
+    clearTimeout(zeigenTimer);
+    clearTimeout(verbergenTimer);
+    zeigenTimer = verbergenTimer = 0;
+    wunsch = an;
+    wunschSeit = performance.now();
+    renderVersteckt();
+    befehl(an ? "leiste.zeigen" : "leiste.verbergen", { ausgabe: output }).catch(() => {
+      wunsch = null;
+      renderVersteckt();
+    });
+  }
+  function verbergenBald() {
+    clearTimeout(verbergenTimer);
+    verbergenTimer = setTimeout(function nochmal() {
+      verbergenTimer = 0;
+      if (!ausblendModus() || versteckt() || zeigerDrin) return;
+      if (festhalten()) {
+        verbergenTimer = setTimeout(nochmal, 1000);
+        return;
+      }
+      // Hat die Leiste die Tastatur (ein Klick in sie gibt sie ihr), geht die mit zurück an die Kachel: sonst tippte
+      // man in eine verborgene Leiste (wie Esc)
+      if (document.hasFocus()) {
+        fokusWeg();
+        befehl("leiste.fokus_ende").catch(() => {});
+      }
+      zeigenWunsch(false);
+    }, VERBERGEN_NACH_MS);
+  }
+  // Rückfallebene: Kommt das Element unter dem Zeiger neu ins DOM und verlässt der Zeiger die Leiste danach ohne
+  // weitere Bewegung in ihr, meldet WebKit kein mouseleave (es hat das Element vergessen; kinderSetzen vermeidet das
+  // beim Umbau, neu gezeichnete Knöpfe gibt es aber auch sonst). :hover stimmt trotzdem: WebKit prüft es bei jeder
+  // Bewegung, außerhalb der Fläche trifft es nichts. Solange der Zeiger in der Leiste sein soll, jede Sekunde nachsehen.
+  const ZEIGER_PRUEFEN_MS = 1000;
+  let zeigerPruefer = 0;
+  function zeigerPruefen() {
+    zeigerPruefer = 0;
+    if (!zeigerDrin) return;
+    if (document.documentElement.matches(":hover")) {
+      zeigerPruefer = setTimeout(zeigerPruefen, ZEIGER_PRUEFEN_MS);
+      return;
+    }
+    hoverRuhe();
+    zeigerVerlassen();
+  }
+  document.addEventListener("mousemove", (ev) => {
+    zeigerDrin = true;
+    if (!zeigerPruefer) zeigerPruefer = setTimeout(zeigerPruefen, ZEIGER_PRUEFEN_MS);
+    if (!ausblendModus()) return;
+    clearTimeout(verbergenTimer);
+    verbergenTimer = 0;
+    if (!versteckt()) return;
+    if (zeigenTimer && Math.abs(ev.clientX - zeigenAb.x) + Math.abs(ev.clientY - zeigenAb.y) <= ZEIGEN_SPIEL) return;
+    clearTimeout(zeigenTimer);
+    zeigenAb = { x: ev.clientX, y: ev.clientY };
+    zeigenTimer = setTimeout(() => {
+      zeigenTimer = 0;
+      if (zeigerDrin && versteckt()) zeigenWunsch(true);
+    }, ZEIGEN_NACH_MS);
+  }, { passive: true });
+  // Der Zeiger hat die Leiste verlassen (mouseleave am Dokument oder die Rückfallebene)
+  function zeigerVerlassen() {
+    clearTimeout(zeigerPruefer);
+    zeigerPruefer = 0;
+    zeigerDrin = false;
+    clearTimeout(zeigenTimer);
+    zeigenTimer = 0;
+    if (ausblendModus() && !versteckt()) verbergenBald();
+  }
+  document.documentElement.addEventListener("mouseleave", zeigerVerlassen);
+
+  // Anheften (Standard) oder ausblenden: nur mit unserem cog ab Patch 0009
+  function renderAnheften(o) {
+    const b = $("anheften");
+    b.hidden = !(o && o.leiste_plus);
+    const aus = !!leiste.ausblenden;
+    b.classList.toggle("aus", aus);
+    b.setAttribute("aria-pressed", String(!aus));
+    const t = T(aus ? "leiste.anheften_aus" : "leiste.anheften_an");
+    b.title = t;
+    b.setAttribute("aria-label", t);
+    b.dataset.tipp = T(aus ? "tipp.anheften_aus" : "tipp.anheften_an");
+  }
+
+  // --- Schmale Bildschirme (7.12.): Stufe für Stufe kleiner, bis die Leiste passt -------------------------------
+  // eng-1 ohne Datum, eng-2 Favoriten nur mit Nummer und kürzere Adresse, eng-3 Aufteilungen nur die aktive (Klick:
+  // alle), eng-4 Desktops blättern, eng-5 ohne „Anpassen“ und noch kürzere Adresse, eng-6 Favoriten nur der Stern.
+  // Gemessen an der natürlichen Breite der Leiste (body.messen), ohne zu zeichnen.
+  const ENG = ["eng-1", "eng-2", "eng-3", "eng-4", "eng-5", "eng-6"];
+  function stufeSetzen(s) {
+    ENG.forEach((k, i) => document.body.classList.toggle(k, i < s));
+    zonenPflegen();
+  }
+  function einpassen() {
+    if (!state) return;
+    const b = document.body;
+    b.classList.toggle("plus", tippRaum());      // Raum über der Leiste: Seite durchsichtig (shell.css)
+    const platz = b.classList.contains("breit") ? window.innerWidth : window.innerWidth - 24;
+    b.classList.add("messen");
+    let s = 0;
+    for (; s < ENG.length; s++) {
+      stufeSetzen(s);
+      if ($("dock").offsetWidth <= platz) break;
+    }
+    if (s === ENG.length) stufeSetzen(s);
+    b.classList.remove("messen");
+    if (!b.classList.contains("eng-3")) layoutWahl(false);
+    zeigeAdresse();
+  }
+
   function render() {
     let fehler = null;
     if (state.focused_tile !== letzterFokus) {
@@ -998,10 +1270,14 @@
       fehler = renderFavoriten();
       renderGeraete();
       renderInbox();
+      renderAnheften(o);
       renderUhr();
       zonenPflegen();
+      einpassen();
       energieNachfuehren();
     });
+    renderVersteckt();
+    tippLegen();
     ersterLauf = false;
     const hinweis = neueMeldung();
     if (fehler) msg(fehler);
@@ -1015,7 +1291,10 @@
     const a = document.activeElement;
     if (a && a !== document.body && $("dock").contains(a)) a.blur();
   }
-  $("suche").addEventListener("click", () => { fokusWeg(); act(() => befehl("suche.oeffnen")); });
+  $("anheften").addEventListener("click", () => {
+    const an = !leiste.ausblenden;
+    act(() => befehl("leiste.setzen", { ausblenden: an ? "an" : "aus" }));
+  });
   $("fenster").addEventListener("click", () => {
     fokusWeg();
     act(() => befehl("suche.neues_fenster", { ausgabe: output }));
@@ -1045,6 +1324,7 @@
   // Esc: schließt das Energie-Menü; sonst geht die Tastatur zurück an die gewählte Kachel (Super+Enter holt sie her).
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (layoutWahlOffen) { layoutWahl(false); return; }
     if (energieOffen) { energie(false); return; }
     if (e.defaultPrevented || anpassenAktiv || !state || state.gesperrt) return;
     fokusWeg();
@@ -1054,13 +1334,18 @@
   // Fenster schloss genau das die offene Suche (der Daemon sieht den Fokuswechsel); hier sagt es die Leiste selbst.
   document.addEventListener("pointerdown", (e) => {
     const o = state && ausgabe();
-    if (!o || !o.leiste_ebene || !state.suche_offen || e.target.closest("#suche, #fenster")) return;
+    if (!o || !o.leiste_ebene || !state.suche_offen || e.target.closest("#fenster")) return;
     befehl("suche.schliessen").catch(() => {});
   }, true);
   document.addEventListener("click", (e) => {
     if (energieOffen && !$("energie").contains(e.target)) energie(false);
+    if (layoutWahlOffen && !$("layouts").contains(e.target)) layoutWahl(false);
   });
-  window.addEventListener("resize", () => { if (energieOffen) umbau(energieNachfuehren); });
+  // Neue Breite (andere Größe der Anzeige): neu einpassen, Blase neu legen
+  window.addEventListener("resize", () => {
+    if (state) umbau(() => { zonenPflegen(); einpassen(); energieNachfuehren(); });
+    tippLegen();
+  });
   // Rechtsklick auf die Leiste: Einstellungen, gleich im Bereich "Leiste" (Farbe, Form, Elemente)
   $("dock").addEventListener("contextmenu", (e) => {
     e.preventDefault();

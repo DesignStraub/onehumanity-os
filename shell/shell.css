@@ -33,14 +33,19 @@ body.leiste-hell {
 [hidden] { display: none !important; }
 body.verdeckt > * { visibility: hidden !important; }  /* gesperrt, Einrichtung (shell.js, render) */
 html, body {
-  margin: 0; height: var(--h); overflow: hidden;
-  background: var(--bg); color: var(--fg);
+  margin: 0; height: 100%; overflow: hidden; color: var(--fg);
   font: 500 13px/1 "Inter Variable", "Inter", "DejaVu Sans", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+body { background: var(--bg); }
+/* Mit unserem cog ab Patch 0009 ist die Seite höher als die Leiste (body.plus, shell.js): Der Raum darüber ist
+   durchsichtig (Tipps, Klicks gehen durch), unten der Grund wie bisher. Blendet sich die Leiste aus, liegt sie über
+   den Kacheln: dann ganz durchsichtig. */
+body.plus { background: linear-gradient(to top, var(--bg) var(--h), transparent var(--h)); }
+body.plus.ausblenden { background: transparent; }
 
 /* Form "schwebend": eine runde Leiste mittig unten, 4 px Luft oben (zur Kachel), 10 px unten */
-body { display: flex; align-items: flex-start; justify-content: center; padding-top: 4px; }
+body { display: flex; align-items: flex-end; justify-content: center; padding-bottom: 10px; }
 #dock {
   position: relative; display: flex; align-items: center; gap: 6px;
   height: 38px; padding: 0 6px; max-width: calc(100% - 24px);
@@ -58,7 +63,7 @@ body.dunkel #dock-hg { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 
 .trenner { position: relative; width: 1px; height: 20px; background: var(--trenner); flex: none; }
 
 /* Form "breit": volle Breite, links am linken Rand, mitte in der Mitte, rechts am rechten Rand */
-body.breit { padding-top: 0; }
+body.breit { padding-bottom: 0; }
 body.breit #dock { width: 100%; max-width: none; height: var(--h); padding: 0 10px; gap: 12px; }
 body.breit #dock-hg { border-radius: 0; box-shadow: 0 -1px 0 var(--rand); }
 body.breit .trenner { display: none; }
@@ -85,50 +90,72 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 :where(body:not(.ohne-hover)) .symbol:hover { color: var(--fg); }
 .symbol svg { width: 18px; height: 18px; }
 
-/* Suche und Adresse der aktiven Kachel: ein Feld mit fester Breite wie eine Adresszeile, damit die Leiste beim
-   Wechsel der aktiven Kachel nicht springt (6.12.). Ohne Adresse steht dort "Suchen". Zu lange Domains kürzt
-   shell.js vorne (das Ende bleibt sichtbar), Namen von Apps und System-Kacheln enden mit "…". */
-.suche {
-  width: 200px; padding: 0 12px 0 10px; display: flex; align-items: center; justify-content: flex-start; gap: 7px;
-  color: var(--dim); background: var(--flaeche);
-}
-:where(body:not(.ohne-hover)) .suche:hover { color: var(--fg); background: var(--hover); }
-.suche svg.ik { width: 16px; height: 16px; flex: none; stroke-width: 2; }
-.adresse { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; color: var(--fg); line-height: 16px; }
-.adresse.domain { text-overflow: clip; }
-.adresse.leer { color: var(--dim); }
-:where(body:not(.ohne-hover)) .suche:hover .adresse.leer { color: var(--fg); }
+/* Adresse der aktiven Web-Kachel (7.12., statt des Suchfelds): nur Text, leise, kein Feld. Die Domain bleibt sichtbar,
+   ein zu langer Anfang fällt weg (shell.js); unverschlüsselt warnfarben mit "http · " davor. Herkunft im Tipp. */
+.adresse { display: flex; align-items: center; max-width: 220px; min-width: 0; height: 28px; padding: 0 8px;
+  color: var(--dim); cursor: default; }
+.adresse-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; }
 .adresse.unsicher { color: var(--warn); }
-.adresse.unsicher::before { content: "http · "; color: var(--warn); opacity: .8; }
-/* Tipp (7.12.): Bedeutung des Elements unter dem Zeiger an Stelle der Adresse, leise, zu lang mit "…" am Ende */
-.suche.tipp .adresse { color: var(--dim); text-overflow: ellipsis; }
-.suche.tipp .adresse::before { content: none; }
+.adresse.unsicher .adresse-text::before { content: "http · "; opacity: .8; }
 
-/* Segment-Schalter: Aufteilungen und Desktops */
-.layouts, .desktops { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
+/* Tipp (7.12. nachmittags): Blase über dem Element unter dem Zeiger, im durchsichtigen Raum über der Leiste (Patch
+   0009), nimmt keine Klicks an. Lage setzt shell.js; zu lang mit "…" am Ende. */
+.tipp-blase {
+  position: fixed; z-index: 5; left: 0; bottom: 0; max-width: 340px; padding: 6px 10px; border-radius: 9px;
+  background: var(--leiste); color: var(--fg); box-shadow: 0 0 0 1px var(--rand), 0 4px 14px rgba(0, 0, 0, .3);
+  font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none; animation: tipp-ein .14s ease-out;
+}
+@keyframes tipp-ein { from { opacity: 0; translate: 0 3px; } }
+
+/* Neue Gruppe im selben Ort (7.12.): feiner Strich davor, etwa zwischen Desktops und Raster (shell.js, GRUPPE) */
+.zone > .el.gruppe-neu { margin-left: 9px; overflow: visible; }
+.zone > .el.gruppe-neu::before {
+  content: ""; position: absolute; left: -7px; top: 50%; width: 1px; height: 20px; margin-top: -10px;
+  background: var(--trenner); pointer-events: none;
+}
+
+/* Raster: Aufteilungen als Segment-Schalter (eckige Knöpfe mit Symbol in einer Fläche) */
+.layouts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
 .layouts button { width: 30px; height: 24px; padding: 0; border-radius: 7px; color: var(--dim); }
 :where(body:not(.ohne-hover)) .layouts button:hover, :where(body:not(.ohne-hover)) .desktops button:hover { color: var(--fg); background: var(--hover); }
-.layouts button[aria-pressed="true"], .desktops button[aria-pressed="true"] {
-  background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten);
-}
+.layouts button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); }
 /* Layout-Symbol: Felder als kleine runde Flächen mit 1 px Abstand */
 .ikon { position: relative; display: block; width: 18px; height: 12px; margin: 0 auto; flex: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
 .layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
-/* Desktops: Symbol (belegte Felder voll, freie als Umriss) und Nummer */
-.desk { height: 24px; padding: 0 7px 0 6px; border-radius: 7px; color: var(--dim); display: flex; align-items: center; gap: 5px; }
-.desk .ikon { width: 16px; height: 11px; }
-.desk .ikon i.frei::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; opacity: .45; }
-.desk[aria-pressed="true"] .ikon i.voll::before { opacity: 1; background: var(--akzent-leiste); }
-.desk .nr { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* Viele Desktops (7.12.): nur Nummern, darüber blättern (‹ 4 / 16 ›) */
-.desktops.kompakt .desk { padding: 0 7px; }
-.desktops.blaettern { align-items: center; }
-.desk.pfeil { padding: 0 8px; }
-.desk.pfeil .nr { font-size: 15px; font-weight: 500; line-height: 1; }
-.desk-stand { min-width: 46px; text-align: center; color: var(--fg); font-size: 11px; font-weight: 600;
+/* Auf schmalen Bildschirmen (eng-3): nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle in einer
+   Auswahl über der Leiste (#layout-wahl, zu nach der Wahl, mit Esc oder einem Klick daneben) */
+body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }
+body.eng-3 #layouts > button[aria-pressed="true"] { width: 40px; display: flex; align-items: center; justify-content: center; gap: 5px; }
+body.eng-3 #layouts > button[aria-pressed="true"] .ikon { margin: 0; }
+body.eng-3 #layouts > button[aria-pressed="true"]::after {
+  content: ""; flex: none; width: 4px; height: 4px; margin-top: 3px;
+  border-left: 1.5px solid currentColor; border-top: 1.5px solid currentColor; rotate: 45deg;
+}
+.layout-wahl {
+  position: absolute; z-index: 3; left: -6px; top: 50%; height: 40px; margin-top: -20px;
+  display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; background: var(--leiste);
+  box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .3);
+}
+
+/* Desktops (7.12. nachmittags): runde Marken mit Nummer, ohne Fläche dahinter – deutlich anders als die Aufteilungen.
+   Viele Desktops (über 9) oder schmaler Bildschirm (eng-4, ab 4 Desktops): blättern (‹ 4 / 16 ›). */
+.desktops { display: flex; align-items: center; gap: 3px; }
+.desk {
+  min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; color: var(--dim);
+  display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1.5px var(--trenner);
+}
+.desktops .desk[aria-pressed="true"] { background: var(--fg); color: var(--leiste); box-shadow: none; }
+.desk .nr { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.desk.pfeil { box-shadow: none; padding: 0 7px; }
+.desk.pfeil .nr { font-size: 15px; font-weight: 500; }
+.desk-stand { min-width: 46px; justify-content: center; color: var(--fg); font-size: 11px; font-weight: 600;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
+.desktops .bl { display: none; }
+.desktops.viele .bl, body.eng-4 .desktops.etliche .bl { display: flex; }
+body.eng-4 .desktops.etliche .nummer { display: none; }
 
 /* Favoriten und Merken: Nummern schlicht in Schriftfarbe (Webseite gefüllt, Arbeitsraum als Umriss) */
 .favoriten { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
@@ -177,6 +204,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .akku.laedt .fuellung { opacity: .35; }
 .akku.niedrig { color: var(--gefahr); }
 .akku-text { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 16px; }
+
+/* Anheften (7.12.): Nadel; blendet sich die Leiste aus, ist sie durchgestrichen */
+.anheften .strich { display: none; }
+.anheften.aus .strich { display: inline; }
 
 /* Uhr: feste Ziffernbreite, damit nichts springt */
 .uhr { display: flex; align-items: baseline; gap: 7px; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums; cursor: default; }
@@ -229,3 +260,20 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 .hinweis-text { color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; line-height: 16px; }
 .hinweis-laden { background: var(--fg); color: var(--leiste); }
 :where(body:not(.ohne-hover)) .hinweis-laden:hover { background: var(--fg); opacity: .88; }
+
+/* Ausblenden (7.12.): Die Leiste gleitet nach unten weg; ruht der Zeiger am unteren Rand, kommt sie (shell.js) */
+#dock { transition: translate .22s ease; }
+body.versteckt #dock { translate: 0 calc(100% + 30px); }
+body.still #dock { transition: none; }
+body.still .tipp-blase { animation: none; }
+
+/* Schmale Bildschirme (7.12.): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen). Gemessen wird
+   ihre natürliche Breite (body.messen). eng-3 (Aufteilungen) und eng-4 (Desktops) stehen weiter oben. */
+body.messen #dock { width: max-content !important; max-width: none !important; }
+body.eng-1 .uhr-datum { display: none; }
+body.eng-2 .adresse { max-width: 160px; }
+body.eng-2 .fav { gap: 0; padding: 0 5px; }
+body.eng-2 .fav .t { display: none; }
+body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }
+body.eng-5 .adresse { max-width: 110px; }
+body.eng-6 .favs { display: none; }

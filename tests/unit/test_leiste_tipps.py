@@ -1,7 +1,7 @@
 """Tipps der Leiste (7.12., PLAN 3l): cog zeigt keine Tooltips (title). Ruht der Zeiger auf einem Element der Leiste,
-stehen seine Bedeutung und sein Tastenkürzel im Suchfeld (shell.js, tipp()). Geprüft: alle Texte der Leiste in beiden
-Sprachen, jeder benutzte Schlüssel vorhanden, jeder Tipp passt in das Suchfeld (Breite aus gemessenen Zeichen), jedes
-genannte Kürzel belegt (mit dem passenden Befehl)."""
+stehen seine Bedeutung und sein Tastenkürzel in einer Blase darüber (shell.js, tipp(); bis 7.12. mittags im Suchfeld).
+Geprüft: alle Texte der Leiste in beiden Sprachen, jeder benutzte Schlüssel vorhanden, jeder Tipp passt in die Blase
+(Breite aus gemessenen Zeichen), jedes genannte Kürzel belegt (mit dem passenden Befehl)."""
 import os
 import re
 import unittest
@@ -27,7 +27,8 @@ TIPP_AUCH = ("geraet.lan", "geraet.bt_aus", "geraet.bt_an", "geraet.ton", "gerae
 
 # Breite je Zeichen in px: Inter Variable (fonts-inter-variable), 13 px, Gewicht 500 wie in der Leiste, gemessen am
 # 7.12. in der VM mit WebKit (Zeichen zwischen zwei "x", ohne die "x"). Die Summe lag bei 132 gemessenen Texten
-# höchstens 3,9 px unter der echten Breite (Kerning) und 0,4 px darüber: daher 4 px Rand zur Breite des Feldes.
+# höchstens 3,9 px unter der echten Breite (Kerning) und 0,4 px darüber: daher 4 px Rand zur Breite der Blase. Die
+# Blase hat eine kleinere Schrift: die Breiten skaliert (feld()).
 BREITE = {
     " ": 3.45, "!": 3.95, "\"": 6.42, "#": 8.30, "$": 8.39, "%": 12.91, "&": 8.48, "'": 4.06, "(": 4.78, ")": 4.78,
     "*": 6.77, "+": 8.09, ",": 3.94, "-": 5.72, ".": 3.94, "/": 4.80, "0": 8.39, "1": 5.39, "2": 8.00, "3": 8.14,
@@ -48,13 +49,20 @@ def breite(text):
     return sum(BREITE.get(z, 13.0) for z in text)
 
 
-def feld():
-    """Platz für den Text im Suchfeld (shell.css): Breite - Ränder - Lupe - Abstand."""
+def blase():
+    """(größte Breite, Rand links und rechts, Schriftgröße) der Tipp-Blase in shell.css."""
     css = lesen("shell.css")
-    m = re.search(r"\.suche \{\s*width: (\d+)px; padding: 0 (\d+)px 0 (\d+)px;[^}]*gap: (\d+)px;", css)
-    lupe = re.search(r"\.suche svg\.ik \{ width: (\d+)px;", css)
-    w, rechts, links, abstand = (int(x) for x in m.groups())
-    return w - rechts - links - abstand - int(lupe.group(1))
+    regel = re.search(r"\.tipp-blase \{([^}]*)\}", css).group(1)
+    w = int(re.search(r"max-width: (\d+)px;", regel).group(1))
+    rand = int(re.search(r"padding: \d+px (\d+)px;", regel).group(1))
+    schrift = int(re.search(r"font-size: (\d+)px;", regel).group(1))
+    return w, rand, schrift
+
+
+def feld():
+    """Platz für den Text in der Blase, in px bei 13 px Schrift (wie BREITE gemessen): Breite - Ränder, skaliert."""
+    w, rand, schrift = blase()
+    return int((w - 2 * rand) * 13 / schrift)
 
 
 def eingesetzt(k, text, sprache):
@@ -103,7 +111,7 @@ class Texte(unittest.TestCase):
         tipps = {k for k in de if k.startswith("tipp.")}
         self.assertLessEqual(set(BEFEHL), tipps)
         platz = feld()
-        self.assertEqual(platz, 155)
+        self.assertEqual(platz, 346)
         layouts = {"de": [], "en": []}
         for sprache, d in (("de", de), ("en", en)):
             for name in ("full", "halves", "thirds", "columns", "quarters"):
@@ -140,15 +148,23 @@ class Texte(unittest.TestCase):
 
 
 class Quelltext(unittest.TestCase):
-    def test_tipp_im_suchfeld_ohne_eigenes_fenster(self):
+    def test_tipp_als_blase_ueber_der_leiste(self):
         js = lesen("shell.js")
         css = lesen("shell.css")
-        self.assertIn('$("suche").classList.toggle("tipp", !!text)', js)
-        self.assertIn(".suche.tipp .adresse", css)
-        # nie über dem Suchfeld selbst, den Meldungen und dem Hinweis (deren title ist ihr Text)
-        self.assertIn('e.closest("#suche, #msg, #hinweis")', js)
-        # cog meldet nicht, wenn der Zeiger die Leiste verlässt: ruht er, gehen Hover und Tipp von selbst
-        self.assertRegex(js, r"TIPP_NACH_MS = \d+, TIPP_LUECKE_MS = \d+;")
+        html = lesen("index.html")
+        self.assertIn('<div id="tipp" class="tipp-blase" role="tooltip" hidden></div>', html)
+        self.assertNotIn('id="suche"', html)                     # das Suchfeld ist weg (7.12.)
+        self.assertNotIn(".suche", css)
+        # nimmt keine Klicks an; nur mit Raum über der Leiste (cog ab Patch 0009), sonst gar nicht
+        self.assertRegex(css, r"\.tipp-blase \{[^}]*pointer-events: none;")
+        self.assertIn("return window.innerHeight - LEISTE_H >= 28;", js)
+        # angeheftet kommt die Leiste für die Blase über die Fenster (leiste.tipp), ausgeblendet ist sie schon dort
+        self.assertIn('befehl("leiste.tipp", { an: "an", ausgabe: output })', js)
+        self.assertIn('befehl("leiste.tipp", { an: "aus", ausgabe: output })', js)
+        self.assertIn("if (!o || !o.leiste_plus || o.leiste_aus) {", js)
+        # nie über den Meldungen und dem Hinweis (deren title ist ihr Text), nur in der Leiste
+        self.assertIn('if (!e || e.closest("#msg, #hinweis") || !$("dock").contains(e)) return null;', js)
+        self.assertRegex(js, r"TIPP_NACH_MS = \d+, TIPP_LUECKE_MS = \d+, TIPP_ABSTAND = \d+;")
         # über der Lücke zwischen zwei Knöpfen bleibt der Tipp kurz stehen (sonst flackert er und kommt erst nach der
         # Pause wieder)
         self.assertIn('if (!e) { if (tippText) tippAn = setTimeout(() => tipp(""), TIPP_LUECKE_MS); }', js)
@@ -157,15 +173,14 @@ class Quelltext(unittest.TestCase):
         self.assertIn("if (!tippFokus) tippWeg();", js)
         # unser cog ab Patch 0004 meldet das Verlassen: dann sofort (mit Debians cog kommt das Ereignis nie)
         self.assertIn('document.documentElement.addEventListener("mouseleave", hoverRuhe);', js)
-        # passt ein Tipp doch nicht (andere Schrift), bleibt das Kürzel ganz
-        self.assertIn('const i = tippText.lastIndexOf(" · ");', js)
         # Gerätestatus: Titel lang (Bildschirmleser), Tipp kurz
         self.assertIn("b.dataset.tipp = tipp;", js)
         self.assertIn('$("uhr").dataset.tipp = format(', js)
 
     def test_breite_schaetzen(self):
         self.assertAlmostEqual(breite("Einstellungen · Super+I"), 140.5, delta=0.2)   # gemessen: 143,1 px
-        self.assertEqual(feld(), 155)
+        self.assertEqual(blase(), (340, 10, 12))
+        self.assertEqual(feld(), 346)
 
 
 if __name__ == "__main__":

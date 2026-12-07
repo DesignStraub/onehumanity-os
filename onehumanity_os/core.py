@@ -13,6 +13,7 @@ import time
 from . import ablegen as AB
 from . import anzeige
 from . import layout as L
+from . import leiste as LEISTE
 from .ansicht import inhaltsfilter as ansicht_filter
 from .compositor import EventHandler
 from .einfrieren import auftauen, entdrosseln
@@ -21,7 +22,11 @@ from .urlcheck import UrlError, check_app_url, check_url
 
 log = logging.getLogger("onehumanity_os.core")
 
-BAR_HEIGHT = 52                 # Leiste (Dock) am unteren Rand: Layouts, Favoriten, Suche
+BAR_HEIGHT = 52                 # Leiste (Dock) am unteren Rand: Desktops, Aufteilungen, Favoriten, Uhr
+# Leiste als Ebene mit unserem cog ab Patch 0009 (tiles.LEISTE_PLUS_AB): Ihre Fläche ist um den Raum für Tipps höher
+# (durchsichtig, Klicks gehen dort an die Fenster); ausgeblendet nimmt nur ein Streifen am unteren Rand den Zeiger an.
+TIPP_RAUM = 40
+LEISTE_STREIFEN = 2
 # Design: Standardfarben des Systems sind Schwarz und Weiß (Hintergrund hinter den Kacheln, Akzent = Fokusrahmen)
 DESKTOP_BG = "#000000"
 AKZENT = "#ffffff"
@@ -121,6 +126,12 @@ class Shell:
         # Leiste als Ebene (Vorschlag 8, cog-Patch 0006): kein Fenster von Sway, sondern eine Fläche von
         # wlr-layer-shell unter allen Fenstern. Sway hält sie nicht in seinen Transaktionen fest.
         self.ebene = False
+        # Mit Patch 0009 (plus): Raum für Tipps, Ausblenden. sichtbar: ausgeblendete Leiste gerade geholt
+        # (leiste.zeigen); tipp: ein Tipp steht über der Leiste (leiste.tipp); lage: zuletzt an cog gesendet.
+        self.plus = False
+        self.sichtbar = False
+        self.tipp = False
+        self.lage = None
 
 
 class SystemView:
@@ -203,6 +214,10 @@ class Core(EventHandler):
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
         self._leiste_tastatur = None  # Ausgabe, deren Leiste (Ebene) gerade die Tastatur hält (leiste.fokus)
+        # Raum für Tipps und Ausblenden (cog ab Patch 0009, tiles.LEISTE_PLUS_AB; setzt __main__); ausblenden:
+        # Einstellung der Leiste (einstellungen.py ruft leiste_ausblenden_setzen)
+        self.leiste_plus = False
+        self.leiste_ausblenden = False
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
@@ -308,7 +323,7 @@ class Core(EventHandler):
 
     def _griffe(self, o):
         """Griffe des Entwurfs in Ausgabe-Koordinaten (gemerkt, bis sich Entwurf, Fläche oder Abstand ändern)."""
-        flaeche = Rect(0, 0, o.w, o.h - BAR_HEIGHT)
+        flaeche = Rect(0, 0, o.w, o.h - self._leiste_hoehe(o.name))
         key = (tuple(L.felder(L.ENTWURF)), flaeche, self.gap)
         if self._griffe_merk is None or self._griffe_merk[0] != key:
             self._griffe_merk = (key, [{"nr": g.nr, "achse": g.achse, "linie": g.linie, "von": g.von, "bis": g.bis,
@@ -410,7 +425,11 @@ class Core(EventHandler):
         return self.layouts[name]
 
     def _area(self, o):
-        return Rect(o.x, o.y, o.w, o.h - BAR_HEIGHT)
+        return Rect(o.x, o.y, o.w, o.h - self._leiste_hoehe(o.name))
+
+    def _leiste_hoehe(self, name):
+        """Platz, den die Leiste unten braucht: keinen, wenn sie ausgeblendet ist."""
+        return 0 if self._leiste_aus(name) else BAR_HEIGHT
 
     def _bar_rect(self, o):
         return Rect(o.x, o.y + o.h - BAR_HEIGHT, o.w, BAR_HEIGHT)
@@ -570,6 +589,7 @@ class Core(EventHandler):
             self._apply(name)
 
     def _place_shell(self, s):
+        self._leiste_lage(s)          # als Ebene (Patch 0009): über oder unter die Fenster, je nach Lage
         if self._vorhang_zu():
             if s.win is not None and s.applied != VERSTECKT:
                 self.comp.hide(s.win)
@@ -643,7 +663,73 @@ class Core(EventHandler):
         s = self.shells.get(name)
         if s is not None and s.ebene and s.proc is not None:
             s.proc.leiste_befehl(False)
+            if s.sichtbar and self._leiste_aus(name):
+                s.sichtbar = False        # ausgeblendete Leiste: mit der Tastatur geht sie wieder weg
+                self._bump()
+            self._leiste_lage(s)          # immer: sonst nähme die verborgene Leiste weiter Klicks an
         self._auto_fokus_bis = max(self._auto_fokus_bis, time.monotonic() + 0.5)
+
+    # --- Leiste: Raum für Tipps und Ausblenden (cog ab Patch 0009) -----------------------------------------
+    def _leiste_aus(self, name):
+        """Ist die Leiste dieser Ausgabe ausgeblendet (Einstellung an, und ihr cog kann es)? Dann haben die Kacheln
+        die ganze Höhe."""
+        s = self.shells.get(name)
+        return self.leiste_ausblenden and s is not None and s.ebene and s.plus
+
+    def _leiste_lage(self, s):
+        """Ebene und Eingabe der Leiste (leiste.cog_lage) an ihr cog, wenn sie sich geändert haben."""
+        if not (s.ebene and s.plus) or s.proc is None or s.proc.pid is None:
+            return
+        soll = LEISTE.cog_lage(self.leiste_ausblenden, s.sichtbar or self._leiste_tastatur == s.output, s.tipp,
+                               self._vorhang_zu())
+        if soll != s.lage and s.proc.leiste_senden(b"".join(soll)):
+            s.lage = soll
+
+    def leiste_ausblenden_setzen(self, an):
+        """Einstellung „Leiste ausblenden“ (einstellungen.py): Kacheln bekommen die ganze Höhe bzw. wieder Platz für
+        die Leiste, die Leisten gehen über bzw. unter die Fenster."""
+        with self.lock:
+            an = bool(an)
+            if an == self.leiste_ausblenden:
+                return
+            self.leiste_ausblenden = an
+            # Sichtbar lassen: Die Seite der Leiste verbirgt sie, sobald der Zeiger nicht über ihr ist (sonst ginge sie
+            # unter dem Zeiger weg, der eben „Anheften“ geklickt hat)
+            for s in self.shells.values():
+                s.sichtbar = True
+                s.tipp = False
+            if self.shutting_down:
+                return
+            for t in self.tiles.values():
+                t.applied = None
+            self._apply_all()
+            for s in self.shells.values():
+                self._place_shell(s)
+            self._bump()
+
+    def leiste_zeigen(self, ausgabe=None, zeigen=True):
+        """Ausgeblendete Leiste holen (der Zeiger ruht am unteren Rand) bzw. wieder verbergen. Die Seite der Leiste
+        entscheidet, wann; ohne Ausblenden ändert sich nichts."""
+        with self.lock:
+            name = self._resolve_output(ausgabe)
+            s = self.shells.get(name)
+            if s is None or not self._leiste_aus(name):
+                return {"ausgabe": name, "sichtbar": True}
+            if s.sichtbar != bool(zeigen):
+                s.sichtbar = bool(zeigen)
+                self._leiste_lage(s)
+                self._bump()
+            return {"ausgabe": name, "sichtbar": s.sichtbar or self._leiste_tastatur == name}
+
+    def leiste_tipp(self, an, ausgabe=None):
+        """Ein Tipp steht über der Leiste (an) oder ist weg: Die angeheftete Leiste kommt dafür über die Fenster."""
+        with self.lock:
+            name = self._resolve_output(ausgabe)
+            s = self.shells.get(name)
+            if s is not None and s.ebene and s.plus and s.tipp != bool(an):
+                s.tipp = bool(an)
+                self._leiste_lage(s)
+            return {"ausgabe": name, "tipp": bool(s and s.tipp)}
 
     def _fenster_fokus(self, win):
         """Tastaturfokus setzen – außer die Suche ist offen: dann behält sie ihn (und liegt oben).
@@ -813,16 +899,24 @@ class Core(EventHandler):
         if self._leiste_tastatur == name:
             self._leiste_tastatur = None
         s.ebene = self.leiste_ebene
-        s.proc = self.make_process("shell-" + name, self.shell_url(name), self.bg, self._on_process_exit)
+        # Patch 0009: durchsichtig (über der Leiste ist der Raum für Tipps; darunter liegt der Hintergrund von Sway)
+        s.plus = s.ebene and self.leiste_plus
+        s.lage = None
+        s.tipp = False                   # die neue Seite zeigt noch keinen Tipp
+        s.proc = self.make_process("shell-" + name, self.shell_url(name), "#00000000" if s.plus else self.bg,
+                                   self._on_process_exit)
         # Gleich in der Größe der Leiste (Startgröße, Patch 0003); als Ebene (Patch 0006) auf dieser Ausgabe.
         try:
             breite = self._get_output(name).w
         except ApiError:
             breite = 0
-        s.proc.startgroesse = (max(1, breite), BAR_HEIGHT)
+        s.proc.startgroesse = (max(1, breite), BAR_HEIGHT + (TIPP_RAUM if s.plus else 0))
         if s.ebene:
             s.proc.leiste = name
+        if s.plus:
+            s.proc.leiste_eingabe = "%d,%d" % (BAR_HEIGHT, LEISTE_STREIFEN)
         s.proc.start()
+        self._leiste_lage(s)          # wartet in der Pipe, bis cog die Ebene angelegt hat
         log.info("Shell für %s gestartet (PID %s%s)", name, s.proc.pid, ", als Ebene" if s.ebene else "")
 
     def _start_suche(self):
@@ -904,7 +998,7 @@ class Core(EventHandler):
         if o is None:
             return None
         w, h = min(HINWEIS_GROESSE[0], o.w), HINWEIS_GROESSE[1]
-        return name, Rect(o.x + (o.w - w) // 2, o.y + o.h - BAR_HEIGHT - HINWEIS_ABSTAND - h, w, h)
+        return name, Rect(o.x + (o.w - w) // 2, o.y + o.h - self._leiste_hoehe(name) - HINWEIS_ABSTAND - h, w, h)
 
     def _hinweis_timer_neu(self, sekunden):
         if self._hinweis_timer is not None:
@@ -1610,6 +1704,11 @@ class Core(EventHandler):
                     "anpassbar": self._anpassbar(o.name, teile[seite][0]),
                     # Leiste dieser Ausgabe als Ebene von wlr-layer-shell (Vorschlag 8), nicht als Fenster
                     "leiste_ebene": bool(self.shells.get(o.name) and self.shells[o.name].ebene),
+                    # Patch 0009: Raum für Tipps und Ausblenden; ausgeblendet und ob sie gerade zu sehen ist
+                    "leiste_plus": bool(self.shells.get(o.name) and self.shells[o.name].plus),
+                    "leiste_aus": self._leiste_aus(o.name),
+                    "leiste_sichtbar": not self._leiste_aus(o.name) or self._leiste_tastatur == o.name or
+                    bool(self.shells.get(o.name) and self.shells[o.name].sichtbar),
                     "tiles": [{
                         "id": t.id,
                         "art": t.art,
@@ -2330,6 +2429,10 @@ class Core(EventHandler):
                 if not s.proc.leiste_befehl(True):
                     raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
                 self._leiste_tastatur = name
+                if self._leiste_aus(name):
+                    s.sichtbar = True     # ausgeblendete Leiste: kommt mit der Tastatur
+                    self._leiste_lage(s)
+                    self._bump()
                 return {"output": name}
             if not s or s.win is None:
                 raise ApiError(409, "shell_not_ready", "Shell noch nicht bereit")
@@ -2523,6 +2626,9 @@ class Core(EventHandler):
                 # Leiste als Ebene: sie holt sich die Tastatur (Befehl an ihr cog), wie mit Super+Enter
                 if s.proc is not None and s.proc.leiste_befehl(True):
                     self._leiste_tastatur = s.output
+                    if self._leiste_aus(s.output):
+                        s.sichtbar = True     # ausgeblendete Leiste: kommt mit der Tastatur (wie focus_shell)
+                    self._leiste_lage(s)
             elif s is not None and s.win is not None:
                 self._comp_fokus(s.win)
 

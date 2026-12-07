@@ -422,12 +422,15 @@ def main():
                                                      "&ansicht=" + quote(kennung, safe="")),
                 })
     core.webcache = webcache          # Einstellungen: Größe, leeren, an/aus
-    # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0008 (LEISTE_EBENE_AB), sonst Fenster
+    # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0008 (LEISTE_EBENE_AB), sonst Fenster.
+    # Raum für Tipps und Ausblenden ab Patch 0009 (LEISTE_PLUS_AB).
     from .selbsttest import cog_stufe
-    from .tiles import LEISTE_EBENE_AB, cog_version
+    from .tiles import LEISTE_EBENE_AB, LEISTE_PLUS_AB, cog_version
     cog = cog_version()
     core.leiste_ebene = cog_stufe(cog) >= LEISTE_EBENE_AB
-    log.info("cog %s: Leiste als %s", cog or "unbekannt", "Ebene" if core.leiste_ebene else "Fenster")
+    core.leiste_plus = core.leiste_ebene and cog_stufe(cog) >= LEISTE_PLUS_AB
+    log.info("cog %s: Leiste als %s", cog or "unbekannt",
+             "Ebene mit Tipps und Ausblenden" if core.leiste_plus else "Ebene" if core.leiste_ebene else "Fenster")
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
     from .meine_apps import InstallierteApps
     core.apps = InstallierteApps(state_dir)

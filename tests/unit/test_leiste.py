@@ -19,11 +19,16 @@ class Rein(unittest.TestCase):
         w = L.wirksam()
         self.assertEqual([e["name"] for e in w["elemente"]], list(L.NAMEN))
         self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}, L.STANDARD_ORTE)
-        self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"], w["prozent"]),
-                         ("#000000", "schwebend", True, False, True, True))      # Standard: Schwarz
+        self.assertEqual((w["farbe"], w["form"], w["datum"], w["sekunden"], w["animationen"], w["prozent"],
+                          w["ausblenden"]), ("#000000", "schwebend", True, False, True, True, False))   # Schwarz, angeheftet
         # Akku, Bluetooth, Ton, Netz rechts neben der Uhr; Anpassen links bei den Aufteilungen
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "einstellungen", "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "anheften", "einstellungen",
+                                  "energie"])
+        # Desktops und Raster links, die Seite (Adresse, Favoriten) in der Mitte
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"],
+                         ["desktops", "layouts", "fenster", "anpassen"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["adresse", "favoriten"])
         self.assertEqual(L.wirksam({}), L.wirksam(None))
         self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
         for _t, f in L.FARBEN:
@@ -31,11 +36,11 @@ class Rein(unittest.TestCase):
 
     def test_fehlende_elemente_an_ihren_standardort(self):
         w = L.wirksam({"elemente": [{"name": "energie", "ort": "links"}, {"name": "uhr", "ort": "aus"}]})
-        # suche vor energie (Nachfolger am selben Ort), desktops … hinter suche; rechts der Rest der Reihe nach
+        # desktops vor energie (Nachfolger am selben Ort), layouts … hinter desktops; der Rest der Reihe nach
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,uhr:aus,"
-                         "favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,inbox:rechts,"
-                         "einstellungen:rechts")
+                         "desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,uhr:aus,"
+                         "adresse:mitte,favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,inbox:rechts,"
+                         "anheften:rechts,einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
 
     def test_neue_elemente_nach_einem_update(self):
@@ -43,14 +48,15 @@ class Rein(unittest.TestCase):
         alt = L.elemente_aus_text("suche:links,desktops:links,layouts:links,favoriten:mitte,uhr:rechts,"
                                   "einstellungen:rechts,energie:rechts")
         w = L.wirksam({"elemente": alt})
+        # das Suchfeld (bis 7.12.) fällt weg, die Adresse kommt vor die Favoriten, Anheften hinter die Inbox
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,favoriten:mitte,netz:rechts,"
-                         "bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,einstellungen:rechts,"
-                         "energie:rechts")
+                         "desktops:links,layouts:links,fenster:links,anpassen:links,adresse:mitte,favoriten:mitte,"
+                         "netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,anheften:rechts,"
+                         "einstellungen:rechts,energie:rechts")
         # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
         w = L.wirksam({"elemente": [dict(e, ort="links") if e["name"] == "uhr" else e for e in alt]})
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
-        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "inbox", "einstellungen", "energie"])
+        self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "inbox", "anheften", "einstellungen", "energie"])
         # Elemente vom Nutzer ausgeblendet: bleiben aus
         w = L.wirksam({"elemente": [{"name": "akku", "ort": "aus"}]})
         self.assertIn({"name": "akku", "ort": "aus"}, w["elemente"])
@@ -81,13 +87,24 @@ class Rein(unittest.TestCase):
                 L.pruefe(s)
 
     def test_textform(self):
-        liste = L.elemente_aus_text(" suche:links, uhr : rechts ,energie:aus,")
-        self.assertEqual(liste, [{"name": "suche", "ort": "links"}, {"name": "uhr", "ort": "rechts"},
+        liste = L.elemente_aus_text(" desktops:links, uhr : rechts ,energie:aus,")
+        self.assertEqual(liste, [{"name": "desktops", "ort": "links"}, {"name": "uhr", "ort": "rechts"},
                                  {"name": "energie", "ort": "aus"}])
-        self.assertEqual(L.elemente_als_text(liste), "suche:links,uhr:rechts,energie:aus")
+        self.assertEqual(L.elemente_als_text(liste), "desktops:links,uhr:rechts,energie:aus")
+        # das frühere Suchfeld: fällt still weg (gespeicherte Einstellungen bleiben gültig)
+        self.assertEqual(L.elemente_aus_text("suche:links,uhr:rechts"), [{"name": "uhr", "ort": "rechts"}])
         for bad in ("", ",", "uhr", "uhr:oben", "uhr:links,uhr:rechts", "x:links", "a" * 301, None):
             with self.assertRaises(ValueError, msg=repr(bad)):
                 L.elemente_aus_text(bad)
+
+    def test_altes_suchfeld_in_der_datei(self):
+        alt = [{"name": "suche", "ort": "links"}] + [{"name": n, "ort": o} for n, o in L.STANDARD_ORTE.items()]
+        self.assertEqual(len(alt), len(L.NAMEN) + 1)
+        g = L.pruefe({"elemente": alt})
+        self.assertNotIn("suche", [e["name"] for e in g["elemente"]])
+        self.assertEqual(L.wirksam(g)["elemente"], L.wirksam()["elemente"])
+        with self.assertRaises(ValueError):
+            L.pruefe({"elemente": alt + [{"name": "suche", "ort": "aus"}]})   # zu viele Einträge
 
     def test_katalog(self):
         k = L.katalog()
@@ -156,13 +173,31 @@ class MitEinstellungen(Base):
     def test_elemente(self):
         r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
         self.assertTrue(L.elemente_als_text(r["elemente"]).startswith(
-            "suche:links,desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,favoriten:aus,"))
+            "desktops:links,layouts:links,fenster:links,anpassen:links,energie:links,favoriten:aus,"))
         self.assertIn({"name": "favoriten", "ort": "aus"}, r["elemente"])
         for bad in ({"elemente": "uhr:oben"}, {"elemente": "uhr"}, {"elemente": "uhr:links,uhr:aus"},
                     {"farbe": "rot"}, {"farbe": "#12345"}, {"form": "rund"}, {"datum": "ja"}, {}, {"x": 1}):
             with self.assertRaises(ApiError, msg=repr(bad)):
                 self.reg.call("leiste.setzen", bad)
         self.assertEqual(self.gespeichert()["leiste"]["elemente"][0], {"name": "energie", "ort": "links"})
+
+    def test_ausblenden(self):
+        self.assertFalse(self.core.leiste_ausblenden)
+        r = self.reg.call("leiste.setzen", {"ausblenden": "an"})["ergebnis"]
+        self.assertTrue(r["ausblenden"])
+        self.assertTrue(self.core.leiste_ausblenden)          # der Kern erfährt es sofort
+        self.assertEqual(self.gespeichert()["leiste"], {"ausblenden": True})
+        self.assertFalse(self.core.snapshot()["outputs"][0]["leiste_aus"])   # ohne cog ab Patch 0009: bleibt stehen
+        self.assertFalse(self.e.zustand()["leiste"]["ausblenden_moeglich"])
+        self.core.leiste_plus = True
+        self.assertTrue(self.e.zustand()["leiste"]["ausblenden_moeglich"])
+        self.reg.call("leiste.zuruecksetzen")
+        self.assertFalse(self.core.leiste_ausblenden)
+        # beim Start (gespeicherte Einstellung)
+        self.reg.call("leiste.setzen", {"ausblenden": "an"})
+        self.core.leiste_ausblenden = False
+        Einstellungen(self.core, self.tmp).anwenden()
+        self.assertTrue(self.core.leiste_ausblenden)
 
     def test_zuruecksetzen(self):
         self.reg.call("leiste.setzen", {"form": "breit"})

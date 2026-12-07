@@ -365,6 +365,7 @@ class Einstellungen:
             self.core.comp.set_keyboard(w["tastatur"])
         self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(self.bildschirm_aus, self.stark))
         self.core.helligkeit_dimmen = self.helligkeit_dimmen
+        self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
         threading.Thread(target=self._start_energie, name="energie", daemon=True).start()
 
     def _start_energie(self):
@@ -651,12 +652,12 @@ class Einstellungen:
         return {"zeitzone": zeitzone_lokal()}
 
     def leiste_setzen(self, **teile):
-        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen, prozent.
+        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen, prozent, ausblenden.
         Gespeichert werden nur die geänderten Schlüssel; der Rest bleibt Standard."""
         teile = {k: v for k, v in teile.items() if v is not None}
         if not teile:
             raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, elemente, datum, "
-                                              "sekunden, animationen, prozent)")
+                                              "sekunden, animationen, prozent, ausblenden)")
         with self._lock:
             neu = dict(self.werte.get("leiste", {}))
             neu.update(teile)
@@ -666,6 +667,7 @@ class Einstellungen:
                 raise ApiError(400, "bad_params", str(e))
             self.werte["leiste"] = neu
             self._schreiben()
+        self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
         self.core.notify()
         return self.leiste()
 
@@ -673,6 +675,7 @@ class Einstellungen:
         with self._lock:
             if self.werte.pop("leiste", None) is not None:
                 self._schreiben()
+        self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
         self.core.notify()
         return self.leiste()
 
@@ -780,7 +783,8 @@ class Einstellungen:
                 "anzeige": self.anzeige_zustand(),
                 "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
                 "sprache": self.sprache, "sprachen": liste(SPRACHEN),
-                "leiste": dict(self.leiste(), **LEISTE.katalog()),
+                "leiste": dict(self.leiste(), ausblenden_moeglich=bool(getattr(self.core, "leiste_plus", False)),
+                               **LEISTE.katalog()),
                 "geraete_status": self.geraete.wert(),
                 "cache": self.cache_zustand(),
                 "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),

@@ -48,17 +48,20 @@
     "darst.auto": "Automatisch", "darst.auto_wert": "Automatisch ({p} %)", "darst.groesse_neustart": "Gilt nach dem Neustart",
     "darst.groesse_wechsel": "Jetzt {jetzt} %, danach {dann} %", "darst.groesse_wechsel_von": "{name}: jetzt {jetzt} %, danach {dann} %",
     "leiste.text": "Farbe, Form und was die Leiste unten zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
+    "leiste.ausblenden": "Leiste automatisch ausblenden",
+    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz am unteren Rand ruht. Fenster nutzen die ganze Höhe.",
     "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
     "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
     "leiste.elemente_text": "Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.",
     "leiste.links_hin": "{name} weiter nach links", "leiste.rechts_hin": "{name} weiter nach rechts",
     "leiste.ort": "Ort: {name}",
-    "leiste.el.suche": "Suche und Adresse", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Aufteilungen",
+    "leiste.el.adresse": "Adresse der Seite", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Aufteilungen",
     "leiste.el.fenster": "Neues Fenster", "leiste.el.anpassen": "Aufteilung anpassen",
     "leiste.el.favoriten": "Favoriten", "leiste.el.netz": "Netzwerk",
     "leiste.el.bluetooth": "Bluetooth", "leiste.el.ton": "Lautstärke", "leiste.el.akku": "Akku", "leiste.el.uhr": "Uhr",
     "leiste.el.einstellungen": "Einstellungen", "leiste.el.energie": "Ein/Aus", "leiste.el.inbox": "Inbox",
+    "leiste.el.anheften": "Anheften",
     "ort.links": "Links", "ort.mitte": "Mitte", "ort.rechts": "Rechts", "ort.aus": "Aus",
     "form.schwebend": "Schwebend", "form.breit": "Volle Breite",
     "sperre.text": "Schützt die offenen Kacheln, wenn du nicht am Gerät bist", "sperre.jetzt": "Jetzt sperren",
@@ -187,16 +190,19 @@
     "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
     "leiste.text": "Colour, shape and what the bar at the bottom shows", "leiste.farbe": "Colour",
     "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
+    "leiste.ausblenden": "Hide the bar automatically",
+    "leiste.ausblenden_text": "It comes back when the pointer rests at the bottom edge. Windows use the full height.",
     "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
     "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
     "leiste.zurueckgesetzt": "Bar reset",
     "leiste.elemente_text": "Choose a place; ‹ › moves within the place. Everything stays reachable through search.",
     "leiste.links_hin": "Move {name} left", "leiste.rechts_hin": "Move {name} right", "leiste.ort": "Place: {name}",
-    "leiste.el.suche": "Search and address", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
+    "leiste.el.adresse": "Page address", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
     "leiste.el.fenster": "New window", "leiste.el.anpassen": "Adjust layout",
     "leiste.el.favoriten": "Favourites", "leiste.el.netz": "Network",
     "leiste.el.bluetooth": "Bluetooth", "leiste.el.ton": "Volume", "leiste.el.akku": "Battery", "leiste.el.uhr": "Clock",
     "leiste.el.einstellungen": "Settings", "leiste.el.energie": "Power", "leiste.el.inbox": "Inbox",
+    "leiste.el.anheften": "Pin",
     "ort.links": "Left", "ort.mitte": "Centre", "ort.rechts": "Right", "ort.aus": "Off",
     "form.schwebend": "Floating", "form.breit": "Full width",
     "sperre.text": "Protects your open tiles while you are away", "sperre.jetzt": "Lock now", "sperre.sperren": "Lock",
@@ -714,7 +720,7 @@
   const ORT_RANG = { links: 0, mitte: 1, rechts: 2, aus: 3 };
   let fokusNach = null;        // nach dem Neuaufbau der Elementliste: {name, knopf}
   const setzeLeiste = (args, text) => tun(() => befehl("leiste.setzen", args), text);
-  const SCHALTER_LEISTE = ["datum", "sekunden", "prozent", "animationen"];
+  const SCHALTER_LEISTE = ["ausblenden", "datum", "sekunden", "prozent", "animationen"];
 
   // Anzeige: nach Ort (links, mitte, rechts, aus), innerhalb des Ortes in Listenreihenfolge
   function geordnet(liste) {
@@ -803,6 +809,8 @@
     knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: name("form." + x.name, x.titel) })), l.form,
       textknopf, (e) => setzeLeiste({ form: e.wert }, T("bereich.leiste") + ": " + e.titel));
     SCHALTER_LEISTE.forEach((k) => schalter("leiste-" + k, l[k]));
+    // Ausblenden braucht unser cog ab Patch 0009 (sonst gibt es den Schalter nicht)
+    $("leiste-ausblenden-zeile").hidden = !l.ausblenden_moeglich;
     if (document.activeElement !== $("leiste-hex")) $("leiste-hex").value = l.farbe;
     $("leiste-hex-vorschau").style.background = l.farbe;
     renderElemente(l);

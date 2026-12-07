@@ -11,11 +11,13 @@ _pids = itertools.count(1000)
 class FakeProc:
     def __init__(self, key, url, bg, on_exit, on_url=None):
         self.key, self.url, self.on_exit, self.on_url = key, url, on_exit, on_url
+        self.bg = bg
         self.pid = None
         self.stopping = False
         self.polite = None
         self.leiste = None       # Leiste als Ebene: Name der Ausgabe (setzt der Kern)
         self.befehle = []        # leiste_befehl: True = Tastatur holen, False = abgeben
+        self.gesendet = []       # leiste_senden: Befehlsbytes (Patch 0009: Ebene o/u und Eingabe z/v)
 
     def start(self):
         self.pid = next(_pids)
@@ -24,6 +26,12 @@ class FakeProc:
         if self.leiste is None or self.pid is None or self.stopping:
             return False
         self.befehle.append(holen)
+        return True
+
+    def leiste_senden(self, befehle):
+        if self.leiste is None or self.pid is None or self.stopping:
+            return False
+        self.gesendet.append(befehle)
         return True
 
     def stop(self, polite=0.0, grace=3.0):
