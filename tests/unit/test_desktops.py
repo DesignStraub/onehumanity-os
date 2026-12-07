@@ -1,5 +1,7 @@
 """Desktops: mehr Kacheln, als das Layout Felder hat (reine Funktion und Kern)."""
+import time
 import unittest
+from unittest import mock
 
 from onehumanity_os import layout as L
 from onehumanity_os import schema
@@ -59,6 +61,13 @@ class Kern(Base):
     def sichtbar(self):
         return sorted(t["id"] for t in self.out()["tiles"] if t["visible"])
 
+    def frist_vorbei(self, tid):
+        """Das Fenster der Kachel kam in DESKTOP_WARTET_S nicht: der Timer läuft ab."""
+        self.core.tiles[tid].desktop_bis = 0.0
+        if self.core._desktop_timer is not None:
+            self.core._desktop_timer.cancel()
+        self.core._desktop_ablauf()
+
     def test_fuenf_kacheln_haelften(self):
         a, b, c, d, e = self.ids(5)
         o = self.out()
@@ -108,7 +117,9 @@ class Kern(Base):
         a, b, c = self.ids(3)
         self.core.seite_wechseln(None, nummer=1)                 # [a b] sichtbar, Fokus a
         d = self.core.open_tile("https://d.example/")["id"]      # [a b] [c d], Fenster von d fehlt
-        self.assertEqual((self.core.focused_tile, self.sichtbar()), (d, sorted([c, d])))
+        self.assertEqual((self.core.focused_tile, self.sichtbar()), (d, sorted([a, b])))   # wartet aufs Fenster
+        self.frist_vorbei(d)                                       # es kommt nicht: Desktop von d wird sichtbar
+        self.assertEqual(self.sichtbar(), sorted([c, d]))
         self.core.on_window_focus(self.core.tiles[c].win)         # Sways eigener Fokus
         self.assertEqual(self.core.focused_tile, d)
         self.core.set_layout("OUT-1", "columns")                  # [a b c] [d]
@@ -116,6 +127,63 @@ class Kern(Base):
         self.assertEqual(self.sichtbar(), [d])
         self.map_all()                                             # das Fenster von d erscheint
         self.assertEqual((self.core.focused_tile, self.comp.focused), (d, self.core.tiles[d].win))
+
+    def test_neuer_desktop_erst_mit_fenster(self):
+        """Befund 6.12.: Eine Kachel auf einem neuen Desktop machte den Bildschirm schwarz, bis ihr Fenster erschien
+        (0,3 bis 0,45 s; die alten Fenster waren sofort versteckt). Jetzt bleibt der alte Desktop so lange sichtbar,
+        und der Wechsel geschieht mit dem Fenster in einem Schritt."""
+        a, b = self.ids(2)
+        c = self.core.open_tile("https://c.example/")["id"]      # [a b] [c], Fenster von c fehlt
+        self.assertEqual((self.core.focused_tile, self.out()["seite"]), (c, 0))
+        self.assertEqual((self.rect(a), self.rect(b)), (LINKS, RECHTS))
+        self.assertIsNotNone(self.core._desktop_timer)
+        self.map_all()                                             # das Fenster erscheint
+        self.assertEqual((self.out()["seite"], self.sichtbar(), self.rect(c)), (1, [c], VOLL))
+        self.assertTrue({self.core.tiles[a].win, self.core.tiles[b].win} <= self.comp.hidden)
+        self.assertEqual(self.comp.focused, self.core.tiles[c].win)
+        self.assertIsNone(self.core._desktop_timer)               # abgestellt
+
+    def test_erst_zeigen_dann_verstecken(self):
+        """Sway wendet Befehle der Reihe nach an und wartet beim Zeigen in neuer Größe auf das neu gezeichnete
+        Fenster. Darum zeigt _apply erst die neuen Fenster und versteckt danach die alten (sonst schwarz dazwischen)."""
+        a, b = self.ids(2)
+        c = self.core.open_tile("https://c.example/")["id"]
+        del self.comp.folge[:]
+        self.map_all()
+        wa, wb, wc = (self.core.tiles[x].win for x in (a, b, c))
+        self.assertEqual(self.comp.folge[:3], [("zeigen", wc), ("verstecken", wa), ("verstecken", wb)])
+        del self.comp.folge[:]
+        self.core.seite_wechseln(None, nummer=1)                   # Super+Tab: ebenso
+        self.assertEqual(self.comp.folge[:3], [("zeigen", wa), ("zeigen", wb), ("verstecken", wc)])
+
+    def test_desktop_wartet_nicht_ewig(self):
+        a, b = self.ids(2)
+        c = self.core.open_tile("https://c.example/")["id"]
+        self.frist_vorbei(c)                                       # Fenster kam nicht: Desktop von c ohne Fenster
+        self.assertEqual((self.out()["seite"], self.sichtbar()), (1, [c]))
+        self.assertTrue({self.core.tiles[a].win, self.core.tiles[b].win} <= self.comp.hidden)
+        self.map_all()                                             # spätes Fenster
+        self.assertEqual((self.rect(c), self.comp.focused), (VOLL, self.core.tiles[c].win))
+
+    def test_desktop_timer_holt_den_wechsel_nach(self):
+        a, b = self.ids(2)
+        with mock.patch("onehumanity_os.core.DESKTOP_WARTET_S", 0.05):
+            c = self.core.open_tile("https://c.example/")["id"]
+        bis = time.monotonic() + 3.0
+        while self.out()["seite"] != 1 and time.monotonic() < bis:
+            time.sleep(0.02)
+        self.assertEqual((self.out()["seite"], self.sichtbar()), (1, [c]))
+        self.assertIsNone(self.core._desktop_timer)
+
+    def test_gewaehlte_kachel_mit_fenster_wechselt_sofort(self):
+        a, b, c = self.ids(3)                                      # [a b] [c], c sichtbar
+        self.core.focus_tile(a)
+        self.assertEqual((self.out()["seite"], self.sichtbar()), (0, sorted([a, b])))
+        d = self.core.open_tile("https://d.example/")["id"]      # [a b] [c d]: wartet auf das Fenster von d
+        self.core.focus_tile(c)                                    # Wahl einer Kachel mit Fenster: sofort
+        self.assertEqual((self.out()["seite"], self.sichtbar()), (1, sorted([c, d])))
+        self.map_all()
+        self.assertEqual((self.core.focused_tile, self.comp.focused), (c, self.core.tiles[c].win))
 
     def test_fokus_wartet_nicht_ewig(self):
         self.core.set_layout("OUT-1", "quarters")

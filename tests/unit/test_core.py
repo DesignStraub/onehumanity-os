@@ -36,6 +36,7 @@ class FakeComp(Compositor):
         self.appearance = None
         self.keyboard = None
         self.power = []      # bildschirme_an(True/False), in Reihenfolge
+        self.folge = []      # ("zeigen"|"verstecken", win) in Reihenfolge
 
     def set_appearance(self, bg, akzent):
         self.appearance = (bg, akzent)
@@ -52,10 +53,12 @@ class FakeComp(Compositor):
     def show(self, win, rect, frame=False):
         self.hidden.discard(win)
         self.shown[win] = tuple(rect)
+        self.folge.append(("zeigen", win))
 
     def hide(self, win):
         self.hidden.add(win)
         self.shown.pop(win, None)
+        self.folge.append(("verstecken", win))
 
     def focus(self, win):
         self.focused = win

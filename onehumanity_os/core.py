@@ -46,6 +46,10 @@ HINWEIS_DAUER_S = 8.0
 HINWEIS_START_S = 15.0
 ANS_ENDE = 10 ** 6              # Position "hinten anhängen" (wird von _ordnen auf n-1 gezogen)
 FOKUS_WARTET_S = 10.0           # so lange wartet der Fokus auf das Fenster einer eben gewählten Kachel
+# Fokus auf eine eben gestartete Kachel auf einem anderen Desktop: Der sichtbare Desktop wechselt erst mit ihrem Fenster,
+# höchstens so lange nach ihrem Start. Vorher versteckte _apply die alten Fenster sofort, und der Bildschirm blieb bis
+# zum neuen Fenster schwarz (VM-Befund 6.12.: 0,3 bis 0,45 s).
+DESKTOP_WARTET_S = 1.5
 VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste versteckt; die Nachkontrolle lässt sie)
 
 
@@ -82,6 +86,7 @@ class Tile:
         self.neustart = False       # App-Kachel: nach dem Ende des Prozesses sofort neu starten (andere Version)
         self.nr = 0                 # App-Kachel: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
+        self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
 
 
 class Shell:
@@ -136,6 +141,7 @@ class Core(EventHandler):
         self.focused_tile = None
         self.focus_pending = None    # gewählte Kachel ohne Fenster: bekommt den Fokus, sobald es erscheint
         self._pending_bis = 0.0      # bis dahin ändern Sways eigene Fokus-Meldungen die Wahl nicht
+        self._desktop_timer = None   # holt einen aufgeschobenen Desktop-Wechsel nach (_desktop_ablauf)
         self.shutting_down = False
         self.first_shell_request = None
         self._erste_shell_mono = None    # dasselbe als time.monotonic() (Hinweis: erst nach einer Weile)
@@ -475,14 +481,35 @@ class Core(EventHandler):
         self._ordnen(name)
         # Regel: Liegt die aktive Kachel auf dieser Ausgabe, ist ihr Desktop der sichtbare (auch nachdem
         # Schließen, Verschieben oder ein Layoutwechsel die Reihenfolge verändert hat).
+        # Ausnahme: Fehlt ihr Fenster noch (eben gestartet), bleibt der bisherige Desktop sichtbar, bis es erscheint
+        # (on_window_new), höchstens bis desktop_bis (_desktop_ablauf). Der Wechsel geschieht dann in einem Schritt.
         ft = self.tiles.get(self.focused_tile)
         if ft is not None and ft.output == name:
-            self.seite[name] = self._plan(name)[0][ft.id].seite
+            ziel = self._plan(name)[0][ft.id].seite
+            if ziel != self.seite.get(name, 0) and self._desktop_wartet(ft):
+                self._desktop_spaeter(ft)
+            else:
+                self.seite[name] = ziel
         place, _teile, seite = self._plan(name)
         self.seite[name] = seite
         tiles = self._reihe(name)
-        # Erst verstecken, dann zeigen: so liegen nie zwei sichtbare Fenster übereinander.
+        # Erst zeigen, dann verstecken. Sway führt die Befehle als Transaktionen der Reihe nach aus, und eine
+        # Transaktion mit einem Fenster in neuer Größe wartet, bis es neu gezeichnet ist (bis 200 ms). Versteckte der
+        # Daemon zuerst, waren die alten Fenster sofort weg und der Bildschirm schwarz, bis das neue kam (Befund 6.12.:
+        # rund 0,15 s beim Wechsel auf den Desktop einer neuen Kachel). So verschwinden die alten erst, wenn die neuen
+        # da sind. Danach liegen nie zwei sichtbare Fenster übereinander.
         # Vorhang (gesperrt, Einrichtung): alle verstecken (danach legt _apply sie wieder an).
+        if not self._vorhang_zu():
+            for t in tiles:
+                p = place[t.id]
+                want = (tuple(p.rect), True)
+                if p.visible and (t.win is None or t.applied != want):
+                    # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort des Fensters
+                    auftauen(t.proc, "sichtbar")
+                if t.win is not None and p.visible and t.applied != want:
+                    self.comp.show(t.win, p.rect, frame=self.rahmen)
+                    t.applied = want
+                    self._umgelegt()
         for t in tiles:
             p = place[t.id]
             if t.win is not None and (self._vorhang_zu() or not p.visible) and t.applied != (None, False):
@@ -490,18 +517,6 @@ class Core(EventHandler):
                     t.zuletzt_sichtbar = time.monotonic()   # Stromsparen S3: ab jetzt zählt die Wartezeit
                 self.comp.hide(t.win)
                 t.applied = (None, False)
-        if self._vorhang_zu():
-            return
-        for t in tiles:
-            p = place[t.id]
-            want = (tuple(p.rect), True)
-            if p.visible and (t.win is None or t.applied != want):
-                # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort des Fensters
-                auftauen(t.proc, "sichtbar")
-            if t.win is not None and p.visible and t.applied != want:
-                self.comp.show(t.win, p.rect, frame=self.rahmen)
-                t.applied = want
-                self._umgelegt()
 
     def _apply_all(self):
         for name in self._output_names():
@@ -598,6 +613,36 @@ class Core(EventHandler):
         return (p is not None and p is not t and p.win is None and p.id == self.focused_tile
                 and time.monotonic() < self._pending_bis)
 
+    def _desktop_wartet(self, t):
+        """Wartet der Wechsel zum Desktop der Kachel t noch auf ihr Fenster? Ja, solange es fehlt, ihr Prozess läuft
+        und desktop_bis (Start + DESKTOP_WARTET_S) nicht vorbei ist."""
+        return (t.win is None and t.proc is not None and not t.proc.stopping
+                and time.monotonic() < t.desktop_bis)
+
+    def _desktop_spaeter(self, t):
+        """Den aufgeschobenen Wechsel spätestens zu t.desktop_bis nachholen (ein Timer für alle Ausgaben)."""
+        if self._desktop_timer is not None or self.shutting_down:
+            return
+        timer = threading.Timer(max(0.0, t.desktop_bis - time.monotonic()) + 0.05, self._desktop_ablauf)
+        timer.daemon = True
+        timer.start()
+        self._desktop_timer = timer
+
+    def _desktop_ablauf(self):
+        """Timer: Fehlt das Fenster der aktiven Kachel noch, wird ihr Desktop jetzt ohne es sichtbar (die Ebene zeichnet
+        in ihrem Feld einen feinen Rand, bis es erscheint). Wartet sie noch, stellt _apply einen neuen Timer."""
+        with self.lock:
+            self._desktop_timer = None
+            if self.shutting_down:
+                return
+            t = self.tiles.get(self.focused_tile)
+            if t is None or t.win is not None:
+                return
+            if not self._desktop_wartet(t):
+                log.info("Fenster der Kachel %s fehlt noch – ihr Desktop wird trotzdem sichtbar", t.id)
+            self._apply(t.output)
+            self._bump()
+
     def _new_id(self):
         self._seq += 1
         return "t%d" % self._seq
@@ -610,6 +655,7 @@ class Core(EventHandler):
                 "einstellungen": self.einstellungen_url}.get(art) or self.system_urls.get(art)
 
     def _start_tile(self, t, app=None):
+        t.desktop_bis = time.monotonic() + DESKTOP_WARTET_S
         if t.art == "app":
             # Installierte App: Web-Kachel (Schlüssel "tile-" -> Web-cgroup, Netzsperre), dazu --dir-handler für
             # den Ordner der aktuellen Version und ein eigener, dauerhafter Datenordner (meine_apps).
@@ -1048,6 +1094,9 @@ class Core(EventHandler):
                     t.win = win
                     t.applied = None
                     self._apply(t.output)
+                    if self._desktop_timer is not None and self.focused_tile == t.id:
+                        self._desktop_timer.cancel()         # der Wechsel ist geschehen (_apply)
+                        self._desktop_timer = None
                     if self.focus_pending == t.id:
                         self._focus(t)
                     elif self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
@@ -2325,6 +2374,9 @@ class Core(EventHandler):
             if self._hinweis_timer is not None:      # Hinweis „Was ist neu?“: kein Ablauf mehr mitten im Beenden
                 self._hinweis_timer.cancel()
                 self._hinweis_timer = None
+            if self._desktop_timer is not None:
+                self._desktop_timer.cancel()
+                self._desktop_timer = None
             ansichten = list(self.tiles.values()) + list(self.shells.values())
             ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view, self.hinweis_view)
                           if v is not None]
