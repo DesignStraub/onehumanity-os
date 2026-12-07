@@ -433,7 +433,7 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `suche.oeffnen` / `suche.schliessen` / `suche.umschalten` | – | zentrale Suche |
 | `suche.ins_freie_feld` | – | bei offener Suche: Das nächste Öffnen kommt als weiteres Fenster in die Ansicht (freies Feld, sonst ein Feld mehr, siehe oben), die aktive Kachel bleibt (Shift+Enter; sonst ersetzt das Neue sie). 409 `suche_not_open`, wenn die Suche zu ist |
 | `suche.neues_fenster` | `ausgabe`? | Suche öffnen (falls zu) im Modus „neues Fenster“: wie `suche.ins_freie_feld` schon beim Öffnen (Super+N); mit `ausgabe` auf diesem Bildschirm (Knopf „+“ der Leiste) → `{"offen": true, "frei": true, …}`, über einem freien Feld auch `"feld"` |
-| `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste (Super+Enter). Ist die Leiste eine Ebene (unser cog ab `+onehumanity6`), kommt sie dafür über die Fenster, bis sie die Tastatur abgibt: mit Esc, wenn ein Fenster den Fokus bekommt oder man eins anklickt |
+| `leiste.fokus` | `ausgabe`? | Tastaturfokus auf die Leiste (Super+Enter). Ist die Leiste eine Ebene (unser cog ab `+onehumanity8`), kommt sie dafür über die Fenster, bis sie die Tastatur abgibt: mit Esc, wenn ein Fenster den Fokus bekommt oder man eins anklickt |
 | `leiste.fokus_ende` | – | Esc in der Leiste: Tastatur zurück an die gewählte Kachel (oder an die offene Suche) → `{"abgegeben": bool}` (ob die Leiste als Ebene die Tastatur hatte) |
 | `leiste.setzen` | `farbe`?, `form`?, `elemente`?, `datum`?, `sekunden`?, `animationen`? | Leiste einstellen (siehe Leiste) |
 | `leiste.zuruecksetzen` | – | Leiste auf den Standard |
