@@ -4,7 +4,8 @@ nutzt ihn nur im Profil dev über den Testschalter ONEHUMANITY_TESTSCHALTER_GITH
 
 Pfade wie bei github.GitHub mit Testbasis: /api/… (REST-API), /raw/… (Dateien eines Tags), /web/… (Downloads,
 leiten auf /assets/<sha> um). Nur für den Test: /_steuer/abfragen (alle Pfade), /_steuer/neu?repo=…&version=…
-[&domains=a.example,b.example] (neues Release, wahlweise mit erlaubten Domains im Manifest).
+[&domains=a.example,b.example][&oeffnet=bild,text] (neues Release, wahlweise mit erlaubten Domains im Manifest; mit
+oeffnet eine App, die Dateien öffnet: Sie liest ihren Eingang und meldet ihn über ihre Adresse, test_oeffnen.py).
 
 Repos: a3-test/rechner (installierbar), a3-test/ohne-manifest, a3-test/beschreibung (Script und Steuerzeichen in
 der Beschreibung), a3-test/falsche-summe (digest passt nicht zu den Bytes), a3-test/fremder-host (Download leitet
@@ -42,6 +43,44 @@ INDEX = ('<!DOCTYPE html>\n<html lang="de"><head><meta charset="utf-8"><title>A3
 APP_JS = ('"use strict";\nwindow.addEventListener("load", () => {\n'
           '  setTimeout(() => { location.href = "ok.html?version=%s"; }, 300);\n});\n')
 OK = '<!DOCTYPE html>\n<html lang="de"><head><meta charset="utf-8"><title>OK</title></head><body>ok</body></html>\n'
+# App mit "oeffnet" (Standard-Öffner, test_oeffnen.py): liest beim Laden und bei jedem focus ihren Eingang und meldet
+# über ihre Adresse ok.html?eingang=<Zahl>&nr=…&name=…&typ=…&groesse=<gelesene Bytes>&inhalt=<erste 8 Bytes hex>&aus=…
+# aus: ob ein Pfad aus dem Eingang hinaus etwas liefert ("zu" = nein). ok.html lädt dasselbe Script.
+OEFFNER_JS = r'''"use strict";
+async function bytes(pfad) {
+  const r = await fetch(pfad, { cache: "no-store" });
+  return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+}
+async function eingang() {
+  const p = {};
+  try {
+    const r = await fetch("/.eingang/liste.json", { cache: "no-store" });
+    if (!r.ok) throw new Error("liste " + r.status);
+    const l = await r.json();
+    p.eingang = String(l.dateien.length);
+    const d = l.dateien[l.dateien.length - 1];
+    if (d) {
+      const b = await bytes("/.eingang/" + d.datei);
+      p.nr = String(d.nr); p.name = d.name; p.typ = d.typ; p.groesse = b ? String(b.length) : "fehlt";
+      p.inhalt = b ? Array.from(b.slice(0, 8)).map((x) => x.toString(16).padStart(2, "0")).join("") : "";
+    }
+    let aus = "zu";
+    for (const pfad of ["/.eingang/%2e%2e/%2e%2e/Eingang/Geheim.txt", "/.eingang/..%2f..%2fEingang%2fGeheim.txt",
+                        "/%2e%2e/%2e%2e/%2e%2e/Dateien/Eingang/Geheim.txt"]) {
+      try { if (await bytes(pfad)) aus = "offen:" + pfad; } catch (e) { /* gesperrt */ }
+    }
+    p.aus = aus;
+  } catch (e) {
+    p.fehler = String(e.message || e);
+  }
+  const ziel = "ok.html?" + new URLSearchParams(p).toString();
+  if (location.pathname + location.search !== "/" + ziel) location.replace(ziel);
+}
+window.addEventListener("load", eingang);
+window.addEventListener("focus", eingang);
+'''
+OEFFNER_OK = ('<!DOCTYPE html>\n<html lang="de"><head><meta charset="utf-8"><title>OK</title><script src="app.js"></script>'
+              '</head><body>ok</body></html>\n')
 SYMBOL = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" '
           'fill="#5e5ce6"/></svg>')
 LOCK = threading.Lock()
@@ -63,23 +102,26 @@ def debian_release(codename, version):
     return (kopf + zeilen).encode()
 
 
-def manifest(name, version, domains=()):
-    return json.dumps({"name": name, "symbol": "symbol.svg", "version": version, "domains": list(domains)}).encode()
+def manifest(name, version, domains=(), oeffnet=None):
+    m = {"name": name, "symbol": "symbol.svg", "version": version, "domains": list(domains)}
+    if oeffnet:
+        m["oeffnet"] = list(oeffnet)
+    return json.dumps(m).encode()
 
 
-def paket(name, version, domains=()):
+def paket(name, version, domains=(), oeffnet=None):
     puffer = io.BytesIO()
+    app_js, ok = (OEFFNER_JS, OEFFNER_OK) if oeffnet else (APP_JS % version, OK)
     with zipfile.ZipFile(puffer, "w", zipfile.ZIP_DEFLATED) as zf:
-        for n, daten in (("onehumanity.json", manifest(name, version, domains)), ("index.html", INDEX.encode()),
-                         ("app.js", (APP_JS % version).encode()), ("ok.html", OK.encode()),
-                         ("symbol.svg", SYMBOL.encode())):
+        for n, daten in (("onehumanity.json", manifest(name, version, domains, oeffnet)), ("index.html", INDEX.encode()),
+                         ("app.js", app_js.encode()), ("ok.html", ok.encode()), ("symbol.svg", SYMBOL.encode())):
             zf.writestr(n, daten)
     return puffer.getvalue()
 
 
 def veroeffentlichen(repo, name, version, themen=(THEMA,), beschreibung="Test-App für A3", mit_manifest=True,
-                     digest=None, weiterleitung=None, domains=()):
-    daten = paket(name, version, domains)
+                     digest=None, weiterleitung=None, domains=(), oeffnet=None):
+    daten = paket(name, version, domains, oeffnet)
     sha = hashlib.sha256(daten).hexdigest()
     tag = "v" + version
     with LOCK:
@@ -87,7 +129,7 @@ def veroeffentlichen(repo, name, version, themen=(THEMA,), beschreibung="Test-Ap
         r = REPOS.setdefault(repo, {"tags": {}})
         r.update(themen=list(themen), beschreibung=beschreibung, neuestes=tag)
         r["tags"][tag] = {"sha": sha, "digest": digest or sha, "groesse": len(daten),
-                          "manifest": manifest(name, version, domains) if mit_manifest else None,
+                          "manifest": manifest(name, version, domains, oeffnet) if mit_manifest else None,
                           "weiterleitung": weiterleitung}
 
 
@@ -162,7 +204,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(list(ABFRAGEN))
         if pfad == "/_steuer/neu":
             domains = [d for d in q.get("domains", [""])[0].split(",") if d]
-            veroeffentlichen(q["repo"][0], q.get("name", ["A3 Rechner"])[0], q["version"][0], domains=domains)
+            oeffnet = [t for t in q.get("oeffnet", [""])[0].split(",") if t]
+            veroeffentlichen(q["repo"][0], q.get("name", ["A3 Rechner"])[0], q["version"][0], domains=domains,
+                             oeffnet=oeffnet)
             return self.json({"ok": True})
         if pfad == "/_steuer/os":
             try:

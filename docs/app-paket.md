@@ -51,6 +51,7 @@ cd dist && zip -r -X ../onehumanity-app.zip .
 | `domains` | ja | Liste mit höchstens 32 Hostnamen, die die App erreichen darf, z. B. `api.example.org`. Ohne Schema, ohne Port, ohne `*`, keine IP-Adressen, nicht `localhost`; internationale Namen als `xn--…`. Leere Liste = kein Netz. |
 | `start` | nein | Startseite im Paket (`.html` oder `.htm`), Standard `index.html` |
 | `wasm` | nein | `true` erlaubt WebAssembly, Standard `false` |
+| `oeffnet` | nein | Typen von Dateien, die die App öffnen kann: Liste aus `bild`, `pdf`, `text`, `audio`, `video`, `dokument`, `archiv` (je höchstens einmal). Siehe „Dateien öffnen“. |
 
 Andere Schlüssel, doppelte Schlüssel und Dateien über 16 KB werden abgelehnt. Die Datei ist UTF-8.
 
@@ -144,6 +145,7 @@ mit Script öffnen, liefe sie ohne CSP. Deshalb gilt:
   Anfang oder Ende eines Namens; keine absoluten Pfade, kein `..`, kein `\`, keine doppelten Namen, keine Datei mit dem
   Namen eines Ordners.
 - Höchstens 255 Zeichen je Name, 1024 je Pfad, 16 Ebenen.
+- `.eingang` (oben im Paket) ist reserviert: Dort bekommt eine App die Dateien, die man mit ihr öffnet.
 
 | Grenze | Wert |
 |---|---|
@@ -207,6 +209,54 @@ In der VM geprüft mit zwei Test-Apps (`tests/vm/test_a2.py`):
   (`~/.local/state/onehumanity-os/app-daten/<app-id>/`). Andere Apps sehen sie nicht. Der Ordner gehört zur App, nicht
   zur Version: Nach dem Schließen und beim Zurücksetzen sind die Daten noch da. „Entfernen“ löscht Dateien und Daten.
 - „Zurücksetzen“ wechselt zur vorherigen Version und startet eine offene Kachel der App am selben Platz neu.
+
+## Dateien öffnen
+
+Eine App mit `"oeffnet"` im Manifest lässt sich in Einstellungen → Dateien als Öffner für diese Typen wählen. Die Typen
+richten sich nach der Endung (wie in der Dateien-Kachel):
+
+| Typ | Endungen |
+|---|---|
+| `bild` | `.png .jpg .jpeg .gif .webp .bmp .avif` |
+| `pdf` | `.pdf` |
+| `text` | `.txt .md .csv .log .json .xml .ini .conf` |
+| `audio` | `.mp3 .ogg .oga .opus .flac .wav .m4a` |
+| `video` | `.mp4 .webm .mkv .mov .ogv` |
+| `dokument` | `.odt .ods .odp .doc .docx .xls .xlsx .ppt .pptx .rtf` |
+| `archiv` | `.zip .tar .gz .tgz .xz .7z .bz2 .zst` |
+
+Eine App bekommt eine Datei nur, wenn man sie dafür gewählt hat und die Datei mit ihr öffnet – nie von selbst, auch
+nicht als einzige App für einen Typ. Öffnet man eine Datei, startet die App (oder ihre offene Kachel kommt nach vorn)
+und findet die Datei in ihrem Eingang, unter ihrer eigenen Adresse:
+
+- `oneapp://<app-id>/.eingang/liste.json`:
+  ```json
+  {"version": 1, "dateien": [{"nr": 1, "datei": "1.png", "name": "Urlaub.png", "typ": "bild", "groesse": 48213}]}
+  ```
+  `nr` steigt mit jeder Datei; es bleiben die letzten 20. `name` ist der Name in Dateien – nur als Text zeigen.
+- `oneapp://<app-id>/.eingang/<datei>`: die Datei selbst, nur zum Lesen (z. B. `fetch`, `<img src>`).
+
+Die App liest die Liste beim Start und bei jedem `focus`-Ereignis ihres Fensters neu, mit `cache: "no-store"`; der
+Daemon gibt ihrer Kachel den Fokus, sobald eine Datei kommt. Was sie schon gezeigt hat, erkennt sie an `nr`:
+
+```js
+let gesehen = 0;
+async function eingang() {
+  const r = await fetch("/.eingang/liste.json", { cache: "no-store" });
+  if (!r.ok) return;                                  // App ohne "oeffnet": kein Eingang
+  for (const d of (await r.json()).dateien) {
+    if (d.nr <= gesehen) continue;
+    gesehen = d.nr;
+    zeigen(d.name, "/.eingang/" + d.datei);           // eigene Funktion der App
+  }
+}
+eingang();
+window.addEventListener("focus", eingang);
+```
+
+Der Eingang gehört zur offenen Kachel: Schließt man sie, sind die Dateien dort weg (die Originale in Dateien bleiben).
+Ändern kann die App dort nichts; was sie behalten will, speichert sie in ihren eigenen Daten. Ohne Tastatur (z. B. nur
+Touch) gibt es kein `focus`-Ereignis; eine Datei für eine schon offene App zeigt sich dann erst beim nächsten Start.
 
 ## Updates
 
