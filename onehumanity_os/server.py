@@ -124,9 +124,12 @@ INBOX_BEFEHLE = frozenset(["inbox.liste", "inbox.gelesen", "inbox.entfernen", "e
                            "einstellungen.oeffnen", "update.apps_installieren", "store.oeffnen"])
 # Der Hinweis „Was ist neu?“ (Updater U6b) darf nur die Inbox öffnen.
 HINWEIS_BEFEHLE = frozenset(["inbox.oeffnen"])
-# Nur diese Befehle darf die Dateien-Kachel ausführen. datei.oeffnen: in einer Ansicht (7.12.).
+# Nur diese Befehle darf die Dateien-Kachel ausführen. datei.oeffnen: in einer Ansicht (7.12.). Seit 8.12. Ordner in
+# Ordnern: Ordner umbenennen, verschieben, kopieren, löschen; Dateien kopieren; Papierkorb entfernen und leeren.
 DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.verschieben", "datei.loeschen",
-                             "datei.wiederherstellen", "datei.oeffnen", "datei.ziehen", "datei.ablegen"])
+                             "datei.wiederherstellen", "datei.oeffnen", "datei.ziehen", "datei.ablegen",
+                             "datei.kopieren", "ordner.umbenennen", "ordner.verschieben", "ordner.kopieren",
+                             "ordner.loeschen", "papierkorb.entfernen", "papierkorb.leeren"])
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "energieprofil.setzen",
@@ -309,7 +312,7 @@ class Api:
         ordner, name = query.get("ordner"), query.get("name")
         if ordner is None or name is None:
             raise bad_request("bad_params", "ordner und name erwartet")
-        D.pruefe_name(ordner, "Ordner")
+        D.pruefe_ordner(ordner)
         typ = D.typ(D.pruefe_name(name))
         if typ == "bild":
             data, _t, mime, ab = d.inhalt(ordner, name, limit=D.MAX_BILD)

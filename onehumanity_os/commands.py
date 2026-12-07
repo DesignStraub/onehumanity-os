@@ -38,7 +38,7 @@ def bad_params(msg):
 
 class Param:
     def __init__(self, name, typ, beschreibung, pflicht=True, werte=None, min=None, max=None, max_len=256,
-                 zeilen=False, freitext=False):
+                 zeilen=False, freitext=False, leer=False):
         if typ not in TYPES:
             raise ValueError("unbekannter Typ %r" % typ)
         if typ == "wahl" and not werte:
@@ -55,6 +55,7 @@ class Param:
         # Freitext (Inhalt einer Notiz, nie Name oder Pfad): darf leer sein, Tab/Zeilenumbruch und Zeichen wie
         # U+200D (Emoji-Folgen) enthalten; verboten bleiben andere Steuerzeichen und Surrogate.
         self.freitext = freitext
+        self.leer = leer      # leerer Text erlaubt (Ordner in Dateien: "" ist ~/Dateien selbst)
 
     @property
     def werte(self):
@@ -93,6 +94,8 @@ class Param:
                 raise bad_params("%s: enthält Steuerzeichen" % where)
             return value
         if not value:
+            if self.leer:
+                return value
             raise bad_params("%s: darf nicht leer sein" % where)
         if len(value) > self.max_len:
             raise bad_params("%s: höchstens %d Zeichen" % (where, self.max_len))
@@ -359,13 +362,18 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [Param("text", "text", "Vorlagentext mit Platzhaltern", max_len=2000, zeilen=True)],
                  lambda text: vorl().setzen(text))
 
-    # Dateien-Kachel (F6). Namen prüft dateien.pruefe_name (eine Ebene, keine / .. Steuerzeichen).
+    # Dateien-Kachel (F6). Namen prüft dateien.pruefe_name (keine / .. Steuerzeichen), Ordner dateien.pruefe_ordner
+    # (seit 8.12. ein Pfad wie "Projekte/Sonne", "" ist ~/Dateien selbst).
     def dat():
         if dateien is None:
             raise ApiError(501, "not_available", "Dateien nicht verfügbar")
         return dateien
-    ordner = Param("ordner", "text", "Ordner in Dateien (z. B. Eingang)", max_len=255)
+    from .dateien import MAX_PFAD
+    ordner = Param("ordner", "text", "Ordner in Dateien, als Pfad (z. B. Eingang oder Projekte/Sonne; leer: "
+                   "Dateien selbst)", max_len=MAX_PFAD, leer=True)
+    ziel = Param("ziel", "text", "Zielordner, als Pfad (leer: Dateien selbst)", max_len=MAX_PFAD, leer=True)
     dname = Param("name", "text", "Dateiname mit Endung", max_len=255)
+    ordnerpfad = Param("ordner", "text", "Ordner, als Pfad (z. B. Projekte/Sonne)", max_len=MAX_PFAD)
 
     def dateien_oeffnen(ordner=None, name=None, ausgabe=None):
         if (ordner is None) != (name is None):
@@ -379,7 +387,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         return core.open_tile(None, ausgabe, art="dateien")
     reg.register("dateien.oeffnen", "Öffnet die Dateien-Kachel (oder holt sie nach vorn); mit ordner und name "
                  "zeigt sie diese Datei.",
-                 [Param("ordner", "text", "Ordner", pflicht=False, max_len=255),
+                 [Param("ordner", "text", "Ordner", pflicht=False, max_len=MAX_PFAD, leer=True),
                   Param("name", "text", "Dateiname", pflicht=False, max_len=255), ausgabe], dateien_oeffnen)
 
     def datei_oeffnen(ordner, name, ausgabe=None):
@@ -389,7 +397,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         from . import dateien as D
         from . import oeffnen as O
         d = dat()
-        ordner, name = D.pruefe_name(ordner, "Ordner"), D.pruefe_name(name)
+        ordner, name = D.pruefe_ordner(ordner), D.pruefe_name(name)
         typ = D.typ(name)
         with d.lesen(ordner, name) as quelle:
             wahl = O.wirksam(typ, {}, []) if core.oeffnen is None else core.oeffnen.oeffner(typ)
@@ -405,19 +413,36 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("datei.oeffnen", "Öffnet eine Datei: in einer Ansicht (Bilder, Text, PDF) oder mit der App, die "
                  "man in Einstellungen → Dateien für ihren Typ gewählt hat. Ist sie schon offen, kommt ihre Kachel "
                  "nach vorn.", [ordner, dname, ausgabe], datei_oeffnen)
-    reg.register("ordner.anlegen", "Legt in Dateien einen Ordner (Projekt) an. Nur eine Ebene.",
-                 [Param("name", "text", "Name des Ordners", max_len=255)], lambda name: dat().ordner_anlegen(name))
+    reg.register("ordner.anlegen", "Legt in Dateien einen Ordner an; name ist sein Pfad (Projekte/Sonne legt Sonne "
+                 "in Projekte an, höchstens 8 Ebenen).",
+                 [Param("name", "text", "Pfad des neuen Ordners", max_len=MAX_PFAD)],
+                 lambda name: dat().ordner_anlegen(name))
     reg.register("datei.umbenennen", "Benennt eine Datei um; die Endung bleibt.",
                  [ordner, dname, Param("neu", "text", "Neuer Name ohne Endung", max_len=255)],
                  lambda ordner, name, neu: dat().umbenennen(ordner, name, neu))
     reg.register("datei.verschieben", "Verschiebt eine Datei in einen anderen Ordner.",
-                 [ordner, dname, Param("ziel", "text", "Zielordner", max_len=255)],
-                 lambda ordner, name, ziel: dat().verschieben(ordner, name, ziel))
+                 [ordner, dname, ziel], lambda ordner, name, ziel: dat().verschieben(ordner, name, ziel))
+    reg.register("datei.kopieren", "Kopiert eine Datei in einen Ordner (auch denselben: dann heißt sie "
+                 "„Name (Kopie)“).", [ordner, dname, ziel], lambda ordner, name, ziel: dat().kopieren(ordner, name, ziel))
     reg.register("datei.loeschen", "Legt eine Datei in den Papierkorb (endgültig gelöscht nach 30 Tagen).",
                  [ordner, dname], lambda ordner, name: dat().loeschen(ordner, name))
-    reg.register("datei.wiederherstellen", "Holt eine Datei aus dem Papierkorb zurück.",
+    reg.register("datei.wiederherstellen", "Holt eine Datei oder einen Ordner aus dem Papierkorb zurück.",
                  [Param("kennung", "text", "Kennung im Papierkorb", max_len=16)],
                  lambda kennung: dat().wiederherstellen(kennung))
+    reg.register("ordner.umbenennen", "Benennt einen Ordner um (nicht den Eingang).",
+                 [ordnerpfad, Param("neu", "text", "Neuer Name", max_len=255)],
+                 lambda ordner, neu: dat().ordner_umbenennen(ordner, neu))
+    reg.register("ordner.verschieben", "Verschiebt einen Ordner mit Inhalt in einen anderen (nicht in sich selbst, "
+                 "nicht den Eingang).", [ordnerpfad, ziel], lambda ordner, ziel: dat().ordner_verschieben(ordner, ziel))
+    reg.register("ordner.kopieren", "Kopiert einen Ordner mit Inhalt in einen anderen (höchstens 2000 Einträge).",
+                 [ordnerpfad, ziel], lambda ordner, ziel: dat().ordner_kopieren(ordner, ziel))
+    reg.register("ordner.loeschen", "Legt einen Ordner mit Inhalt in den Papierkorb (nicht den Eingang).",
+                 [ordnerpfad], lambda ordner: dat().ordner_loeschen(ordner))
+    reg.register("papierkorb.entfernen", "Löscht einen Eintrag im Papierkorb endgültig.",
+                 [Param("kennung", "text", "Kennung im Papierkorb", max_len=16)],
+                 lambda kennung: dat().entfernen(kennung))
+    reg.register("papierkorb.leeren", "Leert den Papierkorb: alles darin wird endgültig gelöscht.", [],
+                 lambda: dat().leeren())
 
     # Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py). Nur für die Dateien-Seite.
     lage = [Param("x", "zahl", "Zeiger waagrecht in Zehntausendsteln der Dateien-Seite (0 bis 10000: innerhalb)",
@@ -430,7 +455,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         Symlink), liest sie aber nicht."""
         from . import dateien as D
         from .notizen import MAX_EINFUEGEN
-        ordner, name = D.pruefe_name(ordner, "Ordner"), D.pruefe_name(name)
+        ordner, name = D.pruefe_ordner(ordner), D.pruefe_name(name)
         typ = D.typ(name)
         groesse = dat().groesse(ordner, name)
         return ordner, name, typ, typ == "text" and notizen is not None and groesse <= MAX_EINFUEGEN

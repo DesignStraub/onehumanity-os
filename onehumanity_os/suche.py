@@ -236,7 +236,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         if p > 0 and n_dateien < 8:
             n_dateien += 1
             add(p, 3, {"art": "datei", "titel": d["anzeige"],
-                       "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"]),
+                       "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"] or "Dateien"),
                        "befehl": "datei.oeffnen" if d["typ"] in oeffenbar else "dateien.oeffnen",
                        "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:

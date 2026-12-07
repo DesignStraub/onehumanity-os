@@ -1,4 +1,5 @@
-"""F6: Dateien – Namensprüfung, Path Traversal, Symlinks, Papierkorb."""
+"""F6: Dateien – Namensprüfung, Path Traversal, Symlinks, Papierkorb; seit 8.12. Ordner in Ordnern, Kopieren,
+Ordner umbenennen, verschieben und löschen, Papierkorb leeren."""
 import os
 import shutil
 import tempfile
@@ -59,7 +60,7 @@ class Liste(Basis):
         l = self.d.liste()
         self.assertEqual(l["ordner"], ["Eingang", "Ablage", "Arbeit"])
 
-    def test_nur_echte_dateien_eine_ebene(self):
+    def test_nur_echte_dateien_und_ordner(self):
         self.datei("Eingang", "a.txt")
         self.datei("Eingang", ".versteckt")
         os.makedirs(os.path.join(self.wurzel, "Eingang", "tiefer"))
@@ -68,8 +69,9 @@ class Liste(Basis):
         os.symlink(self.tmp, os.path.join(self.wurzel, "ordnerlink"))
         os.mkfifo(os.path.join(self.wurzel, "Eingang", "fifo"))
         l = self.d.liste()
-        self.assertEqual([d["name"] for d in l["dateien"]], ["a.txt"])
-        self.assertNotIn("ordnerlink", l["ordner"])
+        self.assertEqual(sorted((d["ordner"], d["name"]) for d in l["dateien"]),
+                         [("Eingang", "a.txt"), ("Eingang/tiefer", "b.txt")])
+        self.assertEqual(l["ordner"], ["Eingang", "Eingang/tiefer"])
         self.assertEqual(l["dateien"][0]["anzeige"], "a")
         self.assertNotIn(self.tmp, repr(l))      # keine Systempfade
 
@@ -145,10 +147,10 @@ class Traversal(Basis):
         with self.assertRaises(ApiError):
             self.d.verschieben("Eingang", "a.txt", "Gibtsnicht")
 
-    def test_ordner_anlegen_nur_eine_ebene(self):
-        for n in ("a/b", "..", ".x"):
-            with self.assertRaises(ApiError):
-                self.d.ordner_anlegen(n)
+    def test_ordner_anlegen_ungueltig(self):
+        for n in ("a/b", "..", ".x", "", "Eingang/", "/x", "x//y"):
+            with self.assertRaises(ApiError, msg=n):
+                self.d.ordner_anlegen(n)                # a/b: a gibt es nicht
         with self.assertRaises(ApiError) as cm:
             self.d.ordner_anlegen("Eingang")
         self.assertEqual(cm.exception.code, "exists")
@@ -253,6 +255,267 @@ class Warten(Basis):
         self.assertEqual(out["auswahl"], {"ordner": "Eingang", "name": "a.txt"})
         with self.assertRaises(ApiError):
             self.d.waehlen("..", "x")
+
+
+class OrdnerPfade(unittest.TestCase):
+    def test_gueltig(self):
+        self.assertEqual(D.pruefe_ordner(""), "")
+        self.assertEqual(D.pruefe_ordner("Projekte/Sonne"), "Projekte/Sonne")
+        self.assertEqual(D.pruefe_ordner("/".join(["a"] * D.MAX_TIEFE)), "/".join(["a"] * D.MAX_TIEFE))
+        self.assertEqual(D.pruefe_ordner("Café/x"), "Café/x")
+
+    def test_ungueltig(self):
+        for p in ("/", "/a", "a/", "a//b", "a/../b", "a/./b", "..", "a/.x", "a\\b", "a/‮b",
+                  "/".join(["a"] * (D.MAX_TIEFE + 1)), None, 3):
+            with self.assertRaises(ApiError, msg=repr(p)):
+                D.pruefe_ordner(p)
+
+    def test_helfer(self):
+        self.assertEqual((D.eltern("a/b/c"), D.letzter("a/b/c"), D.tiefe("a/b/c")), ("a/b", "c", 3))
+        self.assertEqual((D.eltern("a"), D.letzter("a"), D.tiefe("")), ("", "a", 0))
+        self.assertEqual((D.verbinden("", "x"), D.verbinden("a", "x")), ("x", "a/x"))
+
+    def test_kopie_name(self):
+        frei = lambda n: n not in ("Brief (Kopie).txt",)       # noqa: E731
+        self.assertEqual(D.kopie_name("Brief.txt", lambda n: True), "Brief (Kopie).txt")
+        self.assertEqual(D.kopie_name("Brief.txt", frei), "Brief (Kopie 2).txt")
+        self.assertEqual(D.kopie_name("Liste", lambda n: True), "Liste (Kopie)")
+        self.assertEqual(D.kopie_name("Version 1.2", lambda n: True, ordner=True), "Version 1.2 (Kopie)")
+        with self.assertRaises(ApiError):
+            D.kopie_name("x" * 250 + ".txt", lambda n: True)
+
+
+class Verschachtelt(Basis):
+    def test_anlegen_und_liste(self):
+        self.d.ordner_anlegen("Projekte")
+        self.d.ordner_anlegen("Projekte/Sonne")
+        self.d.ordner_anlegen("Projekte/Sonne/Bilder")
+        self.d.ordner_anlegen("Archiv")
+        self.datei("Projekte/Sonne", "plan.txt")
+        self.datei("", "oben.txt")
+        l = self.d.liste()
+        self.assertEqual(l["ordner"], ["Eingang", "Archiv", "Projekte", "Projekte/Sonne", "Projekte/Sonne/Bilder"])
+        self.assertEqual(sorted((d["ordner"], d["name"]) for d in l["dateien"]),
+                         [("", "oben.txt"), ("Projekte/Sonne", "plan.txt")])
+        self.assertEqual(set(l["ordner_geaendert"]), set(l["ordner"]))
+        self.assertEqual(self.d.inhalt("Projekte/Sonne", "plan.txt")[0], b"hallo")
+        self.assertEqual(self.d.inhalt("", "oben.txt")[0], b"hallo")
+
+    def test_hoechstens_max_tiefe(self):
+        pfad = ""
+        for i in range(D.MAX_TIEFE):
+            pfad = D.verbinden(pfad, "e%d" % i)
+            self.d.ordner_anlegen(pfad)
+        with self.assertRaises(ApiError):
+            self.d.ordner_anlegen(pfad + "/zu-tief")
+        # von außen tiefer angelegt: erscheint nicht
+        os.makedirs(os.path.join(self.wurzel, *pfad.split("/"), "tiefer"))
+        self.datei(pfad + "/tiefer", "x.txt")
+        l = self.d.liste()
+        self.assertIn(pfad, l["ordner"])
+        self.assertNotIn(pfad + "/tiefer", l["ordner"])
+        self.assertFalse([d for d in l["dateien"] if d["name"] == "x.txt"])
+
+    def test_symlink_mitten_im_pfad_wird_nicht_betreten(self):
+        os.makedirs(os.path.join(self.tmp, "draussen", "innen"))
+        with open(os.path.join(self.tmp, "draussen", "innen", "geheim.txt"), "w") as f:
+            f.write("GEHEIM")
+        self.d.ordner_anlegen("A")
+        os.symlink(os.path.join(self.tmp, "draussen"), os.path.join(self.wurzel, "A", "link"))
+        for f in (lambda: self.d.inhalt("A/link/innen", "geheim.txt"),
+                  lambda: self.d.ordner_anlegen("A/link/neu"),
+                  lambda: self.d.loeschen("A/link/innen", "geheim.txt"),
+                  lambda: self.d.kopieren("A/link/innen", "geheim.txt", "Eingang"),
+                  lambda: self.d.ordner_kopieren("A/link", "Eingang"),
+                  lambda: self.d.ordner_loeschen("A/link"),
+                  lambda: self.d.ordner_verschieben("A/link", "Eingang"),
+                  lambda: self.d.text_schreiben("A/link/innen", "x.txt", b"x")):
+            with self.assertRaises(ApiError):
+                f()
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "draussen", "innen")), ["geheim.txt"])
+        self.assertNotIn("A/link", self.d.liste()["ordner"])
+
+    def test_text_schreiben_legt_pfad_an(self):
+        self.d.text_schreiben("Notizen/2026", "a.txt", b"x")
+        self.assertTrue(os.path.isfile(os.path.join(self.wurzel, "Notizen", "2026", "a.txt")))
+
+
+class OrdnerAendern(Basis):
+    def setUp(self):
+        super().setUp()
+        self.d.ordner_anlegen("Projekte")
+        self.d.ordner_anlegen("Projekte/Sonne")
+        self.datei("Projekte/Sonne", "plan.txt", b"PLAN")
+        self.d.ordner_anlegen("Archiv")
+
+    def test_umbenennen(self):
+        self.assertEqual(self.d.ordner_umbenennen("Projekte/Sonne", "Mond"), {"ordner": "Projekte/Mond"})
+        self.assertEqual(self.d.inhalt("Projekte/Mond", "plan.txt")[0], b"PLAN")
+        for neu in ("../x", "a/b", ".x", ""):
+            with self.assertRaises(ApiError, msg=neu):
+                self.d.ordner_umbenennen("Projekte/Mond", neu)
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_umbenennen("Projekte", "Archiv")
+        self.assertEqual(cm.exception.code, "exists")
+
+    def test_eingang_und_wurzel_bleiben(self):
+        for f in (lambda: self.d.ordner_umbenennen("Eingang", "Post"), lambda: self.d.ordner_loeschen("Eingang"),
+                  lambda: self.d.ordner_verschieben("Eingang", "Archiv"), lambda: self.d.ordner_loeschen(""),
+                  lambda: self.d.ordner_umbenennen("", "x")):
+            with self.assertRaises(ApiError):
+                f()
+        self.assertIn("Eingang", self.d.liste()["ordner"])
+        self.d.ordner_anlegen("Eingang/Unter")        # darin geht alles
+        self.d.ordner_umbenennen("Eingang/Unter", "Neu")
+
+    def test_verschieben(self):
+        self.assertEqual(self.d.ordner_verschieben("Projekte/Sonne", "Archiv"), {"ordner": "Archiv/Sonne"})
+        self.assertEqual(self.d.inhalt("Archiv/Sonne", "plan.txt")[0], b"PLAN")
+        self.assertEqual(self.d.ordner_verschieben("Archiv/Sonne", ""), {"ordner": "Sonne"})
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_verschieben("Projekte", "Projekte")
+        self.assertEqual(cm.exception.code, "into_itself")
+        self.d.ordner_anlegen("Projekte/Unter")
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_verschieben("Projekte", "Projekte/Unter")
+        self.assertEqual(cm.exception.code, "into_itself")
+        self.d.ordner_anlegen("Archiv/Sonne")
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_verschieben("Sonne", "Archiv")
+        self.assertEqual(cm.exception.code, "exists")
+
+    def test_verschieben_nicht_zu_tief(self):
+        pfad = "Archiv"
+        for i in range(D.MAX_TIEFE - 2):
+            pfad += "/t%d" % i
+            self.d.ordner_anlegen(pfad)                    # Archiv/t0/…/t5: 7 Ebenen
+        # Projekte (mit Sonne darunter) nach Archiv/t0/…/t5 wäre 9 Ebenen tief
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_verschieben("Projekte", pfad)
+        self.assertEqual(cm.exception.code, "too_deep")
+        self.assertEqual(self.d.ordner_verschieben("Projekte/Sonne", pfad), {"ordner": pfad + "/Sonne"})
+
+    def test_datei_verschieben_in_die_wurzel_und_tiefer(self):
+        self.d.verschieben("Projekte/Sonne", "plan.txt", "")
+        self.assertTrue(os.path.isfile(os.path.join(self.wurzel, "plan.txt")))
+        self.d.verschieben("", "plan.txt", "Projekte/Sonne")
+        self.assertEqual(self.d.inhalt("Projekte/Sonne", "plan.txt")[0], b"PLAN")
+
+
+class Kopieren(Basis):
+    def setUp(self):
+        super().setUp()
+        self.d.ordner_anlegen("Projekte")
+        self.datei("Eingang", "brief.txt", b"BRIEF")
+        os.utime(os.path.join(self.wurzel, "Eingang", "brief.txt"), (1_700_000_000, 1_700_000_000))
+
+    def test_datei_in_anderen_ordner_und_denselben(self):
+        self.assertEqual(self.d.kopieren("Eingang", "brief.txt", "Projekte"), {"ordner": "Projekte", "name": "brief.txt"})
+        self.assertEqual(self.d.kopieren("Eingang", "brief.txt", "Eingang"),
+                         {"ordner": "Eingang", "name": "brief (Kopie).txt"})
+        self.assertEqual(self.d.kopieren("Eingang", "brief.txt", "Eingang")["name"], "brief (Kopie 2).txt")
+        self.assertEqual(self.d.inhalt("Projekte", "brief.txt")[0], b"BRIEF")
+        st = os.stat(os.path.join(self.wurzel, "Eingang", "brief (Kopie).txt"))
+        self.assertEqual((int(st.st_mtime), st.st_mode & 0o777), (1_700_000_000, 0o600))
+        self.assertEqual(self.d.inhalt("Eingang", "brief.txt")[0], b"BRIEF")      # Original unverändert
+        self.assertFalse([n for n in os.listdir(os.path.join(self.wurzel, "Eingang")) if n.startswith(".")])
+
+    def test_symlink_wird_nicht_kopiert(self):
+        os.symlink(self.geheim, os.path.join(self.wurzel, "Eingang", "link.txt"))
+        with self.assertRaises(ApiError):
+            self.d.kopieren("Eingang", "link.txt", "Projekte")
+        self.assertEqual(os.listdir(os.path.join(self.wurzel, "Projekte")), [])
+
+    def test_kein_platz(self):
+        alt = D._frei
+        D._frei = lambda fd: 1024
+        self.addCleanup(setattr, D, "_frei", alt)
+        with self.assertRaises(ApiError) as cm:
+            self.d.kopieren("Eingang", "brief.txt", "Projekte")
+        self.assertEqual(cm.exception.code, "no_space")
+        self.assertEqual(os.listdir(os.path.join(self.wurzel, "Projekte")), [])
+
+    def test_ordner_mit_inhalt(self):
+        self.d.ordner_anlegen("Projekte/Sonne")
+        self.d.ordner_anlegen("Projekte/Sonne/Bilder")
+        self.datei("Projekte/Sonne", "plan.txt", b"PLAN")
+        self.datei("Projekte/Sonne/Bilder", "a.png", b"PNG")
+        self.datei("Projekte/Sonne", ".versteckt", b"x")
+        os.symlink(self.geheim, os.path.join(self.wurzel, "Projekte", "Sonne", "link.txt"))
+        os.symlink(self.tmp, os.path.join(self.wurzel, "Projekte", "Sonne", "ordnerlink"))
+        self.assertEqual(self.d.ordner_kopieren("Projekte/Sonne", "Eingang"), {"ordner": "Eingang/Sonne"})
+        self.assertEqual(sorted(os.listdir(os.path.join(self.wurzel, "Eingang", "Sonne"))), ["Bilder", "plan.txt"])
+        self.assertEqual(self.d.inhalt("Eingang/Sonne/Bilder", "a.png")[0], b"PNG")
+        self.assertEqual(self.d.ordner_kopieren("Projekte/Sonne", "Projekte"), {"ordner": "Projekte/Sonne (Kopie)"})
+        self.assertEqual(self.d.inhalt("Projekte/Sonne (Kopie)", "plan.txt")[0], b"PLAN")
+
+    def test_ordner_nicht_in_sich_selbst_und_grenzen(self):
+        self.d.ordner_anlegen("Projekte/Sonne")
+        for ziel in ("Projekte", "Projekte/Sonne"):
+            with self.assertRaises(ApiError) as cm:
+                self.d.ordner_kopieren("Projekte", ziel)
+            self.assertEqual(cm.exception.code, "into_itself")
+        alt = D.MAX_KOPIE
+        D.MAX_KOPIE = 1
+        self.addCleanup(setattr, D, "MAX_KOPIE", alt)
+        self.datei("Projekte/Sonne", "a.txt")
+        with self.assertRaises(ApiError) as cm:
+            self.d.ordner_kopieren("Projekte", "Eingang")
+        self.assertEqual(cm.exception.code, "too_many")
+        self.assertEqual(os.listdir(os.path.join(self.wurzel, "Eingang")), ["brief.txt"])   # nichts halb kopiert
+
+
+class OrdnerImPapierkorb(Basis):
+    def test_loeschen_wiederherstellen_endgueltig(self):
+        self.d.ordner_anlegen("Projekte")
+        self.d.ordner_anlegen("Projekte/Sonne")
+        self.datei("Projekte/Sonne", "plan.txt", b"PLAN")
+        k = self.d.ordner_loeschen("Projekte/Sonne")["papierkorb"]
+        self.assertNotIn("Projekte/Sonne", self.d.liste()["ordner"])
+        e = self.d.papierkorb_liste()
+        self.assertEqual([(x["art"], x["typ"], x["ordner"], x["name"]) for x in e],
+                         [("ordner", "ordner", "Projekte", "Sonne")])
+        self.assertEqual(self.d.wiederherstellen(k), {"ordner": "Projekte/Sonne", "art": "ordner"})
+        self.assertEqual(self.d.inhalt("Projekte/Sonne", "plan.txt")[0], b"PLAN")
+        k = self.d.ordner_loeschen("Projekte")["papierkorb"]
+        self.assertEqual(self.d.entfernen(k), {"entfernt": 1})
+        self.assertEqual(self.d.papierkorb_liste(), [])
+        self.assertEqual(os.listdir(self.korb), [])
+        with self.assertRaises(ApiError):
+            self.d.entfernen(k)
+
+    def test_endgueltig_folgt_keinem_symlink(self):
+        os.makedirs(os.path.join(self.tmp, "draussen"))
+        with open(os.path.join(self.tmp, "draussen", "wichtig.txt"), "w") as f:
+            f.write("X")
+        self.d.ordner_anlegen("Weg")
+        os.symlink(os.path.join(self.tmp, "draussen"), os.path.join(self.wurzel, "Weg", "link"))
+        os.symlink(os.path.join(self.tmp, "draussen", "wichtig.txt"), os.path.join(self.wurzel, "Weg", "l.txt"))
+        self.d.ordner_loeschen("Weg")
+        self.assertEqual(self.d.leeren(), {"entfernt": 1})
+        self.assertEqual(os.listdir(os.path.join(self.tmp, "draussen")), ["wichtig.txt"])
+        self.assertEqual(os.listdir(self.korb), [])
+
+    def test_leeren_und_aufraeumen_mit_ordnern(self):
+        self.d.ordner_anlegen("A")
+        self.datei("A", "x.txt")
+        self.datei("Eingang", "y.txt")
+        self.d.ordner_loeschen("A")
+        self.jetzt[0] += 31 * 86400
+        self.d.loeschen("Eingang", "y.txt")
+        v = self.d.version
+        self.assertEqual(self.d.aufraeumen(), 1)                 # nur der alte Ordner
+        self.assertGreater(self.d.version, v)
+        self.assertEqual([e["name"] for e in self.d.papierkorb_liste()], ["y.txt"])
+        self.assertEqual(self.d.leeren(), {"entfernt": 1})
+        self.assertEqual(self.d.leeren(), {"entfernt": 0})
+
+    def test_wiederherstellen_ordner_weg_dann_eingang(self):
+        self.d.ordner_anlegen("A")
+        self.d.ordner_anlegen("A/B")
+        k = self.d.ordner_loeschen("A/B")["papierkorb"]
+        self.d.ordner_loeschen("A")
+        self.assertEqual(self.d.wiederherstellen(k), {"ordner": "Eingang/B", "art": "ordner"})
 
 
 if __name__ == "__main__":
