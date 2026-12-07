@@ -21,6 +21,16 @@
                     Name, Größe, Anfang des Inhalts; Zahl und Namen aller Dateien) oder Abbruch und schickt sie dann
                     als Formular an POST /upload (der Server meldet Name und Inhalt, die dort ankommen);
                     ?mehrfach: Mehrfachauswahl mit accept="image/png,text/plain,.txt"
+/zwa.html           Zwischenablage (Vorschlag 2): Feld #q (textarea) mit ?text= (davor ?gross=N mal "x" und ?zeilen=N
+                    Zeilen mit Umlauten, € und CJK), Knopf „Kopieren“ (Auswahl, execCommand("copy")), Knopf „Lesen“
+                    (execCommand("paste"), readText), Feld #z, Absatz #r (fett, Umlaute, €, CJK), Feld #k
+                    (contenteditable). F2: #q markieren, F4: #z leeren und dorthin, F6: #r markieren, F7: #k leeren
+                    und dorthin, F8: eigener Text per clipboardData.setData("text/plain") im copy-Ereignis, F9:
+                    Fokus und Auswahl weg, F10: meldet die Auswahl. Meldet „bereit“ (mit typeof navigator.clipboard), jedes copy-Ereignis,
+                    was in #z ankommt (nach dem letzten input-Ereignis: Länge, Anfang, Ende, Prüfsumme über UTF-16,
+                    inputType, Zahl der paste-Ereignisse, hat_r=1, wenn der Text von #r darin steht), ebenso den
+                    Text von #k („eingefuegt-reich“, mit fett=1, wenn „fett“ fett ankam) und Leseversuche (?lesen=1
+                    beim Laden, „Lesen“ beim Klick); ?name= unterscheidet die Kacheln
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -275,6 +285,94 @@ def pdf(text, link=None):
         out += b"%010d 00000 n \n" % s
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objekte) + 1, xref)
     return bytes(out)
+ZWA_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/zwa.js" defer></script></head>
+<body style="margin:0;background:#2a6;color:#fff;font:24px sans-serif">
+<span style="position:absolute;right:8px;top:0;font-size:14px">zwa</span>
+<textarea id="q" rows="1" style="display:block;width:90%;margin:12px;font:inherit"></textarea>
+<button id="kopieren" style="display:block;width:40%;height:80px;margin:12px;font:inherit">Kopieren</button>
+<button id="lesen" style="display:block;width:40%;height:80px;margin:12px;font:inherit">Lesen</button>
+<textarea id="z" style="display:block;width:90%;height:160px;margin:12px;font:inherit"></textarea>
+<p id="r" style="margin:12px">Reich: Gr&uuml;&szlig;e <b>fett</b> &ndash; 5 &euro; &ndash; &#x6F22;&#x5B57;</p>
+<div id="k" contenteditable="true" style="margin:12px;min-height:60px;background:#fff;color:#000"></div>
+<p style="margin:12px;font-size:14px">Ende der Seite</p>
+</body></html>"""
+ZWA_JS = """const p = new URLSearchParams(location.search);
+const name = p.get("name") || "?";
+const q = document.getElementById("q"), z = document.getElementById("z");
+// Quelle: <textarea>, denn <input> kürzt in WebKit auf 524288 Zeichen
+q.value = (p.get("gross") ? "x".repeat(Number(p.get("gross"))) : "") +
+  (p.get("zeilen") ? Array.from({length: Number(p.get("zeilen"))},
+    (_, i) => "Zeile " + i + ": Gr\\u00fc\\u00dfe \\u2013 \\u20ac \\u2013 \\u6f22\\u5b57\\n").join("") : "") +
+  (p.get("text") || "");
+function summe(t) { let s = 0; for (let i = 0; i < t.length; i++) s = (s * 31 + t.charCodeAt(i)) >>> 0; return String(s); }
+function melden(art, t, mehr) {
+  fetch("/report?" + new URLSearchParams(Object.assign({seite: "zwa", name: name, art: art, n: String(t.length),
+    anfang: t.slice(0, 120), ende: t.slice(-40), summe: summe(t)}, mehr || {})));
+}
+// Was in #z ankommt, gemeldet nach dem letzten input-Ereignis; dazu dessen inputType und ob ein paste-Ereignis kam
+let typ = "", paste = 0, takt = 0;
+z.addEventListener("paste", () => { paste++; });
+z.addEventListener("input", (e) => {
+  typ = e.inputType;
+  clearTimeout(takt);
+  takt = setTimeout(() => melden("eingefuegt", z.value, {typ: typ, paste: String(paste),
+    hat_r: z.value.replace(/\u00a0/g, " ").includes(r.textContent) ? "1" : "0"}), 80);
+});
+// Dasselbe für #k (contenteditable): Text ohne geschützte Leerzeichen, und ob „fett“ fett ankam
+const r = document.getElementById("r"), k = document.getElementById("k");
+let ktyp = "", kpaste = 0, ktakt = 0;
+function fett() {
+  for (const el of k.querySelectorAll("*"))
+    if (el.textContent === "fett" && Number(getComputedStyle(el).fontWeight) >= 600) return "1";
+  return "0";
+}
+k.addEventListener("paste", () => { kpaste++; });
+k.addEventListener("input", (e) => {
+  ktyp = e.inputType;
+  clearTimeout(ktakt);
+  ktakt = setTimeout(() => melden("eingefuegt-reich", k.textContent.replace(/\u00a0/g, " ").trim(),
+                                  {typ: ktyp, paste: String(kpaste), fett: fett()}), 80);
+});
+// Jedes copy-Ereignis melden (dann hat WebKit die Taste verarbeitet); F8: eigener Text wie bei vielen Kopier-Knöpfen
+const EIGEN = "Eigener Text: Gr\u00fc\u00dfe \u2013 \u20ac \u2013 \u6f22\u5b57 (setData)";
+let eigen = false;
+document.addEventListener("copy", (e) => {
+  if (eigen) { eigen = false; e.clipboardData.setData("text/plain", EIGEN); e.preventDefault(); }
+  melden("copy", "");
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F2") { e.preventDefault(); q.focus(); q.select(); }
+  if (e.key === "F4") { e.preventDefault(); z.value = ""; typ = ""; paste = 0; z.focus(); }
+  if (e.key === "F6") {
+    e.preventDefault(); document.activeElement.blur();
+    const g = document.createRange(); g.selectNodeContents(r);
+    getSelection().removeAllRanges(); getSelection().addRange(g);
+  }
+  if (e.key === "F7") { e.preventDefault(); k.innerHTML = ""; ktyp = ""; kpaste = 0; k.focus(); }
+  if (e.key === "F8") { e.preventDefault(); q.focus(); q.select(); eigen = true; document.execCommand("copy"); }
+  if (e.key === "F9") { e.preventDefault(); document.activeElement.blur(); getSelection().removeAllRanges(); }
+  if (e.key === "F10") { e.preventDefault(); melden("auswahl", getSelection().toString()); }
+});
+// Kopier-Knopf wie auf vielen Seiten: Auswahl und execCommand("copy") beim Klick
+document.getElementById("kopieren").addEventListener("click", () => {
+  q.focus(); q.select();
+  melden("kopiert", document.execCommand("copy") ? "OK" : "FEHLER");
+});
+// Darf die Seite selbst lesen? execCommand("paste") und, falls es sie gibt, navigator.clipboard.readText()
+async function lesen(art) {
+  z.value = ""; z.focus();
+  let r = "paste:" + document.execCommand("paste") + ":" + z.value.length;
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    try { r += " readText:OK:" + (await navigator.clipboard.readText()).length; }
+    catch (e) { r += " readText:" + e.name; }
+  } else r += " readText:fehlt";
+  melden(art, r);
+}
+document.getElementById("lesen").addEventListener("click", () => lesen("lesen-klick"));
+if (p.get("lesen") === "1") lesen("lesen-laden");
+else { q.focus(); q.select(); }
+melden("bereit", "", {api: typeof navigator.clipboard, sicher: String(window.isSecureContext)});
+"""
 UPLOAD_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/upload.js" defer></script></head>
 <body style="margin:0;background:#fff;color:#111;font:24px sans-serif"><div style="padding:24px">
 <h1 style="margin:0 0 16px">Upload</h1>
@@ -381,6 +479,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, SKALA_HTML, "text/html")
         elif u.path == "/skala.js":
             self._send(200, SKALA_JS, "text/javascript")
+        elif u.path == "/zwa.html":
+            self._send(200, ZWA_HTML, "text/html")
+        elif u.path == "/zwa.js":
+            self._send(200, ZWA_JS, "text/javascript")
         elif u.path == "/upload.html":
             self._send(200, UPLOAD_HTML, "text/html")
         elif u.path == "/upload.js":
