@@ -6,7 +6,10 @@ Mit unserem cog ist die Leiste kein Fenster mehr, sondern eine Fläche von wlr-l
 „bottom“): Sway hält sie nicht mehr an, während es auf neue Bilder der Kacheln wartet. Geprüft:
 - Sway kennt kein Fenster der Leiste, cog hat sie als Ebene angelegt, sie ist unten zu sehen.
 - Die Pipe für die Befehle des Daemons hält nur cog, kein Prozess von WebKit.
-- Super+Enter gibt ihr die Tastatur: Tasten kommen nicht mehr in der Kachel an, Tab und Enter öffnen die Suche.
+- Ab +onehumanity9 (Patch 0009) ist die Fläche höher (Raum für die Tipp-Blase, durchsichtig) und nimmt Klicks nur
+  unten auf der Leiste an.
+- Super+Enter gibt ihr die Tastatur: Tasten kommen nicht mehr in der Kachel an, Tab und Enter wählen die erste
+  Aufteilung (Voll; bis 7.12. öffneten sie das Suchfeld der Leiste).
 - Esc, ein Klick auf eine Kachel und ein neues Fenster geben die Tastatur zurück.
 - Gesperrt holt Super+Enter die Leiste nicht über die Sperre: Das Bild bleibt, die Tasten gehen an die Sperr-Seite.
 """
@@ -21,7 +24,8 @@ from lib import (RT, SERVICE, TEST, _pixels, check, ctl, finish, info, leisten, 
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PW = "leiste8test"                  # nur für diesen Test; wird am Ende wieder entfernt
-H = 52
+H = 52                              # die Leiste selbst
+RAUM = 40                           # ab Patch 0009 darüber: Raum für die Tipp-Blase
 
 
 def cog_stufe():
@@ -108,9 +112,13 @@ def main():
     check("Sway kennt kein Fenster der Leiste", shell_windows() == [], shell_windows())
     pid = ls[0]["pid"] if ls else None
     env = umgebung(pid) if pid else {}
-    check("cog bekam Ausgabe und Höhe (ONEHUMANITY_COG_LEISTE, ..._START_HEIGHT)",
-          env.get("ONEHUMANITY_COG_LEISTE") == "HEADLESS-1" and env.get("ONEHUMANITY_COG_START_HEIGHT") == str(H),
+    hoehe = H + RAUM if stufe >= 9 else H
+    check("cog bekam Ausgabe und Höhe (ONEHUMANITY_COG_LEISTE, ..._START_HEIGHT; ab Patch 0009 mit Raum)",
+          env.get("ONEHUMANITY_COG_LEISTE") == "HEADLESS-1" and env.get("ONEHUMANITY_COG_START_HEIGHT") == str(hoehe),
           {k: v for k, v in env.items() if k.startswith("ONEHUMANITY_COG")})
+    if stufe >= 9:
+        check("  und die Fläche für Klicks: unten 52 px, verborgen 2 px (ONEHUMANITY_COG_LEISTE_EINGABE)",
+              env.get("ONEHUMANITY_COG_LEISTE_EINGABE") == "%d,2" % H, env.get("ONEHUMANITY_COG_LEISTE_EINGABE"))
     fd = env.get("ONEHUMANITY_COG_LEISTE_FD", "")
     ziel = None
     try:
@@ -124,17 +132,25 @@ def main():
           (gruppe, fds_mit(ziel, gruppe) if ziel else None))
     with open(os.path.join(RT, "logs", "shell-HEADLESS-1.log"), "rb") as f:
         log = f.read().decode(errors="replace")
-    check("Log der Leiste: als Ebene angelegt, 52 px hoch", "Leiste als Ebene auf HEADLESS-1, 52 px hoch" in log)
-    check("Log der Leiste: Skalierung an WebKit gemeldet (Patch 0008)", "Leiste: Skalierung 1, 1280 x 52" in log,
+    check("Log der Leiste: als Ebene angelegt, %d px hoch" % hoehe,
+          "Leiste als Ebene auf HEADLESS-1, %d px hoch" % hoehe in log,
+          [l for l in log.splitlines() if "Leiste als Ebene" in l][:3])
+    check("Log der Leiste: Skalierung an WebKit gemeldet (Patch 0008)", "Leiste: Skalierung 1, 1280 x %d" % hoehe in log,
           [l for l in log.splitlines() if "Leiste: Skalierung" in l][:3])
+    if stufe >= 9:
+        check("Log der Leiste: Klicks nur unten (Patch 0009)", "Leiste: Eingabe unten %d px, versteckt 2 px" % H in log,
+              [l for l in log.splitlines() if "Leiste: Eingabe" in l][:3])
     warnungen = [l for l in log.splitlines() if "Leiste:" in l and "WARNING" in l]
     check("ohne Warnung von cog (Befehlskanal, Ausgabe)", not warnungen, warnungen[:3])
     _rc, j, _e = sh(["journalctl", "-u", SERVICE, "-b", "-o", "cat", "--no-pager", "-n", "300"])
     check("Daemon: cog erkannt, Leiste als Ebene", re.search(r"cog \S+\+onehumanity\d+: Leiste als Ebene", j), "")
     o = (state().get("outputs") or [{}])[0]
     check("Zustand: outputs[].leiste_ebene", o.get("leiste_ebene") is True, o.get("leiste_ebene"))
-    _teil, farben = unten()
-    check("Leiste ist zu sehen (unten mehrere Farben: Leiste, Knöpfe, Schrift)", farben >= 4, farben)
+    # Nach dem Neustart zeichnet die Leiste erst, wenn ihre Seite den Zustand hat (7.12.: einmal erst nach der Prüfung)
+    t0 = time.monotonic()
+    da = wait_until(lambda: unten()[1] >= 4, 10)
+    check("Leiste ist zu sehen (unten mehrere Farben: Leiste, Knöpfe, Schrift)", da, unten()[1])
+    info("Leiste gezeichnet nach %.1f s (ab dieser Prüfung)" % (time.monotonic() - t0))
     screenshot("leiste-ebene-1")
 
     # --- Tastatur ------------------------------------------------------------------------------------------------
@@ -148,10 +164,11 @@ def main():
     tippen("b")
     check("Super+Enter: Tasten gehen nicht mehr in die Kachel", "b" not in von("eins"), von("eins"))
     tippen("-k", "Tab", "-k", "Return")
-    check("Tab und Enter in der Leiste öffnen die Suche", wait_until(lambda: state().get("suche_offen"), 5))
-    screenshot("leiste-ebene-2-suche")
+    check("Tab und Enter in der Leiste wählen die erste Aufteilung (Voll)",
+          wait_until(lambda: (state().get("outputs") or [{}])[0].get("layout") == "full", 5),
+          (state().get("outputs") or [{}])[0].get("layout"))
+    screenshot("leiste-ebene-2-tastatur")
     tippen("-k", "Escape")
-    check("Esc schließt die Suche", wait_until(lambda: not state().get("suche_offen"), 5))
     tippen("c")
     check("danach geht die Taste wieder in die Kachel", "c" in von("eins"), von("eins"))
 

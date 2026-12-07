@@ -247,8 +247,10 @@ def leisten():
     """Die Leisten je Ausgabe, wie windows(): {id, pid, output, rect, scratch, focused, ebene}. Als Fenster (Sway)
     oder als Ebene von wlr-layer-shell (unser cog ab +onehumanity8, Patch 0006 und 0008): Sway kennt kein Fenster; der
     Daemon hat sie mit ONEHUMANITY_COG_LEISTE gestartet, cog hat sie als Ebene angelegt. Ihr Rechteck ist der untere
-    Rand der Ausgabe (unten verankert, volle Breite, 52 px). Eine Ebene ist nie im Scratchpad: Vorhang, Suche und
-    alle Fenster liegen über ihr."""
+    Rand der Ausgabe (unten verankert, volle Breite, 52 px; ab +onehumanity9 ist die Fläche höher, darüber liegt ein
+    durchsichtiger Raum für die Tipp-Blase, das Rechteck bleibt die Leiste selbst). Eine Ebene ist nie im Scratchpad:
+    Vorhang, Suche und alle Fenster liegen über ihr (ab +onehumanity9 außer, wenn sie ausgeblendet ist oder einen
+    Tipp zeigt)."""
     fenster = {w["pid"]: w for w in windows()}
     rects = None
     res = []

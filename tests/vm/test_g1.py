@@ -8,8 +8,9 @@ Einstellungen (Rolle einstellungen): Hintergrund zwischen den Kacheln, Abstand, 
 Zeitzone über den root-Dienst; danach wieder wie vorher.
 Leiste: Einstellung und Zeitzone im Zustand; leiste.setzen nur mit der Einstellungs-Rolle (nicht der Suche);
 Form "breit" färbt die volle Breite in der gewählten Farbe; Ein/Aus öffnet sein Menü als eigene Pille neben dem
-Dock (das Dock rückt höchstens etwas zur Seite) bzw. in Form "breit" in der freien Fläche – es verdeckt nichts – und
-schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die Einstellungen.
+Dock (das Dock rückt höchstens etwas zur Seite) bzw. in Form "breit" in der freien Fläche (die Mitte rückt dafür
+höchstens zur Seite) – es verdeckt nichts – und schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die
+Einstellungen.
 "Neu starten" und "Ausschalten" werden nie gedrückt.
 """
 import json
@@ -29,7 +30,8 @@ DOCK_Y = H - 52 + 4 + 19        # Mitte der Form "schwebend" (4 px Luft oben, 38
 WEISS = (255, 255, 255)
 GRAU_BG = "#e8e8ed"              # Hintergrund, falls eingestellt Weiß ist (die Leiste wird weiß gefunden)
 # Standard der Leiste ist Schwarz auf schwarzem Grund. Für die Pixelprüfungen färbt der Test sie weiß.
-ELEMENTE = 14                       # seit Updater U6b mit der Inbox, seit 6.12. mit „+“ (neues Fenster)
+# seit Updater U6b mit der Inbox, seit 6.12. mit „+“ (neues Fenster), seit 7.12. Adresse statt Suchfeld und Anheften
+ELEMENTE = 15
 
 
 def zeiger(art, x, y):
@@ -216,8 +218,8 @@ def pruefen():
     check("Leiste gefunden (weiße Fläche)", rechts is not None and links is not None, (links, rechts))
     if rechts is not None and links is not None:
         knopf = rechts - 6 - 16                   # Ein/Aus: letzter Knopf, 32 px breit, 6 px Rand
-        # Zeiger auf eine leere Stelle der Leiste: kein Element hat Hover, und im Suchfeld steht kein Tipp (ruht der
-        # Zeiger auf Ein/Aus, stünde dort nach 0,6 s „Sperren, Neustart, Aus“; der Klick nimmt ihn weg, 7.12.)
+        # Zeiger auf eine leere Stelle neben der Leiste: kein Element hat Hover, und es steht keine Tipp-Blase über der
+        # Leiste (ruht der Zeiger auf Ein/Aus, käme sie nach 0,6 s; der Klick nimmt sie weg, 7.12.)
         zeiger("bewegen", max(4, links - 60), DOCK_Y)
         minute_abwarten()
         time.sleep(0.3)
@@ -259,32 +261,51 @@ def pruefen():
           bild()(3, MITTE_Y))
     time.sleep(0.5)
     screenshot("g1-leiste-breit")
-    # Ein/Aus in Form "breit": Menü in der freien Fläche neben der rechten Gruppe; jede Spalte, in der es
-    # erscheint, war vorher leere Leiste (verdeckt nichts), sonst ändert sich nichts außer dem Knopf selbst
+    # Ein/Aus in Form "breit": Menü in der freien Fläche neben der rechten Gruppe; reicht sie nicht, rückt die Mitte
+    # (Adresse, Favoriten) zur Seite (7.12.: bei 1280 px mit Adresse und Anheften nötig). Jede Spalte, in der das Menü
+    # erscheint, war vorher leere Leiste (verdeckt nichts); sonst ändert sich nichts außer dem Knopf selbst
     knopf_b = W - 10 - 16                         # letzter Knopf rechts (Leiste 10 px Rand), 32 px breit
-    zeiger("bewegen", 6, MITTE_Y)                 # leerer Rand der Leiste: kein Hover, kein Tipp im Suchfeld
+    zeiger("bewegen", 6, MITTE_Y)                 # leerer Rand der Leiste: kein Hover, keine Tipp-Blase
     minute_abwarten()
     time.sleep(0.3)
 
     def band(q):
         return [tuple(q(x, y) for y in range(MITTE_Y - 12, MITTE_Y + 13)) for x in range(W)]
+
+    def gleich(a, b):
+        """Zwei Spalten gleich. Toleranz 8 wie oben; Kanten runder Knöpfe glättet WebKit nach einem Umbau mitunter
+        anders (bis 32 Stufen an wenigen Pixeln, 7.12. an den runden Desktop-Knöpfen gesehen). Das Menü weicht in
+        jeder Zeile um 13 und mehr ab."""
+        d = [max(abs(u - v) for u, v in zip(p1, p2)) for p1, p2 in zip(a, b)]
+        return all(x <= 8 for x in d) or (max(d) <= 40 and len([x for x in d if x > 8]) <= 4)
     vorher = band(bild())
     leer = tuple([dunkel] * 25)
+    mitte = [x for x in range(W // 2 - 250, W // 2 + 250) if vorher[x] != leer]     # Adresse und Favoriten
     zeiger("klick", knopf_b, MITTE_Y)
     time.sleep(0.7)
     q2 = bild()
     nachher = band(q2)
-    # Toleranz 8 wie oben (Kantenglättung); das Menü weicht um 13 und mehr ab
-    neu = [x for x in range(knopf_b - 20) if not all(nah(a, b, 8) for a, b in zip(vorher[x], nachher[x]))]
+    ruck = next((s for s in sorted(range(-200, 201), key=abs)
+                 if all(0 <= x + s < W and gleich(vorher[x], nachher[x + s]) for x in mitte)), None)
+    check("Ein/Aus (breit): die Mitte bleibt ganz (höchstens zur Seite gerückt)", mitte and ruck is not None,
+          (len(mitte), ruck))
+    erwartet = list(vorher)                       # vorher, mit der Mitte an ihrem neuen Platz
+    for x in mitte:
+        erwartet[x] = leer
+    for x in mitte:
+        erwartet[x + (ruck or 0)] = vorher[x]
+    neu = [x for x in range(knopf_b - 20) if not gleich(erwartet[x], nachher[x])]
     check("Ein/Aus (breit): Menü erscheint", len(neu) > 150 and rote_pixel(q2, min(neu or [0]), knopf_b - 20,
                                                                            MITTE_Y, hell=False) > 15,
-          (len(neu), neu[:1], neu[-1:]))
-    check("Ein/Aus (breit): verdeckt nichts (darunter nur leere Leiste)", all(vorher[x] == leer for x in neu),
-          [x for x in neu if vorher[x] != leer][:10])
-    check("  sonst ändert sich nichts in der Leiste (nur der Knopf)", min(neu or [0]) > W // 2, neu[:5])
+          (len(neu), neu[:1], neu[-1:], ruck))
+    check("Ein/Aus (breit): verdeckt nichts (darunter nur leere Leiste)", all(erwartet[x] == leer for x in neu),
+          [x for x in neu if erwartet[x] != leer][:10])
+    check("  sonst ändert sich nichts in der Leiste (nur der Knopf); das Menü liegt rechts der Mitte",
+          mitte and min(neu or [0]) > max(mitte) + (ruck or 0), (neu[:5], max(mitte or [0]) + (ruck or 0)))
     screenshot("g1-ein-aus-breit")
     rc, r = ctl("befehl", "leiste.setzen",
-                "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,inbox:aus,einstellungen:aus,energie:aus")
+                "elemente=netz:aus,bluetooth:aus,ton:aus,akku:aus,uhr:aus,inbox:aus,anheften:aus,einstellungen:aus,"
+                "energie:aus")
     check("Elemente ausblenden: rechts bleibt die Leiste leer", rc == 0 and wait_until(
         lambda: (lambda q: all(q(x, MITTE_Y) == dunkel for x in range(W - 240, W - 3)))(bild()), 5), r)
     rc, r = ctl("befehl", "leiste.setzen", "elemente=uhr:oben")

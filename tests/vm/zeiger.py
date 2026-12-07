@@ -14,7 +14,8 @@
   zeiger.py pfad BREITE HOEHE X1 Y1 HALTEN1_MS [X2 Y2 HALTEN2_MS ...]
                                   ein Gerät für den ganzen Weg: zu jedem Punkt in 10 Schritten (150 ms), dort
                                   halten; gibt je Punkt "an X Y ZEIT" aus (time.monotonic). So verlässt der Zeiger
-                                  eine Fläche wie eine echte Maus, nicht weil das Gerät endet
+                                  eine Fläche wie eine echte Maus, nicht weil das Gerät endet. HALTEN negativ: dort
+                                  erst klicken (linke Taste), dann so lange halten
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -108,6 +109,13 @@ def main(argv):
                 move(x0 + (x - x0) * i // 10, y0 + (y - y0) * i // 10, w, h)
                 c.roundtrip()
             print("an %d %d %.3f" % (x, y, time.monotonic()), flush=True)
+            if halten < 0:
+                button(True)
+                c.roundtrip()
+                time.sleep(0.06)
+                button(False)
+                c.roundtrip()
+                halten = -halten
             time.sleep(halten / 1000.0)
             x0, y0 = x, y
     else:
