@@ -103,7 +103,7 @@ Geprüft in der VM mit cog 0.18.5 / WPE WebKit 2.48.3 (`tests/vm/test_f3.py`, ec
 
 Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an den Daemon weiter. Ohne die neuen Optionen verhält sich cog wie vorher (das Feld bekommt `click` und sofort `cancel`, siehe oben); neu ist nur, dass geerbte Deskriptoren nie an die WebKit-Prozesse gehen.
 
-**Paket:** `cog 0.18.5-1+onehumanity3`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`, `0002-bildpuffer-memfd.patch` und `0003-startgroesse.patch` (siehe unten, „Bildpuffer per memfd“ und „Startgröße“). Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1). Im System ist das Paket noch nicht (K5).
+**Paket:** `cog 0.18.5-1+onehumanity4`, gebaut aus Debians Quellpaket `cog 0.18.5-1` (forky) plus `cog/patches/0001-dateiauswahl.patch`, `0002-bildpuffer-memfd.patch`, `0003-startgroesse.patch` und `0004-zeiger.patch` (siehe unten, „Bildpuffer per memfd“, „Startgröße“ und „Zeiger“). Bau in einer Wegwerf-VM (`cog/bauen.sh`, `build/vm-bau`, nicht im Produkt): Quelle aus forky (nur `deb-src`), von apt gegen den signierten Index und mit `dscverify` gegen den Debian-Schlüsselring geprüft; Bauabhängigkeiten nur aus trixie (u. a. `libwpewebkit-2.0-dev` 2.48.3-1). Im System ist das Paket noch nicht (K5).
 
 **Optionen (vom Daemon gesetzt, K4):**
 - `--file-chooser-fd=FD`: ein geerbter Socket (Socket-Paar des Daemons). Kein WebKit-Prozess darf ihn erben. WPE startet den Netzwerk-Prozess aber schon, bevor cog seine Optionen liest (in der VM gesehen: Er erbte den Kanal). Deshalb setzt cog gleich beim Start close-on-exec für alle geerbten Deskriptoren ab 3 (`g_fdwalk_set_cloexec`).
@@ -146,3 +146,21 @@ Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an
 **Patch:** Mit `ONEHUMANITY_COG_START_WIDTH` und `ONEHUMANITY_COG_START_HEIGHT` (logische Pixel, 1 bis 16384) legt cog Fenster und WebKit-Ansicht gleich in dieser Größe an; ein `configure` mit 0 behält sie. Ungültige oder fehlende Werte ändern nichts; `COG_PLATFORM_WL_VIEW_*` gelten weiter wie bisher. Der Daemon setzt die Variablen für jede Kachel auf die Größe ihres Feldes (Branch `fehler-anzeige`, `core._startgroesse`). Debians cog kennt sie nicht und ignoriert sie.
 
 **Geprüft am 7.12.** in der eigenen Test-VM (1280 × 800, Seite mit 3 s Ladezeit): Mit Debians `0.18.5-1+b1` hat das Fenster beim ersten Zeigen 1024 × 768 im Feld 1256 × 724, beim Laden ist nur die Mitte weiß, links und rechts schwarz. Mit `0.18.5-1+onehumanity3` hat es gleich 1256 × 724 (in Hälften 622 × 724), das ganze Feld ist beim Laden weiß, nach dem Laden ganz gezeichnet (kein Streifen). VM-Tests mit diesem cog grün: neue_fenster, fenster, m4, ansicht, klick. Im System ist das Paket noch nicht (K5).
+
+## Zeiger: Verlassen und gedrückte Taste (Patch 0004, 7.12.2026)
+
+**Befund 1:** cog gibt das Verlassen der Fläche nicht an WebKit weiter (`pointer_on_leave` setzt nur die Fläche zurück). `:hover`, `mouseover` und Tooltips bleiben auf dem Element unter der letzten Position, bis der Zeiger zurückkommt; die Leiste beendet Hover deshalb selbst nach einem Klick oder 4 s Ruhe (Branch `fehler-anzeige`, `shell.js`).
+
+**Befund 2:** `button_modifier` vergleicht die schon umgerechnete Tastennummer (`pointer_on_button` macht aus `BTN_LEFT` eine 1) mit `BTN_LEFT`. Das passt nie: `MouseEvent.buttons` und `PointerEvent.buttons` sind in jeder Seite immer 0, auch beim Drücken und Ziehen. Seiten, die beim Ziehen `buttons` prüfen (Malen, Regler, Karten, Ziehen in Listen), brechen ab oder reagieren gar nicht. Die Dateien-Kachel prüft `buttons` deshalb nicht.
+
+**Patch:** Beim Verlassen schickt cog wie WebKitGTK bei Crossing-Events eine Bewegung knapp außerhalb der Ansicht, am Rand, der der letzten Position am nächsten liegt (nur für die Ansicht, nicht für Popups). `button_modifier` vergleicht mit den umgerechneten Nummern (1 links, 2 rechts, 3 Mitte).
+
+**Geprüft (7.12., Test-VM, headless 1280×800, virtueller Zeiger):** Paket `0.18.5-1+onehumanity4` baut ohne Warnungen. Eine Probe-Seite meldet, was WebKit bekommt; der Zeiger fährt mit *einem* Gerät von der Kachel auf die Leiste (endet ein Gerät, meldet Sway ebenfalls „leave“, das verfälscht sonst das Ergebnis):
+
+| | Debians cog `0.18.5-1+b1` | unser cog `+onehumanity4` |
+|---|---|---|
+| `buttons` bei `pointerdown` | 0 | 1 |
+| `buttons` bei `pointermove`/`mousemove` während des Ziehens | 0 | 1 |
+| Zeiger wechselt von der Kachel auf die Leiste | kein Ereignis, `:hover` bleibt | sofort `mouseout`, `pointerleave`, `mouseleave` am Dokument; `:hover` nach 60 ms weg |
+
+Mit unserem cog bestanden außerdem die VM-Tests `tipps`, `dateien_ziehen`, `ziehen`, `klick`, `g1`, `neue_fenster` und `fenster` (132 Prüfungen). Die Leiste nutzt das Verlassen, wenn es kommt (`mouseleave` am Dokument beendet Hover und Tipp sofort, Branch `fehler-anzeige`); mit Debians cog kommt das Ereignis nie, dort bleibt die Ruhezeit von 4 s. `test_tipps` prüft beides je nach installiertem cog.
