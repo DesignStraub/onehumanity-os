@@ -291,3 +291,23 @@ In `cog/patches/0011-markieren.patch`, Paket ab `+onehumanity11`.
 **Ohne Patch, dazu gefunden:** cog fängt Alt+Pfeil links und rechts selbst ab und geht im Verlauf der Seite zurück oder vor (`capture_app_key_bindings`); die Seite sieht diese Tasten nie. Für Web-Seiten ist das richtig. Der Datei-Manager führt Zurück und Vor deshalb im Verlauf der Seite (`history.pushState`, `popstate`), dann wirken die Tasten dort genauso.
 
 **Geprüft am 8.12. (Test-VM, `+onehumanity12`):** `tests/vm/test_dateien_neu.py` (Umschalt+Klick wählt drei Zeilen, Strg+Klick zwei, Alt+Pfeil links geht zurück; 21 von 21). Mit dem neuen Paket weiter grün: `test_fokus` (21), `test_markieren` (14), `test_klick` (7), `test_ziehen` (22), `test_dateien_ziehen` (10), `test_f6` (30). Ungeprüft: Strg+Rad (das Radereignis trägt die Tasten, keine Seite prüft es) und eine echte Tastatur und Maus am Gerät.
+
+## Neu laden mit F5 und Strg+R (8.12.2026, ohne Patch)
+
+**Befund (8.12. nachts, beim Testen des Stores):** cog lädt die Seite mit F5 und mit Strg+R neu (eigene Tastenkürzel von cog wie Alt+Pfeil; die Seite sieht die Tasten nicht). Geladen wird die aktuelle Adresse. Jede Seite des Daemons hat ihr Token aber schon beim Start per `history.replaceState` aus der Adresse genommen. Nach dem Neuladen fehlte es, und der Daemon lehnte jede Abfrage ab (401). In der Test-VM nachgestellt:
+- System-Kacheln blieben leer.
+- Der Sperrbildschirm verlor sein Passwortfeld und ließ sich mit der Tastatur nicht mehr entsperren.
+- Die Leiste zeigte nur „Kein Token – Leiste nur vom Daemon aus startbar“.
+- Die Suche blieb schwarz.
+
+Es reichte ein Druck auf F5, während die Seite die Tastatur hatte.
+
+**Behoben ohne Patch:** `shell/neuladen.js` steht als erstes Skript in jeder Seite des Daemons (`tests/unit/test_neuladen.py` prüft das für alle Seiten). Es merkt sich das Fragment im `sessionStorage` und setzt es nach dem Neuladen wieder in die Adresse, bevor die anderen Skripte es lesen (Sicherheit: `docs/security.md`, Zeile „Shell“). Web-Kacheln und Apps betrifft das nicht: Ihre Adresse trägt kein Token.
+
+**Geprüft am 8.12. (Test-VM, `+onehumanity12`):** `tests/vm/test_neuladen.py`, 17 von 17. Jede Prüfung besteht nur, wenn die Taste die Seite wirklich neu geladen hat und die Seite danach ihr Token hat:
+- Leiste: Der Fokus steht wieder vorn.
+- Suche: Das Feld ist leer.
+- Notizen (F5 und Strg+R): Die Seite holt die Liste neu und öffnet wieder die letzte Notiz.
+- Sperrbildschirm: Das Feld ist leer, und das Passwort entsperrt.
+
+Gegenprobe mit wirkungsloser `neuladen.js`: 10 von 17 scheitern, darunter alle vier.

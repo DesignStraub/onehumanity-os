@@ -1473,6 +1473,32 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 - Tests: `make test` 1807 grün auf Python 3.9 und 3.12 (neu: Suche in ganz GitHub, Art und Webseite der Treffer, abgelehnte Homepages, Webseite nur wie gezeigt und nur die letzte, höchstens 200 gemerkt, Rolle der Store-Kachel). Der Testserver der VM-Tests sucht jetzt nach Wörtern und kennt Webseiten und Projekte. In der Test-VM mit `+onehumanity12` grün: `test_a3` (33: Suche, Apps zuerst, ohne Suchwörter nur Apps, Webseite aus Homepage und Pages, IP-Adresse als Projekt, `store.web_oeffnen` nur für Gezeigtes), `test_a5` (26, neu: „notiz“ suchen, mit Tab zu „Öffnen“, Enter öffnet die Webseite als Web-Kachel, der Store bleibt), `test_a6` (21). Bilder: `artifacts/store-github-*.png`.
 - Am Mac in einer Vorschau angesehen (echte Store-Klasse gegen den Testserver), breit und mit Repo-Adresse. Nicht gegen das echte GitHub geprüft, um dein Kontingent zu schonen. Nicht in deiner Anzeige-VM.
 
+**Neu laden mit F5 oder Strg+R (8.12. nachts, beim Testen des Stores gefunden, Branch `neu-laden` auf `store-github`)**
+- Befund: cog lädt eine Seite mit F5 oder Strg+R neu, und zwar ohne das Fragment der Adresse. Darin stand das Token, und jede Seite des Daemons nimmt es beim Start aus der Adresse. Danach lehnte der Daemon jede Abfrage der Seite ab (401). In der Test-VM nachgestellt:
+  - Die Einstellungen blieben leer („Verbindung: Token fehlt oder ist falsch“).
+  - Der Sperrbildschirm verlor sein Passwortfeld. Mit der Tastatur ließ er sich nicht mehr entsperren, nur über die CLI, am Gerät also gar nicht mehr.
+  - Die Leiste zeigte nur noch „Kein Token – Leiste nur vom Daemon aus startbar“.
+  - Die Suche blieb schwarz.
+
+  Es reichte ein versehentlicher Druck auf F5, während die Seite die Tastatur hatte.
+- Behoben: `shell/neuladen.js` steht als erstes Skript in jeder Seite des Daemons (13 Seiten). Es merkt sich das Fragment im `sessionStorage` der Seite und setzt es nach dem Neuladen wieder in die Adresse, bevor die anderen Skripte es lesen. Neu laden geht damit auf jeder Seite wie in einem Browser.
+- Selbst entschieden, mit Gründen:
+  - F5 und Strg+R in cog abzuschalten hätte das Neuladen auch in Web-Kacheln genommen und einen weiteren Patch gebraucht.
+  - Das Token in der Adresse zu lassen hieße, es überall zu zeigen, wo die Adresse erscheint.
+  - `sessionStorage` gehört nur zu dieser Seite in diesem Prozess und ist mit dem Prozess weg. Lesen können es nur Skripte des Daemon-Origins, also eigener Code (`docs/security.md`, `docs/webview.md`).
+- Tests:
+  - `make test` 1810 grün auf Python 3.9 und 3.12. Neu: Jede Seite lädt `neuladen.js` als erstes, vor `bereit.js`; das Skript tut nichts anderes.
+  - In der Test-VM neu `test_neuladen`, 17 von 17. Jede Prüfung besteht nur, wenn die Seite wirklich neu geladen hat und danach ihr Token hat:
+    - Leiste: Der Fokus steht wieder vorn.
+    - Suche: Das Feld ist leer.
+    - Notizen mit F5 und mit Strg+R: Die letzte Notiz ist wieder offen.
+    - Sperrbildschirm: Das Feld ist leer, das Passwort entsperrt.
+    - Kein 401 im Journal; das gemerkte Fragment steht in keiner Datei.
+  - Gegenprobe ohne Wirkung von `neuladen.js`: 10 von 17 scheitern, darunter alle vier.
+  - Dazu grün: bereit (42), sperre (62), suche (33), leiste_geraete (9), g2 (39). In `bereit` lag ein Bildvergleich der Einstellungen einmal knapp unter der Schwelle (86 statt 90 %); in den Läufen davor und danach lag er bei 95 bis 100 %.
+  - Bilder: `artifacts/neuladen-*.png`, die Gegenprobe in `artifacts/neuladen-gegenprobe-*.png`.
+- Nicht in deiner Anzeige-VM.
+
 ### Befunde, noch offen
 - **Leiste reagiert in der echten Sitzung nicht auf Klicks (gemeldet 7.12. abends in der Anzeige-VM).** Ursache in unserem cog-Patch 0006: `oh_leiste_anlegen()` wartet zweimal auf den Compositor (`wl_display_roundtrip`), bevor cog sich für die Meldungen des Seats anmeldet (`init_input`). Sway meldet „Zeiger und Tastatur da“ genau dazwischen; cog verwirft die Meldung (`WAYLAND_DEBUG`: „discarded wl_seat.capabilities(3)“) und holt nie Zeiger oder Tastatur. In den VM-Tests (headless, beim Start ohne Eingabegeräte) kommt die Meldung noch einmal, sobald der Test sein virtuelles Gerät anlegt; deshalb waren sie grün. Betrifft jedes echte Gerät (Maus und Tastatur sind beim Start da) und beide Pakete (`+onehumanity8` und `+9`). Nachgestellt in der Test-VM: Klick über das USB-Tablet (QMP) auf die Leiste ohne Wirkung, auf ein Plus-Feld der Ebene geht er. Behelf bis zum neuen Paket: das USB-Tablet in der VM kurz ab- und wieder anmelden (`authorized` 0/1), dann bekommt die Leiste Zeiger und Tastatur (Test-VM: Klicks wirken; in deiner Anzeige-VM um 20:40 angewendet; gilt bis zum nächsten Neustart der Sitzung). Lösung: den Seat vor den Roundtrips anmelden (neuer Patch, Paket `+onehumanity10`) und ein VM-Test in der tty1-Sitzung mit Gerät beim Start. **Mit Patch 0010 behoben** (Branch `leiste-eingabe`, siehe oben).
 - **Uhrzeit in der Einrichtung einmal falsch (gesehen 7.12. abends, frische VM im Profil user).** Auf dem Bild von `make vm-test-user` (zweiter Start, `artifacts/e2-user-profil.png`) stand neben „Zeitzone Berlin“ 05:47, richtig war 19:27. Beim ersten Start ging die Uhr der VM richtig (cloud-init: 18:27 UTC); bei einem dritten Start mit derselben Platte zeigte die Einrichtung 19:29, auch richtig (`artifacts/e2-user-profil-3-start.png`). Die Seite rechnet nur `new Date()` in die Zone um; die Zeit selbst setzt beim Start die RTC der UEFI-Firmware (`rtc-efi`), danach NTP. Ursache unbekannt, einmal gesehen, nicht nachgestellt. Mit H2 hat es nichts zu tun (H2 ändert an der Uhrzeit nichts). Nächster Schritt: im Profil user die Systemzeit beim Start auf der seriellen Konsole ausgeben und mehrere Starts vergleichen.
