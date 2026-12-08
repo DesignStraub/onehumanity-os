@@ -338,6 +338,12 @@
   let zustand = null;
   let aktiv = null;
   let wlanWahl = null;      // gewähltes Netz {ssid, sicherheit}
+  // „bereit“ (Vorschlag 10) erst, wenn die Werte gezeichnet sind UND ein Bereich zu sehen ist: Beide kommen mit eigenen
+  // Abfragen (laden, bereichSchleife), in keiner festen Reihenfolge. Ohne Bereich zeigte das erste Bild nur die Liste.
+  let werteGezeichnet = false;
+  function bereitWennFertig() {
+    if (werteGezeichnet && aktiv) window.Bereit.melden();
+  }
   const ziehend = { ton: false, hell: false };
 
   function el(tag, props, kinder) {
@@ -393,6 +399,7 @@
       const h = $("b-" + n).querySelector("h1");
       if (h) { h.tabIndex = -1; h.focus(); }
     }
+    bereitWennFertig();
   }
   document.querySelectorAll("#bereiche button").forEach((b) => {
     b.addEventListener("click", () => zeigeBereich(b.dataset.bereich));
@@ -1295,7 +1302,8 @@
     } catch (e) {
       melden(T("verbindung", { fehler: e.message }));
     }
-    window.Bereit.melden();               // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
+    werteGezeichnet = true;               // erstes Bild mit Inhalt (auch mit Fehlermeldung), sobald ein Bereich da ist
+    bereitWennFertig();
   }
 
   laden();

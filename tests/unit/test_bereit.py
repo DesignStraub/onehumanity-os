@@ -223,7 +223,15 @@ class Seiten(unittest.TestCase):
         self.assertEqual(STATIC["/bereit.js"], ("bereit.js", "text/javascript; charset=utf-8"))
         js = self.lesen("bereit.js")
         self.assertIn('fetch("/api/bereit", { method: "POST", headers: { "X-OneHumanity-Token": token }', js)
-        self.assertIn("requestAnimationFrame(() => requestAnimationFrame(senden))", js)
+        # erst mit Stylesheets (höchstens 1 s warten), laufende Übergänge beendet, dann ein Bild und senden
+        # (Befund 8.12.: das erste Bild der Einstellungen zeigte noch Übergänge vom Grundstil des Browsers)
+        self.assertIn("Array.prototype.every.call(document.querySelectorAll('link[rel=\"stylesheet\"]'), (l) => l.sheet)",
+                      js)
+        self.assertIn("nachStil(performance.now() + 1000);", js)
+        self.assertIn("if (!stileDa() && performance.now() < bis) {", js)
+        self.assertIn("uebergaengeBeenden();\n      requestAnimationFrame(senden);", js)
+        self.assertIn("if (a instanceof window.CSSTransition) {", js)          # nur Übergänge, keine Animationen
+        self.assertNotIn("CSSAnimation", js)
 
     def test_jede_system_seite(self):
         for art in self.SEITEN:
@@ -234,6 +242,17 @@ class Seiten(unittest.TestCase):
             self.assertEqual(skripte[-1], art, art)
             js = self.lesen(art + ".js")
             self.assertRegex(js, r"window\.Bereit\.(melden|sofort)\(\)", art)
+
+    def test_einstellungen_erst_mit_bereich(self):
+        """Einstellungen (8.12.): Werte und gezeigter Bereich kommen mit eigenen Abfragen. Gemeldet wird erst, wenn
+        beides gezeichnet ist, sonst zeigte das erste Bild womöglich nur die Liste der Bereiche."""
+        js = self.lesen("einstellungen.js")
+        self.assertIn("if (werteGezeichnet && aktiv) window.Bereit.melden();", js)
+        self.assertEqual(js.count("window.Bereit.melden()"), 1)
+        zeige = re.search(r"\n  function zeigeBereich\(n, fokus\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertTrue(zeige.rstrip().endswith("bereitWennFertig();"), zeige[-200:])
+        laden = re.search(r"\n  async function laden\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertRegex(laden, r"werteGezeichnet = true;[^\n]*\n    bereitWennFertig\(\);\s*\Z")
 
     def test_andere_seiten_nicht(self):
         for name in ("index", "suche", "sperre", "einrichtung", "hinweis"):
