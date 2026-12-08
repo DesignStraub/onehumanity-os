@@ -242,5 +242,199 @@ class Kachel(Basis):
         self.assertEqual(self.wp.in_benutzung(), 0)
 
 
+class AlleVerwerfen(Basis):
+    """H6 „Alle Anmeldungen entfernen“: freie Ordner gleich weg, belegte, sobald ihre Kachel sie freigibt."""
+
+    def anlegen(self, url, besitzer=None):
+        besitzer = besitzer if besitzer is not None else object()
+        p = self.wp.belegen(besitzer, url)
+        with open(os.path.join(p, "cookies.sqlite"), "w") as f:
+            f.write("sitzung=geheim")
+        os.makedirs(os.path.join(p, "daten", "storage"))
+        return besitzer, p
+
+    def web(self):
+        return sorted(os.listdir(os.path.join(self.speicher, "web")))
+
+    def test_freie_ordner_gleich(self):
+        b1, p1 = self.anlegen("https://example.org/")
+        b2, _ = self.anlegen("https://example.com/")
+        self.wp.freigeben(b1)
+        self.wp.freigeben(b2)
+        self.assertEqual(self.wp.anzahl(), 2)
+        self.assertEqual(self.wp.alle_verwerfen(), 2)
+        self.assertEqual(self.wp.anzahl(), 0)                           # umbenannt: zählt nicht mehr
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(self.web(), [])
+        self.assertEqual(self.wp.belegen(object(), "https://example.org/"), p1)     # danach: leer, nicht angemeldet
+        self.assertEqual(os.listdir(p1), ["daten"])
+        self.assertEqual(os.listdir(os.path.join(p1, "daten")), [])
+
+    def test_belegte_erst_wenn_die_kachel_ihn_freigibt(self):
+        b, p = self.anlegen("https://example.org/")
+        self.assertEqual(self.wp.alle_verwerfen(), 1)
+        self.assertTrue(os.path.exists(os.path.join(p, "cookies.sqlite")))    # die Kachel läuft noch damit
+        self.assertEqual(self.wp.anzahl(), 1)
+        self.wp.freigeben(b)
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(self.web(), [])
+        self.assertEqual(self.wp.belegen(object(), "https://example.org/"), p)
+        self.assertEqual(os.listdir(p), ["daten"])
+
+    def test_neu_gestartete_kachel_wartet_und_bekommt_einen_leeren(self):
+        # Wie core.web_neu_starten: Die alte Kachel endet gerade, die neue wartet auf ihren Ordner. Beim Freigeben
+        # wird er unter dem Lock umbenannt, bevor die neue ihn anlegt: Sie sieht nie die alten Cookies.
+        alt, p = self.anlegen("https://example.org/", Besitzer())
+        self.wp.alle_verwerfen()
+        t = threading.Timer(0.1, self.wp.freigeben, (alt,))
+        t.start()
+        self.addCleanup(t.join)
+        self.assertEqual(self.wp.belegen(object(), "https://example.org/konto"), p)
+        self.assertFalse(os.path.exists(os.path.join(p, "cookies.sqlite")))
+        self.assertFalse(self.wp.warten_frei(0))                        # die neue hält ihn
+        self.wp._loescher.join(2)
+        self.assertEqual(self.web(), [os.path.basename(p)])             # der alte ist gelöscht
+
+    def test_nur_einmal_verworfen(self):
+        # Die neue Kachel bekommt den leeren Ordner; gibt sie ihn frei, bleibt er (er ist nicht mehr markiert).
+        b, p = self.anlegen("https://example.org/")
+        self.wp.alle_verwerfen()
+        self.wp.freigeben(b)
+        neu = object()
+        self.assertEqual(self.wp.belegen(neu, "https://example.org/"), p)
+        open(os.path.join(p, "cookies.sqlite"), "w").close()            # neu angemeldet
+        self.wp.freigeben(neu)
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertTrue(os.path.exists(os.path.join(p, "cookies.sqlite")))
+
+    def test_ordner_schon_weg(self):
+        b, p = self.anlegen("https://example.org/")
+        self.wp.alle_verwerfen()
+        shutil.rmtree(p)
+        self.wp.freigeben(b)                                            # Umbenennen scheitert: nur ein Eintrag im Log
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(self.wp.in_benutzung(), 0)
+
+    def test_speicher_zu(self):
+        b, p = self.anlegen("https://example.org/")
+        self.wp.freigeben(b)
+        self.offen = False
+        self.assertIsNone(self.wp.anzahl())
+        self.assertEqual(self.wp.alle_verwerfen(), 0)
+        self.assertTrue(os.path.exists(os.path.join(p, "cookies.sqlite")))
+
+    def test_stand_unbekannt(self):
+        def kaputt():
+            raise RuntimeError("Dienst weg")
+        wp = WP.WebProfil(self.speicher, offen=kaputt)
+        self.assertIsNone(wp.anzahl())
+        self.assertEqual(wp.alle_verwerfen(), 0)
+
+    def test_ohne_websites(self):
+        self.assertEqual(self.wp.anzahl(), 0)                           # web/ gibt es noch nicht
+        self.assertEqual(self.wp.alle_verwerfen(), 0)
+        self.assertTrue(self.wp.warten_frei(2))
+
+    def test_anzahl_zaehlt_nur_ordner_von_websites(self):
+        web = os.path.join(self.speicher, "web")
+        os.makedirs(os.path.join(web, "a" * 32))
+        os.makedirs(os.path.join(web, ".weg-" + "b" * 32 + "-1"))
+        open(os.path.join(web, "datei"), "w").close()
+        os.symlink(self.tmp, os.path.join(web, "link"))
+        self.assertEqual(self.wp.anzahl(), 1)
+        self.assertEqual(self.wp.alle_verwerfen(), 1)
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(sorted(os.listdir(web)), ["datei", "link"])    # nur Ordner von Websites, und Reste
+        self.assertTrue(os.path.isdir(self.tmp))
+
+
+class ResteLoeschen(Basis):
+    def test_nur_umbenannte_und_folgt_keinem_link(self):
+        web = os.path.join(self.speicher, "web")
+        rest = os.path.join(web, ".weg-" + "a" * 32 + "-1")
+        os.makedirs(os.path.join(rest, "daten"))
+        open(os.path.join(rest, "cookies.sqlite"), "w").close()
+        draussen = os.path.join(self.tmp, "draussen")
+        os.makedirs(draussen)
+        open(os.path.join(draussen, "bleibt"), "w").close()
+        os.symlink(draussen, os.path.join(rest, "link"))               # Link darin: nur der Link geht
+        os.symlink(draussen, os.path.join(web, ".weg-link"))            # umbenannt als Link: nur der Link geht
+        open(os.path.join(web, ".weg-datei"), "w").close()
+        os.makedirs(os.path.join(web, "b" * 32))                        # Ordner einer Website: bleibt
+        self.assertEqual(self.wp.reste_loeschen(), 1)
+        self.assertEqual(os.listdir(web), ["b" * 32])
+        self.assertEqual(os.listdir(draussen), ["bleibt"])
+
+    def test_ohne_ordner(self):
+        self.assertEqual(self.wp.reste_loeschen(), 0)
+
+
+class WartenFrei(Basis):
+    """Abmelden schließt den Speicher erst, wenn keine Kachel mehr einen Ordner darin hält und nichts mehr gelöscht
+    wird (sonst wäre er nur teilweise zu)."""
+
+    def test_nichts_belegt(self):
+        self.assertTrue(self.wp.warten_frei(0))
+
+    def test_wartet_bis_alle_frei(self):
+        a, b = object(), object()
+        self.wp.belegen(a, "https://example.org/")
+        self.wp.belegen(b, "https://example.com/")
+        for i, x in enumerate((a, b)):
+            t = threading.Timer(0.05 * (i + 1), self.wp.freigeben, (x,))
+            t.start()
+            self.addCleanup(t.join)
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(self.wp.in_benutzung(), 0)
+
+    def test_hoechstens_die_frist(self):
+        self.wp.belegen(object(), "https://example.org/")
+        vorher = time.monotonic()
+        self.assertFalse(self.wp.warten_frei(0.1))
+        self.assertGreaterEqual(time.monotonic() - vorher, 0.09)
+
+    def test_wartet_auf_den_loescher(self):
+        weiter = threading.Event()
+        echt = self.wp.reste_loeschen
+
+        def langsam():
+            weiter.wait(5)
+            return echt()
+        self.wp.reste_loeschen = langsam
+        b = object()
+        p = self.wp.belegen(b, "https://example.org/")
+        self.wp.freigeben(b)
+        self.wp.alle_verwerfen()
+        self.assertFalse(self.wp.warten_frei(0.1))
+        weiter.set()
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual(os.listdir(os.path.dirname(p)), [])
+
+    def test_nie_zwei_loescher_zugleich(self):
+        stand = {"laufend": 0, "hoechstens": 0, "laeufe": 0}
+        lock = threading.Lock()
+
+        def zaehlen():
+            with lock:
+                stand["laufend"] += 1
+                stand["laeufe"] += 1
+                stand["hoechstens"] = max(stand["hoechstens"], stand["laufend"])
+            time.sleep(0.03)
+            with lock:
+                stand["laufend"] -= 1
+        self.wp.reste_loeschen = zaehlen
+        for _ in range(3):
+            self.wp.loeschen_spaeter()
+        self.assertTrue(self.wp.warten_frei(2))
+        self.assertEqual((stand["laeufe"], stand["hoechstens"]), (3, 1))
+
+    def test_fehler_beim_loeschen(self):
+        def kaputt():
+            raise OSError("EIO")
+        self.wp.reste_loeschen = kaputt
+        self.wp.loeschen_spaeter()
+        self.assertTrue(self.wp.warten_frei(2))
+
+
 if __name__ == "__main__":
     unittest.main()

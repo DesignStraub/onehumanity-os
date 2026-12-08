@@ -15,6 +15,10 @@ beim Cache gibt es nicht: Löschen hieße abmelden.
 
 Nach „Passwort entfernen“ (nur Profil dev) legt der Einstellungs-Dienst den Speicher als weg-* beiseite und vernichtet
 seine Schlüssel-Metadaten. Die Dateien darin gehören one: weg_leeren löscht sie, den leeren Ordner entfernt der Dienst.
+
+H6: „Alle Anmeldungen entfernen“ (alle_verwerfen) benennt die Ordner aller Websites in web/.weg-* um und löscht sie
+danach ohne Lock; belegte erst, wenn ihre Kachel sie freigibt (der Kern startet die Web-Kacheln dafür neu). Abmelden
+wartet, bis kein Ordner mehr belegt ist (warten_frei), bevor der Dienst den Speicher schließt.
 """
 from __future__ import annotations
 
@@ -22,6 +26,7 @@ import logging
 import os
 import shutil
 import threading
+import time
 
 from .webcache import FREI_WARTEN_S, frei_warten, ordner_name
 
@@ -33,6 +38,7 @@ WEB = "web"
 DATEN = "daten"
 COOKIES = "cookies.sqlite"
 WEG = "weg-"
+WEB_WEG = ".weg-"              # in web/: umbenannt beim Entfernen aller Anmeldungen, wird gelöscht
 
 
 class WebProfil:
@@ -43,6 +49,8 @@ class WebProfil:
         self._frei = threading.Condition(self._lock)    # ein Ordner wurde frei (frei_warten)
         self.frist = FREI_WARTEN_S
         self._belegt = {}           # Ordnername -> Besitzer (der Webview-Prozess)
+        self._verwerfen = set()     # H6: beim Freigeben löschen (alle Anmeldungen entfernen, während in Benutzung)
+        self._loescher = None       # Thread, der umbenannte Ordner löscht (Abmelden wartet auf ihn)
 
     def belegen(self, besitzer, url):
         """Ordner der Website für einen Webview-Prozess, oder None: dann bleibt alles im Profil auf tmpfs."""
@@ -71,16 +79,122 @@ class WebProfil:
             return pfad
 
     def freigeben(self, besitzer):
+        weg = False
         with self._lock:
             namen = [n for n, b in self._belegt.items() if b is besitzer]
             for n in namen:
                 del self._belegt[n]
+                if n in self._verwerfen:
+                    self._verwerfen.discard(n)
+                    weg = self._wegbenennen(n) or weg
             if namen:
                 self._frei.notify_all()
+        if weg:
+            self.loeschen_spaeter()
 
     def in_benutzung(self):
         with self._lock:
             return len(self._belegt)
+
+    def warten_frei(self, frist):
+        """Abmelden (H6): warten, bis kein Ordner mehr belegt ist (alle Kacheln enden gerade) und umbenannte gelöscht
+        sind, höchstens frist Sekunden. -> True, wenn nichts mehr im Speicher in Benutzung ist."""
+        ende = time.monotonic() + frist
+        with self._lock:
+            while self._belegt:
+                rest = ende - time.monotonic()
+                if rest <= 0:
+                    return False
+                self._frei.wait(rest)
+            t = self._loescher
+        if t is not None:
+            t.join(max(0.0, ende - time.monotonic()))
+            return not t.is_alive()
+        return True
+
+    def _namen(self):
+        """Ordner der Websites in web/ (ohne umbenannte). Speicher zu oder web/ fehlt: []."""
+        try:
+            return [n for n in os.listdir(self.wurzel) if not n.startswith(".")
+                    and os.path.isdir(os.path.join(self.wurzel, n)) and not os.path.islink(os.path.join(self.wurzel, n))]
+        except OSError:
+            return []
+
+    def anzahl(self):
+        """Zahl der Websites mit einem Ordner im Speicher (Einstellungen › Konto); None, wenn er zu ist."""
+        if not self._ist_offen():
+            return None
+        return len(self._namen())
+
+    def _ist_offen(self):
+        try:
+            return bool(self.offen())
+        except Exception:
+            return False
+
+    def _wegbenennen(self, name):
+        """Unter dem Lock: Ordner einer Website sofort aus dem Weg (web/.weg-…), gelöscht wird ohne Lock."""
+        try:
+            os.rename(os.path.join(self.wurzel, name),
+                      os.path.join(self.wurzel, "%s%s-%d" % (WEB_WEG, name, time.time_ns())))
+            return True
+        except OSError as e:
+            log.warning("Ordner einer Website nicht entfernt: %s", e.strerror or type(e).__name__)
+            return False
+
+    def alle_verwerfen(self):
+        """„Alle Anmeldungen entfernen“ (H6): Cookies und Website-Daten aller Websites löschen. Freie Ordner gleich,
+        belegte, sobald ihre Kachel sie freigibt (der Kern startet die Web-Kacheln dafür neu; die neue wartet dann auf
+        den Ordner und bekommt einen leeren). -> Zahl der Websites. Speicher zu: 0 (dann liegt nichts darin offen)."""
+        if not self._ist_offen():
+            return 0
+        with self._lock:
+            namen = self._namen()
+            for n in namen:
+                if n in self._belegt:
+                    self._verwerfen.add(n)
+                else:
+                    self._wegbenennen(n)
+        self.loeschen_spaeter()
+        return len(namen)
+
+    def reste_loeschen(self):
+        """Umbenannte Ordner (web/.weg-*) löschen, auch Reste eines abgebrochenen Löschens. Folgt keinem Link."""
+        try:
+            namen = os.listdir(self.wurzel)
+        except OSError:
+            return 0
+        n = 0
+        for name in namen:
+            p = os.path.join(self.wurzel, name)
+            if not name.startswith(WEB_WEG):
+                continue
+            if os.path.islink(p) or not os.path.isdir(p):
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+                continue
+            shutil.rmtree(p, ignore_errors=True)
+            n += 1
+        return n
+
+    def loeschen_spaeter(self):
+        """Im eigenen Thread, nach dem vorigen (nie zwei zugleich); Abmelden wartet auf den letzten (warten_frei),
+        sonst hielte er beim Schließen Dateien im Speicher offen."""
+        with self._lock:
+            vorher = self._loescher
+
+            def lauf():
+                if vorher is not None:
+                    vorher.join()
+                try:
+                    self.reste_loeschen()
+                except Exception:
+                    log.exception("Entfernte Anmeldungen nicht gelöscht")
+            t = threading.Thread(target=lauf, name="webprofil-weg", daemon=True)
+            self._loescher = t
+        t.start()
 
 
 def umgebung(pfad):
