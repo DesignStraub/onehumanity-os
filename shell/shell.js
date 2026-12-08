@@ -1,10 +1,11 @@
 "use strict";
 // One-Humanity-Leiste unten – selbst eine Webview. Elemente nach Einstellung (state.leiste) an drei Orten:
-// Desktops, Aufteilungen, Neues Fenster, Anpassen, Adresse, Favoriten, Netz, Bluetooth, Ton, Akku, Uhr, Inbox,
-// Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das Gerät gibt
-// (state.geraete). Gruppen (Desktops | Raster | Seite | System) trennt ein feiner Strich.
-// Mit unserem cog ab Patch 0009 (outputs[].leiste_plus) ist die Seite höher als die Leiste: Darüber steht ein Tipp,
-// und die Leiste kann sich ausblenden (state.leiste.ausblenden). Schmale Bildschirme: Stufen eng-1 bis eng-6.
+// Desktops, Offene Fenster, Neues Fenster, Aufteilungen, Anpassen, Adresse, Favoriten, Netz, Bluetooth, Ton, Akku,
+// Uhr, Inbox, Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das
+// Gerät gibt (state.geraete). Gruppen (Desktops | Fenster | Raster | Seite | System) trennt ein feiner Strich.
+// Texte zeigt die Leiste nur bei Fehlern (8.12. abends: keine Tipps, keine Hinweise der Apps, keine Bestätigungen).
+// Mit unserem cog ab Patch 0009 (outputs[].leiste_plus) ist die Seite höher als die Leiste (der Raum darüber ist
+// durchsichtig), und die Leiste kann sich ausblenden (state.leiste.ausblenden). Schmale Bildschirme: eng-1 bis eng-8.
 // Spricht nur mit der System-API des Daemons (gleicher Ursprung). Kein Framework, kein innerHTML.
 // Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API), Texte über texte.js.
 (function () {
@@ -35,7 +36,6 @@
     "anpassen.name": "Name der eigenen Aufteilung (A–Z, 0–9, _ . -)",
     "anpassen.speichern": "Speichern",
     "anpassen.abbrechen": "Abbrechen",
-    "anpassen.gespeichert": "Aufteilung „{name}“ gespeichert",
     "anpassen.name_falsch": "Name: A–Z, a–z, 0–9, _ . - (ohne Leerzeichen, höchstens 64)",
     "leiste.favoriten": "Favoriten",
     "leiste.merken": "Aktive Kachel als Favorit merken (Super+M)",
@@ -46,8 +46,6 @@
     "leiste.sperren": "Sperren",
     "leiste.neustart": "Neu starten",
     "leiste.ausschalten": "Ausschalten",
-    "leiste.neustart_laeuft": "Wird neu gestartet …",
-    "leiste.aus_laeuft": "Wird ausgeschaltet …",
     "leiste.verbindung": "Verbindung: {fehler}",
     "leiste.kein_token": "Kein Token – Leiste nur vom Daemon aus startbar.",
     "leiste.sicherer_start": "Sicherer Start: {n} Starts nacheinander gescheitert – leeres Raster.",
@@ -60,30 +58,11 @@
     "leiste.kachel": "1 Kachel",
     "leiste.kacheln": "{n} Kacheln",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
-    // Tipps beim Zeigen (Blase über der Leiste, eine Zeile)
-    "tipp.fenster": "Fenster · Super+N",
-    "tipp.anheften_an": "Automatisch ausblenden",
-    "tipp.anheften_aus": "Leiste anheften",
-    "tipp.anpassen": "Anpassen · Super+R",
-    "tipp.anpassen_aus": "Anpassen beenden",
-    "tipp.anpassen_nicht": "Erst ab zwei Feldern",
-    "tipp.merken": "Merken · Super+M",
-    "tipp.gemerkt": "Favorit {n} entfernen",
-    "tipp.merken_nicht": "Nur Webseiten merkbar",
-    "tipp.favorit": "Öffnen · Super+Shift+{n}",
-    "tipp.einstellungen": "Einstellungen · Super+I",
-    "tipp.ein_aus": "Sperren, Neustart, Aus",
-    "tipp.desktop": "Desktop {nr} · Super+Tab",
-    "tipp.layout": "{layout} · Super+Strg+{n}",
-    "tipp.anpassen_name": "Erlaubt: A–Z, 0–9, _ . -",
-    "tipp.wlan": "WLAN · Empfang {s}/4",
-    "tipp.lan_ohne": "LAN ohne Verbindung",
-    "tipp.keins": "Kein Netzwerk",
-    "tipp.bt_verbunden": "Bluetooth: {namen}",
-    "tipp.akku_netz": "Akku {p} %, Netzteil",
-    "tipp.akku_niedrig": "Akku {p} %, fast leer",
-    "tipp.inbox1": "1 neue Nachricht",
-    "tipp.inbox": "{n} neue Nachrichten",
+    "leiste.kacheln_gruppe": "Offene Fenster",
+    "leiste.kachel_desktop": "{name} (Desktop {nr})",
+    "leiste.kachel_schliessen": "{name} schließen",
+    "leiste.unsicher": "unverschlüsselt",
+    "leiste.anpassen_menue": "Anpassen",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
@@ -123,7 +102,6 @@
     "anpassen.name": "Name of your layout (A–Z, 0–9, _ . -)",
     "anpassen.speichern": "Save",
     "anpassen.abbrechen": "Cancel",
-    "anpassen.gespeichert": "Layout “{name}” saved",
     "anpassen.name_falsch": "Name: A–Z, a–z, 0–9, _ . - (no spaces, at most 64)",
     "leiste.favoriten": "Favourites",
     "leiste.merken": "Save the active tile as a favourite (Super+M)",
@@ -134,36 +112,16 @@
     "leiste.sperren": "Lock",
     "leiste.neustart": "Restart",
     "leiste.ausschalten": "Shut down",
-    "leiste.neustart_laeuft": "Restarting …",
-    "leiste.aus_laeuft": "Shutting down …",
     "leiste.verbindung": "Connection: {fehler}",
     "leiste.kein_token": "No token – the bar can only be started by the daemon.",
     "leiste.sicherer_start": "Safe start: {n} starts failed in a row – empty grid.",
     "leiste.nicht_geladen": "Last state not loaded: {fehler}",
     "leiste.unverschluesselt": "Not encrypted: ",
-    "tipp.fenster": "New window · Super+N",
-    "tipp.anheften_an": "Hide automatically",
-    "tipp.anheften_aus": "Pin the bar",
-    "tipp.anpassen": "Adjust · Super+R",
-    "tipp.anpassen_aus": "Stop adjusting",
-    "tipp.anpassen_nicht": "Needs two fields",
-    "tipp.merken": "Favourite · Super+M",
-    "tipp.gemerkt": "Remove favourite {n}",
-    "tipp.merken_nicht": "Only web pages",
-    "tipp.favorit": "Open · Super+Shift+{n}",
-    "tipp.einstellungen": "Settings · Super+I",
-    "tipp.ein_aus": "Lock, restart, shut down",
-    "tipp.desktop": "Desktop {nr} · Super+Tab",
-    "tipp.layout": "{layout} · Super+Ctrl+{n}",
-    "tipp.anpassen_name": "Allowed: A–Z, 0–9, _ . -",
-    "tipp.wlan": "Wi-Fi · signal {s}/4",
-    "tipp.lan_ohne": "Ethernet not connected",
-    "tipp.keins": "No network",
-    "tipp.bt_verbunden": "Bluetooth: {namen}",
-    "tipp.akku_netz": "Battery {p} %, on AC",
-    "tipp.akku_niedrig": "Battery {p} %, low",
-    "tipp.inbox1": "1 new message",
-    "tipp.inbox": "{n} new messages",
+    "leiste.kacheln_gruppe": "Open windows",
+    "leiste.kachel_desktop": "{name} (desktop {nr})",
+    "leiste.kachel_schliessen": "Close {name}",
+    "leiste.unsicher": "not encrypted",
+    "leiste.anpassen_menue": "Adjust",
     "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
     "leiste.desktop_kurz": "Desktop {nr}",
     "leiste.desktop_zurueck": "Previous desktop",
@@ -201,27 +159,23 @@
     const t = T(k);
     return t === k ? name : t;
   }
-  function layoutTipp(name) {
-    const kurz = layoutTitel(name).replace(/\s*\(.*\)$/, "");
-    const nr = (state.layouts_standard || []).indexOf(name);
-    return nr >= 0 ? T("tipp.layout", { layout: kurz, n: nr + 1 }) : kurz;
-  }
 
   // Element -> ID im Dokument
-  const ELEMENT_ID = { desktops: "desktops", layouts: "layouts", fenster: "fenster", anpassen: "anpassen",
-    adresse: "adresse", favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton", akku: "akku",
-    uhr: "uhr", inbox: "inbox", anheften: "anheften", einstellungen: "einst", energie: "energie" };
+  const ELEMENT_ID = { desktops: "desktops", kacheln: "kacheln", fenster: "fenster", layouts: "layouts",
+    anpassen: "anpassen", adresse: "adresse", favoriten: "favoriten", netz: "netz", bluetooth: "bluetooth", ton: "ton",
+    akku: "akku", uhr: "uhr", inbox: "inbox", anheften: "anheften", einstellungen: "einst", energie: "energie" };
   // Gruppen (7.12.): Stehen an einem Ort Elemente zweier Gruppen nebeneinander, trennt sie ein feiner Strich
-  // (zonenPflegen). Desktops (welcher Desktop) und Raster (wie die Fenster dieses Desktops liegen) sind so klar getrennt.
-  const GRUPPE = { desktops: "desktops", layouts: "raster", fenster: "raster", anpassen: "raster", adresse: "seite",
-    favoriten: "seite", netz: "system", bluetooth: "system", ton: "system", akku: "system", uhr: "system",
-    inbox: "system", anheften: "system", einst: "system", energie: "system" };
+  // (zonenPflegen). Desktops (welcher Desktop), Fenster (die offenen und „+“ für ein weiteres) und Raster (wie die
+  // Fenster dieses Desktops liegen) sind so klar getrennt.
+  const GRUPPE = { desktops: "desktops", kacheln: "fenster", fenster: "fenster", layouts: "raster", anpassen: "raster",
+    adresse: "seite", favoriten: "seite", netz: "system", bluetooth: "system", ton: "system", akku: "system",
+    uhr: "system", inbox: "system", anheften: "system", einst: "system", energie: "system" };
   // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
   const STANDARD = { farbe: "#000000", form: "schwebend", datum: true, sekunden: false, animationen: true,
     prozent: true, ausblenden: false,
-    elemente: [{ name: "desktops", ort: "links" }, { name: "layouts", ort: "links" }, { name: "fenster", ort: "links" },
+    elemente: [{ name: "kacheln", ort: "links" }, { name: "fenster", ort: "links" }, { name: "layouts", ort: "links" },
       { name: "favoriten", ort: "mitte" }] };
-  const LEISTE_H = 52;          // = BAR_HEIGHT in core.py; darüber (Patch 0009) der Raum für Tipps
+  const LEISTE_H = 52;          // = BAR_HEIGHT in core.py; darüber (Patch 0009) ein durchsichtiger Raum
   // Was beim Umbau gleitet: die Elemente in den Orten und die Trennstriche (nie Kinder davon: doppelte Bewegung)
   const AUSWAHL = ".zone > .el, #dock > .trenner";
 
@@ -244,34 +198,23 @@
     }
   }
 
+  // Fehler (seit 8.12. abends der einzige Text der Leiste): warnfarben in der Mitte, nach 6 s wieder weg
   let msgTimer = null;
-  function msg(text, art, dauer) {
+  function msg(text) {
     clearTimeout(msgTimer);
     umbau(() => {
       const m = $("msg");
       m.textContent = text || "";
       m.title = text || "";
       m.hidden = !text;
-      m.classList.toggle("ok", art === "ok");
       zonenPflegen();
       einpassen();
       energieNachfuehren();
     });
-    if (text) msgTimer = setTimeout(() => msg(""), dauer || 6000);
+    if (text) msgTimer = setTimeout(() => msg(""), 6000);
     // Ausgeblendet: Meldungen holen die Leiste (sonst sähe sie niemand); danach geht sie wieder
     if (text && versteckt()) zeigenWunsch(true);
     else if (!text && ausblendModus() && !zeigerDrin) verbergenBald();
-  }
-
-  // Hinweis einer eben geöffneten App (state.meldung, apps.py): einmal zeigen, etwas länger als sonst.
-  // Der erste Zustand nach dem Laden wird nur gemerkt – ein alter Hinweis kommt nicht wieder.
-  let meldungNr = null;
-  function neueMeldung() {
-    const m = state.meldung;
-    if (!m) return null;
-    const neu = meldungNr !== null && m.nr !== meldungNr && m.text ? m.text : null;
-    meldungNr = m.nr;
-    return neu;
   }
 
   if (!token) {
@@ -297,11 +240,12 @@
     return api("POST", "/api/befehle/" + encodeURIComponent(name), args || {});
   }
 
-  async function act(fn, ok) {
+  // Ohne Bestätigung (8.12. abends, deine Rückmeldung: die Texte unten verwirrten): Was ein Klick bewirkt, sieht man
+  // an der Leiste und den Fenstern; nur ein Fehler steht kurz da. Hinweise der Apps (state.meldung) zeigt sie nicht.
+  async function act(fn) {
     try {
       if (!$("msg").hidden) msg("");
       await fn();
-      if (ok) msg(ok, "ok");
     } catch (e) {
       msg(e.message);
     }
@@ -396,7 +340,7 @@
   function renderSprache() {
     if (!window.Texte.setzen(state.sprache || "de")) return;
     window.Texte.anwenden(document);
-    adrKey = deskKey = layKey = geraetKey = "";
+    adrKey = deskKey = layKey = geraetKey = kachelKey = "";
     favNeu = true;
   }
 
@@ -507,17 +451,19 @@
   // URL.hostname liefert IDN als Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf. Passt eine Domain nicht,
   // fällt ihr Anfang weg, nicht ihr Ende: Bei "bank.de.anmelden.example" bleibt "…anmelden.example" stehen (6.12.).
   let adrKey = "", adrText = "";
-  function zeigeAdresse() {
-    const a = $("adresse-text");
-    a.textContent = adrText;
-    if (!adrText || a.clientWidth === 0 || a.scrollWidth <= a.clientWidth) return;
-    let lo = 1, hi = adrText.length - 1;     // kleinste Zahl Zeichen, die vorne wegfallen müssen
+  function vorneKuerzen(e, text) {
+    e.textContent = text;
+    if (!text || e.clientWidth === 0 || e.scrollWidth <= e.clientWidth) return;
+    let lo = 1, hi = text.length - 1;        // kleinste Zahl Zeichen, die vorne wegfallen müssen
     while (lo < hi) {
       const mitte = (lo + hi) >> 1;
-      a.textContent = "…" + adrText.slice(mitte);
-      if (a.scrollWidth <= a.clientWidth) hi = mitte; else lo = mitte + 1;
+      e.textContent = "…" + text.slice(mitte);
+      if (e.scrollWidth <= e.clientWidth) hi = mitte; else lo = mitte + 1;
     }
-    a.textContent = "…" + adrText.slice(lo);
+    e.textContent = "…" + text.slice(lo);
+  }
+  function zeigeAdresse() {
+    vorneKuerzen($("adresse-text"), adrText);
   }
   function renderAdresse(o) {
     const t = o && o.tiles.find((x) => x.id === state.focused_tile);
@@ -540,10 +486,215 @@
     a.classList.toggle("unsicher", unsicher);
     adrText = host;
     a.title = voll ? (unsicher ? T("leiste.unverschluesselt") : "") + voll : "";
-    a.dataset.tipp = a.title;
     a.setAttribute("aria-label", T("leiste.adresse") + (voll ? ": " + voll : ""));
     zeigeAdresse();
   }
+
+  // --- Offene Fenster (8.12. abends, deine Rückmeldung: die Leiste ergab keinen Sinn) ------------------------------
+  // Jede Kachel dieses Bildschirms als Knopf mit Symbol und Namen, in der Reihenfolge der Felder; jeder Desktop ist
+  // eine Gruppe, die sichtbare hinterlegt (nur bei mehreren). Das ersetzt Desktop-Nummern und Adresse (beide lassen
+  // sich in Einstellungen › Leiste wieder einschalten). Symbol: Farbe und Zeichen einer mitgelieferten App (auch
+  // System-Kacheln wie Dateien), sonst neutral mit dem ersten Buchstaben. Name: die App; eine installierte App mit dem
+  // Namen aus ihrem Manifest, eine Datei mit ihrem Namen (beides nur als Text); eine Webseite mit ihrer Domain, wie
+  // früher die Adresse: nur als Text, Punycode (URL.hostname), zu lang vorne gekürzt (bei „bank.de.anmelden.example“
+  // bleibt „…anmelden.example“), über http warnfarben. Klick: nach vorn (kachel.zeigen; ihr Desktop wird sichtbar).
+  // Ziehen (ab ZUG_AB px) auf ein anderes Fenster: beide tauschen die Plätze (kachel.tauschen), auch über Desktops;
+  // Esc bricht ab. × am aktiven Fenster, die mittlere Maustaste oder Entf: schließen. Die Knöpfe bleiben je Kachel
+  // dieselben Elemente: Hover und Tastaturfokus gehen beim Neuzeichnen nicht verloren (siehe kinderSetzen).
+  const ZUG_AB = 6;
+  let kachelKey = "";
+  const kachelKnoepfe = new Map();       // Kennung -> Knopf
+  const kachelGruppen = [];              // je Desktop ein Behälter (bleiben, solange es den Desktop gibt)
+
+  function schriftAuf(hex) {
+    return helligkeit(hex) >= 150 ? "#000000" : "#ffffff";
+  }
+  function kachelInfo(t) {
+    const f = appFarbe(t);
+    const url = t.current_url || t.url || "";
+    const inApp = t.art === "app" && /^oneapp:/i.test(url);
+    let host = "", unsicher = false, voll = "";
+    if (!f && (t.art === "web" || (t.art === "app" && !inApp))) {
+      try {
+        const u = new URL(url);
+        host = u.hostname.replace(/^www\./, "");
+        unsicher = u.protocol !== "https:";
+        voll = u.origin;
+      } catch (e) { host = ""; }
+    }
+    let name;
+    if (f) name = f.titel;
+    else if (host) name = host;
+    else if (t.art === "app") name = t.titel || t.app || "App";
+    else if (t.art === "ansicht") name = t.titel || T("system.ansicht", { name: "" });
+    else if (t.art === "web") name = kurz(url);
+    else {
+      const k = "system." + t.art, tx = T(k);
+      name = tx === k ? t.art : tx;
+    }
+    name = String(name || "?");
+    const zeichen = f && f.zeichen ? f.zeichen : t.art === "ansicht" ? "≡"
+      : (name.replace(/^xn--/, "").charAt(0) || "?").toUpperCase();
+    return { name: name, host: host, unsicher: unsicher, voll: voll, zeichen: zeichen, farbe: f };
+  }
+  function kachelSchliessen(id) {
+    fokusWeg();
+    act(() => api("DELETE", "/api/tiles/" + encodeURIComponent(id)));
+  }
+  function kachelKnopf(id) {
+    let b = kachelKnoepfe.get(id);
+    if (b) return b;
+    const x = el("span", { className: "k-x" }, [el("span", { className: "k-x-z" }, ["×"])]);
+    b = el("button", { type: "button", className: "kachel" },
+      [el("span", { className: "k-z" }), el("span", { className: "k-t" }), x]);
+    b.dataset.kachel = id;
+    b.addEventListener("pointerdown", zugStart);
+    b.addEventListener("click", (e) => {
+      if (zugGerade) {                     // eben gezogen: kein Klick
+        zugGerade = false;
+        return;
+      }
+      if (e.target.closest(".k-x")) {
+        kachelSchliessen(id);
+        return;
+      }
+      fokusWeg();
+      act(() => befehl("kachel.zeigen", { id: id }));
+    });
+    b.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    b.addEventListener("auxclick", (e) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      kachelSchliessen(id);
+    });
+    b.addEventListener("keydown", (e) => {
+      if (e.key !== "Delete") return;
+      e.preventDefault();
+      kachelSchliessen(id);
+    });
+    kachelKnoepfe.set(id, b);
+    return b;
+  }
+  function kachelFuellen(b, t, nr, mehrere, sichtbar) {
+    const info = kachelInfo(t);
+    const z = b.querySelector(".k-z"), txt = b.querySelector(".k-t"), x = b.querySelector(".k-x");
+    z.textContent = info.zeichen;
+    z.className = "k-z";
+    if (info.farbe) {                      // CSSOM: mit der CSP (style-src 'self') erlaubt
+      z.classList.add("app");
+      z.style.setProperty("--app", info.farbe.dunkel);
+      z.style.setProperty("--app-hell", info.farbe.hell);
+      z.style.setProperty("--app-z", schriftAuf(info.farbe.dunkel));
+      z.style.setProperty("--app-z-hell", schriftAuf(info.farbe.hell));
+    }
+    txt.classList.toggle("host", !!info.host);
+    if (txt.dataset.voll !== info.name || !info.host) txt.textContent = info.name;
+    txt.dataset.voll = info.name;
+    const aktiv = t.id === state.focused_tile;
+    b.classList.toggle("aktiv", aktiv);
+    b.classList.toggle("woanders", mehrere && nr !== sichtbar);
+    b.classList.toggle("unsicher", info.unsicher);
+    if (aktiv) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
+    const name = info.unsicher ? info.name + " (" + T("leiste.unsicher") + ")" : info.name;
+    const label = mehrere ? T("leiste.kachel_desktop", { name: name, nr: nr + 1 }) : name;
+    b.setAttribute("aria-label", label);
+    b.title = info.voll ? (info.unsicher ? T("leiste.unverschluesselt") : "") + info.voll : label;
+    const zu = T("leiste.kachel_schliessen", { name: info.name });
+    x.title = zu;
+    x.setAttribute("aria-label", zu);
+  }
+  function renderKacheln(o) {
+    const box = $("kacheln");
+    const seiten = o ? o.seiten : [];
+    const k = JSON.stringify([o ? o.tiles.map((t) => [t.id, t.art, t.url, t.current_url, t.titel || "", t.app || "",
+      appFarbe(t)]) : [], seiten.map((s) => s.kacheln), o ? o.seite : 0, state.focused_tile]);
+    if (k === kachelKey) return;
+    kachelKey = k;
+    const mehrere = seiten.length > 1;
+    const da = new Set();
+    const gruppen = seiten.map((s, i) => {
+      if (!kachelGruppen[i]) kachelGruppen[i] = el("span", { className: "k-seite" });
+      const g = kachelGruppen[i];
+      g.classList.toggle("sichtbar", mehrere && i === o.seite);
+      kinderSetzen(g, s.kacheln.map((id) => kachelVon(o, id)).filter(Boolean).map((t) => {
+        const b = kachelKnopf(t.id);
+        kachelFuellen(b, t, i, mehrere, o.seite);
+        da.add(t.id);
+        return b;
+      }));
+      return g;
+    });
+    kachelGruppen.length = seiten.length;
+    kinderSetzen(box, gruppen);
+    box.classList.toggle("mehrere", mehrere);
+    kachelKnoepfe.forEach((_b, id) => { if (!da.has(id)) kachelKnoepfe.delete(id); });
+    box.hidden = da.size === 0;
+  }
+  // Namen von Webseiten vorne kürzen (wie die Adresse); zum Messen der Leiste erst wieder ganz
+  function kachelNamenVoll() {
+    $("kacheln").querySelectorAll(".k-t.host").forEach((e) => {
+      if (e.textContent !== e.dataset.voll) e.textContent = e.dataset.voll || "";
+    });
+  }
+  function kachelNamenKuerzen() {
+    $("kacheln").querySelectorAll(".k-t.host").forEach((e) => vorneKuerzen(e, e.dataset.voll || ""));
+  }
+
+  // Ziehen: Der Knopf folgt dem Zeiger waagerecht; Ziel ist der Knopf unter dem Zeiger (Ring). Loslassen über einem
+  // Ziel tauscht, sonst passiert nichts. Mit Pointer-Capture bleibt der Zug beim Knopf, auch über die Leiste hinaus.
+  let kachelZug = null;                  // { id, knopf, x0, y0, aktiv, ziel, pointerId }
+  let zugGerade = false;                 // eben gezogen: der folgende click zählt nicht
+  function zugStart(e) {
+    if (e.button !== 0 || e.target.closest(".k-x")) return;
+    const b = e.currentTarget;
+    kachelZug = { id: b.dataset.kachel, knopf: b, x0: e.clientX, y0: e.clientY, aktiv: false, ziel: null,
+      pointerId: e.pointerId };
+    try { b.setPointerCapture(e.pointerId); } catch (err) { /* ohne Capture: Ziehen nur über der Leiste */ }
+  }
+  document.addEventListener("pointermove", (e) => {
+    const z = kachelZug;
+    if (!z || e.pointerId !== z.pointerId) return;
+    const dx = e.clientX - z.x0;
+    if (!z.aktiv) {
+      if (Math.abs(dx) + Math.abs(e.clientY - z.y0) < ZUG_AB) return;
+      z.aktiv = true;
+      document.body.classList.add("ziehen");
+      z.knopf.classList.add("zieht");
+      if (layoutWahlOffen) layoutWahl(false);
+    }
+    z.knopf.style.translate = dx + "px 0";
+    let ziel = null;
+    kachelKnoepfe.forEach((k) => {
+      if (k === z.knopf || !k.isConnected || ziel) return;
+      const r = k.getBoundingClientRect();
+      if (e.clientX >= r.left && e.clientX < r.right) ziel = k;
+    });
+    if (ziel !== z.ziel) {
+      if (z.ziel) z.ziel.classList.remove("ziel");
+      z.ziel = ziel;
+      if (ziel) ziel.classList.add("ziel");
+    }
+  });
+  function zugEnde(e, abbrechen) {
+    const z = kachelZug;
+    if (!z || (e && e.pointerId !== z.pointerId)) return;
+    kachelZug = null;
+    try { z.knopf.releasePointerCapture(z.pointerId); } catch (err) { /* schon frei */ }
+    if (!z.aktiv) return;                // kein Zug: der Klick folgt
+    zugGerade = true;
+    setTimeout(() => { zugGerade = false; }, 0);    // kommt kein click (Esc, Abbruch), gilt der nächste wieder
+    document.body.classList.remove("ziehen");
+    z.knopf.classList.remove("zieht");
+    z.knopf.style.translate = "";
+    if (z.ziel) z.ziel.classList.remove("ziel");
+    if (!abbrechen && z.ziel && z.ziel.dataset.kachel !== z.id) {
+      const mit = z.ziel.dataset.kachel;
+      act(() => befehl("kachel.tauschen", { id: z.id, mit: mit }));
+    }
+    if (ausblendModus() && !zeigerDrin) verbergenBald();
+  }
+  document.addEventListener("pointerup", (e) => zugEnde(e, false));
+  document.addEventListener("pointercancel", (e) => zugEnde(e, true));
 
   // Desktops: erscheinen, sobald mehr Kacheln offen sind, als das Layout Felder hat; ein Klick zeigt den Desktop.
   // Nur Nummern in runden Marken (7.12. nachmittags): Mit dem Symbol ihres Layouts sahen sie aus wie die Aufteilungen
@@ -570,7 +721,7 @@
     });
     return box;
   }
-  function blaetterKnopf(text, titel, befehlName) {      // Tipp = Titel ("Voriger Desktop"; mit Kürzel zu breit)
+  function blaetterKnopf(text, titel, befehlName) {
     const b = el("button", { type: "button", className: "desk pfeil bl" }, [el("span", { className: "nr" }, [text])]);
     b.title = titel;
     b.setAttribute("aria-label", titel);
@@ -599,7 +750,6 @@
           [el("span", { className: "nr" }, [String(i + 1)]), punkte(o, s)]);
         b.title = deskTitel(o, s, i, seiten.length);
         b.setAttribute("aria-label", T("leiste.desktop_kurz", { nr: i + 1 }));
-        b.dataset.tipp = T("tipp.desktop", { nr: i + 1 });
         b.setAttribute("aria-pressed", String(i === o.seite));
         b.dataset.desktop = String(i + 1);
         b.addEventListener("click", () => act(() => befehl("seite.zeigen", { nummer: i + 1, ausgabe: output })));
@@ -609,17 +759,18 @@
     if (seiten.length >= DESKTOPS_ENG) {
       const stand = el("span", { className: "desk-stand bl" }, [(o.seite + 1) + " / " + seiten.length]);
       stand.title = deskTitel(o, seiten[o.seite], o.seite, seiten.length);
-      stand.dataset.tipp = T("tipp.desktop", { nr: o.seite + 1 });
       box.append(blaetterKnopf("‹", T("leiste.desktop_zurueck"), "seite.zurueck"), stand,
         blaetterKnopf("›", T("leiste.desktop_weiter"), "seite.weiter"));
     }
   }
 
-  // Die fünf Standard-Aufteilungen stehen immer da (7.12.): Mit weniger Kacheln als Feldern bleiben Felder frei,
-  // jedes mit Plus für ein weiteres Fenster, und die Leiste springt nicht bei jedem Öffnen und Schließen. Vorher
-  // gab es nur Aufteilungen mit höchstens so vielen Feldern, wie Kacheln offen waren. Eigene Aufteilungen weiter
-  // nur, wenn sie zur Zahl der offenen Kacheln passen (bis zu 32 wären zu viele), die aktive immer.
-  // Mehr Kacheln als Felder ist erlaubt: der Rest liegt auf weiteren Desktops.
+  // Aufteilungen (8.12. abends, deine Rückmeldung: die Leiste ergab keinen Sinn): ein Knopf mit dem Symbol der aktiven
+  // und kleinem Pfeil; ein Klick zeigt alle in einer Auswahl über der Leiste (#layout-wahl), dahinter „Anpassen“, wenn
+  // der sichtbare Desktop Teilungen hat. Vorher standen fünf Symbole nebeneinander (auf schmalen Bildschirmen nur das
+  // aktive). Die fünf Standard-Aufteilungen stehen immer in der Auswahl (7.12.): Mit weniger Kacheln als Feldern bleiben
+  // Felder frei, jedes mit Plus für ein weiteres Fenster. Eigene Aufteilungen nur, wenn sie zur Zahl der offenen
+  // Kacheln passen (bis zu 32 wären zu viele), die aktive immer. Mehr Kacheln als Felder ist erlaubt: der Rest liegt
+  // auf weiteren Desktops.
   let layKey = "";
   function renderLayouts(o) {
     const f = felder();
@@ -633,53 +784,62 @@
     const anpassen = !!(o && state.anpassen && state.anpassen.ausgabe === o.name);
     const farbenVon = (name) => !o ? null : name !== o.layout ? vorschauFarben(o, name)
       : anpassen ? null : aktive || vorschauFarben(o, name);
-    const lk = JSON.stringify([passend, o && o.layout, passend.map((name) => f[name]), passend.map(farbenVon)]);
+    const kannAnpassen = !!(o && o.anpassbar && !anpassen);
+    const jetzt = o ? o.layout : "full";
+    const lk = JSON.stringify([passend, jetzt, passend.map((name) => f[name]), passend.map(farbenVon), kannAnpassen,
+      farbenVon(jetzt)]);
     if (lk === layKey) return;
     layKey = lk;
     const knopf = (name) => {
       const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name, farbenVon(name))]);
       b.setAttribute("aria-label", layoutTitel(name));
-      b.dataset.tipp = layoutTipp(name);
       b.dataset.layout = name;
-      b.setAttribute("aria-pressed", String(!!o && o.layout === name));
       return b;
     };
-    // Auf schmalen Bildschirmen (eng-3) steht nur die aktive da; ein Klick auf sie zeigt alle (#layout-wahl)
     const lay = $("layouts"), wahl = $("layout-wahl");
-    lay.replaceChildren(...passend.map((name) => {
+    const haupt = knopf(jetzt);
+    haupt.classList.add("haupt");
+    haupt.title = T("leiste.layout_wahl") + ": " + layoutTitel(jetzt);
+    haupt.setAttribute("aria-label", haupt.title);
+    haupt.setAttribute("aria-haspopup", "true");
+    haupt.setAttribute("aria-expanded", String(layoutWahlOffen));
+    haupt.addEventListener("click", () => layoutWahl(!layoutWahlOffen));
+    lay.replaceChildren(haupt, wahl);
+    const eintraege = passend.map((name) => {
       const b = knopf(name);
-      b.addEventListener("click", () => {
-        if (document.body.classList.contains("eng-3") && b.getAttribute("aria-pressed") === "true") {
-          layoutWahl(!layoutWahlOffen);
-          return;
-        }
-        act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
-      });
-      return b;
-    }), wahl);
-    wahl.replaceChildren(...passend.map((name) => {
-      const b = knopf(name);
+      b.setAttribute("aria-pressed", String(name === jetzt));
       b.addEventListener("click", () => {
         layoutWahl(false);
         act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
       });
       return b;
-    }));
+    });
+    if (kannAnpassen) {
+      const a = el("button", { type: "button", className: "wahl-anpassen", title: T("leiste.anpassen") },
+        [T("leiste.anpassen_menue")]);
+      a.addEventListener("click", () => {
+        layoutWahl(false);
+        act(() => befehl("aufteilung.anpassen", { ausgabe: output }));
+      });
+      eintraege.push(a);
+    }
+    wahl.replaceChildren(...eintraege);
   }
-  // Auswahl der Aufteilungen auf schmalen Bildschirmen: legt sich über die Leiste (wie das Ein/Aus-Menü), bleibt im
-  // Bildschirm; zu nach der Wahl, mit Esc, einem Klick daneben oder nach 8 s.
+  // Auswahl der Aufteilungen: legt sich über die Leiste (wie das Ein/Aus-Menü), bleibt im Bildschirm; zu nach der
+  // Wahl, mit Esc, einem Klick daneben oder nach 8 s.
   let layoutWahlOffen = false, layoutWahlTimer = 0;
   function layoutWahl(auf) {
     clearTimeout(layoutWahlTimer);
-    if (auf && !document.body.classList.contains("eng-3")) auf = false;
     layoutWahlOffen = auf;
     const w = $("layout-wahl");
+    const h = $("layouts").querySelector(".haupt");
+    if (h) h.setAttribute("aria-expanded", String(auf));
     w.hidden = !auf;
     w.style.left = "";
     if (!auf) return;
     const r = w.getBoundingClientRect();
     const zuviel = r.right - (window.innerWidth - 6);
-    if (zuviel > 0) w.style.left = (-zuviel) + "px";
+    if (zuviel > 0) w.style.left = (-6 - zuviel) + "px";
     layoutWahlTimer = setTimeout(() => layoutWahl(false), 8000);
   }
 
@@ -700,7 +860,6 @@
     knopf.setAttribute("aria-disabled", String(!moeglich));
     knopf.setAttribute("aria-pressed", String(aktiv));
     knopf.title = T(aktiv ? "leiste.anpassen_aus" : "leiste.anpassen");
-    knopf.dataset.tipp = T(aktiv ? "tipp.anpassen_aus" : moeglich ? "tipp.anpassen" : "tipp.anpassen_nicht");
     $("anpassen-leiste").hidden = !aktiv;
     if (aktiv && !anpassenAktiv) {
       $("anpassen-name").value = a.vorschlag || "";
@@ -718,7 +877,7 @@
   function anpassenSpeichern() {
     const n = nameStatus();
     if (!n) { msg(T("anpassen.name_falsch")); return; }
-    act(() => befehl("aufteilung.speichern", { name: n }), T("anpassen.gespeichert", { name: n }));
+    act(() => befehl("aufteilung.speichern", { name: n }));
   }
 
   let favKey = "";
@@ -737,8 +896,6 @@
     m.classList.toggle("an", nr > 0);
     m.setAttribute("aria-pressed", nr > 0 ? "true" : "false");
     m.title = !merkbar ? T("leiste.merken_nicht") : nr > 0 ? T("leiste.gemerkt", { n: nr }) : T("leiste.merken");
-    m.dataset.tipp = !merkbar ? T("tipp.merken_nicht") : nr > 0 ? T("tipp.gemerkt", { n: nr })
-      : T("tipp.merken");
     const fk = JSON.stringify(f);
     if (fk === favKey && !favNeu) return null;
     const vorher = favKey === "" || favNeu ? null
@@ -754,7 +911,6 @@
         title: (raum ? T("leiste.arbeitsraum", { name: fav.name }) : fav.url) + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
       [el("span", { className: "nr" }, [String(i + 1)]), el("span", { className: "t" }, [titel])]);
       b.dataset.favorit = String(i + 1);
-      if (i < 9) b.dataset.tipp = T("tipp.favorit", { n: i + 1 });
       b.dataset.schluessel = raum ? "raum:" + fav.name : "url:" + fav.url;
       b.addEventListener("click", () => act(() => befehl("favorit.oeffnen", { nummer: i + 1 })));
       box.appendChild(b);
@@ -765,18 +921,16 @@
 
   // --- Gerätestatus (state.geraete, geraete.py): nur zeigen, was es gibt -----------------------
   let geraetKey = "";
-  function titel(b, text, tipp) {            // tipp: kurz, für die Blase (ohne "Klick: Einstellungen")
+  function titel(b, text) {
     b.title = text;
     b.setAttribute("aria-label", text);
-    b.dataset.tipp = tipp;
   }
   // Inbox (Updater U6b): Symbol nur, solange etwas ungelesen ist (wie Gerätesymbole nur mit Gerät)
   function renderInbox() {
     const n = ((state.inbox || {}).ungelesen) | 0;
     const b = $("inbox");
     b.hidden = n < 1;
-    if (n > 0) titel(b, n === 1 ? T("leiste.inbox1") : T("leiste.inbox", { n: n }),
-      n === 1 ? T("tipp.inbox1") : T("tipp.inbox", { n: n }));
+    if (n > 0) titel(b, n === 1 ? T("leiste.inbox1") : T("leiste.inbox", { n: n }));
   }
   function renderGeraete() {
     const g = state.geraete || {};
@@ -794,9 +948,9 @@
     nb.dataset.art = n.art === "wlan" || n.art === "lan" ? n.art : "keins";
     nb.dataset.staerke = String(n.staerke || 0);
     nb.dataset.verbunden = n.verbunden ? "1" : "0";
-    const nz = n.art === "wlan" ? ["geraet.wlan", "tipp.wlan"] : n.art !== "lan" ? ["geraet.keins", "tipp.keins"]
-      : n.verbunden ? ["geraet.lan", "geraet.lan"] : ["geraet.lan_ohne", "tipp.lan_ohne"];
-    titel(nb, T(nz[0], { s: n.staerke || 0 }) + klick, T(nz[1], { s: n.staerke || 0 }));
+    const nz = n.art === "wlan" ? "geraet.wlan" : n.art !== "lan" ? "geraet.keins"
+      : n.verbunden ? "geraet.lan" : "geraet.lan_ohne";
+    titel(nb, T(nz, { s: n.staerke || 0 }) + klick);
 
     // Bluetooth: nur mit Adapter; aus = blass, verbunden = Punkt
     const bt = g.bluetooth || {};
@@ -806,9 +960,8 @@
       const verbunden = (bt.verbunden || []).filter(Boolean);
       bb.dataset.an = bt.an ? "1" : "0";
       bb.dataset.verbunden = bt.an && verbunden.length ? "1" : "0";
-      const bz = !bt.an ? ["geraet.bt_aus", "geraet.bt_aus"] : verbunden.length
-        ? ["geraet.bt_verbunden", "tipp.bt_verbunden"] : ["geraet.bt_an", "geraet.bt_an"];
-      titel(bb, T(bz[0], { namen: verbunden.join(", ") }) + klick, T(bz[1], { namen: verbunden.join(", ") }));
+      const bz = !bt.an ? "geraet.bt_aus" : verbunden.length ? "geraet.bt_verbunden" : "geraet.bt_an";
+      titel(bb, T(bz, { namen: verbunden.join(", ") }) + klick);
     }
 
     // Ton: nur mit Soundkarte; Wellen nach Lautstärke, durchgestrichen wenn stumm
@@ -820,7 +973,7 @@
       tb.dataset.stumm = t.stumm ? "1" : "0";
       tb.dataset.stufe = p === 0 ? "0" : p <= 50 ? "1" : "2";
       const tz = t.stumm ? T("geraet.stumm") : T("geraet.ton", { p: p });
-      titel(tb, tz + " – " + T("geraet.rad") + klick, tz);
+      titel(tb, tz + " – " + T("geraet.rad") + klick);
     }
 
     // Akku: nur mit Akku (Laptop); Füllung nach Ladezustand, Blitz beim Laden, warnfarben unter 15 %
@@ -835,10 +988,9 @@
       ab.classList.toggle("niedrig", niedrig);
       $("akku-text").textContent = p + " %";
       $("akku-text").hidden = !leiste.prozent;
-      const az = a.voll ? ["geraet.akku_voll", "geraet.akku_voll"] : a.laedt ? ["geraet.akku_laedt", "geraet.akku_laedt"]
-        : niedrig ? ["geraet.akku_niedrig", "tipp.akku_niedrig"] : a.netzteil ? ["geraet.akku_netz", "tipp.akku_netz"]
-          : ["geraet.akku", "geraet.akku"];
-      titel(ab, T(az[0], { p: p }) + klick, T(az[1], { p: p }));
+      const az = a.voll ? "geraet.akku_voll" : a.laedt ? "geraet.akku_laedt" : niedrig ? "geraet.akku_niedrig"
+        : a.netzteil ? "geraet.akku_netz" : "geraet.akku";
+      titel(ab, T(az, { p: p }) + klick);
     }
   }
 
@@ -886,9 +1038,6 @@
     $("uhr-datum").hidden = !leiste.datum;
     $("uhr").title = format(jetzt, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, zone) +
       (zone ? " · " + zone.replace(/_/g, " ") : "");
-    // Tipp: das Datum mit Jahr, kürzer als der Titel (ohne Wochentag; die Blase bleibt schmal)
-    $("uhr").dataset.tipp = format(jetzt, leiste.datum ? { day: "numeric", month: "long", year: "numeric" }
-      : { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" }, zone);
     const schritt = leiste.sekunden ? 1000 : 60000;
     uhrTimer = setTimeout(renderUhr, schritt - (jetzt.getTime() % schritt) + 25);
   }
@@ -1024,110 +1173,25 @@
   function energieNachfuehren() {
     if (energieOffen && gezeigt("energie")) energiePlatz($("energie-menue"));
   }
-  function energieBefehl(name, textSchluessel) {
+  function energieBefehl(name) {
     return () => {
       if (performance.now() - energieSeit < SPERRE_MS) return;
       energie(false);
-      act(() => befehl(name), textSchluessel ? T(textSchluessel) : null);
+      act(() => befehl(name));
     };
   }
 
-  // Tipps (7.12.): cog zeigt keine Tooltips (title). Ruht der Zeiger TIPP_NACH_MS auf einem Element der Leiste, steht
-  // seine Bedeutung samt Tastenkürzel in einer Blase darüber (#tipp; seit 7.12. nachmittags, vorher im Suchfeld). Dafür
-  // ist die Seite mit unserem cog ab Patch 0009 höher als die Leiste; der Raum darüber ist durchsichtig und lässt Klicks
-  // durch. Angeheftet liegt die Leiste unter den Fenstern: Für die Blase kommt sie darüber (leiste.tipp). Ohne den Raum
-  // (älteres cog) gibt es keine Blase. Zum nächsten Element wechselt der Tipp sofort, auch über die Lücke zwischen zwei
-  // Knöpfen (dort bleibt er TIPP_LUECKE_MS stehen: kein Flackern, keine neue Pause). Weg ist er über einer leeren Stelle,
-  // nach einem Klick, wenn eine andere Kachel den Fokus bekommt, wenn der Zeiger ruht (ZEIGER_RUHE_MS, siehe hoverRuhe)
-  // und sobald er die Leiste verlässt. Mit der Tastatur (Super+Enter, Tab) erscheint er sofort und bleibt, solange das
-  // Element den Fokus hat. Text: data-tipp, sonst title.
-  const TIPP_NACH_MS = 600, TIPP_LUECKE_MS = 250, TIPP_ABSTAND = 8;
-  let tippText = "", tippEl = null, tippAn = null, tippFokus = false, tippLage = "";
-  let tippDaemonAn = false, tippAusTimer = 0;
-  function tippVon(ziel) {
-    const e = ziel && ziel.closest ? ziel.closest("[data-tipp], [title]") : null;
-    // Meldungen und Hinweis (ihr title ist ihr Text): kein Tipp
-    if (!e || e.closest("#msg, #hinweis") || !$("dock").contains(e)) return null;
-    return e;
-  }
-  function tippRaum() {
+  // Raum über der Leiste (cog ab Patch 0009): Die Seite ist höher als die Leiste, der Raum darüber durchsichtig und
+  // ohne Klicks (shell.css, body.plus). Bis 8.12. abends stand dort ein Tipp zum Element unter dem Zeiger; deine
+  // Rückmeldung: Die Texte unten verwirrten. Jetzt sagt das Element selbst, was es ist (Fenster mit Namen).
+  function raumDarueber() {
     return window.innerHeight - LEISTE_H >= 28;
   }
-  // Angeheftet liegt die Leiste unter den Fenstern: Für die Blase kommt sie darüber (Daemon -> cog, Befehl „o“)
-  function tippDaemon(an) {
-    clearTimeout(tippAusTimer);
-    const o = state && ausgabe();
-    if (!o || !o.leiste_plus || o.leiste_aus) {
-      tippDaemonAn = false;
-      return;
-    }
-    if (an && !tippDaemonAn) {
-      tippDaemonAn = true;
-      befehl("leiste.tipp", { an: "an", ausgabe: output }).catch(() => {});
-    } else if (!an && tippDaemonAn) {
-      tippAusTimer = setTimeout(() => {
-        tippDaemonAn = false;
-        befehl("leiste.tipp", { an: "aus", ausgabe: output }).catch(() => {});
-      }, 150);
-    }
-  }
-  // Blase mittig über dem Element, im Bildschirm
-  function tippLegen() {
-    const b = $("tipp");
-    if (!tippText || !tippEl || !tippRaum() || document.body.classList.contains("versteckt") ||
-        !tippEl.isConnected || tippEl.getClientRects().length === 0) {
-      b.hidden = true;
-      tippDaemon(false);
-      return;
-    }
-    b.textContent = tippText;
-    b.hidden = false;
-    const r = tippEl.getBoundingClientRect();
-    const w = b.offsetWidth;
-    b.style.left = Math.round(Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2))) + "px";
-    b.style.bottom = Math.round(window.innerHeight - r.top + TIPP_ABSTAND) + "px";
-    tippDaemon(true);
-  }
-  function tipp(text) {
-    tippText = text;
-    tippLegen();
-  }
-  function tippWeg() {
-    clearTimeout(tippAn);
-    tippEl = null;
-    tippFokus = false;
-    tipp("");
-  }
-  function tippZu(e) { return e ? e.dataset.tipp || e.title || "" : ""; }
-  document.addEventListener("mousemove", (ev) => {
-    const lage = ev.clientX + "," + ev.clientY;
-    if (lage === tippLage) return;                // dieselbe Lage (etwa nach einem Klick): kein echtes Bewegen
-    tippLage = lage;
-    const e = tippVon(ev.target);
-    if (e === tippEl) return;
-    tippEl = e;
-    tippFokus = false;
-    clearTimeout(tippAn);
-    if (!e) { if (tippText) tippAn = setTimeout(() => tipp(""), TIPP_LUECKE_MS); }
-    else if (tippText) tipp(tippZu(e));
-    else tippAn = setTimeout(() => tipp(tippZu(tippEl)), TIPP_NACH_MS);
-  }, { passive: true });
-  document.addEventListener("click", tippWeg, true);
-  document.addEventListener("focusin", (ev) => {
-    const e = tippVon(ev.target);
-    if (e && ev.target.matches(":focus-visible")) {
-      clearTimeout(tippAn);
-      tippEl = e;
-      tippFokus = true;
-      tipp(tippZu(e));
-    }
-  });
-  document.addEventListener("focusout", () => { if (tippFokus) tippWeg(); });
 
   // Hover bliebe sonst stehen: Debians cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
   // (pointer_on_leave ist leer). Nach einem Klick in der Leiste, wenn eine andere Kachel den Fokus bekommt (der
   // Zeiger ist dann meist woanders) und wenn sich der Zeiger ZEIGER_RUHE_MS lang nicht über der Leiste bewegt hat
-  // (7.12.: meist hat er sie verlassen), zeigt die Leiste kein Hover und keinen Tipp, bis er sich wieder bewegt.
+  // (7.12.: meist hat er sie verlassen), zeigt die Leiste kein Hover, bis er sich wieder bewegt.
   // Unser cog ab Patch 0004 (docs/webview.md) meldet das Verlassen: dann gleich (mouseleave am Dokument).
   // shell.css: Die :hover-Regeln gelten nur ohne die Klasse "ohne-hover" (:where hält ihre Spezifität gleich).
   const ZEIGER_RUHE_MS = 4000;
@@ -1135,7 +1199,6 @@
   function hoverRuhe() {
     clearTimeout(zeigerRuhe);
     document.body.classList.add("ohne-hover");
-    if (!tippFokus) tippWeg();                  // ein Tipp zum Element mit Tastaturfokus bleibt
   }
   document.addEventListener("mousemove", (e) => {
     const lage = e.clientX + "," + e.clientY;
@@ -1153,7 +1216,7 @@
   // gleitet nach unten weg, nur ein Streifen am unteren Rand (2 px) nimmt den Zeiger an. Ruht er dort ZEIGEN_NACH_MS
   // (fährt er weiter als ZEIGEN_SPIEL px, beginnt die Wartezeit neu: Vorbeifahren holt sie nicht), kommt sie
   // (leiste.zeigen); verlässt er sie, geht sie nach VERBERGEN_NACH_MS wieder (leiste.verbergen), außer etwas
-  // in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Meldung, Tastatur). Super+Enter holt sie mit der Tastatur (Daemon),
+  // in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Fehler, Ziehen eines Fensters, Tastatur). Super+Enter holt sie mit der Tastatur (Daemon),
   // Meldungen holen sie auch. wunsch: eigene Absicht, bis der Zustand des Daemons sie zeigt (sonst flackert sie).
   const ZEIGEN_NACH_MS = 600, VERBERGEN_NACH_MS = 900, ZEIGEN_SPIEL = 24;
   let zeigenTimer = 0, zeigenAb = null, verbergenTimer = 0, wunsch = null, wunschSeit = 0, zeigerDrin = false;
@@ -1177,9 +1240,9 @@
     if (document.body.classList.contains("versteckt") !== v) {
       document.body.classList.toggle("versteckt", v);
       if (v) {
-        tippWeg();
         energie(false);
         layoutWahl(false);
+        zugEnde(null, true);
       }
     }
     // Eben eingeschaltet (Knopf oder Einstellungen): Ist der Zeiger nicht über der Leiste, geht sie gleich
@@ -1190,7 +1253,8 @@
   // Knopf auch den Fokus, und die Leiste bliebe stehen (7.12. in der VM gefunden, test_ausblenden)
   function festhalten() {
     const a = document.activeElement;
-    return energieOffen || layoutWahlOffen || anpassenAktiv || !$("msg").hidden || !$("hinweis").hidden ||
+    return energieOffen || layoutWahlOffen || anpassenAktiv || kachelZug !== null || !$("msg").hidden ||
+      !$("hinweis").hidden ||
       !!(a && a !== document.body && $("dock").contains(a) && tastaturFokus(a));
   }
   function tastaturFokus(a) {
@@ -1278,14 +1342,14 @@
     const t = T(aus ? "leiste.anheften_aus" : "leiste.anheften_an");
     b.title = t;
     b.setAttribute("aria-label", t);
-    b.dataset.tipp = T(aus ? "tipp.anheften_aus" : "tipp.anheften_an");
   }
 
-  // --- Schmale Bildschirme (7.12.): Stufe für Stufe kleiner, bis die Leiste passt -------------------------------
-  // eng-1 ohne Datum, eng-2 Favoriten nur mit Nummer und kürzere Adresse, eng-3 Aufteilungen nur die aktive (Klick:
-  // alle), eng-4 Desktops blättern, eng-5 ohne „Anpassen“ und noch kürzere Adresse, eng-6 Favoriten nur der Stern.
+  // --- Schmale Bildschirme (7.12., 8.12. abends): Stufe für Stufe kleiner, bis die Leiste passt ----------------
+  // eng-1 ohne Datum, eng-2 Favoriten nur mit Nummer, kürzere Adresse und Namen der Fenster, eng-3 noch kürzere Namen,
+  // eng-4 Desktops blättern, eng-5 ohne „Anpassen“, noch kürzere Adresse und Namen, eng-6 Favoriten nur der Stern,
+  // eng-7 nur das aktive Fenster mit Namen, eng-8 alle Fenster nur mit Symbol (shell.css).
   // Gemessen an der natürlichen Breite der Leiste (body.messen), ohne zu zeichnen.
-  const ENG = ["eng-1", "eng-2", "eng-3", "eng-4", "eng-5", "eng-6"];
+  const ENG = ["eng-1", "eng-2", "eng-3", "eng-4", "eng-5", "eng-6", "eng-7", "eng-8"];
   function stufeSetzen(s) {
     ENG.forEach((k, i) => document.body.classList.toggle(k, i < s));
     zonenPflegen();
@@ -1313,8 +1377,9 @@
       return;
     }
     const b = document.body;
-    b.classList.toggle("plus", tippRaum());      // Raum über der Leiste: Seite durchsichtig (shell.css)
+    b.classList.toggle("plus", raumDarueber());  // Raum über der Leiste: Seite durchsichtig (shell.css)
     const platz = b.classList.contains("breit") ? window.innerWidth : window.innerWidth - 24;
+    kachelNamenVoll();                           // gemessen mit den ganzen Namen (vorne gekürzte wären schmaler)
     b.classList.add("messen");
     let s = 0;
     for (; s < ENG.length; s++) {
@@ -1323,8 +1388,8 @@
     }
     if (s === ENG.length) stufeSetzen(s);
     b.classList.remove("messen");
-    if (!b.classList.contains("eng-3")) layoutWahl(false);
     zeigeAdresse();
+    kachelNamenKuerzen();
   }
 
   function render() {
@@ -1343,6 +1408,7 @@
       renderKontrast();
       renderHinweis();
       const o = ausgabe();
+      renderKacheln(o);
       renderAdresse(o);
       renderDesktops(o);
       renderLayouts(o);
@@ -1357,11 +1423,8 @@
       energieNachfuehren();
     });
     renderVersteckt();
-    tippLegen();
     ersterLauf = false;
-    const hinweis = neueMeldung();
     if (fehler) msg(fehler);
-    else if (hinweis) msg(hinweis, "ok", 10000);
   }
 
   $("hinweis-laden").addEventListener("click", () => act(() => befehl("zustand.laden")));
@@ -1398,12 +1461,13 @@
     $(id).addEventListener("click", () => act(() => befehl("einstellungen.oeffnen", { bereich: $(id).dataset.bereich })));
   });
   $("ein-aus").addEventListener("click", () => energie(!energieOffen));
-  $("sperren").addEventListener("click", energieBefehl("sperre.sperren", null));
-  $("neustart").addEventListener("click", energieBefehl("energie.neustart", "leiste.neustart_laeuft"));
-  $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten", "leiste.aus_laeuft"));
+  $("sperren").addEventListener("click", energieBefehl("sperre.sperren"));
+  $("neustart").addEventListener("click", energieBefehl("energie.neustart"));
+  $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten"));
   // Esc: schließt das Energie-Menü; sonst geht die Tastatur zurück an die gewählte Kachel (Super+Enter holt sie her).
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (kachelZug && kachelZug.aktiv) { zugEnde(null, true); return; }
     if (layoutWahlOffen) { layoutWahl(false); return; }
     if (energieOffen) { energie(false); return; }
     if (e.defaultPrevented || anpassenAktiv || !state || state.gesperrt) return;
@@ -1421,10 +1485,9 @@
     if (energieOffen && !$("energie").contains(e.target)) energie(false);
     if (layoutWahlOffen && !$("layouts").contains(e.target)) layoutWahl(false);
   });
-  // Neue Breite (andere Größe der Anzeige): neu einpassen, Blase neu legen
+  // Neue Breite (andere Größe der Anzeige): neu einpassen
   window.addEventListener("resize", () => {
     if (state) umbau(() => { zonenPflegen(); einpassen(); energieNachfuehren(); });
-    tippLegen();
   });
   // Rechtsklick auf die Leiste: Einstellungen, gleich im Bereich "Leiste" (Farbe, Form, Elemente)
   $("dock").addEventListener("contextmenu", (e) => {

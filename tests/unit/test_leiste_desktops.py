@@ -36,14 +36,15 @@ class Desktops(unittest.TestCase):
         js = lesen("shell.js")
         css = lesen("shell.css")
         stufen = re.findall(r'"(eng-\d)"', re.search(r"const ENG = \[([^\]]*)\];", js).group(1))
-        self.assertEqual(stufen, ["eng-%d" % i for i in range(1, 7)])
+        self.assertEqual(stufen, ["eng-%d" % i for i in range(1, 9)])     # seit 8.12. abends acht (Fensterliste)
         for s in stufen:
             self.assertIn("body.%s " % s, css)                # jede Stufe macht etwas
         self.assertIn("body.messen #dock { width: max-content !important; max-width: none !important; }", css)
-        # die aktive Aufteilung bleibt, ein Klick zeigt alle; Anpassen bleibt, solange es läuft
-        self.assertIn('body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }', css)
+        # Aufteilungen: seit 8.12. abends immer ein Knopf mit der aktiven, ein Klick zeigt alle; Anpassen bleibt,
+        # solange es läuft
+        self.assertIn(".layouts > button.haupt { width: 52px;", css)
         self.assertIn('body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }', css)
-        self.assertIn("layoutWahl(!layoutWahlOffen);", js)
+        self.assertIn("layoutWahl(!layoutWahlOffen)", js)
 
     def test_messen_erst_mit_stylesheet(self):
         """Befund 8.12. (test_neuladen): Nach F5 maß einpassen() gelegentlich, bevor shell.css galt (Leiste ohne Stil
@@ -83,8 +84,8 @@ class AppFarben(unittest.TestCase):
         css = lesen("shell.css")
         for regel in (".ikon i.app { --feld: var(--app); }",
                       "body.leiste-hell .ikon i.app { --feld: var(--app-hell); }",
-                      '.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before '
-                      '{ background: var(--feld); }',
+                      '.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before,\n'
+                      '.layouts > button.haupt .ikon i.app::before { background: var(--feld); }',
                       ".ikon i.frei::before { opacity: .2; }",
                       ".desk .punkte i.app { background: var(--app); opacity: 1; }",
                       "body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }"):

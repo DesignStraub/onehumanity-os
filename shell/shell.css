@@ -103,15 +103,37 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .adresse.unsicher .schloss { display: none; }
 .adresse.unsicher .adresse-text::before { content: "http · "; opacity: .8; }
 
-/* Tipp (7.12. nachmittags): Blase über dem Element unter dem Zeiger, im durchsichtigen Raum über der Leiste (Patch
-   0009), nimmt keine Klicks an. Lage setzt shell.js; zu lang mit "…" am Ende. */
-.tipp-blase {
-  position: fixed; z-index: 5; left: 0; bottom: 0; max-width: 340px; padding: 6px 10px; border-radius: 9px;
-  background: var(--leiste); color: var(--fg); box-shadow: 0 0 0 1px var(--rand), 0 4px 14px rgba(0, 0, 0, .3);
-  font-size: 12px; font-weight: 500; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  pointer-events: none; animation: tipp-ein .14s ease-out;
+/* Offene Fenster (8.12. abends): je Kachel ein Knopf mit Symbol (Farbe und Zeichen der App, sonst neutral) und Namen;
+   Desktops als Gruppen, die sichtbare hinterlegt (nur bei mehreren); Fenster auf anderen Desktops gedämpft. Das aktive
+   wie ein gedrückter Knopf, mit × zum Schließen. Breite der Namen je Stufe (eng-2 …, unten). */
+.kacheln { display: flex; align-items: center; gap: 6px; }
+.k-seite { display: flex; align-items: center; gap: 2px; border-radius: 10px; }
+.kacheln.mehrere .k-seite { padding: 2px; }
+.kacheln.mehrere .k-seite.sichtbar { background: var(--flaeche); }
+.kachel { position: relative; display: flex; align-items: center; gap: 7px; padding: 0 10px 0 5px; color: var(--fg); }
+.kachel.woanders { color: var(--dim); }
+.kachel .k-z {
+  width: 18px; height: 18px; border-radius: 5px; flex: none; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; line-height: 1; background: var(--aktiv); color: var(--fg);
 }
-@keyframes tipp-ein { from { opacity: 0; translate: 0 3px; } }
+.kachel .k-z.app { background: var(--app); color: var(--app-z); }
+body.leiste-hell .kachel .k-z.app { background: var(--app-hell); color: var(--app-z-hell); }
+.kachel.woanders .k-z { opacity: .55; }
+.kachel .k-t { display: block; max-width: 140px; min-width: 0; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; line-height: 16px; }
+/* Webseite über http: Name warnfarben, Symbol als warnfarbener Rahmen (vorher „http · “ vor dem Namen: kostete auf
+   schmalen Bildschirmen den Platz der Domain) */
+.kachel.unsicher .k-t { color: var(--warn); }
+.kachel.unsicher .k-z { background: transparent; color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
+.kachel.aktiv { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); padding-right: 4px; }
+.kachel .k-x { display: none; width: 20px; height: 20px; margin-left: -2px; border-radius: 6px; flex: none;
+  align-items: center; justify-content: center; color: var(--dim); font-size: 15px; line-height: 1; }
+.kachel.aktiv .k-x { display: flex; }
+:where(body:not(.ohne-hover)) .kachel .k-x:hover { background: var(--hover); color: var(--fg); }
+/* Ziehen: Der Knopf folgt dem Zeiger, das Ziel trägt einen Ring in der Akzentfarbe */
+.kachel.zieht { z-index: 4; background: var(--aktiv); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: none; }
+.kachel.ziel { box-shadow: inset 0 0 0 1.5px var(--akzent-leiste); }
+body.ziehen, body.ziehen * { cursor: grabbing; }
 
 /* Neue Gruppe im selben Ort (7.12.): feiner Strich davor, etwa zwischen Desktops und Raster (shell.js, GRUPPE) */
 .zone > .el.gruppe-neu { margin-left: 9px; overflow: visible; }
@@ -133,25 +155,26 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .ikon { position: relative; display: block; width: 24px; height: 14px; margin: 0 auto; flex: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
-.layouts button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
+.layouts button[aria-pressed="true"] .ikon i::before, .layouts > button.haupt .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
 /* Farben der Apps (7.12.): jedes Feld in der Farbe der App darin, in der aktiven Aufteilung (sichtbarer Desktop) und
    seit 7.12. spät als Vorschau auch in den anderen (shell.js, feldFarben, vorschauFarben); je eine Farbe für dunkle
    und helle Leisten, die sich vom Grund abhebt (apps.py, auf_der_leiste). Freie Felder blass. */
 .ikon i.app { --feld: var(--app); }
 body.leiste-hell .ikon i.app { --feld: var(--app-hell); }
-.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before { background: var(--feld); }
+.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before,
+.layouts > button.haupt .ikon i.app::before { background: var(--feld); }
 .ikon i.app::before { opacity: .85; }
 .ikon i.frei::before { opacity: .2; }
-.layouts button[aria-pressed="true"] .ikon i.app::before { opacity: 1; }
-.layouts button[aria-pressed="true"] .ikon i.frei::before { opacity: .3; }
+.layouts button[aria-pressed="true"] .ikon i.app::before, .layouts > button.haupt .ikon i.app::before { opacity: 1; }
+.layouts button[aria-pressed="true"] .ikon i.frei::before, .layouts > button.haupt .ikon i.frei::before { opacity: .3; }
 :where(body:not(.ohne-hover)) .layouts button:hover .ikon i::before { opacity: 1; }
 :where(body:not(.ohne-hover)) .layouts button:hover .ikon i.frei::before { opacity: .35; }
-/* Auf schmalen Bildschirmen (eng-3): nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle in einer
+/* Seit 8.12. abends immer nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle und „Anpassen“ in einer
    Auswahl über der Leiste (#layout-wahl, zu nach der Wahl, mit Esc oder einem Klick daneben) */
-body.eng-3 #layouts > button[aria-pressed="false"] { display: none; }
-body.eng-3 #layouts > button[aria-pressed="true"] { width: 52px; display: flex; align-items: center; justify-content: center; gap: 5px; }
-body.eng-3 #layouts > button[aria-pressed="true"] .ikon { margin: 0; }
-body.eng-3 #layouts > button[aria-pressed="true"]::after {
+.layouts > button.haupt { width: 52px; display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--fg); }
+.layouts > button.haupt .ikon { margin: 0; }
+.layouts > button.haupt[aria-expanded="true"] { background: var(--aktiv); }
+.layouts > button.haupt::after {
   content: ""; flex: none; width: 4px; height: 4px; margin-top: 3px;
   border-left: 1.5px solid currentColor; border-top: 1.5px solid currentColor; rotate: 45deg;
 }
@@ -160,6 +183,7 @@ body.eng-3 #layouts > button[aria-pressed="true"]::after {
   display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; background: var(--leiste);
   box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .3);
 }
+.layout-wahl .wahl-anpassen { width: auto; padding: 0 11px; margin-left: 4px; color: var(--fg); background: var(--flaeche); }
 
 /* Desktops (7.12. nachmittags): runde Marken mit Nummer, ohne Fläche dahinter – deutlich anders als die Aufteilungen.
    Viele Desktops (über 9) oder schmaler Bildschirm (eng-4, ab 4 Desktops): blättern (‹ 4 / 16 ›). */
@@ -266,9 +290,8 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 :where(body:not(.ohne-hover)) .energie-menue .ausschalten:hover { background: var(--gefahr); color: #fff; }
 .energie.offen .ein-aus { background: var(--flaeche); color: var(--gefahr); }
 
-/* Meldungen (Fehler warnfarben, Bestätigung gedämpft) */
-.msg { color: var(--warn); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 16px; }
-.msg.ok { color: var(--dim); max-width: 520px; }   /* auch Hinweise der Apps (state.meldung), eine Zeile */
+/* Fehler (seit 8.12. abends der einzige Text der Leiste): warnfarben, eine Zeile */
+.msg { color: var(--warn); max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 16px; }
 
 /* Aufteilung anpassen: Knopf gedrückt, solange es läuft; in der Mitte Name, Speichern, Abbrechen */
 .anpassen[aria-pressed="true"] { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); }
@@ -294,15 +317,22 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 #dock { transition: translate .22s ease; }
 body.versteckt #dock { translate: 0 calc(100% + 30px); }
 body.still #dock { transition: none; }
-body.still .tipp-blase { animation: none; }
 
-/* Schmale Bildschirme (7.12.): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen). Gemessen wird
-   ihre natürliche Breite (body.messen). eng-3 (Aufteilungen) und eng-4 (Desktops) stehen weiter oben. */
+/* Schmale Bildschirme (7.12., 8.12. abends): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen).
+   Gemessen wird ihre natürliche Breite (body.messen). eng-4 (Desktops) steht weiter oben. */
 body.messen #dock { width: max-content !important; max-width: none !important; }
 body.eng-1 .uhr-datum { display: none; }
 body.eng-2 .adresse { max-width: 160px; }
 body.eng-2 .fav { gap: 0; padding: 0 5px; }
 body.eng-2 .fav .t { display: none; }
+body.eng-2 .kachel .k-t { max-width: 120px; }
+body.eng-3 .kachel .k-t { max-width: 96px; }
 body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }
 body.eng-5 .adresse { max-width: 110px; }
+body.eng-5 .kachel .k-t { max-width: 72px; }
 body.eng-6 .favs { display: none; }
+body.eng-7 .kachel:not(.aktiv) .k-t { display: none; }
+body.eng-7 .kachel:not(.aktiv) { padding: 0 5px; }
+body.eng-7 .kachel.aktiv .k-t { max-width: 80px; }
+body.eng-8 .kachel .k-t { display: none; }
+body.eng-8 .kachel { padding: 0 5px; }

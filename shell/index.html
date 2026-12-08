@@ -12,8 +12,7 @@
 <body>
 <!-- Leiste: drei Orte (links, mitte, rechts). Welches Element wo steht, bestimmt die Einstellung
      (state.leiste); nicht gezeigte Elemente warten im Vorrat. Texte: texte.js (data-t, data-t-title).
-     Mit unserem cog ab Patch 0009 ist die Seite höher als die Leiste: Darüber steht der Tipp (#tipp). -->
-<div id="tipp" class="tipp-blase" role="tooltip" hidden></div>
+     Mit unserem cog ab Patch 0009 ist die Seite höher als die Leiste; der Raum darüber bleibt durchsichtig. -->
 <nav id="dock" aria-label="Leiste">
   <div id="dock-hg" aria-hidden="true"></div>
   <div id="z-links" class="zone"></div>
@@ -25,12 +24,14 @@
 <div id="vorrat" hidden>
   <div id="hinweis" class="el hinweis" role="alert" hidden><span id="hinweis-text" class="hinweis-text"></span><button id="hinweis-laden" class="hinweis-laden" type="button" data-t="leiste.zustand_laden">Letzten Zustand trotzdem laden</button></div>
   <div id="desktops" class="el desktops" role="group" data-t-label="leiste.desktops" hidden></div>
-  <!-- Aufteilungen; auf schmalen Bildschirmen nur die aktive, ein Klick zeigt alle in #layout-wahl (über der Leiste) -->
+  <!-- Offene Fenster: je Kachel ein Knopf (Symbol, Name), Desktops als Gruppen; Klick, Ziehen, × (shell.js) -->
+  <div id="kacheln" class="el kacheln" role="group" data-t-label="leiste.kacheln_gruppe" hidden></div>
+  <!-- Aufteilungen: ein Knopf mit der aktiven; ein Klick zeigt alle und „Anpassen“ in #layout-wahl (über der Leiste) -->
   <div id="layouts" class="el layouts" role="group" data-t-label="leiste.aufteilung"><div id="layout-wahl" class="layout-wahl" role="group" data-t-label="leiste.layout_wahl" hidden></div></div>
   <!-- Ein weiteres Fenster in diese Ansicht (wie Super+N): ins nächste freie Feld, sonst wächst die Aufteilung -->
-  <button id="fenster" class="el fenster symbol" type="button" data-t-title="leiste.fenster" data-t-tipp="tipp.fenster" data-t-label="leiste.fenster_kurz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+  <button id="fenster" class="el fenster symbol" type="button" data-t-title="leiste.fenster" data-t-label="leiste.fenster_kurz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
   <!-- Aufteilung anpassen: Ränder der Felder ziehen, als eigene Aufteilung speichern -->
-  <button id="anpassen" class="el anpassen symbol" type="button" data-t-title="leiste.anpassen" data-t-tipp="tipp.anpassen" data-t-label="leiste.anpassen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M8.6 9.6L6.2 12l2.4 2.4M15.4 9.6l2.4 2.4-2.4 2.4"/></svg></button>
+  <button id="anpassen" class="el anpassen symbol" type="button" data-t-title="leiste.anpassen" data-t-label="leiste.anpassen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M8.6 9.6L6.2 12l2.4 2.4M15.4 9.6l2.4 2.4-2.4 2.4"/></svg></button>
   <!-- Adresse der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung); bei System-Kacheln nichts -->
   <div id="adresse" class="el adresse" hidden><svg class="schloss" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span id="adresse-text" class="adresse-text"></span></div>
   <div id="favoriten" class="el favoriten">
@@ -50,19 +51,19 @@
   <button id="inbox" class="el symbol" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12.5" rx="2.5"/><path d="M4.2 7.2l7.8 6 7.8-6"/><circle class="punkt" cx="19.6" cy="6.2" r="2.6"/></svg></button>
   <!-- Anheften (Standard) oder ausblenden: Die Leiste geht weg und kommt, wenn der Zeiger am unteren Rand ruht -->
   <button id="anheften" class="el anheften symbol" type="button" aria-pressed="true" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="nadel" d="M9.2 3.8h5.6M10.3 3.8l-.6 6.1-3.4 3.6h11.4l-3.4-3.6-.6-6.1M12 13.5v6.7"/><path class="strich" d="M4.5 4.5l15 15"/></svg></button>
-  <button id="einst" class="el einst symbol" type="button" data-t-title="leiste.einstellungen" data-t-tipp="tipp.einstellungen" data-t-label="leiste.einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.8L13 4.87 14.24 2.67 16.49 3.52 15.95 5.98 17.09 6.91 17.76 7.68 20.19 6.98 21.18 9.18 19.05 10.54 19.2 12 19.13 13.01 21.33 14.24 20.48 16.49 18.02 15.95 17.09 17.09 16.32 17.76 17.02 20.19 14.82 21.18 13.46 19.05 12 19.2 10.99 19.13 9.76 21.33 7.51 20.48 8.05 18.02 6.91 17.09 6.24 16.32 3.81 17.02 2.82 14.82 4.95 13.46 4.8 12 4.87 10.99 2.67 9.76 3.52 7.51 5.98 8.05 6.91 6.91 7.68 6.24 6.98 3.81 9.18 2.82 10.54 4.95Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+  <button id="einst" class="el einst symbol" type="button" data-t-title="leiste.einstellungen" data-t-label="leiste.einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.8L13 4.87 14.24 2.67 16.49 3.52 15.95 5.98 17.09 6.91 17.76 7.68 20.19 6.98 21.18 9.18 19.05 10.54 19.2 12 19.13 13.01 21.33 14.24 20.48 16.49 18.02 15.95 17.09 17.09 16.32 17.76 17.02 20.19 14.82 21.18 13.46 19.05 12 19.2 10.99 19.13 9.76 21.33 7.51 20.48 8.05 18.02 6.91 17.09 6.24 16.32 3.81 17.02 2.82 14.82 4.95 13.46 4.8 12 4.87 10.99 2.67 9.76 3.52 7.51 5.98 8.05 6.91 6.91 7.68 6.24 6.98 3.81 9.18 2.82 10.54 4.95Z"/><circle cx="12" cy="12" r="3"/></svg></button>
   <div id="energie" class="el energie">
     <div id="energie-menue" class="energie-menue" role="group" data-t-label="leiste.ein_aus" hidden>
       <button id="sperren" class="sperren" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg><span data-t="leiste.sperren">Sperren</span></button>
       <button id="neustart" class="neustart" type="button" data-t="leiste.neustart">Neu starten</button>
       <button id="ausschalten" class="ausschalten" type="button" data-t="leiste.ausschalten">Ausschalten</button>
     </div>
-    <button id="ein-aus" class="ein-aus symbol" type="button" data-t-title="leiste.ein_aus" data-t-tipp="tipp.ein_aus" data-t-label="leiste.ein_aus" aria-expanded="false" aria-controls="energie-menue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></button>
+    <button id="ein-aus" class="ein-aus symbol" type="button" data-t-title="leiste.ein_aus" data-t-label="leiste.ein_aus" aria-expanded="false" aria-controls="energie-menue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.7 6.7a7.3 7.3 0 1 0 8.6 0"/><path d="M12 3.4v8"/></svg></button>
   </div>
   <!-- Aufteilung anpassen läuft (Ränder ziehen): Name, Speichern, Abbrechen – in der Mitte wie Hinweis und Meldung -->
   <div id="anpassen-leiste" class="el anpassen-leiste" role="group" data-t-label="anpassen.gruppe" hidden>
     <span class="anpassen-text" data-t="anpassen.text">Ränder ziehen</span>
-    <input id="anpassen-name" class="anpassen-name" type="text" maxlength="64" spellcheck="false" autocomplete="off" data-t-label="anpassen.name" data-t-title="anpassen.name" data-t-tipp="tipp.anpassen_name">
+    <input id="anpassen-name" class="anpassen-name" type="text" maxlength="64" spellcheck="false" autocomplete="off" data-t-label="anpassen.name" data-t-title="anpassen.name">
     <button id="anpassen-speichern" class="anpassen-speichern" type="button" data-t="anpassen.speichern">Speichern</button>
     <button id="anpassen-abbrechen" class="anpassen-abbrechen" type="button" data-t="anpassen.abbrechen">Abbrechen</button>
   </div>
