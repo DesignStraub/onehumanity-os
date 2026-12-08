@@ -320,6 +320,11 @@ class GroesseNeuStart(Groesse):
     def starten(self, ausgaben, ideal=None, haken=True):
         Groesse.starten(self, ausgaben, ideal, haken)
         self._win = itertools.count(1)
+        self.pid_win = {}
+        # Wie Sway: Das Fenster eines endenden Prozesses kann jederzeit weg sein ("No matching node"). Der Kern darf
+        # es nach dem Beenden nicht mehr anfassen (8.12. in der VM: darstellung.groesse brach so ab).
+        for name in ("show", "hide", "focus"):
+            setattr(self.comp, name, self.nur_lebende(getattr(self.comp, name)))
         self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
         self.core.sperre_url = lambda: "http://127.0.0.1:7777/sperre#token=p"
         self.core.einstellungen_url = lambda: "http://127.0.0.1:7777/einstellungen#token=e"
@@ -328,6 +333,16 @@ class GroesseNeuStart(Groesse):
             self.core._start_sperre()
         self.fenster()
 
+    def nur_lebende(self, echt):
+        def f(win, *a, **kw):
+            if win in self.tote_fenster():
+                raise RuntimeError("No matching node: %s" % win)
+            return echt(win, *a, **kw)
+        return f
+
+    def tote_fenster(self):
+        return {self.pid_win[p.pid] for p in self.procs if p.stopping and p.pid in self.pid_win}
+
     def views(self):
         c = self.core
         return [v for v in list(c.tiles.values()) + list(c.shells.values()) + [c.suche, c.sperre_view]
@@ -335,20 +350,20 @@ class GroesseNeuStart(Groesse):
 
     def fenster(self):
         """Jeder laufende Prozess ohne Fenster bekommt eins (wie test_core.Base.map_all)."""
-        mit = {v.proc.pid for v in self.views() if v.win is not None}
         for p in list(self.procs):
-            if p.pid not in mit and not p.stopping:
-                self.core.on_window_new(next(self._win), p.pid)
+            if p.pid not in self.pid_win and not p.stopping:
+                self.pid_win[p.pid] = w = next(self._win)
+                self.core.on_window_new(w, p.pid)
 
     def enden(self):
         """Jeder beendete Prozess meldet sein Ende (wie tiles._reap nach dem Aufräumen), jeder einmal. Vorher ist
         sein Fenster weg (wie bei Sway)."""
         for p in [p for p in self.procs if p.stopping and not getattr(p, "gemeldet", False)]:
-            for v in self.views():
-                if v.proc is p and v.win is not None:
-                    self.comp.shown.pop(v.win, None)
-                    self.comp.hidden.discard(v.win)
-                    self.core.on_window_close(v.win)
+            w = self.pid_win.get(p.pid)
+            if w is not None:
+                self.comp.shown.pop(w, None)
+                self.comp.hidden.discard(w)
+                self.core.on_window_close(w)
             p.gemeldet = True
             p.on_exit(p)
 

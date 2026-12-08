@@ -1659,6 +1659,8 @@ class Core(EventHandler):
         self._close_suche(refocus=False)
         self._hinweis_weg()
         n = 0
+        # Das alte Fenster fasst der Kern danach nicht mehr an: Es kann jederzeit weg sein, und Sway lehnt Befehle
+        # dafür ab ("No matching node", 8.12. in der VM). Bis das neue erscheint, zählt die Webview als ohne Fenster.
         for t in self.tiles.values():
             if t.proc is None or t.neustart:
                 continue
@@ -1667,11 +1669,13 @@ class Core(EventHandler):
                 t.url = t.current_url or t.url
             if t.win is not None:
                 self.comp.close(t.win)           # höflich: WebKit schreibt Cookies und Daten fertig
+            t.win = t.applied = None
             t.proc.stop(polite=2.0)
             n += 1
         for v in list(self.shells.values()) + [self.suche, self.sperre_view, self.einrichtung_view]:
             if v is not None and v.proc is not None and not v.neustart and not v.proc.stopping:
                 v.neustart = True
+                v.win = v.applied = None
                 v.proc.stop()
                 n += 1
         log.info("Größe wechselt die ganze Stufe: %d Webviews starten neu", n)
@@ -2063,6 +2067,7 @@ class Core(EventHandler):
                     t.neustart = True
                     if t.win is not None:
                         self.comp.close(t.win)
+                    t.win = t.applied = None         # das alte Fenster nicht mehr anfassen (_alles_neu_starten)
                     t.proc.stop(polite=2.0)
                     n += 1
             return n
@@ -2080,6 +2085,7 @@ class Core(EventHandler):
                     t.url = t.current_url or t.url
                     if t.win is not None:
                         self.comp.close(t.win)
+                    t.win = t.applied = None         # das alte Fenster nicht mehr anfassen (_alles_neu_starten)
                     t.proc.stop(polite=2.0)
                     n += 1
             return n

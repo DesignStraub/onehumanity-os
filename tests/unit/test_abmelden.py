@@ -86,13 +86,15 @@ class WebNeuStarten(Base):
         ta.proc.on_url(ta.proc, "https://a.example/konto?x=1")
         alt_a, alt_b, notizen = ta.proc, tb.proc, tn.proc
         platz = (ta.output, ta.slot)
+        fenster_a = ta.win
         self.assertEqual(self.core.web_neu_starten(), 2)
         self.assertTrue(alt_a.stopping and alt_a.polite == 2.0 and alt_b.stopping)
         self.assertFalse(notizen.stopping)                          # System-Kacheln (und Apps) bleiben
-        self.assertIn(ta.win, self.comp.closed)
+        self.assertIn(fenster_a, self.comp.closed)
+        self.assertIsNone(ta.win)                                   # das alte Fenster fasst der Kern nicht mehr an
         self.assertIs(ta.proc, alt_a)                               # neuer Prozess erst nach dem Ende des alten
         self.assertEqual(self.core.web_neu_starten(), 0)            # schon unterwegs: nicht noch einmal
-        self.core.on_window_close(ta.win)
+        self.core.on_window_close(fenster_a)
         alt_a.on_exit(alt_a)
         self.assertIsNot(ta.proc, alt_a)
         self.assertEqual(ta.proc.key, "tile-%s-2" % ta.id)          # eigenes Profil (das alte löscht sein _reap)
