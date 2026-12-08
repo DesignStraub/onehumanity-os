@@ -948,7 +948,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
   - `encrypt` und `fscrypt setup` einmal bei der Installation.
 - Offen: Profil dev ohne Passwort (dann ohne Verschlüsselung?) und Daten, die vor H3 unverschlüsselt im Ordner liegen.
 
-**Stand 8.12.: H3 gebaut und in der Test-VM geprüft** (Branch `h3`, noch nicht auf main, in deiner Anzeige-VM noch nicht).
+**Stand 8.12.: H3 gebaut und in der Test-VM geprüft** (auf main seit 8.12. per Fast-Forward, `make test` 1921 grün; in deiner Anzeige-VM noch nicht).
 - **Was jetzt geht:** Mit Passwort bleiben Anmeldungen bei Websites erhalten, auch über einen Neustart. Cookies (`cog --cookie-jar`) und Website-Daten (`XDG_DATA_HOME`: localStorage, IndexedDB) liegen je Website verschlüsselt im Speicher (Variante B vom 5.12.). Ohne Passwort bleibt alles wie bisher auf tmpfs; Einstellungen › Konto sagt in beiden Fällen dazu, was gilt.
 - **Gebaut:**
   - Einstellungs-Dienst (`speicher.py`): fscrypt mit festen Befehlen, das Passwort nur über stdin. Das erste Passwort legt den Speicher an, das richtige öffnet ihn beim ersten Entsperren nach dem Start. Ein neues Passwort ändert nur den Schutz, die Daten bleiben. „Passwort entfernen“ (nur dev) legt ihn beiseite und vernichtet die Schlüssel-Metadaten.
@@ -1061,7 +1061,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 **Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
 - H1 ✅ (dieser Abschnitt) – entschieden am 5.12.: Variante B.
 - H2: Lücken des Sperrbildschirms (siehe oben) – gebaut am 6.12., am 7.12. auf dem Stand von main in der Test-VM geprüft, seit 7.12. abends auf main (in deiner Anzeige-VM noch nicht).
-- H3: verschlüsselter Speicher (fscrypt) unter `/var/lib/onehumanity-os/speicher/profil` mit `noexec,nosuid,nodev` (statt `~/.local/state/…`, Grund oben) – gebaut am 8.12., in der Test-VM geprüft, auch mit echtem Neustart (Branch `h3`, noch nicht auf main).
+- H3: verschlüsselter Speicher (fscrypt) unter `/var/lib/onehumanity-os/speicher/profil` mit `noexec,nosuid,nodev` (statt `~/.local/state/…`, Grund oben) – gebaut am 8.12., in der Test-VM geprüft, auch mit echtem Neustart (auf main seit 8.12.).
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
 - H6: Abmelden und Zurücksetzen, Doku.
