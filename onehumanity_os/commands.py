@@ -263,6 +263,11 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  lambda url, ausgabe=None: core.open_tile(url, ausgabe))
     reg.register("kachel.schliessen", "Schließt die aktive Kachel.", [],
                  lambda: core.close_tile("focused"))
+    reg.register("kachel.tauschen", "Zwei Kacheln tauschen die Plätze, auch über Desktops und Bildschirme hinweg "
+                 "(Leiste: ein Fenster auf ein anderes gezogen). Die erste bekommt den Fokus.",
+                 [Param("id", "text", "Kennung der gezogenen Kachel (z. B. t3)", max_len=64),
+                  Param("mit", "text", "Kennung der Kachel, deren Platz sie bekommt", max_len=64)],
+                 lambda id, mit: core.tauschen(id, mit))
     reg.register("kachel.verschieben", "Verschiebt die aktive Kachel ins nächste oder vorige Feld oder auf den anderen Bildschirm.",
                  [Param("richtung", "wahl", "Richtung", werte=list(RICHTUNGEN))],
                  lambda richtung: core.move_tile("focused", direction=RICHTUNGEN[richtung]))

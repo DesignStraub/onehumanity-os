@@ -136,7 +136,8 @@ class FarbeInDerLeiste(unittest.TestCase):
 
     def test_felder_fuer_den_zustand(self):
         self.assertEqual(A.farbe_der_kachel("notizen", "notizen:"), {"app_farbe": {
-            "name": "notizen", "titel": "Notizen", "farbe": "#ffb800", "dunkel": "#ffb800", "hell": "#a67800"}})
+            "name": "notizen", "titel": "Notizen", "farbe": "#ffb800", "zeichen": "N", "dunkel": "#ffb800",
+            "hell": "#a67800"}})
         self.assertEqual(A.farbe_der_kachel("web", "https://cryptpad.fr/doc/")["app_farbe"]["dunkel"], "#7592bd")
         self.assertEqual(A.farbe_der_kachel("web", "https://a.example/"), {})
         self.assertEqual(A.farbe_der_kachel("app", "oneapp://spiel/"), {})

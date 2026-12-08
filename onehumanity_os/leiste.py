@@ -23,12 +23,16 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # oder auslösen, geht auch über die Suche und die Einstellungs-Kachel. Gerätesymbole (netz, bluetooth, ton,
 # akku) erscheinen nur, wenn es das Gerät gibt (geraete.py); ein Klick öffnet den passenden Bereich der
 # Einstellungen.
-# adresse: Domain der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung; System-Kacheln zeigen nichts).
+# kacheln (8.12. abends): die offenen Fenster des Bildschirms als Knöpfe mit Farbe und Namen, Desktops als Gruppen;
+# Klick holt ein Fenster nach vorn, Ziehen auf ein anderes tauscht die Plätze, × schließt.
+# adresse: Domain der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung; System-Kacheln zeigen nichts). Seit
+# 8.12. abends steht die Domain einer Web-Kachel in ihrem Knopf der Fensterliste; das Element ist deshalb aus.
 # anheften: Leiste anheften oder automatisch ausblenden (Schalter "ausblenden").
-ELEMENTE = [("desktops", "Desktops"), ("layouts", "Aufteilungen"), ("fenster", "Neues Fenster"),
-            ("anpassen", "Aufteilung anpassen"), ("adresse", "Adresse der Seite"), ("favoriten", "Favoriten"),
-            ("netz", "Netzwerk"), ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"), ("akku", "Akku"), ("uhr", "Uhr"),
-            ("inbox", "Inbox"), ("anheften", "Anheften"), ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
+ELEMENTE = [("desktops", "Desktops"), ("kacheln", "Offene Fenster"), ("fenster", "Neues Fenster"),
+            ("layouts", "Aufteilungen"), ("anpassen", "Aufteilung anpassen"), ("adresse", "Adresse der Seite"),
+            ("favoriten", "Favoriten"), ("netz", "Netzwerk"), ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"),
+            ("akku", "Akku"), ("uhr", "Uhr"), ("inbox", "Inbox"), ("anheften", "Anheften"),
+            ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
 # Bis 7.12. gab es "suche" (Suchfeld mit der Adresse; entfernt, die Adresse zeigt jetzt "adresse"). Gespeicherte
 # Einstellungen damit bleiben gültig: Der Eintrag fällt beim Prüfen weg.
@@ -39,17 +43,23 @@ FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
 # Standard seit 7.12. spät (dein Wunsch: weniger, dafür breitere Knöpfe): "Aufteilung anpassen" und "Anheften" aus.
-# Anpassen geht weiter mit Super+R und über die Suche, Anheften in Einstellungen › Leiste; dort lassen sich beide
-# wieder in die Leiste holen.
-STANDARD_ORTE = {"desktops": "links", "layouts": "links", "fenster": "links", "anpassen": "aus",
-                 "adresse": "mitte", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
+# Anpassen geht weiter mit Super+R, über die Suche und im Menü der Aufteilungen, Anheften in Einstellungen › Leiste;
+# dort lassen sich beide wieder in die Leiste holen.
+# Seit 8.12. abends (deine Rückmeldung: die Leiste ergab keinen Sinn): links die offenen Fenster, dahinter Neues
+# Fenster und die Aufteilungen (ein Knopf mit Menü). Desktop-Nummern und Adresse sind aus: Die Fensterliste zeigt die
+# Desktops als Gruppen und bei Webseiten die Domain.
+STANDARD_ORTE = {"desktops": "aus", "kacheln": "links", "fenster": "links", "layouts": "links", "anpassen": "aus",
+                 "adresse": "aus", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
                  "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "aus", "einstellungen": "rechts",
                  "energie": "rechts"}
+# Fassung der gespeicherten Anordnung (elemente). 2 seit der Fensterliste (8.12. abends): Eine Anordnung von davor
+# gilt einmal nicht mehr (einstellungen.py beim Laden, angleichen); Farbe, Form und Schalter bleiben.
+FASSUNG = 2
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
             "prozent": True, "ausblenden": False}
 SCHALTER = ("datum", "sekunden", "animationen", "prozent", "ausblenden")
-SCHLUESSEL = tuple(STANDARD) + ("elemente",)
+SCHLUESSEL = tuple(STANDARD) + ("elemente", "fassung")
 MAX_TEXT = 300                  # Länge der Textform von "elemente" (onectl, Befehl leiste.setzen)
 
 
@@ -103,7 +113,20 @@ def pruefe(obj):
             aus[k] = obj[k]
     if "elemente" in obj:
         aus["elemente"] = pruefe_elemente(obj["elemente"])
+    if "fassung" in obj:
+        f = obj["fassung"]
+        if not isinstance(f, int) or isinstance(f, bool) or not 1 <= f <= FASSUNG:
+            raise ValueError("leiste.fassung: Zahl 1 bis %d erwartet" % FASSUNG)
+        aus["fassung"] = f
     return aus
+
+
+def angleichen(gespeichert):
+    """Gespeicherte Einstellung einer älteren Fassung (geprüft): Ihre Anordnung der Elemente gilt nicht mehr, der
+    Rest bleibt. Rückgabe: angeglichene Kopie, ohne Änderung dieselben Werte."""
+    if not gespeichert or "elemente" not in gespeichert or gespeichert.get("fassung", 1) >= FASSUNG:
+        return gespeichert
+    return {k: v for k, v in gespeichert.items() if k not in ("elemente", "fassung")}
 
 
 def _stelle(liste, name):
@@ -120,7 +143,7 @@ def wirksam(gespeichert=None):
     sonst ans Ende. So landen neue Gerätesymbole links neben der Uhr und nicht hinter Ein/Aus."""
     gespeichert = gespeichert or {}
     w = dict(STANDARD)
-    w.update({k: v for k, v in gespeichert.items() if k != "elemente"})
+    w.update({k: v for k, v in gespeichert.items() if k not in ("elemente", "fassung")})
     liste = [dict(e) for e in gespeichert.get("elemente", [])]
     for i, n in enumerate(NAMEN):
         if _stelle(liste, n) is not None:

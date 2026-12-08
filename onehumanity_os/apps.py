@@ -165,12 +165,14 @@ def app_von(art, url):
 
 
 def farbe_der_kachel(art, url):
-    """Für den Zustand jeder Kachel (core.snapshot): {"app_farbe": {"name", "titel", "farbe", "dunkel", "hell"}} der
-    mitgelieferten App oder {}. farbe wie in der Suche; dunkel und hell für die Leiste (auf_der_leiste)."""
+    """Für den Zustand jeder Kachel (core.snapshot): {"app_farbe": {"name", "titel", "farbe", "zeichen", "dunkel",
+    "hell"}} der mitgelieferten App oder {}. farbe und zeichen wie in der Suche (die Fensterliste der Leiste zeigt
+    beides als kleines Symbol); dunkel und hell für die Leiste (auf_der_leiste)."""
     a = app_von(art, url)
     if a is None:
         return {}
-    return {"app_farbe": dict(name=a["name"], titel=a["titel"], farbe=a["farbe"], **_AUF_DER_LEISTE[a["name"]])}
+    return {"app_farbe": dict(name=a["name"], titel=a["titel"], farbe=a["farbe"], zeichen=a["zeichen"],
+                              **_AUF_DER_LEISTE[a["name"]])}
 
 
 def katalog(installiert=None):

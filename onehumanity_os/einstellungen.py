@@ -372,6 +372,11 @@ class Einstellungen:
             self.werte = pruefe(json.loads(raw.decode("utf-8")))
         except (ValueError, UnicodeDecodeError) as e:
             self.fehler = "einstellungen.json ungültig – %s" % e
+            return
+        # Leiste: Eine Anordnung von vor der Fensterliste (8.12. abends) gilt nicht mehr (leiste.angleichen); beim
+        # nächsten Speichern fällt sie auch aus der Datei
+        if "leiste" in self.werte:
+            self.werte["leiste"] = LEISTE.angleichen(self.werte["leiste"])
 
     def _schreiben(self):
         data = json.dumps(self.werte, sort_keys=True).encode("utf-8")
@@ -693,6 +698,8 @@ class Einstellungen:
         if not teile:
             raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, elemente, datum, "
                                               "sekunden, animationen, prozent, ausblenden)")
+        if "elemente" in teile:
+            teile["fassung"] = LEISTE.FASSUNG          # Anordnung dieser Fassung (leiste.angleichen)
         with self._lock:
             neu = dict(self.werte.get("leiste", {}))
             neu.update(teile)

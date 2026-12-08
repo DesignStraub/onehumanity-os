@@ -2396,6 +2396,25 @@ class Core(EventHandler):
             return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel,
                     "getauscht": u.id if u else None}
 
+    def tauschen(self, tid, mit):
+        """Leiste (8.12. abends): ein Fenster in ihrer Liste auf ein anderes gezogen. Beide tauschen die Plätze,
+        auch über Desktops und Bildschirme hinweg. Die gezogene Kachel bekommt den Fokus (wie nach Alt+Ziehen), ihr
+        Desktop wird sichtbar."""
+        with self.lock:
+            t, u = self._get_tile(tid), self._get_tile(mit)
+            if t is u:
+                raise bad_request("bad_params", "Zum Tauschen zwei verschiedene Kacheln angeben")
+            alt = t.output
+            self._ordnen(alt)
+            if u.output != alt:
+                self._ordnen(u.output)
+            self._setze(t, u.output, u.slot)
+            self._apply(alt)
+            self._focus(t)
+            self._bump()
+            log.info("Kachel %s mit %s getauscht", t.id, u.id)
+            return {"id": t.id, "mit": u.id, "output": t.output, "slot": self._eff(t)}
+
     # --- Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py) ------------------------
     def _ablage_daten(self):
         """(Fläche der Dateien-Seite, sichtbare Kacheln, freie Felder, verdeckt), alles global, für ablegen.ziel.
