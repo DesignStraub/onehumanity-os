@@ -1137,7 +1137,7 @@ Stand 8.12.: S1 gebaut und in der VM geprüft (Branch `3i`, unten „S1 gebaut�
 
 **Entscheidungen** (gelten, wenn du nichts anderes sagst)
 - **Pakete erst beim Einschalten:** Das Image bleibt schlank. Beim Einschalten installiert der Helfer eine feste Paketliste mit apt (`flatpak`, `xdg-desktop-portal`, `xdg-desktop-portal-gtk`; nicht `-wlr`). Beim Ausschalten entfernt er sie wieder, samt Nutzer `_flatpak`, nachdem er nachgefragt hat, ob auch die Programme weg sollen. Die Begründung kommt in `docs/packages.md`.
-- **Helfer:** ein neuer Root-Dienst `onehumanity-os-programme.service`. Er kennt feste Befehle: installieren, entfernen, aktualisieren, Rechte setzen. Unix-Socket nur für `one`, Netz nur Flathub. Der Einstellungs-Dienst wird nicht erweitert, er bleibt ohne Netz. Solange die Option aus ist, startet der Dienst nicht (Unit maskiert), und der Daemon lehnt `programm.*` ab.
+- **Helfer:** ein neuer Root-Dienst `onehumanity-os-programme.service`. Er kennt feste Befehle: installieren, entfernen, aktualisieren, Rechte setzen. Unix-Socket nur für `one`, Netz nur Flathub. Der Einstellungs-Dienst wird nicht erweitert, er bleibt ohne Netz. Solange die Option aus ist, startet der Dienst nicht (Unit maskiert), und der Daemon lehnt `programm.*` ab. **In S1 anders gelöst:** Socket-Aktivierung statt Maske, Netz zuerst nur `deb.debian.org` (siehe „S1 gebaut“).
 - **Strenge Rechte:**
   - Global: kein Host-Dateisystem, kein Home, kein Netz, kein X11, keine Geräte außer `dri`, kein voller Session- oder System-Bus. Die genaue Liste steht oben unter „Override-Syntax“.
   - Je Programm: Beim Installieren entzieht der Helfer jede angeforderte `talk-name` einzeln, denn global geht das nicht ohne den Namen. Es bleiben nur die Portals.
@@ -1185,8 +1185,11 @@ Stand 8.12.: S1 gebaut und in der VM geprüft (Branch `3i`, unten „S1 gebaut�
   4. `flatpak` bringt `flatpak-system-helper` (root, System-Bus) mit Regeln für polkit, und `polkitd` ist im Image. `one` ist nicht in `sudo` und hat keine logind-Sitzung. Dass polkit `one` damit nichts erlaubt, prüft S2.
   5. Nebenbei: Im Apt-Cache der VM liegen 126 MB alte `.deb` aus der Einrichtung (nicht von 3i). Das wäre auf einem Gerät verschenkter Platz; Kandidat für den Image-Bau.
 - **Geprüft:**
-  - Unit-Tests: `make test` grün.
-  - VM (`vm-fehler`): `tests/vm/test_programme1.py` grün, 42 Prüfungen, mit echten Klicks. Einschalten 51 s (92 Pakete, 134 MiB), Ausschalten 9 s, danach Paketliste genau wie vorher, initramfs 1404 Module vorher und nachher. Bilder `programme1-1-wirklich` bis `-4-aus`.
+  - Unit-Tests: `make test` 2063 grün mit Python 3.9.6, ebenso mit 3.12 (71 neu für 3i; 3 übersprungen, die nur unter Linux gehen, darunter die Peer-Prüfung des Programm-Diensts, die der VM-Test abdeckt).
+  - VM (`vm-fehler`): `tests/vm/test_programme1.py` grün, 42 Prüfungen, mit echten Klicks. Einschalten 51 s (92 Pakete, 134 MiB), Ausschalten 9 s, danach Paketliste genau wie vorher, initramfs 1404 Module vorher und nachher. Bilder `artifacts/programme1-1-wirklich.png` bis `-4-aus.png`.
+  - Gesamtlauf (8.12., 18:35–19:10, `vm-fehler`, Stand 4bebfca): 67 von 68 VM-Tests grün, 1947 Prüfungen, darunter `programme1` und der echte Neustart; ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). `m7` im üblichen Bereich (Start bis zur Shell 6,6 s, frühere Läufe 5,8–7,9 s).
+  - Rot war `test_hinweis` mit einer Prüfung, ein Wettlauf im Test (nicht aus 3i; in 19 Läufen davor nie): Sway zeigt das Fenster des Hinweises „Was ist neu?“ schon 0,2 s nach dem Start von cog, die Karte bleibt durchsichtig, bis das Skript der Seite läuft. Der Test klickte 0,25 s nach dem Fenster; der Klick kam nie als Befehl an, die Inbox blieb zu. Jetzt klickt er erst, wenn die Karte zu sehen ist (eigene Prüfung).
+  - Endstand (183df10 und der Test-Fix) noch einmal in `vm-fehler`: `test_hinweis` 3 von 3 grün (Karte jeweils 0,1 s nach dem Fenster da), `test_programme1` wieder 42 von 42.
   - Von Hand: Ausschalten mit „Programme behalten“, wieder ein, dann mit Löschen (Marke für `/var/lib/flatpak` hält).
 - **Nicht geprüft:** echte Hardware, ein Abbruch mitten in dpkg (nur Unit-Test), was flatpak bei abgelaufenem Flathub-Schlüssel tut (gültig bis 2027-06-14).
 
