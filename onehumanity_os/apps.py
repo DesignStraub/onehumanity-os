@@ -233,9 +233,9 @@ def mitgeliefert(text=None):
 
 
 class Meldung:
-    """Kurzer Hinweis für die Leiste (state.meldung = {"nr", "text"}): nach dem Öffnen einer App mit "hinweis".
-    nr zählt hoch. Die Leiste zeigt nur Meldungen, deren nr sie nach dem eigenen Start neu sieht – nach einem
-    Neuladen kommt kein alter Hinweis wieder."""
+    """Kurzer Hinweis (state.meldung = {"nr", "text"}): nach dem Öffnen einer App mit "hinweis". nr zählt hoch.
+    Bis 8.12. zeigte die Leiste Meldungen, deren nr sie nach dem eigenen Start neu sah; seit 8.12. abends zeigt sie
+    keine Hinweise beim Öffnen mehr (docs/api.md, Leiste, Texte). Der Zustand trägt ihn weiter."""
 
     def __init__(self, core):
         self.core = core
