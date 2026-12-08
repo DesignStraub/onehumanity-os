@@ -3,8 +3,11 @@
 
 Der Daemon spricht über den Testschalter ONEHUMANITY_TESTSCHALTER_GITHUB (Drop-in, wirkt nur im Profil dev) mit
 tests/vm/github_server.py. Geprüft wird über onectl, wie später die Store-Kachel über die API:
-- store.suchen: nur Repos mit dem Topic, die ersten fünf mit Release und Manifest geprüft; ein Repo ohne Manifest
-  ist nicht installierbar (Grund als Text); Script in der Beschreibung bleibt Text, Steuerzeichen fallen weg
+- store.suchen: ganz GitHub (nicht archiviert), die Apps (Topic) zuerst, die ersten fünf mit Release und Manifest
+  geprüft, ein Repo ohne Topic als Projekt (ungeprüft); ohne Suchwörter nur die Apps. Ein Repo ohne Manifest ist
+  nicht installierbar (Grund als Text); Script in der Beschreibung bleibt Text, Steuerzeichen fallen weg
+- Webseiten (8.12.): homepage (nur https mit Namen) und GitHub Pages als Webseite, sonst Projekt; store.web_oeffnen
+  öffnet nur gezeigte Treffer als Web-Kachel, ziel=github die Seite des Repos (beim Testserver /web/…)
 - store.details: Repo ohne Topic = unbekannte Quelle; GitHub-Limit: 429 mit Wartezeit
 - app.installieren nur mit der angezeigten Prüfsumme; falsche Prüfsumme und Weiterleitung auf einen fremden Host
   brechen ab und hinterlassen nichts; die installierte App läuft in ihrer Kachel
@@ -138,22 +141,70 @@ def laden_leer():
     return os.path.isdir(d) and os.listdir(d) == []
 
 
+def neue_kacheln(vorher):
+    return {i: t for i, t in tiles().items() if i not in vorher}
+
+
+def webseiten():
+    """Webseiten und Projekte aus ganz GitHub: als Web-Kachel nur, was die Suche gezeigt hat."""
+    ok, r = befehl("store.suchen", "notiz")
+    w = {t["repo"]: (t["art"], t["webseite"]) for t in r.get("treffer", [])} if ok else {}
+    check("Webseite aus homepage (https) und aus GitHub Pages; ohne beides oder homepage mit IP-Adresse: Projekt",
+          w == {"web-test/notizseite": ("web", "https://notizen.web-test.invalid/start"),
+                "web-test/pages-notiz": ("web", "https://web-test.github.io/pages-notiz/"),
+                "web-test/notiz-lib": ("projekt", None), "web-test/notiz-boese": ("projekt", None)},
+          r if not ok else w)
+    check("Webseiten und Projekte: keine Release- oder Manifest-Abfrage",
+          not [p for p in steuer("abfragen") if "/web-test/" in p and not p.startswith("/api/search/")])
+    vorher = set(tiles())
+    ok, r = befehl("store.web_oeffnen", "web-test/notizseite")
+    neu = neue_kacheln(vorher)
+    check("store.web_oeffnen: die gezeigte Webseite als Web-Kachel", ok and [(t.get("art"), t.get("url")) for t in
+          neu.values()] == [("web", "https://notizen.web-test.invalid/start")], (r, neu))
+    for tid in neu:
+        ctl("close", tid)
+    vorher = set(tiles())
+    ok, r = befehl("store.web_oeffnen", "web-test/notiz-lib", "ziel=github")
+    neu = neue_kacheln(vorher)
+    check("ziel=github: die Seite des Repos (Testserver /web/…)", ok and [t.get("url") for t in neu.values()]
+          == [TESTSERVER + "/web/web-test/notiz-lib"], (r, neu))
+    for tid in neu:
+        ctl("close", tid)
+    vorher = set(tiles())
+    ok1, r1 = befehl("store.web_oeffnen", "web-test/notiz-boese")
+    ok2, r2 = befehl("store.web_oeffnen", "web-test/nie-gezeigt")
+    ok3, r3 = befehl("store.web_oeffnen", "web-test/notizseite", "ziel=https://example.org/")
+    check("Keine Webseite (homepage mit IP), nie gezeigt, fremdes Ziel: abgelehnt, keine Kachel",
+          not ok1 and r1.get("code") == "not_shown" and not ok2 and r2.get("code") == "not_shown"
+          and not ok3 and r3.get("code") == "bad_params" and neue_kacheln(vorher) == {}, (r1, r2, r3))
+
+
 def pruefen():
     _rc, journal, _e = sh(["journalctl", "-u", SERVICE, "-n", "300", "--no-pager"])
     check("Daemon meldet den Testserver (Testschalter, Profil dev)",
           "Testserver %s statt GitHub" % TESTSERVER in journal)
 
-    # --- Suchen ----------------------------------------------------------------------------------------------
-    ok, r = befehl("store.suchen", "Rechner")
+    # --- Suchen (ganz GitHub, 8.12.) ---------------------------------------------------------------------------
+    ok, r = befehl("store.suchen", "A3")
+    liste = [t["repo"] for t in r.get("treffer", [])] if ok else []
     treffer = {t["repo"]: t for t in r.get("treffer", [])} if ok else {}
-    check("store.suchen: nur Repos mit dem Topic", sorted(treffer) == [
-        "a3-test/beschreibung", "a3-test/falsche-summe", "a3-test/fremder-host", "a3-test/ohne-manifest",
-        "a3-test/rechner"], r if not ok else sorted(treffer))
-    check("Suche: die ersten fünf Treffer geprüft", ok and r["geprueft"] == 5, ok and r["geprueft"])
+    apps = ["a3-test/beschreibung", "a3-test/falsche-summe", "a3-test/fremder-host", "a3-test/ohne-manifest",
+            "a3-test/rechner"]
+    check("store.suchen: ganz GitHub, die Apps (Topic) zuerst", liste == apps + ["fremd/ohne-topic"],
+          r if not ok else liste)
+    fremd = treffer.get("fremd/ohne-topic", {})
+    check("Suche: die fünf Apps geprüft, das Repo ohne Topic nicht (Projekt)", ok and r["geprueft"] == 5
+          and [treffer[x]["art"] for x in apps] == ["app"] * 5 and fremd.get("art") == "projekt"
+          and fremd.get("installierbar") is None, ok and (r["geprueft"], fremd))
     abfragen = steuer("abfragen")
-    check("Suche fragt die API mit dem Topic",
-          any(p.startswith("/api/search/repositories?q=rechner+topic%3Aonehumanity-app") for p in abfragen),
-          abfragen[:2])
+    check("Suche fragt die API ohne Topic, nur nicht archivierte Repos",
+          any(p.startswith("/api/search/repositories?q=a3+archived%3Afalse") for p in abfragen), abfragen[:2])
+    check("Das Repo ohne Topic: keine Release-Abfrage", not [p for p in abfragen if "/fremd/ohne-topic" in p],
+          [p for p in abfragen if "/fremd/" in p])
+    ok, r2 = befehl("store.suchen")
+    check("Ohne Suchwörter: nur die Apps (Topic)", ok and [t["repo"] for t in r2["treffer"]] == apps
+          and any(p.startswith("/api/search/repositories?q=topic%3Aonehumanity-app") for p in steuer("abfragen")),
+          r2 if not ok else [t["repo"] for t in r2["treffer"]])
     t = treffer.get("a3-test/rechner", {})
     check("Rechner installierbar (Release, Prüfsumme, Manifest)", t.get("installierbar") is True
           and t["release"]["tag"] == "v1.0.0" and len(t["release"]["paket"]["sha256"]) == 64, t)
@@ -168,6 +219,7 @@ def pruefen():
     ok, d = befehl("store.details", "https://github.com/fremd/ohne-topic")
     check("Repo ohne Topic: unbekannte Quelle (bekannt: false), trotzdem installierbar",
           ok and d["bekannt"] is False and d["installierbar"] is True, d)
+    webseiten()
     ok, r = befehl("store.suchen", "limit")
     check("GitHub-Limit: 429 mit Wartezeit", not ok and r.get("code") == "rate_limited"
           and 100 <= r.get("warten", 0) <= 121, r)

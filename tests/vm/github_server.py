@@ -11,7 +11,13 @@ Repos: a3-test/rechner (installierbar), a3-test/ohne-manifest, a3-test/beschreib
 der Beschreibung), a3-test/falsche-summe (digest passt nicht zu den Bytes), a3-test/fremder-host (Download leitet
 auf einen anderen Host um), fremd/ohne-topic (ohne Topic: unbekannte Quelle), a5-test/xss (ohne Topic; HTML in der
 Beschreibung: Zeigte die Store-Seite sie als HTML, lüde das Bild /api/a5-xss-probe vom Daemon – test_a5 sucht das im
-Journal). Eine Suche mit "limit" meldet das GitHub-Limit (403 mit X-RateLimit-Reset).
+Journal). Ohne Release, für die Suche in ganz GitHub (8.12.): web-test/notizseite (Webseite: homepage, Host .invalid),
+web-test/pages-notiz (GitHub Pages), web-test/notiz-lib (nur Code) und web-test/notiz-boese (homepage mit IP-Adresse:
+kein Angebot als Webseite).
+
+Suche wie bei GitHub, nur einfacher: Jedes Suchwort (ohne Qualifier wie archived:false) muss in Name, Beschreibung
+oder Topics vorkommen (Teilwort, ohne Groß/klein); "topic:onehumanity-app" lässt nur die Apps durch. Reihenfolge nach
+Namen. Eine Suche mit "limit" meldet das GitHub-Limit (403 mit X-RateLimit-Reset).
 
 OS-Releases (Updater U5) von DesignStraub/onehumanity-os: /api/repos/DesignStraub/onehumanity-os/releases (neueste
 zuerst) und Downloads wie oben. Nur für den Test: /_steuer/os?version=…&ordner=…[&prerelease=1][&digest=<hex>]
@@ -133,11 +139,35 @@ def veroeffentlichen(repo, name, version, themen=(THEMA,), beschreibung="Test-Ap
                           "weiterleitung": weiterleitung}
 
 
+def repo_anlegen(repo, beschreibung, themen=(), homepage=None, has_pages=False):
+    """Repo ohne Release (Webseite oder nur Code), für die Suche in ganz GitHub."""
+    with LOCK:
+        REPOS[repo] = {"tags": {}, "themen": list(themen), "beschreibung": beschreibung, "neuestes": None,
+                       "homepage": homepage, "has_pages": has_pages}
+
+
 def repo_json(repo):
     r = REPOS[repo]
     return {"full_name": repo, "description": r["beschreibung"], "stargazers_count": 3,
             "pushed_at": "2026-12-05T10:00:00Z", "updated_at": "2026-12-05T10:00:00Z",
-            "license": {"spdx_id": "MIT", "name": "MIT License"}, "topics": r["themen"], "archived": False}
+            "license": {"spdx_id": "MIT", "name": "MIT License"}, "topics": r["themen"], "archived": False,
+            "homepage": r.get("homepage"), "has_pages": r.get("has_pages", False)}
+
+
+def suche(q):
+    """Namen der Repos, die zur Suche q passen (siehe oben)."""
+    teile = q.split()
+    woerter = [w.lower() for w in teile if ":" not in w]
+    nur_apps = ("topic:" + THEMA) in teile
+    erg = []
+    for name in sorted(REPOS):
+        r = REPOS[name]
+        if nur_apps and THEMA not in r["themen"]:
+            continue
+        text = " ".join([name, r["beschreibung"] or ""] + r["themen"]).lower()
+        if all(w in text for w in woerter):
+            erg.append(name)
+    return erg
 
 
 def release_json(repo, tag):
@@ -180,6 +210,10 @@ veroeffentlichen("a3-test/fremder-host", "Fremder Host", "1.0.0", weiterleitung=
 veroeffentlichen("fremd/ohne-topic", "Ohne Topic", "1.0.0", themen=("pwa",))
 veroeffentlichen("a5-test/xss", "XSS-Probe", "1.0.0", themen=("pwa",),
                  beschreibung='<img src="/api/a5-xss-probe"><script>document.title="a5"</script> Text bleibt Text')
+repo_anlegen("web-test/notizseite", "Notizen im Browser", themen=("pwa",), homepage="https://notizen.web-test.invalid/start")
+repo_anlegen("web-test/pages-notiz", "Notizen als GitHub Pages", has_pages=True)
+repo_anlegen("web-test/notiz-lib", "Bibliothek für Notizen (nur Code)", homepage="")
+repo_anlegen("web-test/notiz-boese", "Notizen mit Adresse im lokalen Netz", homepage="https://192.168.1.10/notizen")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -248,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.json({"message": "API rate limit exceeded"}, 403,
                                      {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": str(int(time.time()) + 120),
                                       "X-RateLimit-Resource": "search"})
-                items = [repo_json(r) for r in sorted(REPOS) if THEMA in REPOS[r]["themen"]]
+                items = [repo_json(r) for r in suche(q.get("q", [""])[0])]
                 return self.json({"total_count": len(items), "incomplete_results": False, "items": items})
             if pfad == "/api/repos/%s/releases" % OS_REPO:
                 anzahl = int(q.get("per_page", ["30"])[0])
@@ -263,7 +297,7 @@ class Handler(BaseHTTPRequestHandler):
                 if repo in REPOS:
                     if len(p) == 4:
                         return self.json(repo_json(repo))
-                    if p[4:] == ["releases", "latest"]:
+                    if p[4:] == ["releases", "latest"] and REPOS[repo]["neuestes"]:
                         return self.json(release_json(repo, REPOS[repo]["neuestes"]))
                     if len(p) == 7 and p[4:6] == ["releases", "tags"] and p[6] in REPOS[repo]["tags"]:
                         return self.json(release_json(repo, p[6]))

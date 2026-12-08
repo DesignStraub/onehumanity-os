@@ -4,6 +4,8 @@
 Bedient wird die echte Seite in ihrer Kachel – mit der Tastatur (wtype), geprüft über onectl, den Testserver
 (welche Anfragen kamen an), das Journal und Screenshots:
 - store.oeffnen öffnet die Store-Kachel (System-Kachel, eigene Seite, nicht in der Web-cgroup) und sucht
+- ganz GitHub (8.12.): Webseiten und Projekte als Karten; „Öffnen“ (mit der Tastatur) öffnet die Webseite als
+  Web-Kachel daneben, die Store-Kachel bleibt
 - Repo direkt (ohne Topic): unbekannte Quelle; HTML in der Beschreibung bleibt Text (kein Bild nachgeladen)
 - Installieren: Enter öffnet die Bestätigung, deren Standard „Abbrechen“ ist; erst Tab + Enter installiert;
   danach öffnet Enter auf „Öffnen“ die App
@@ -76,6 +78,24 @@ def pruefen():
     check("Seite sucht über den Daemon beim Testserver (Suchwörter aus store.oeffnen)", such, steuer("abfragen")[-5:])
     time.sleep(1.0)
     screenshot("a5-1-suche")
+
+    # --- Ganz GitHub: Webseite mit der Tastatur öffnen (8.12.) --------------------------------------------------------
+    vorher = set(tiles())
+    oeffnen(text="notiz")                              # Fokus im Suchfeld
+    check("Seite sucht in ganz GitHub (ohne Topic)", wait_until(
+        lambda: abfragen("/api/search/repositories?q=notiz+archived%3Afalse"), 10), steuer("abfragen")[-3:])
+    time.sleep(1.0)
+    screenshot("a5-1b-ganz-github")
+    # Suchfeld, „Repo-Adresse“, notiz-boese „Auf GitHub“, notiz-lib „Auf GitHub“, notizseite „Öffnen“
+    tasten("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Return")
+    neu = wait_until(lambda: [t for i, t in tiles().items() if i not in vorher], 10) or []
+    check("„Öffnen“ auf der Karte einer Webseite: Web-Kachel mit der Adresse aus GitHub",
+          [(t.get("art"), t.get("url")) for t in neu] == [("web", "https://notizen.web-test.invalid/start")], neu)
+    check("Die Store-Kachel bleibt offen", store_kachel() is not None and store_pid() == pid, store_kachel())
+    time.sleep(1.0)
+    screenshot("a5-1c-webseite-offen")
+    for t in neu:
+        ctl("close", t["id"])
 
     # --- Repo direkt, ohne Topic, HTML in der Beschreibung --------------------------------------------------------
     st, _k, _b = http("GET", "/api/a5-xss-kontrolle")         # Gegenprobe: so eine Abfrage stünde im Journal
