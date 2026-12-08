@@ -977,8 +977,35 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
   - Ordner je Start-Host (`docs/security.md` Punkt 33 d): Nach einer Weiterleitung auf einen anderen Host (etwa gmail.com → mail.google.com) ist eine Kachel nach dem Neustart beim ersten Mal nicht angemeldet. Vorschlag: den Ordner je Kachel im letzten Zustand merken, nie aus einem Arbeitsraum. Mit echten Websites ungetestet.
   - Die Mindestlänge des Passworts (4 Zeichen) ist für einen Speicher, den man mit der Platte offline raten kann, knapp. Vorschlag: im Profil user mindestens 8 Zeichen. Das entscheidest du.
   - App-Daten (`docs/security.md` Punkt 23) bleiben unverschlüsselt; das gehört zum späteren Datendienst.
-  - H6 (Abmelden) muss den Speicher schließen und dabei „teilweise zu“ beachten.
+  - H6 (Abmelden) muss den Speicher schließen und dabei „teilweise zu“ beachten. – erledigt in H6, siehe unten.
   - Auf echter Hardware nicht geprüft (Pi 5: AES-Befehle, Dauer von Argon2id beim Entsperren).
+
+**Stand 8.12. abends: H6 gebaut und in der Test-VM geprüft** (Branch `h6`, noch nicht auf main; in deiner Anzeige-VM noch nicht).
+- **Was jetzt geht:** In Einstellungen › Konto gibt es die Gruppe „Anmeldungen bei Websites“ mit zwei Knöpfen, beide mit zweitem Klick zur Bestätigung:
+  - **Abmelden** (nur mit Passwort): Der Bildschirm sperrt, alle Kacheln schließen, dann schließt der Einstellungs-Dienst den verschlüsselten Speicher. Danach liest auch root die Anmeldungen nicht mehr. Das nächste richtige Passwort öffnet ihn wieder, und die Kacheln kommen angemeldet zurück, wie nach einem Neustart.
+  - **Alle Anmeldungen entfernen:** löscht Cookies und Website-Daten aller Websites und lädt die offenen Web-Kacheln abgemeldet neu. Darüber steht, für wie viele Websites etwas gespeichert ist.
+  - Befehle aus dem Auftrag: `konto.abmelden`, `konto.sitzungen_entfernen`; `system.sperren` gab es schon (H2). Die Suche findet Konto auch mit „abmelden“, „logout“, „cookies“.
+- **Gebaut:**
+  - Einstellungs-Dienst (`speicher.py`, Befehl `konto.abmelden`): `fscrypt lock`. Bleibt der Speicher dabei nur teilweise zu, obwohl nichts mehr offen ist (Befund aus H3), verwirft er Verzeichnis-Einträge und Inodes des Kernels (`drop_caches` 2) und schließt noch einmal. Hat ein Prozess wirklich noch eine Datei offen, meldet er „teilweise“, und Einstellungen › Konto zeigt es.
+  - Daemon (`konto.py`): Ablauf des Abmeldens; letzter Zustand vorher gesichert (`zuletzt.vor_abmelden`); alle Kacheln zu (`core.abmelden`); höchstens 12 s warten, bis ihre Prozesse samt Kindern beendet sind und kein Ordner im Speicher mehr belegt ist; dann der Dienst. Entsperren wartet, solange abgemeldet wird.
+  - Anmeldungen entfernen (`webprofil.alle_verwerfen`, `core.web_neu_starten`): Ordner sofort umbenannt (`web/.weg-…`) und im Hintergrund gelöscht; ein Ordner, den eine Kachel hält, erst nach ihrem Ende. Die Web-Kacheln starten mit ihrer aktuellen Adresse am selben Platz neu und bekommen einen leeren Ordner.
+- **Selbst entschieden:**
+  - Abmelden schließt alle Kacheln, auch App- und System-Kacheln, und lässt Leisten und Suche stehen. „Abmelden“ heißt hier: niemand ohne Passwort kommt an Anmeldungen und offene Seiten.
+  - Abmelden nur mit Passwort (409 `no_password`): Ohne Passwort gibt es keinen Speicher und nichts, was es schützen könnte; der Knopf ist dann ausgeblendet.
+  - Nach dem Entsperren kommen die Kacheln zurück (letzter Zustand), auch im sicheren Start, weil diese Sitzung den Stand selbst gesichert hat.
+  - Kann der Dienst den Speicher nicht schließen, ist trotzdem abgemeldet (gesperrt, Kacheln zu). Das Ergebnis sagt `"speicher": "offen"`, Einstellungen › Konto nennt den Grund.
+  - Abweichung vom Auftrag: `konto.sitzungen_entfernen` hat keinen Parameter `auch_passwoerter`. cog hat keinen Passwort-Manager, gespeicherte Passwörter gibt es also nicht (Variante B).
+  - „Alle Anmeldungen entfernen“ lässt Browser-Cache und App-Daten stehen; für den Cache gibt es „Zwischenspeicher leeren“.
+  - Kein eigenes Tastenkürzel und kein direkter Suchbefehl fürs Abmelden: Es schließt alles, ein Fehlgriff wäre teuer. Die Suche führt zu Einstellungen › Konto.
+- **Geprüft (8.12., Test-VM, cog `+onehumanity12`):**
+  - `make test`: 1992 Tests grün mit Python 3.9 und 3.12 (71 mehr als auf main), darunter die neue Datei `test_abmelden.py` mit 25 Tests.
+  - Neuer VM-Test `test_h6` in der Test-VM, fünf Einzelläufe: Im ersten hielt die neu gestartete Testseite noch den Ordner ihrer Website, die neue Anmeldung landete deshalb auf tmpfs (Fehler im Test, behoben). Danach dreimal 51 von 51, dann mit echtem Klick auf den Knopf 60 von 60.
+  - Abmelden dauert 0,0–0,1 s. Laut Journal ist der Speicher 47–57 ms nach dem Schließen der Kacheln zu, und zwar ganz.
+  - Teilweise zu (der Test hält absichtlich eine Datei im Speicher offen): Ergebnis „teilweise“ nach gut 1 s (zweiter Versuch nach `drop_caches`). Einstellungen › Konto zeigt den Hinweis, nach dem Entsperren ist er weg.
+  - Gesamtlauf am 8.12. (16:32–17:05, Test-VM frisch gestartet): alle 67 VM-Tests grün, 1906 Prüfungen, darunter h2, h3, h6, der echte Neustart (`h3_neustart`) und m7. Nicht dabei wie immer m1 (Grundsystem mit Neustart) und die Tests, die echte Hosts erreichen (u2, a4, werbeblocker, sprung).
+  - Bilder: `artifacts/h6-1-konto.png` (Einstellungen › Konto mit der neuen Gruppe), `artifacts/h6-2-wirklich.png` (nach dem ersten Klick fragt der Knopf nach).
+  - Profil user nicht eigens gebaut: H6 unterscheidet nicht nach Profil (gleiche Unit des Dienstes, kein Testschalter). Dort ist das Passwort Pflicht, der Knopf „Abmelden“ also immer da.
+  - Nicht geprüft: echte Hardware.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
@@ -1064,7 +1091,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 - H3: verschlüsselter Speicher (fscrypt) unter `/var/lib/onehumanity-os/speicher/profil` mit `noexec,nosuid,nodev` (statt `~/.local/state/…`, Grund oben) – gebaut am 8.12., in der Test-VM geprüft, auch mit echtem Neustart (auf main seit 8.12.).
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
-- H6: Abmelden und Zurücksetzen, Doku.
+- H6: Abmelden und Zurücksetzen, Doku – gebaut am 8.12., in der Test-VM geprüft (Branch `h6`, noch nicht auf main).
 
 **Offene Fragen an dich** (beantwortet am 5.12.: 1 = B; 2 und 3 nach meinen Vorschlägen)
 1. **Variante A (Chromium für Web-Kacheln) oder B (bei cog bleiben)?** Meine Empfehlung: **B jetzt, A später als eigene Entscheidung.** H2, H3 und H6 braucht A genauso, es geht also nichts verloren. A bringt Passwort-Manager und Passkeys und spart ab etwa drei Web-Kacheln RAM. Es ist aber der größte Umbau seit M2 und nimmt dem Stromsparen das Einfrieren je Kachel (3f, S2–S4). Wenn du A willst, entscheide bitte vor Stromsparen S2: Dort baue ich die cgroups je Kachel.
