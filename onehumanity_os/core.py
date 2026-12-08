@@ -762,12 +762,19 @@ class Core(EventHandler):
             self._pending_bis = time.monotonic() + FOKUS_WARTET_S
 
     def _fokus_wartet(self, t):
-        """Wartet die gewählte Kachel noch auf ihr Fenster, kommt eine Fokus-Meldung einer anderen Kachel von
-        Sway selbst (es fokussiert das nächste Fenster, wenn die Kern-Anordnung eines in den Scratchpad legt).
-        Sie ändert die Wahl nicht: sonst zeigt das nächste _apply den Desktop dieser Kachel statt der neuen."""
+        """Wartet die gewählte Kachel noch auf ihr Fenster oder der Wechsel zu ihrem Desktop noch auf ihre Seite
+        (_desktop_wartet, höchstens DESKTOP_WARTET_S), kommt eine Fokus-Meldung einer anderen Kachel von Sway selbst:
+        Es fokussiert das nächste Fenster, wenn die Kern-Anordnung eines in den Scratchpad legt, und das vorige, wenn
+        die Leiste als Ebene die Tastatur abgibt (Befund 8.12.: nach einem Klick in die Leiste kam eine neue Kachel
+        auf einem anderen Desktop nicht nach vorn). Sie ändert die Wahl nicht: sonst zeigt das nächste _apply den
+        Desktop dieser Kachel statt der neuen."""
         p = self.tiles.get(self.focus_pending)
-        return (p is not None and p is not t and p.win is None and p.id == self.focused_tile
-                and time.monotonic() < self._pending_bis)
+        if (p is not None and p is not t and p.win is None and p.id == self.focused_tile
+                and time.monotonic() < self._pending_bis):
+            return True
+        ft = self.tiles.get(self.focused_tile)
+        return (ft is not None and ft is not t and ft.win is not None and self._desktop_wartet(ft)
+                and self._verdeckt(ft))
 
     def _desktop_wartet(self, t):
         """Wartet der Wechsel zum Desktop der Kachel t noch auf ihr Fenster? Ja, solange es fehlt oder ihre Seite noch
@@ -1577,11 +1584,18 @@ class Core(EventHandler):
                     self._close_suche(refocus=False)
             for t in self.tiles.values():
                 if t.win == win:
-                    if self.focused_tile != t.id and not self._fokus_wartet(t):
-                        self.focused_tile = t.id
-                        entdrosseln(t.proc, "Fokus")
-                        self.focus_pending = None      # ein spätes Fenster nimmt den Fokus nicht mehr weg
-                        self._bump()
+                    if self.focused_tile == t.id:
+                        return
+                    if self._fokus_wartet(t):
+                        # Die Tastatur gehört der gewählten Kachel (ihr Fenster liegt unsichtbar über dem Desktop)
+                        ft = self.tiles[self.focused_tile]
+                        if ft.win is not None:
+                            self._fenster_fokus(ft.win)
+                        return
+                    self.focused_tile = t.id
+                    entdrosseln(t.proc, "Fokus")
+                    self.focus_pending = None      # ein spätes Fenster nimmt den Fokus nicht mehr weg
+                    self._bump()
                     return
 
     def on_outputs_changed(self):

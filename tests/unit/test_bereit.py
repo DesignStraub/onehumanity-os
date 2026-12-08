@@ -70,6 +70,41 @@ class Bereit(Hilfe):
         self.assertEqual((t.applied, self.sichtbar()), ((VOLL, True), [e]))
         self.assertFalse(self.core.kachel_bereit("einstellungen"))        # nichts wartet mehr
 
+    def test_sways_fokus_waehrend_die_seite_laedt(self):
+        """Befund 8.12.: Nach einem Klick in die Leiste hält sie als Ebene die Tastatur. Legt Sway dann das Fenster einer
+        neuen Kachel in den Scratchpad, gibt es die Tastatur ab und fokussiert das vorige Fenster (A). Das ist keine Wahl
+        des Nutzers: E bleibt gewählt, bekommt die Tastatur zurück, und mit „bereit“ wird ihr Desktop sichtbar."""
+        self.core.set_layout("OUT-1", "full")
+        a = self.open("https://a.example/")
+        e = self.system("einstellungen")                                   # [a] [e]: E lädt unsichtbar über A
+        self.assertEqual((self.core.focused_tile, self.comp.focused), (e, self.win(e)))
+        self.core.on_window_focus(self.win(a))                              # Sways Fokus beim Abgeben der Ebene
+        self.assertEqual((self.core.focused_tile, self.comp.focused), (e, self.win(e)))
+        self.assertEqual(self.sichtbar(), [a])
+        self.core.kachel_bereit("einstellungen")
+        self.assertEqual((self.sichtbar(), self.comp.focused), ([e], self.win(e)))
+        self.assertIn(self.win(a), self.comp.hidden)
+
+    def test_klick_waehrend_die_seite_im_freien_feld_laedt(self):
+        """Ohne Wechsel des Desktops zählt ein Klick auf eine andere Kachel sofort, auch wenn E noch lädt."""
+        self.core.set_layout("OUT-1", "halves")
+        a = self.open("https://a.example/")
+        e = self.system("einstellungen")                                   # rechts, unsichtbar
+        self.core.on_window_focus(self.win(a))
+        self.assertEqual(self.core.focused_tile, a)
+        self.core.kachel_bereit("einstellungen")
+        self.assertEqual((self.core.focused_tile, self.sichtbar()), (a, sorted([a, e])))
+
+    def test_nach_der_frist_zaehlt_der_fokus_wieder(self):
+        """Wartet der Wechsel nicht mehr (Frist vorbei), gilt Sways Fokus wieder wie vorher."""
+        self.core.set_layout("OUT-1", "full")
+        a = self.open("https://a.example/")
+        e = self.system("einstellungen")
+        self.frist_vorbei(e)                                                # E sichtbar, A verdeckt
+        self.core.set_layout("OUT-1", "halves")                             # [a e] auf einem Desktop
+        self.core.on_window_focus(self.win(a))
+        self.assertEqual(self.core.focused_tile, a)
+
     def test_ohne_bereit_nach_der_frist_sichtbar(self):
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
