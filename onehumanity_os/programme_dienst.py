@@ -12,7 +12,7 @@
 
 Einschalten:
   1. merken, was schon da ist: Pakete, Nutzer _flatpak, Ordner /var/lib/flatpak (zustand.json, vor apt)
-  2. apt-get update, dann apt-get install --no-install-recommends PAKETE (8.12. in der VM: 92 Pakete, gut 160 MB)
+  2. apt-get update, dann apt-get install --no-install-recommends PAKETE (8.12. in der VM: 92 Pakete, 134 MiB mehr auf der Platte)
   3. die neuen Pakete merken, damit Ausschalten genau diese wieder entfernt
   4. Flathub einrichten aus flathub.repo_datei() (fester Schlüssel im OS-Paket, ohne Netz)
   5. globale Sperren für alle Programme (flatpak override --system, GLOBAL; Syntax in 1.16.6 geprüft)
@@ -70,7 +70,11 @@ FLATPAK = "/usr/bin/flatpak"
 USERDEL = "/usr/sbin/userdel"
 GROUPDEL = "/usr/sbin/groupdel"
 MAX_ZEILE = 4096
-LEERLAUF_S = 300            # ohne Anfrage und ohne Vorgang: Dienst endet, der Socket startet ihn bei Bedarf neu
+LEERLAUF_S = 300
+# Schritte eines Vorgangs (status.schritt): feste Wörter, die Einstellungs-Kachel übersetzt sie; das Journal nennt sie so
+SCHRITTE = {"paketlisten": "Paketlisten laden", "pakete": "Pakete installieren", "flathub": "Flathub einrichten",
+            "rechte": "Rechte sperren", "programme_entfernen": "Programme entfernen",
+            "pakete_entfernen": "Pakete entfernen", "nutzer_entfernen": "Nutzer %s löschen" % NUTZER}            # ohne Anfrage und ohne Vorgang: Dienst endet, der Socket startet ihn bei Bedarf neu
 # apt wartet bis zu 5 min auf die Sperre von dpkg (etwa, wenn gerade apt-daily-upgrade läuft); geladene Pakete
 # bleiben nicht im Cache liegen (sonst gut 150 MB in /var/cache/apt/archives). Konfigurationsdateien: nie fragen.
 APT_OPTIONEN = ("-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "APT::Keep-Downloaded-Packages=false",
@@ -414,10 +418,10 @@ class Dienst:
                 self._vorgang, self._schritt = None, None
             self.letzte_anfrage = time.monotonic()
 
-    def _schritt_setzen(self, text):
-        log.info("%s", text)
+    def _schritt_setzen(self, schritt):
+        log.info("%s", SCHRITTE[schritt])
         with self._lock:
-            self._schritt = text
+            self._schritt = schritt
 
     def warten(self, zeit=None):
         """Für Tests: auf das Ende des laufenden Vorgangs warten."""
@@ -443,9 +447,9 @@ class Dienst:
                 pass
         vorher = set(z["vorher"])
         try:
-            self._schritt_setzen("Paketlisten laden")
+            self._schritt_setzen("paketlisten")
             s.apt_update()
-            self._schritt_setzen("Pakete installieren")
+            self._schritt_setzen("pakete")
             s.apt_installieren(PAKETE)
         finally:
             neu = sorted(s.pakete() - vorher)
@@ -455,9 +459,9 @@ class Dienst:
             else:
                 self._schreiben(z)
         log.info("%d Pakete neu installiert", len(neu))
-        self._schritt_setzen("Flathub einrichten")
+        self._schritt_setzen("flathub")
         s.flathub_einrichten()
-        self._schritt_setzen("Rechte sperren")
+        self._schritt_setzen("rechte")
         s.sperren()
         z["an"] = True
         self._schreiben(z)
@@ -479,7 +483,7 @@ class Dienst:
             z["an"] = False
             self._schreiben(z)                  # ab jetzt aus, auch wenn das Aufräumen unten scheitert
         if auch_programme:
-            self._schritt_setzen("Programme entfernen")
+            self._schritt_setzen("programme_entfernen")
             s.alle_programme_entfernen()
         jetzt = s.pakete()
         neu = z.get("pakete")
@@ -489,7 +493,7 @@ class Dienst:
                 raise Fehler("failed", "Unklar, welche Pakete das Einschalten brachte: nichts entfernt")
             neu = sorted(jetzt - set(vorher))
         erlaubt = set(neu)
-        self._schritt_setzen("Pakete entfernen")
+        self._schritt_setzen("pakete_entfernen")
         oben = [p for p in PAKETE if p in jetzt and p in erlaubt]
         if oben:
             self._entfernen_mit_probe(oben, erlaubt)
@@ -500,7 +504,7 @@ class Dienst:
         if bleibt:
             log.warning("%d der neuen Pakete bleiben, andere Pakete brauchen sie: %s", len(bleibt), " ".join(bleibt))
         if z.get("nutzer_neu"):
-            self._schritt_setzen("Nutzer %s löschen" % NUTZER)
+            self._schritt_setzen("nutzer_entfernen")
             s.nutzer_loeschen()
         if auch_programme and os.path.exists(self.ordner_marke):
             s.flatpak_ordner_loeschen()

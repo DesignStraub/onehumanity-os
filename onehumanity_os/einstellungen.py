@@ -29,12 +29,14 @@ DIENST_SOCKET = "/run/onehumanity-os-einstellungen/dienst.sock"
 _CODES = {"not_available": 409, "not_possible": 409, "bad_params": 400, "unknown_command": 400, "bad_request": 400,
           "bad_peer": 403, "too_large": 400, "failed": 502, "bad_package": 422,
           # Passwort des Geräts (H2, Konto im Dienst)
-          "bad_password": 400, "wrong_password": 403, "too_many_attempts": 429, "not_writable": 500}
+          "bad_password": 400, "wrong_password": 403, "too_many_attempts": 429, "not_writable": 500,
+          # Programm-Dienst (3i): Desktop-Programme ausgeschaltet, es läuft schon ein Vorgang
+          "disabled": 409, "busy": 409}
 
 
-def dienst_befehl(socket_pfad, befehl, args=None, timeout=35.0):
-    """Ein Befehl an den root-Dienst (eine JSON-Zeile hin, eine zurück). Fehler werden zu ApiError; der Dienst prüft
-    jeden Wert selbst noch einmal."""
+def dienst_befehl(socket_pfad, befehl, args=None, timeout=35.0, name="Einstellungs-Dienst"):
+    """Ein Befehl an einen root-Dienst (eine JSON-Zeile hin, eine zurück). Fehler werden zu ApiError; der Dienst prüft
+    jeden Wert selbst noch einmal. name steht in den eigenen Meldungen (auch für den Programm-Dienst, 3i)."""
     anfrage = json.dumps({"befehl": befehl, "args": args or {}}).encode("utf-8") + b"\n"
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(timeout)
@@ -48,15 +50,15 @@ def dienst_befehl(socket_pfad, befehl, args=None, timeout=35.0):
                 break
             buf += teil
     except OSError:
-        raise ApiError(503, "service_unavailable", "Einstellungs-Dienst nicht erreichbar")
+        raise ApiError(503, "service_unavailable", "%s nicht erreichbar" % name)
     finally:
         s.close()
     try:
         antwort = json.loads(buf.decode("utf-8"))
     except (ValueError, UnicodeDecodeError):
-        raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
+        raise ApiError(502, "bad_service_reply", "ungültige Antwort des %ses" % name)
     if not isinstance(antwort, dict):
-        raise ApiError(502, "bad_service_reply", "ungültige Antwort des Einstellungs-Dienstes")
+        raise ApiError(502, "bad_service_reply", "ungültige Antwort des %ses" % name)
     if not antwort.get("ok"):
         code = str(antwort.get("code", "failed"))
         raise ApiError(_CODES.get(code, 502), code, str(antwort.get("meldung", "Fehler"))[:300])
@@ -91,7 +93,7 @@ STROMSPAREN = ("aus", "an", "automatisch")
 STANDARD_STROMSPAREN = "automatisch"
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
 BEREICHE = ("netz", "bluetooth", "ton", "darstellung", "leiste", "sperre", "konto", "energie", "sprache", "suche",
-            "dateien", "updates", "info")
+            "dateien", "programme", "updates", "info")
 ZONE_TAB = "/usr/share/zoneinfo/zone1970.tab"
 MAX_DATEI = 16384               # einstellungen.json (heute < 1 KB)
 _ZONE_NAME_RE = re.compile(r"^[A-Za-z0-9_+-]{1,32}(/[A-Za-z0-9_+-]{1,32}){0,2}$")

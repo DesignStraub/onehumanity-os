@@ -144,7 +144,8 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "konto.sitzungen_entfernen", "cache.schalten", "cache.leeren",
                                    "einrichtung.starten", "update.zuruecksetzen", "update.verlauf",
                                    "update.pruefen", "update.kanal", "update.apps_installieren",
-                                   "update.apps_automatisch", "store.oeffnen", "oeffnen.setzen"])
+                                   "update.apps_automatisch", "store.oeffnen", "oeffnen.setzen",
+                                   "programme.status", "programme.einschalten", "programme.ausschalten"])
 
 
 class Roh:

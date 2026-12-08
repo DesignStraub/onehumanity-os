@@ -240,7 +240,7 @@ MAX_FAV_NUMMER = 50
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
           einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None,
-          sprung=None, appupdates=None, konto=None):
+          sprung=None, appupdates=None, konto=None, programme=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -773,6 +773,35 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("konto.sitzungen_entfernen", "Entfernt alle Anmeldungen bei Websites: löscht Cookies und Website-Daten "
                  "aller Websites, offene Web-Kacheln laden abgemeldet neu. Passwörter speichert das System nicht.", [],
                  lambda: kon().sitzungen_entfernen())
+
+    # Desktop-Programme (3i, programme.py): die Option (Einstellungen) und die Befehle je Programm aus dem Auftrag
+    def prg():
+        if programme is None:
+            raise ApiError(501, "not_available", "Desktop-Programme nicht verfügbar")
+        return programme
+    reg.register("programme.status", "Stand der Desktop-Programme (Flatpak): aus, an oder halb eingerichtet, dazu ein "
+                 "laufender Vorgang mit Schritt, der letzte Fehler und wie viele Programme installiert sind.", [],
+                 lambda: prg().status())
+    reg.register("programme.einschalten", "Schaltet Desktop-Programme ein: installiert Flatpak und die Portals (etwa "
+                 "135 MB), richtet Flathub ein und sperrt die Rechte aller Programme. Läuft im Hintergrund.", [],
+                 lambda: prg().einschalten())
+    reg.register("programme.ausschalten", "Schaltet Desktop-Programme aus und entfernt, was das Einschalten "
+                 "installiert hat. Läuft im Hintergrund.",
+                 [Param("auch_programme", "wahl", "ja = installierte Programme mit löschen, nein = für später behalten",
+                        werte=["ja", "nein"])],
+                 lambda auch_programme: prg().ausschalten(auch_programme == "ja"))
+    programm = Param("kennung", "text", "Kennung des Programms (Flatpak-ID, z. B. org.gnome.Calculator)", max_len=255)
+    reg.register("programm.installieren", "Installiert ein Programm von Flathub (kommt mit S2).", [programm],
+                 lambda kennung: prg().installieren(kennung))
+    reg.register("programm.entfernen", "Entfernt ein installiertes Programm (kommt mit S2).", [programm],
+                 lambda kennung: prg().entfernen(kennung))
+    reg.register("programm.oeffnen", "Öffnet ein installiertes Programm als Kachel (kommt mit S4).", [programm],
+                 lambda kennung: prg().oeffnen(kennung))
+    reg.register("programm.rechte", "Zeigt die angeforderten Rechte eines Programms und was das System davon "
+                 "überschreibt (kommt mit S2).", [programm], lambda kennung: prg().rechte(kennung))
+    reg.register("programm.netz_erlauben", "Erlaubt einem Programm Netz oder nimmt es wieder (kommt mit S2).",
+                 [programm, Param("an", "wahl", "an oder aus", werte=["an", "aus"])],
+                 lambda kennung, an: prg().netz_erlauben(kennung, an == "an"))
 
     # Einrichtung beim ersten Start (Schritt 10): Seite mit eigener Rolle; erneut starten aus den Einstellungen.
     def einr():

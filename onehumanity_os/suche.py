@@ -74,6 +74,7 @@ EINSTELLUNGS_BEREICHE = [
     ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
     ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),
     ("Dateien öffnen mit", "dateien öffnen oeffnen mit standard app programm typ bild pdf audio video", "dateien"),
+    ("Desktop-Programme", "desktop programme programm sandbox flatpak flathub gimp inkscape libreoffice", "programme"),
     ("Updates", "updates update aktualisierung aktualisieren version neustart zurück kanal verlauf apps "
      "app-updates automatisch", "updates"),
     ("Über dieses Gerät", "info system version speicher kernel gerät", "info"),

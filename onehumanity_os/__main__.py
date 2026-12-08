@@ -623,9 +623,11 @@ def main():
     # Account-Manager H6: Abmelden (Kacheln zu, Speicher zu, Sperrbildschirm) und alle Anmeldungen entfernen
     from .konto import Konto
     konto = Konto(core, sperre, zuletzt, webprofil)
+    # Desktop-Programme (3i): spricht nur bei Bedarf mit dem Programm-Dienst (root, Socket-Aktivierung)
+    from .programme import Programme
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
-                              sprung=sprung, appupdates=appupdates, konto=konto)
+                              sprung=sprung, appupdates=appupdates, konto=konto, programme=Programme())
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     # Tastenkürzel: wie über den Unix-Socket (Rolle admin), also auch gesperrt und während der Einrichtung 423

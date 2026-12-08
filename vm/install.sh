@@ -309,9 +309,11 @@ systemctl enable seatd.service onehumanity-os-starter.service onehumanity-os-sel
   onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service \
   onehumanity-os-programme.socket >/dev/null
 systemctl restart onehumanity-os-einstellungen.service
-# Programm-Dienst (3i): nur der Socket läuft; den Dienst startet systemd bei Bedarf. Ein laufender alter Dienst
-# beendet sich nach 5 min ohne Anfrage von selbst (ein Neustart hier bräche ein laufendes apt ab).
+# Programm-Dienst (3i): nur der Socket läuft; den Dienst startet systemd bei Bedarf. Einen laufenden alten Dienst
+# anhalten, damit die nächste Anfrage den neuen Code trifft: Läuft gerade apt, beendet er sich erst danach (SIGTERM,
+# KillMode=process, höchstens TimeoutStopSec); der Socket bleibt und nimmt Anfragen weiter an.
 systemctl start onehumanity-os-programme.socket
+systemctl stop onehumanity-os-programme.service 2>/dev/null
 systemctl restart onehumanity-os-dns-github.service
 systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer

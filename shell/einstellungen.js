@@ -125,6 +125,20 @@
     "info.kernel": "Kernel", "info.laufzeit": "Läuft seit", "info.updates": "Updates",
     "info.auto": "Sicherheitsupdates automatisch", "info.auto_aus": "Automatische Updates aus",
     "info.zuletzt": "zuletzt {d}",
+    "bereich.programme": "Desktop-Programme",
+    "programme.text": "Programme wie GIMP, Inkscape oder LibreOffice in einer strengen Sandbox",
+    "programme.option": "Desktop-Programme (Sandbox)", "programme.ein": "Einschalten", "programme.aus": "Ausschalten",
+    "programme.ein_wirklich": "Wirklich einschalten?", "programme.aus_wirklich": "Wirklich ausschalten?",
+    "programme.nochmal": "Erneut versuchen",
+    "programme.st_aus": "Aus – Einschalten lädt etwa 135 MB", "programme.st_halb": "Nicht fertig eingerichtet",
+    "programme.st_an0": "An – noch keine Programme", "programme.st_an1": "An – 1 Programm",
+    "programme.st_an": "An – {n} Programme", "programme.st_ein": "Wird eingeschaltet …",
+    "programme.st_aus_laeuft": "Wird ausgeschaltet …", "programme.fehler": "Zuletzt nicht geklappt: {f}",
+    "programme.s.paketlisten": "Paketlisten laden …", "programme.s.pakete": "Pakete installieren …",
+    "programme.s.flathub": "Flathub einrichten …", "programme.s.rechte": "Rechte sperren …",
+    "programme.s.programme_entfernen": "Programme entfernen …", "programme.s.pakete_entfernen": "Pakete entfernen …",
+    "programme.s.nutzer_entfernen": "Aufräumen …",
+    "programme.hilfe": "Eingeschaltet braucht das System etwa 135 MB mehr Platz, jedes Programm dazu seinen eigenen und mehr Arbeitsspeicher als eine Web-App. Programme sehen deine Dateien nur über den Dateidialog und haben kein Netz, bis du es erlaubst. Trotzdem bietet jedes Programm etwas mehr Angriffsfläche als eine Web-App.",
     "bereich.updates": "Updates",
     "updates.text": "Neue Versionen kommen von selbst und werden beim nächsten Neustart aktiv",
     "updates.version": "Version", "updates.version_vorschau": "{v} · Kanal Vorschau",
@@ -277,6 +291,20 @@
     "info.kernel": "Kernel", "info.laufzeit": "Running for", "info.updates": "Updates",
     "info.auto": "Security updates automatic", "info.auto_aus": "Automatic updates off",
     "info.zuletzt": "last {d}",
+    "bereich.programme": "Desktop programs",
+    "programme.text": "Programs like GIMP, Inkscape or LibreOffice in a strict sandbox",
+    "programme.option": "Desktop programs (sandbox)", "programme.ein": "Turn on", "programme.aus": "Turn off",
+    "programme.ein_wirklich": "Really turn on?", "programme.aus_wirklich": "Really turn off?",
+    "programme.nochmal": "Try again",
+    "programme.st_aus": "Off – turning on downloads about 135 MB", "programme.st_halb": "Not fully set up",
+    "programme.st_an0": "On – no programs yet", "programme.st_an1": "On – 1 program",
+    "programme.st_an": "On – {n} programs", "programme.st_ein": "Turning on …",
+    "programme.st_aus_laeuft": "Turning off …", "programme.fehler": "Last attempt failed: {f}",
+    "programme.s.paketlisten": "Loading package lists …", "programme.s.pakete": "Installing packages …",
+    "programme.s.flathub": "Setting up Flathub …", "programme.s.rechte": "Locking down permissions …",
+    "programme.s.programme_entfernen": "Removing programs …", "programme.s.pakete_entfernen": "Removing packages …",
+    "programme.s.nutzer_entfernen": "Cleaning up …",
+    "programme.hilfe": "When on, the system needs about 135 MB more space, each program its own on top, and more memory than a web app. Programs see your files only through the file dialog and have no network until you allow it. Still, every program adds a little more attack surface than a web app.",
     "bereich.updates": "Updates",
     "updates.text": "New versions arrive on their own and take effect at the next restart",
     "updates.version": "Version", "updates.version_vorschau": "{v} · Preview channel",
@@ -349,6 +377,7 @@
     suche: "suche suchmaschine search engine duckduckgo google browser cache zwischenspeicher leeren clear",
     dateien: "dateien öffnen mit standard app programm typ bilder pdf text audio video dokumente archive ansicht " +
       "files open with default program type images documents archives viewer",
+    programme: "desktop programme programm sandbox flatpak flathub gimp inkscape libreoffice programs program apps",
     updates: "updates update aktualisierung aktualisieren version neustart kanal vorschau verlauf zurück " +
       "upgrade restart channel preview history rollback",
     info: "info system gerät speicher kernel version about device memory storage",
@@ -415,6 +444,7 @@
     $("inhalt").scrollTop = 0;
     if (n === "sperre") bilderLaden(true);
     if (n === "updates") updatesLaden();
+    if (n === "programme") programmeLaden();
     if (fokus) {
       const h = $("b-" + n).querySelector("h1");
       if (h) { h.tabIndex = -1; h.focus(); }
@@ -1128,6 +1158,60 @@
         });
   });
 
+  // --- Desktop-Programme (3i) -----------------------------------------------------------------
+  // Stand nur, solange der Bereich offen ist (der Daemon merkt ihn sich, weckt den Programm-Dienst also selten).
+  // Läuft Ein- oder Ausschalten, fragt die Seite jede Sekunde. Keine Erfolgsmeldung: Die Zeile zeigt den neuen Stand.
+  let prg = null;
+  let prgTimer = 0;
+  let prgFehler = null;     // Programm-Dienst nicht erreichbar u. Ä.
+  async function programmeLaden() {
+    clearTimeout(prgTimer);
+    try {
+      prg = (await befehl("programme.status")).ergebnis || {};
+      prgFehler = null;
+    } catch (e) {
+      prgFehler = e.message;
+    }
+    renderProgramme();
+    if (prg && prg.vorgang && !prgFehler && aktiv === "programme") prgTimer = setTimeout(programmeLaden, 1000);
+  }
+  function renderProgramme() {
+    const p = prg || {};
+    const laeuft = !!p.vorgang;
+    let stand;
+    if (prgFehler && !prg) stand = prgFehler;
+    else if (laeuft) {
+      stand = T(p.vorgang === "einschalten" ? "programme.st_ein" : "programme.st_aus_laeuft");
+      if (p.schritt && T("programme.s." + p.schritt) !== "programme.s." + p.schritt) stand = T("programme.s." + p.schritt);
+    } else if (p.zustand === "an") {
+      stand = p.programme === 1 ? T("programme.st_an1")
+        : p.programme > 1 ? T("programme.st_an", { n: p.programme }) : T("programme.st_an0");
+    } else if (p.zustand === "halb") stand = T("programme.st_halb");
+    else stand = T("programme.st_aus");
+    $("prg-stand").textContent = stand;
+    const fehler = prgFehler && prg ? prgFehler : (!laeuft && p.fehler) ? T("programme.fehler", { f: p.fehler }) : "";
+    $("prg-fehler").textContent = fehler;
+    $("prg-fehler").hidden = !fehler;
+    const bereit = !!prg && !laeuft;
+    $("prg-ein").hidden = !bereit || p.zustand !== "aus";
+    $("prg-nochmal").hidden = !bereit || p.zustand !== "halb";
+    $("prg-aus").hidden = !bereit || p.zustand === "aus";
+  }
+  async function prgTun(f) {
+    try {
+      await f();
+    } catch (e) {
+      melden(e.message);
+    }
+    await programmeLaden();
+  }
+  zweiSchritte($("prg-ein"), "programme.ein_wirklich", () => prgTun(() => befehl("programme.einschalten")));
+  $("prg-nochmal").addEventListener("click", () => prgTun(() => befehl("programme.einschalten")));
+  // Programme gibt es erst mit S2; bis dahin löscht Ausschalten nur ohne installierte Programme alles (die Wahl
+  // „behalten oder löschen“ kommt mit S2). Mit Programmen bleiben sie im Zweifel liegen.
+  zweiSchritte($("prg-aus"), "programme.aus_wirklich", () => prgTun(() =>
+    befehl("programme.ausschalten", { auch_programme: (prg && prg.programme === 0) ? "ja" : "nein" })));
+
   // --- Über dieses Gerät ---------------------------------------------------------------------
   function groesse(b) {
     if (b == null) return "–";
@@ -1332,6 +1416,7 @@
       zustand = await api("GET", "/api/einstellungen");
       render();
       if (aktiv === "updates") updatesLaden();
+      if (aktiv === "programme") programmeLaden();
     } catch (e) {
       melden(T("verbindung", { fehler: e.message }));
     }

@@ -338,6 +338,17 @@ class Ausschalten(MitDienst):
         self.assertEqual(set(entfernt[1]), set(FalschesSystem.ABHAENGIG))
         self.assertNotIn("alter-kernel", sum(entfernt, ()))
 
+    def test_schritte_als_feste_woerter(self):
+        gesehen = []
+        setzen = self.d._schritt_setzen
+        self.d._schritt_setzen = lambda schritt: (gesehen.append(schritt), setzen(schritt))
+        self.einschalten()
+        self.befehl("ausschalten", auch_programme=True)
+        self.fertig()
+        self.assertEqual(gesehen, ["paketlisten", "pakete", "flathub", "rechte", "programme_entfernen",
+                                   "pakete_entfernen", "nutzer_entfernen"])
+        self.assertEqual(set(gesehen), set(P.SCHRITTE))   # jedes Wort mit Text fürs Journal, keins übrig
+
     def test_programme_behalten(self):
         self.einschalten()
         self.sys.programme_liste = ["org.gimp.GIMP"]
