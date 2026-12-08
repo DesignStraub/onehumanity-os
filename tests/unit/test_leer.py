@@ -135,12 +135,13 @@ class KlickOeffnetSuche(PlusBasis):
         m = self.open("https://m.example/")
         self.assertEqual((self.rect(m), self.rect(n)), (LINKS, RECHTS))
 
-    def test_kleines_feld_suche_ueber_der_flaeche(self):
+    def test_viertel_suche_im_feld(self):
+        # Seit 8.12. abends liegt die Suche auch über einem Viertel (640 × 374) im Feld; die übrigen Plus bleiben
         self.core.set_layout(None, "quarters")
         self.open("https://a.example/")
-        r = self.core.plus_klick("OUT-1", 900, 600)               # unten rechts (640 × 374: zu klein)
-        self.assertEqual((r["feld"], self.suche()), (3, GANZ))
-        self.assertEqual(self.plus(), [])
+        r = self.core.plus_klick("OUT-1", 900, 600)               # unten rechts
+        self.assertEqual((r["feld"], self.suche()), (3, (640, 374, 640, 374)))
+        self.assertEqual(self.plus(), [(640, 0, 640, 374), (0, 374, 640, 374)])
         n = self.open("https://n.example/")
         self.assertEqual(self.rect(n), (640, 374, 640, 374))
 
