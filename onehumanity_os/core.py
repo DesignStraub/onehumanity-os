@@ -1243,6 +1243,12 @@ class Core(EventHandler):
                     self._start_shell(name)
                     return
 
+    @staticmethod
+    def _haelt_ordner(t, url):
+        """Hält der Prozess der Kachel t Ordner der Website von url (WebviewProcess.haelt_ordner_fuer)?"""
+        f = getattr(t.proc, "haelt_ordner_fuer", None)
+        return f is not None and bool(f(url))
+
     def _kachel_schliessen(self, t, refocus=True):
         if t.win is not None:
             self.comp.close(t.win)
@@ -1878,8 +1884,14 @@ class Core(EventHandler):
             if home_output:
                 t.home_output = home_output
             self._ordnen(name)
+            # Hält die ersetzte Kachel Ordner derselben Website (Browser-Cache, Anmeldungen H3), geht sie zuerst: Sie
+            # gibt sie frei, sobald ihr cog beendet ist, und so lange wartet die neue darauf (webcache.frei_warten).
+            # Sonst begänne die neue nicht angemeldet. Andere gehen erst nach dem Start der neuen.
+            zuerst = art == "web" and weg is not None and self._haelt_ordner(weg, url)
+            if zuerst:
+                self._kachel_schliessen(weg, refocus=False)
             self._start_tile(t, info)
-            if weg is not None:
+            if weg is not None and not zuerst:
                 self._kachel_schliessen(weg, refocus=False)   # erst nach dem Start der neuen
             if focus or weg is not None:
                 self._focus(t)              # die neue erbt den Fokus der ersetzten

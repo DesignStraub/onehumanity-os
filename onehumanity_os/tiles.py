@@ -25,6 +25,7 @@ import time
 from . import app_eingang, webprofil as webprofil_mod
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
+from .webcache import ordner_name
 
 log = logging.getLogger("onehumanity_os.tiles")
 
@@ -214,6 +215,17 @@ class WebviewProcess:
     @property
     def pid(self):
         return self.proc.pid if self.proc else None
+
+    def endet(self):
+        """Wird der Prozess gerade beendet (stop) oder ist er schon zu Ende? Dann gibt _reap seine Ordner bald frei;
+        eine neue Kachel derselben Website wartet kurz darauf (webcache.frei_warten)."""
+        return self.stopping or getattr(self.proc, "returncode", None) is not None
+
+    def haelt_ordner_fuer(self, url):
+        """Hält der Prozess Ordner der Website von url (Browser-Cache, Anmeldungen H3)? Die gibt er erst frei, wenn
+        er beendet ist."""
+        name = ordner_name(url)
+        return name is not None and name == ordner_name(self.url) and bool(self.cache_dir or self.profil_dir)
 
     def start(self):
         if os.path.exists(self.profile):

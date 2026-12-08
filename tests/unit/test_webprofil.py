@@ -7,6 +7,7 @@ import os
 import shutil
 import stat
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -27,6 +28,16 @@ class Basis(unittest.TestCase):
         os.makedirs(self.speicher, 0o770)
         self.offen = True
         self.wp = WP.WebProfil(self.speicher, offen=lambda: self.offen)
+
+
+class Besitzer:
+    """Prozess, der einen Ordner hält: endet gerade (Kachel geschlossen) oder lebt."""
+
+    def __init__(self, endet=True):
+        self._endet = endet
+
+    def endet(self):
+        return self._endet
 
 
 class Belegen(Basis):
@@ -61,6 +72,30 @@ class Belegen(Basis):
         self.assertIsNotNone(self.wp.belegen(object(), "https://example.org/"))
         self.wp.freigeben(object())                                     # fremder Besitzer: nichts passiert
         self.assertEqual(self.wp.in_benutzung(), 2)
+
+    def test_wartet_auf_die_endende_kachel(self):
+        # Kachel zu und gleich wieder auf (in der VM 317 ms danach, test_h3): Die alte gibt den Ordner erst frei, wenn
+        # ihr cog beendet ist. Die neue wartet darauf und bleibt angemeldet.
+        alt = Besitzer()
+        p = self.wp.belegen(alt, "https://example.org/")
+        t = threading.Timer(0.1, self.wp.freigeben, (alt,))
+        t.start()
+        self.addCleanup(t.join)
+        self.assertEqual(self.wp.belegen(object(), "https://example.org/konto"), p)
+        self.assertEqual(self.wp.in_benutzung(), 1)
+
+    def test_lebende_kachel_wartet_nicht(self):
+        self.wp.belegen(Besitzer(endet=False), "https://example.org/")
+        vorher = time.monotonic()
+        self.assertIsNone(self.wp.belegen(object(), "https://example.org/"))
+        self.assertLess(time.monotonic() - vorher, 0.5)
+
+    def test_hoechstens_die_frist(self):
+        self.wp.frist = 0.1
+        self.wp.belegen(Besitzer(), "https://example.org/")
+        vorher = time.monotonic()
+        self.assertIsNone(self.wp.belegen(object(), "https://example.org/"))
+        self.assertGreaterEqual(time.monotonic() - vorher, 0.09)
 
     def test_ohne_host_nichts(self):
         self.assertIsNone(self.wp.belegen(object(), "about:blank"))
@@ -151,6 +186,50 @@ class Kachel(Basis):
         self.assertTrue(env["XDG_CACHE_HOME"].startswith(os.path.join(self.tmp, "cache", "web")))
         self.assertTrue(env["XDG_DATA_HOME"].startswith(self.speicher))
         self.assertEqual((p.cache_dir, p.profil_dir, self.wp.in_benutzung()), (None, None, 0))
+
+    def test_endet(self):
+        p = tiles.WebviewProcess("tile-t1", "https://example.org/", os.path.join(self.tmp, "p"), {})
+        self.assertFalse(p.endet())                                     # noch nicht gestartet
+        p.proc = mock.Mock(returncode=None)
+        self.assertFalse(p.endet())                                     # läuft
+        p.proc.returncode = -9
+        self.assertTrue(p.endet())                                      # von selbst zu Ende, _reap räumt auf
+        p.proc.returncode, p.stopping = None, True
+        self.assertTrue(p.endet())                                      # wird geschlossen (stop)
+
+    def test_neue_kachel_bekommt_den_ordner_der_endenden(self):
+        cog_ende = threading.Event()
+        umgebungen = []
+
+        class Popen:
+            def __init__(self, args, env, **kw):
+                umgebungen.append(env)
+                self.pid, self.returncode = 4244, None
+                self.stderr = io.BytesIO(b"")
+
+            def wait(self, timeout=None):
+                cog_ende.wait(5)
+                self.returncode = 0
+                return 0
+        ordner = os.path.join(self.speicher, "web", ordner_name("https://example.org/"))
+        p1 = tiles.WebviewProcess("tile-t1", "https://example.org/", os.path.join(self.tmp, "p1"), {},
+                                  webprofil=self.wp)
+        p2 = tiles.WebviewProcess("tile-t2", "https://example.org/konto", os.path.join(self.tmp, "p2"), {},
+                                  webprofil=self.wp)
+        with mock.patch.object(tiles.subprocess, "Popen", Popen):
+            p1.start()
+            self.assertFalse(p1.endet())
+            self.assertTrue(p1.haelt_ordner_fuer("https://EXAMPLE.org/anders"))
+            self.assertFalse(p1.haelt_ordner_fuer("https://example.com/"))
+            self.assertFalse(p2.haelt_ordner_fuer("https://example.org/"))     # noch nicht gestartet
+            p1.stopping = True             # wie stop() (das schickte Signale an die Schein-PID)
+            t = threading.Timer(0.1, cog_ende.set)
+            t.start()
+            self.addCleanup(t.join)
+            p2.start()
+        self.assertEqual(umgebungen[1]["XDG_DATA_HOME"], os.path.join(ordner, "daten"))
+        self.assertTrue(p1.warten(2) and p2.warten(2))
+        self.assertEqual(self.wp.in_benutzung(), 0)
 
     def test_startfehler_gibt_frei(self):
         def kaputt(*a, **kw):

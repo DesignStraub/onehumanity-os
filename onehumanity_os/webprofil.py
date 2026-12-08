@@ -8,6 +8,8 @@ Sonst (kein Passwort, Speicher zu oder nicht angelegt) bleibt alles wie vor H3 i
 
 Wie beim Browser-Cache (webcache.py) hat ein Ordner höchstens einen lebenden Prozess: Zwei Netzwerkprozesse von WebKit
 auf denselben Cookies sind nicht vorgesehen. Eine zweite Kachel derselben Website beginnt frisch (nicht angemeldet).
+Wird die Kachel, die den Ordner hält, gerade geschlossen (gleich wieder geöffnet, Arbeitsraum geladen, aus der Suche
+ersetzt), wartet die neue kurz, bis sie ihn freigibt (webcache.frei_warten), und bleibt so angemeldet.
 Den Inhalt bestimmt WebKit; der Daemon legt nur die Ordner an und öffnet darin nie eine Datei. Eine Größengrenze wie
 beim Cache gibt es nicht: Löschen hieße abmelden.
 
@@ -21,7 +23,7 @@ import os
 import shutil
 import threading
 
-from .webcache import ordner_name
+from .webcache import FREI_WARTEN_S, frei_warten, ordner_name
 
 log = logging.getLogger("onehumanity_os.webprofil")
 
@@ -38,6 +40,8 @@ class WebProfil:
         self.wurzel = os.path.join(speicher, WEB)
         self.offen = offen          # Ist der Speicher gerade offen? (sperre.Sperre.speicher_offen)
         self._lock = threading.Lock()
+        self._frei = threading.Condition(self._lock)    # ein Ordner wurde frei (frei_warten)
+        self.frist = FREI_WARTEN_S
         self._belegt = {}           # Ordnername -> Besitzer (der Webview-Prozess)
 
     def belegen(self, besitzer, url):
@@ -52,7 +56,7 @@ class WebProfil:
         if name is None:
             return None
         with self._lock:
-            if name in self._belegt:
+            if not frei_warten(self._frei, self._belegt, name, self.frist):
                 return None
             pfad = os.path.join(self.wurzel, name)
             try:
@@ -68,8 +72,11 @@ class WebProfil:
 
     def freigeben(self, besitzer):
         with self._lock:
-            for n in [n for n, b in self._belegt.items() if b is besitzer]:
+            namen = [n for n, b in self._belegt.items() if b is besitzer]
+            for n in namen:
                 del self._belegt[n]
+            if namen:
+                self._frei.notify_all()
 
     def in_benutzung(self):
         with self._lock:

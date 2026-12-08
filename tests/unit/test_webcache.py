@@ -108,6 +108,66 @@ class Belegen(Basis):
             self.assertIsNone(WebCache(os.path.join(datei, "web")).belegen(object(), "https://example.org/"))
 
 
+class Besitzer:
+    """Prozess, der einen Ordner hält: endet gerade (Kachel geschlossen) oder lebt."""
+
+    def __init__(self, endet=True):
+        self._endet = endet
+
+    def endet(self):
+        return self._endet
+
+
+class Warten(Basis):
+    """Hält eine Kachel, die gerade endet, den Ordner, wartet eine neue derselben Website kurz auf ihn: Ihr _reap gibt
+    ihn erst frei, wenn cog beendet ist (Kachel zu und gleich wieder auf, Arbeitsraum laden, aus der Suche ersetzen)."""
+
+    def spaeter(self, f, *args):
+        t = threading.Timer(0.1, f, args)
+        t.start()
+        self.addCleanup(t.join)
+
+    def test_bekommt_den_ordner_der_endenden(self):
+        wc = WebCache(self.ordner)
+        alt = Besitzer()
+        p = wc.belegen(alt, "https://example.org/")
+        self.spaeter(wc.freigeben, alt)
+        vorher = time.monotonic()
+        self.assertEqual(wc.belegen(object(), "https://example.org/x"), p)
+        self.assertGreaterEqual(time.monotonic() - vorher, 0.05)
+        self.warte_ruhig(wc)
+
+    def test_lebende_wartet_nicht(self):
+        wc = WebCache(self.ordner)
+        wc.belegen(Besitzer(endet=False), "https://example.org/")
+        vorher = time.monotonic()
+        self.assertIsNone(wc.belegen(object(), "https://example.org/"))
+        self.assertIsNone(wc.belegen(object(), "https://example.org/"))     # unbekannter Besitzer: lebt
+        self.assertLess(time.monotonic() - vorher, 0.5)
+
+    def test_hoechstens_die_frist(self):
+        wc = WebCache(self.ordner)
+        wc.frist = 0.1
+        wc.belegen(Besitzer(), "https://example.org/")
+        vorher = time.monotonic()
+        with self.assertLogs("onehumanity_os.webcache", "WARNING") as protokoll:
+            self.assertIsNone(wc.belegen(object(), "https://example.org/"))
+        self.assertGreaterEqual(time.monotonic() - vorher, 0.09)
+        self.assertIn("noch von einer endenden Kachel belegt", protokoll.output[0])
+
+    def test_inzwischen_abgeschaltet(self):
+        wc = WebCache(self.ordner)
+        alt = Besitzer()
+        wc.belegen(alt, "https://example.org/")
+
+        def aus():
+            wc.an = False
+            wc.freigeben(alt)
+        self.spaeter(aus)
+        self.assertIsNone(wc.belegen(object(), "https://example.org/"))
+        self.warte_ruhig(wc)
+
+
 class Grenze(Basis):
     def site(self, wc, host, n_bytes, alter):
         besitzer = object()

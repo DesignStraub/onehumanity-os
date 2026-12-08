@@ -7,7 +7,8 @@ Geprüft von außen (fscrypt, Dateien, /proc, CLI, Zugriffe auf den Testserver, 
 - Das erste Passwort legt den Speicher an (fscrypt, Schutz „onehumanity-os“, root:one 0770, offen).
 - Anmelden auf einer Testseite (HttpOnly-Cookie und localStorage): die Kachel hat XDG_DATA_HOME und --cookie-jar im
   Ordner der Website; Kachel zu und wieder auf: angemeldet, Daten da. Eine zweite Kachel derselben Website zugleich
-  beginnt frisch (nicht angemeldet).
+  beginnt frisch (nicht angemeldet). Aus der Suche dieselbe Website (ersetzt die aktive Kachel) und einen
+  Arbeitsraum mit ihr laden (schließt und öffnet in einem Schritt): angemeldet, die neue wartet kurz auf den Ordner.
 - Wie ein Neustart (Sitzung aus, fscrypt lock, Sitzung an): ohne Entsperren keine Datei lesbar (Namen
   verschlüsselt, Öffnen scheitert); die Sitzung beginnt gesperrt, der letzte Zustand wartet; ein falsches Passwort
   öffnet nichts; das richtige öffnet den Speicher, die Kachel kommt zurück und ist weiter angemeldet.
@@ -46,6 +47,8 @@ ANMELDEN = TEST + "/anmelden.html?name=" + NAME
 SEITE = TEST + "/konto.html"
 ONE = pwd.getpwnam("one")
 ZUSTAND_DATEI = os.path.join(STATE_DIR, "zuletzt.json")
+RAUM = "h3raum"
+RAUM_DATEI = "/home/one/.local/state/onehumanity-os/workspaces/%s.json" % RAUM
 SEIT = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
 
 
@@ -295,6 +298,38 @@ def anmelden():
           erste and not [r for r in erste if r.get("cookie")]
           and umgebung(pid2).get("XDG_DATA_HOME", "").startswith("/run/onehumanity-os/profiles/"), erste)
     schliessen(tid2, pid2)
+
+    # Aus der Suche dieselbe Website (Enter ersetzt die aktive Kachel): Die alte hält den Ordner und geht darum zuerst,
+    # die neue wartet beim Start, bis er frei ist (webcache.frei_warten).
+    n = len(reports())
+    rc, r = ctl("befehl", "suche.oeffnen")
+    check("Suche offen", rc == 0 and wait_until(lambda: state().get("suche_offen"), 5), r)
+    rc, r = ctl("open", SEITE + "?ersetzt=1")
+    check("aus der Suche dieselbe Website: ersetzt die aktive Kachel", rc == 0 and (r or {}).get("ersetzt") == tid, r)
+    check("… und ist angemeldet", wait_until(lambda: angemeldet(n, "ersetzt=1"), 20), berichte(n, "konto-kopf"))
+    tid = (r or {}).get("id")
+
+    # Arbeitsraum laden: schließt die Kacheln und öffnet die gespeicherten in einem Schritt, ohne auf das Ende von cog
+    # zu warten. Die neue Kachel derselben Website wartet kurz, bis die alte den Ordner freigibt.
+    rc, r = ctl("workspace", "save", RAUM)
+    check("Arbeitsraum mit der Kachel gespeichert", rc == 0, r)
+    n = len(reports())
+    rc, r = ctl("workspace", "load", RAUM)
+    try:
+        os.unlink(RAUM_DATEI)
+    except OSError:
+        pass
+    check("Arbeitsraum mit derselben Website geladen: angemeldet",
+          rc == 0 and wait_until(lambda: angemeldet(n, "ersetzt=1"), 20), (r, berichte(n, "konto-kopf")))
+
+    # Für die Prüfungen danach: wieder die Testseite ohne Query
+    t = [t for t in tiles().values() if "/konto.html" in t.get("url", "")]
+    alt = cog_pids("konto.html\\?ersetzt")
+    if t and alt:
+        schliessen(t[0]["id"], alt[0])
+    n = len(reports())
+    tid, pid = oeffnen(SEITE, "konto.html")
+    check("Kachel wieder auf: angemeldet", wait_until(lambda: angemeldet(n), 20), berichte(n, "konto-kopf"))
     check("letzter Zustand mit der Kachel gesichert", wait_until(lambda: zustand_gesichert(SEITE), 10))
     return tid, pid
 
@@ -391,6 +426,8 @@ def protokoll():
 
 def aufraeumen():
     try:
+        if os.path.exists(RAUM_DATEI):
+            os.unlink(RAUM_DATEI)
         for pw in (PW, PW2):
             if gesperrt():
                 entsperren(pw)

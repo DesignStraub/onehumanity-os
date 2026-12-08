@@ -3,8 +3,10 @@ bekommt ihr Feld und den Fokus, die alte wird geschlossen wie ein Browser-Tab (e
 rückte sie ans Ende). Shift+Enter (suche.ins_freie_feld): nächstes freies Feld, die aktive Kachel bleibt.
 Ohne Suche, ohne aktive Kachel, über einem Plus oder mit eigenem Feld (Favorit) wird nichts geschlossen."""
 import unittest
+from unittest import mock
 
-from tests.unit.test_core import OUT2, ApiError, Base
+from onehumanity_os.webcache import ordner_name
+from tests.unit.test_core import OUT2, ApiError, Base, FakeProc
 
 LINKS = (0, 0, 640, 748)          # Hälften auf 1280 × 800 (Leiste 52 px)
 RECHTS = (640, 0, 640, 748)
@@ -33,6 +35,31 @@ class SucheFeld(Base):
         self.assertIn(tile.win, self.comp.closed)
         self.assertEqual((tile.proc.stopping, tile.proc.polite), (True, 2.0))   # wie Super+Q: höflich beenden
 
+    def folge_merken(self):
+        """Reihenfolge von start und stop der Web-Kacheln ab jetzt."""
+        folge = []
+        start, stop = FakeProc.start, FakeProc.stop
+
+        def start_(p):
+            if p.key.startswith("tile-"):
+                folge.append(("start", p.key))
+            start(p)
+
+        def stop_(p, polite=0.0, grace=3.0):
+            if p.key.startswith("tile-"):
+                folge.append(("stop", p.key))
+            stop(p, polite, grace)
+        for name, f in (("start", start_), ("stop", stop_)):
+            patcher = mock.patch.object(FakeProc, name, f)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return folge
+
+    @staticmethod
+    def haelt_ordner(tile, start_url):
+        """Wie WebviewProcess.haelt_ordner_fuer: Der Prozess hält die Ordner der Website seiner Start-Adresse."""
+        tile.proc.haelt_ordner_fuer = lambda url: ordner_name(url) == ordner_name(start_url)
+
     # --- Enter: ersetzen ---------------------------------------------------------
     def test_volles_layout_aktives_feld(self):
         # [A B], aktiv A: N kommt in A's Feld, A wird geschlossen, B bleibt
@@ -48,6 +75,28 @@ class SucheFeld(Base):
         self.assertEqual((self.rect(n), self.rect(b)), (LINKS, RECHTS))
         self.assertEqual(self.desktops(), (0, [[n, b]]))
         self.assertEqual(self.core.focused_tile, n)
+        self.assertGeschlossen(ta)
+
+    def test_gleiche_website_geht_zuerst(self):
+        # H3: Die aktive Kachel hält Cache und Anmeldungen ihrer Website und gibt sie erst frei, wenn ihr cog beendet
+        # ist. Ersetzt sie eine Kachel derselben Website, geht sie darum zuerst; die neue wartet beim Start darauf
+        # (webcache.frei_warten) und bleibt angemeldet.
+        a = self.open("https://a.example/konto")
+        ta = self.core.tiles[a]
+        self.haelt_ordner(ta, "https://a.example/konto")
+        folge = self.folge_merken()
+        n = self.aus_der_suche("https://A.example/einstellungen")
+        self.assertEqual(folge, [("stop", ta.proc.key), ("start", self.core.tiles[n].proc.key)])
+        self.assertGeschlossen(ta)
+        self.assertEqual((self.core.focused_tile, self.rect(n)), (n, LINKS))
+
+    def test_andere_website_geht_nach_dem_start(self):
+        a = self.open("https://a.example/")
+        ta = self.core.tiles[a]
+        self.haelt_ordner(ta, "https://a.example/")
+        folge = self.folge_merken()
+        n = self.aus_der_suche("https://b.example/")
+        self.assertEqual(folge, [("start", self.core.tiles[n].proc.key), ("stop", ta.proc.key)])
         self.assertGeschlossen(ta)
 
     def test_rechtes_feld(self):

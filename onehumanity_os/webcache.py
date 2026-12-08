@@ -5,7 +5,8 @@ CacheStorage – und der Shader-Cache von Mesa. Alles andere bleibt im Profil au
 localStorage, IndexedDB) und ist beim Schließen der Kachel weg wie bisher.
 
 Ein Ordner hat höchstens einen lebenden Prozess: zwei Netzwerkprozesse von WebKit auf einem Cache-Ordner
-sind nicht vorgesehen. Eine zweite Kachel derselben Website bekommt den flüchtigen Cache im Profil.
+sind nicht vorgesehen. Eine zweite Kachel derselben Website bekommt den flüchtigen Cache im Profil. Wird die Kachel,
+die den Ordner hält, gerade geschlossen, wartet eine neue kurz, bis sie ihn freigibt (frei_warten).
 Alle Ordner zusammen höchstens GRENZE Bytes: nach dem Schließen einer Kachel fliegen die am längsten
 unbenutzten Websites zuerst (WebKit begrenzt jeden einzelnen Ordner zusätzlich selbst).
 
@@ -35,6 +36,10 @@ MARKEN = "-zuletzt"       # Ordner neben dem Cache (web-zuletzt): je Website ein
 WEG = ".weg-"             # umbenannt, wird gelöscht (Umbenennen geht sofort, Löschen dauert)
 NAME_LAENGE = 32
 NEU_RECHNEN = 30.0        # Größe für die Einstellungen höchstens so alt (Sekunden)
+# Höchstens so lange wartet eine neue Kachel auf den Ordner ihrer Website, wenn ihn eine Kachel hält, die gerade
+# endet. Deren _reap gibt ihn erst frei, wenn cog samt Kindern beendet ist (in der VM: 50–80 ms nach dem
+# Schließen). Danach beginnt die neue ohne (Cache flüchtig, bei webprofil nicht angemeldet).
+FREI_WARTEN_S = 2.0
 
 
 def ordner_name(url):
@@ -46,6 +51,38 @@ def ordner_name(url):
     if not host:
         return None
     return hashlib.sha256(host.lower().encode("utf-8")).hexdigest()[:NAME_LAENGE]
+
+
+def endet(besitzer):
+    """Wird der Prozess, der einen Ordner hält, gerade beendet (oder ist er schon zu Ende)? Unbekannt: nein."""
+    try:
+        return bool(besitzer.endet())
+    except Exception:
+        return False
+
+
+def frei_warten(frei, belegt, name, frist=FREI_WARTEN_S):
+    """Mit gehaltenem Lock von frei (threading.Condition, freigeben ruft notify_all): Hält den Ordner name ein
+    Prozess, der gerade endet, höchstens frist Sekunden warten, bis er ihn freigibt. Ein lebender Besitzer: gleich
+    zurück. Gewartet wird auch unter dem Lock des Kerns (Kachel starten); das Freigeben im Thread _reap braucht
+    ihn nicht. -> True, wenn der Ordner frei ist."""
+    anfang = time.monotonic()
+    ende = anfang + frist
+    gewartet = False
+    while name in belegt:
+        rest = ende - time.monotonic()
+        if not endet(belegt[name]):
+            return False
+        if rest <= 0:
+            log.warning("Ordner einer Website nach %.1f s noch von einer endenden Kachel belegt – die neue beginnt "
+                        "ohne", frist)
+            return False
+        gewartet = True
+        frei.wait(rest)
+    if gewartet:
+        log.info("Ordner einer Website nach %d ms frei (die Kachel davor endete gerade)",
+                 (time.monotonic() - anfang) * 1000)
+    return True
 
 
 def belegung(pfad):
@@ -68,6 +105,8 @@ class WebCache:
         self.grenze = grenze
         self.uhr = uhr
         self._lock = threading.Lock()
+        self._frei = threading.Condition(self._lock)   # ein Ordner wurde frei (frei_warten)
+        self.frist = FREI_WARTEN_S
         self._belegt = {}          # Ordnername -> Besitzer (der Webview-Prozess)
         self._verwerfen = set()    # beim Freigeben löschen (geleert oder abgeschaltet, während in Benutzung)
         self._laeuft = False       # Aufräumen läuft (eigener Thread)
@@ -89,7 +128,8 @@ class WebCache:
         if name is None:
             return None
         with self._lock:
-            if name in self._belegt or name in self._verwerfen:
+            if not frei_warten(self._frei, self._belegt, name, self.frist) or name in self._verwerfen \
+                    or not self.an:
                 return None
             pfad = self._pfad(name)
             try:
@@ -117,6 +157,8 @@ class WebCache:
                         self._markieren(n)
                     except OSError as e:
                         log.warning("Browser-Cache: letzte Benutzung nicht gemerkt (%s)", e.strerror)
+            if namen:
+                self._frei.notify_all()
         self._loeschen(weg)
         if namen:
             self.aufraeumen_spaeter()
