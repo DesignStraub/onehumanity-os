@@ -44,6 +44,9 @@ StateDirectoryMode=0700
 # Dateien 0600); der Ordner selbst liegt unter /var/lib/onehumanity-os/speicher (install.sh, root:one 0750, eigener
 # Mount mit noexec,nosuid,nodev). /home bleibt unsichtbar (ProtectHome): In den Dateien von one arbeitet der Dienst nie.
 ReadWritePaths=-/.fscrypt -/var/lib/onehumanity-os/speicher
+# Abmelden (H6): Bleibt der Speicher nach fscrypt lock nur teilweise zu, schreibt der Dienst 2 nach
+# /proc/sys/vm/drop_caches (speicher.py). Darum kein ProtectKernelTunables: ProtectSystem=strict lässt /proc
+# beschreibbar, und root darf dort schreiben.
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
 # CAP_CHOWN: Socket und Speicher-Ordner an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte (auch
