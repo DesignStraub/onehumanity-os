@@ -21,8 +21,9 @@ Ausschalten (auch_programme):
   1. sofort "aus" (ab jetzt lehnt der Dienst installieren und entfernen ab, der Daemon jeden programm.*-Befehl)
   2. auch_programme: alle Programme und Laufzeiten deinstallieren und /var/lib/flatpak löschen; sonst bleiben sie
      liegen und sind nach dem nächsten Einschalten wieder da
-  3. genau die beim Einschalten neuen Pakete entfernen, soweit kein anderes Paket sie braucht. Vor jedem Entfernen ein
-     Probelauf: Will apt mehr entfernen als diese, bricht der Dienst ab.
+  3. genau die beim Einschalten neuen Pakete entfernen, soweit kein anderes Paket sie braucht (Depends; Empfehlungen
+     zählen nicht: ohne diese Pakete lief das System vorher auch). Vor jedem Entfernen ein Probelauf: Will apt mehr
+     entfernen als diese, bricht der Dienst ab.
   4. Nutzer und Gruppe _flatpak löschen, wenn sie erst beim Einschalten kamen (sysusers.d von flatpak; beim Entfernen
      des Pakets bleiben sie sonst stehen, 8.12. in der VM gesehen)
 
@@ -212,7 +213,12 @@ class System:
         return entfernte_pakete(aus)
 
     def apt_probe_autoremove(self):
-        code, aus = self.run([APT_GET, "-s", "autoremove", "--purge"], 120)
+        """Was apt als nicht mehr gebraucht entfernen würde – nur nach harten Abhängigkeiten (Depends, Pre-Depends).
+        Sonst hält apt auch, was ein anderes Paket nur empfiehlt oder vorschlägt: 8.12. in der VM blieben so 22 der
+        92 Pakete stehen (gnupg, fuse3, gstreamer-Plugins …), obwohl das System vor dem Einschalten ohne sie lief."""
+        code, aus = self.run([APT_GET, "-s", "autoremove", "--purge",
+                              "-o", "APT::AutoRemove::RecommendsImportant=false",
+                              "-o", "APT::AutoRemove::SuggestsImportant=false"], 120)
         if code != 0:
             raise Fehler("failed", "Probelauf zum Aufräumen gescheitert: %s" % kurz(aus))
         return entfernte_pakete(aus)

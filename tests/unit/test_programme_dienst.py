@@ -528,6 +528,14 @@ class SystemKlasse(unittest.TestCase):
         self.assertEqual([a[0] for a in lauf.aufrufe], [P.APT_GET, P.DPKG, P.APT_GET])
         self.assertEqual(lauf.aufrufe[1][:3], [P.DPKG, "--configure", "-a"])
 
+    def test_aufraeumen_nur_nach_harten_abhaengigkeiten(self):
+        lauf = Lauf({(P.APT_GET, "-s", "autoremove"): [(0, "Purg gnupg [2.4.7]\nPurg fuse3 [3.17.2-3]\n")]})
+        self.assertEqual(self.system(lauf).apt_probe_autoremove(), {"gnupg", "fuse3"})
+        args = lauf.aufrufe[0]
+        self.assertEqual(args[:4], [P.APT_GET, "-s", "autoremove", "--purge"])
+        self.assertIn("APT::AutoRemove::RecommendsImportant=false", args)
+        self.assertIn("APT::AutoRemove::SuggestsImportant=false", args)
+
     def test_pakete(self):
         lauf = Lauf({(P.DPKG_QUERY,): [(0, "ii \tflatpak\nrc \tweg\n")]})
         self.assertEqual(self.system(lauf).pakete(), {"flatpak"})
