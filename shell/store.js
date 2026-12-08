@@ -8,34 +8,41 @@
 // Long-Poll die Seite: Liste und Karten zeigen nie einen veralteten Stand.
 // Alles von GitHub (Namen, Beschreibungen, Lizenzen, Gründe, Domains) ist nicht vertrauenswürdig: Es kommt nur als
 // Text auf die Seite (createElement + Textknoten), nie als HTML. READMEs zeigt der Store nicht.
+// Suche (8.12.): ohne Suchwörter die Apps für One Humanity, mit Suchwörtern ganz GitHub. Treffer haben eine Art: "app"
+// (installieren), "web" (Webseite als Kachel öffnen: store.web_oeffnen; die Adresse kennt nur der Daemon) oder
+// "projekt" (nur „Auf GitHub“).
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   history.replaceState(null, "", "/store");
   const $ = (id) => document.getElementById(id);
   const T = (k, w) => window.Texte.t(k, w);
-  const PAUSE_MS = 500;             // Suche erst nach dieser Pause beim Tippen (oder sofort mit Enter)
+  // Suche erst nach dieser Pause beim Tippen (oder sofort mit Enter): GitHub erlaubt ohne Anmeldung 10 Suchen je Minute
+  const PAUSE_MS = 800;
 
   window.Texte.dazu({
     "store.titel": "App-Store", "store.ansicht": "Ansicht", "store.entdecken": "Entdecken",
-    "store.installiert": "Installiert", "store.suchen": "Apps suchen",
+    "store.installiert": "Installiert", "store.suchen": "Auf GitHub suchen",
     "store.direkt": "Repo-Adresse direkt eingeben", "store.repo_platz": "besitzer/repo oder https://github.com/besitzer/repo",
     "store.ansehen": "Ansehen",
     "store.direkt_text": "Repos ohne das Topic „onehumanity-app“ gelten als unbekannte Quelle.",
     "store.sucht": "Suche läuft …", "store.laedt": "Wird geladen …",
-    "store.alle": "{n} Apps im Store", "store.alle_1": "1 App im Store",
+    "store.alle": "{n} Apps für One Humanity", "store.alle_1": "1 App für One Humanity",
+    "store.hinweis_start": "Oben suchst du in ganz GitHub.",
     "store.gefunden": "{n} Treffer für „{q}“", "store.gefunden_1": "1 Treffer für „{q}“",
     "store.mehr": "{n} von {gesamt} gezeigt",
-    "store.geprueft": "Release und Manifest geprüft: die ersten {n}; die übrigen mit „Prüfen“.",
+    "store.geprueft": "Release und Manifest geprüft: die ersten {n} Apps; die übrigen mit „Prüfen“.",
     "store.limit_pruefen": "GitHub-Limit: weitere Prüfungen in {zeit} möglich.",
-    "store.leer_titel": "Noch keine Apps gefunden",
-    "store.leer_text": "Apps erscheinen hier, sobald ein öffentliches Repo auf GitHub das Topic „onehumanity-app“ trägt. Du kannst auch eine Repo-Adresse direkt eingeben.",
-    "store.nichts_titel": "Nichts gefunden", "store.nichts_text": "Keine App passt zu „{q}“.",
+    "store.leer_titel": "Noch keine Apps für One Humanity",
+    "store.leer_text": "Installieren lassen sich Apps, die auf GitHub das Topic „onehumanity-app“ tragen. Oben suchst du in ganz GitHub: Die Webseite eines Projekts öffnest du gleich als Kachel.",
+    "store.nichts_titel": "Nichts gefunden", "store.nichts_text": "Nichts auf GitHub passt zu „{q}“.",
     "store.limit": "GitHub lässt gerade keine weitere Anfrage zu. Noch {zeit} – danach sucht der Store von selbst weiter.",
     "store.limit_ende": "Du kannst wieder suchen.",
     "store.fehler": "Nicht möglich: {text}",
     "store.repo_direkt": "Repo {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Aktualisiert {datum}",
     "store.lizenz_keine": "Ohne Lizenzangabe",
     "store.unbekannt": "Unbekannte Quelle", "store.archiviert": "Archiviert", "store.ohne_beschreibung": "Ohne Beschreibung",
+    "store.art_app": "App für One Humanity", "store.webseite": "Webseite: {host}",
+    "store.web_oeffnen": "Öffnen", "store.github": "Auf GitHub",
     "store.release": "Release {tag}", "store.kein_release": "Kein Release", "store.manifest_ok": "Manifest gültig",
     "store.manifest_nein": "Kein gültiges Manifest", "store.manifest_offen": "Manifest nicht geprüft",
     "store.offen": "Release und Manifest noch nicht geprüft", "store.ist_installiert": "Installiert · {v}",
@@ -79,25 +86,28 @@
     "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
   }, {
     "store.titel": "App Store", "store.ansicht": "View", "store.entdecken": "Discover",
-    "store.installiert": "Installed", "store.suchen": "Search apps",
+    "store.installiert": "Installed", "store.suchen": "Search GitHub",
     "store.direkt": "Enter a repo address", "store.repo_platz": "owner/repo or https://github.com/owner/repo",
     "store.ansehen": "Show",
     "store.direkt_text": "Repos without the topic “onehumanity-app” count as an unknown source.",
     "store.sucht": "Searching …", "store.laedt": "Loading …",
-    "store.alle": "{n} apps in the store", "store.alle_1": "1 app in the store",
+    "store.alle": "{n} apps for One Humanity", "store.alle_1": "1 app for One Humanity",
+    "store.hinweis_start": "Search all of GitHub above.",
     "store.gefunden": "{n} results for “{q}”", "store.gefunden_1": "1 result for “{q}”",
     "store.mehr": "showing {n} of {gesamt}",
-    "store.geprueft": "Release and manifest checked: the first {n}; the others with “Check”.",
+    "store.geprueft": "Release and manifest checked: the first {n} apps; the others with “Check”.",
     "store.limit_pruefen": "GitHub limit: more checks possible in {zeit}.",
-    "store.leer_titel": "No apps found yet",
-    "store.leer_text": "Apps appear here as soon as a public GitHub repo carries the topic “onehumanity-app”. You can also enter a repo address.",
-    "store.nichts_titel": "Nothing found", "store.nichts_text": "No app matches “{q}”.",
+    "store.leer_titel": "No apps for One Humanity yet",
+    "store.leer_text": "Apps you can install carry the topic “onehumanity-app” on GitHub. Search all of GitHub above: you can open a project’s website right away as a tile.",
+    "store.nichts_titel": "Nothing found", "store.nichts_text": "Nothing on GitHub matches “{q}”.",
     "store.limit": "GitHub allows no further request right now. {zeit} left – then the store searches again by itself.",
     "store.limit_ende": "You can search again.",
     "store.fehler": "Not possible: {text}",
     "store.repo_direkt": "Repo {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Updated {datum}",
     "store.lizenz_keine": "No licence given",
     "store.unbekannt": "Unknown source", "store.archiviert": "Archived", "store.ohne_beschreibung": "No description",
+    "store.art_app": "App for One Humanity", "store.webseite": "Website: {host}",
+    "store.web_oeffnen": "Open", "store.github": "On GitHub",
     "store.release": "Release {tag}", "store.kein_release": "No release", "store.manifest_ok": "Valid manifest",
     "store.manifest_nein": "No valid manifest", "store.manifest_offen": "Manifest not checked",
     "store.offen": "Release and manifest not checked yet", "store.ist_installiert": "Installed · {v}",
@@ -358,6 +368,7 @@
 
   // --- Treffer --------------------------------------------------------------------------------------------------
   let treffer = [];                 // angezeigte Treffer (Objekte vom Daemon)
+  let gemischt = false;             // Treffer nicht nur Apps (ganz GitHub): dann die Marke „App für One Humanity“
   function status(text, art) {
     const s = $("status");
     s.textContent = text || "";
@@ -381,10 +392,29 @@
     return box;
   }
 
+  // Wohin „Öffnen“ führt, kurz: Host und Pfad (nur als Text)
+  function wohin(url) {
+    try {
+      const u = new URL(url);
+      const pfad = u.pathname.replace(/\/$/, "");
+      const s = u.host + pfad;
+      return s.length > 60 ? s.slice(0, 59) + "…" : s;
+    } catch (e) { return ""; }
+  }
+  async function webOeffnen(repo, ziel) {
+    try { await befehl("store.web_oeffnen", { repo: repo, ziel: ziel }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
+  }
+
   function karte(t) {
+    // App: installieren (oder installiert); Webseite: als Kachel öffnen; sonst nur die Seite auf GitHub
+    const app = t.art === "app" || !!t.installiert;
+    // Direkt eingegeben (store.details): auch ein Repo ohne Topic ist geprüft – dann zeigt die Karte, was fehlt
+    const geprueft = t.installierbar === true || t.installierbar === false;
     const name = (t.manifest && t.manifest.name) || t.name;
     const kopf = el("div", { className: "kopfzeile" }, [el("span", { className: "name" }, [name])]);
-    if (!t.bekannt) kopf.appendChild(el("span", { className: "marke" }, [T("store.unbekannt")]));
+    // „App für One Humanity“ nur, wo auch anderes in der Liste steht (sonst stünde es auf jeder Karte)
+    if (app && !t.bekannt) kopf.appendChild(el("span", { className: "marke" }, [T("store.unbekannt")]));
+    else if (app && gemischt) kopf.appendChild(el("span", { className: "marke app" }, [T("store.art_app")]));
     if (t.archiviert) kopf.appendChild(el("span", { className: "marke neutral" }, [T("store.archiviert")]));
     const fakten = [T("store.sterne", { n: (t.sterne || 0).toLocaleString(window.Texte.locale()) }), t.lizenz || T("store.lizenz_keine")];
     if (t.aktualisiert) fakten.push(T("store.aktualisiert", { datum: datum(t.aktualisiert) }));
@@ -393,8 +423,9 @@
     if (t.installiert) symbolLaden(sym, t.kennung, t.installiert.version);
     const inhalt = el("div", { className: "inhalt" }, [kopf, el("div", { className: "repo" }, [t.repo]),
       el("p", { className: "beschr" + (t.beschreibung ? "" : " ohne") }, [t.beschreibung || T("store.ohne_beschreibung")]),
-      el("div", { className: "fakten" }, fakten.map((f) => el("span", {}, [f]))),
-      chips(t)]);
+      el("div", { className: "fakten" }, fakten.map((f) => el("span", {}, [f])))]);
+    if (app || geprueft) inhalt.appendChild(chips(t));
+    if (!app && t.webseite) inhalt.appendChild(el("div", { className: "web" }, [T("store.webseite", { host: wohin(t.webseite) })]));
     if (t.grund) inhalt.appendChild(el("p", { className: "grund" }, [t.grund]));   // warum nicht installierbar
     inhalt.appendChild(aktion);
     const li = el("li", { className: "karte" }, [sym, inhalt]);
@@ -409,25 +440,28 @@
       if (t.update && t.installierbar && t.release) {
         knopf("aktualisieren", "", T("store.aktualisieren", { v: t.manifest.version }), (ev) => installierenFragen(t, ev.currentTarget));
       }
-    } else if (t.installierbar) {
+    } else if (app && t.installierbar) {
       knopf("installieren", "haupt", T("store.installieren"), (ev) => installierenFragen(t, ev.currentTarget));
-    } else if (t.installierbar === null || t.installierbar === undefined) {
+    } else if (app && (t.installierbar === null || t.installierbar === undefined)) {
       knopf("pruefen", "", T("store.pruefen"), () => pruefen(t.repo));
+    } else if (!app && t.webseite) {
+      knopf("web", "haupt", T("store.web_oeffnen"), () => webOeffnen(t.repo, "webseite"));
     }
-    if (!aktion.childNodes.length) aktion.remove();
+    knopf("github", "", T("store.github"), () => webOeffnen(t.repo, "github"));
     return li;
   }
   const hauptknopf = (li) => li && li.querySelector(".aktion button");
 
   function trefferZeichnen() {
     const ul = $("treffer");
+    gemischt = treffer.some((t) => t.art !== "app" && !t.installiert);
     ul.replaceChildren();
     treffer.forEach((t) => ul.appendChild(karte(t)));
     fussZeigen();
   }
   // Einmal unter der Liste statt auf jeder Karte: was sich überhaupt installieren lässt
   function fussZeigen() {
-    $("fuss").hidden = !treffer.some((t) => t.installierbar === false && !t.installiert);
+    $("fuss").hidden = !treffer.some((t) => t.art === "app" && t.installierbar === false && !t.installiert);
   }
   function ersetzen(t) {
     const i = treffer.findIndex((x) => x.repo.toLowerCase() === t.repo.toLowerCase());
@@ -509,8 +543,9 @@
       }
       if (text) teile.push(T(treffer.length === 1 ? "store.gefunden_1" : "store.gefunden", { n: treffer.length, q: text }));
       else teile.push(T(treffer.length === 1 ? "store.alle_1" : "store.alle", { n: r.gesamt || treffer.length }));
-      if (r.gesamt > treffer.length) teile.push(T("store.mehr", { n: treffer.length, gesamt: r.gesamt }));
-      if (treffer.length > r.geprueft) teile.push(T("store.geprueft", { n: r.geprueft }));
+      if (r.gesamt > treffer.length) teile.push(T("store.mehr", { n: treffer.length.toLocaleString(window.Texte.locale()), gesamt: r.gesamt.toLocaleString(window.Texte.locale()) }));
+      if (treffer.filter((t) => t.art === "app").length > r.geprueft) teile.push(T("store.geprueft", { n: r.geprueft }));
+      if (!text) teile.push(T("store.hinweis_start"));
       if (r.limit_warten) teile.push(T("store.limit_pruefen", { zeit: dauer(r.limit_warten) }));
       status(teile.join(" · "));
       trefferZeichnen();
