@@ -2,8 +2,8 @@
 """G2: Mitgelieferte Apps in der VM. Als root (Profil dev).
 
 Geprüft: Jede Web-App des Katalogs lädt in einer eigenen Kachel (cog meldet die Navigation → current_url) und
-ist gemalt (Screenshot je App). Apps mit Hinweis zeigen ihn in der Leiste (state.meldung; die schwebende
-Leiste wird breiter und nach ~10 s wieder schmal). Notizen speichert Getipptes als Datei in ~/Dateien/Notizen.
+ist gemalt (Screenshot je App). Apps mit Hinweis setzen ihn im Zustand (state.meldung); die Leiste zeigt ihn
+seit 8.12. nicht mehr (sie bleibt gleich breit). Notizen speichert Getipptes als Datei in ~/Dateien/Notizen.
 Rechner öffnet als System-Kachel. Braucht Internet über das NAT der VM.
 
 Nicht geprüft: Bedienung in den Web-Apps selbst (Inhalt fremder Seiten), Speichern bei den Diensten.
@@ -93,17 +93,21 @@ def web_apps():
 
 
 def hinweis_in_der_leiste():
-    print("G2 – Hinweis in der Leiste")
+    """Seit 8.12. abends (Rückmeldung: die Texte unten verwirrten) zeigt die Leiste Hinweise der Apps nicht mehr; der
+    Daemon setzt state.meldung weiter. Bis dahin wurde die schwebende Leiste mit dem Hinweis 10 s lang breiter."""
+    print("G2 – Hinweis der App: im Zustand, nicht in der Leiste")
     vorher = set(tiles())
     ctl("befehl", "app.oeffnen", "whiteboard")
     t = neue_kachel(vorher)
+    m = wait_until(lambda: (state().get("meldung") or {}).get("text"), 5)
+    check("Hinweis der App steht im Zustand (state.meldung)", bool(m), state().get("meldung"))
     time.sleep(1.5)                                    # Zustand angekommen, Bewegung (240 ms) fertig
     mit = linker_rand()
     screenshot("g2-hinweis-leiste")
-    time.sleep(11)                                     # 10 s sichtbar
+    time.sleep(11)                                     # früher 10 s sichtbar
     ohne = linker_rand()
-    check("Leiste zeigt den Hinweis (breiter) und nach 10 s nicht mehr",
-          mit is not None and ohne is not None and ohne - mit >= 150, (mit, ohne))
+    check("Die Leiste zeigt ihn nicht: gleich breit, gleich nach dem Öffnen und 11 s später",
+          mit is not None and ohne is not None and abs(ohne - mit) <= 2, (mit, ohne))
     if t:
         ctl("close", t["id"])
         wait_until(lambda: t["id"] not in tiles(), 10)

@@ -8,8 +8,8 @@ Mit unserem cog ist die Leiste kein Fenster mehr, sondern eine Fläche von wlr-l
 - Die Pipe für die Befehle des Daemons hält nur cog, kein Prozess von WebKit.
 - Ab +onehumanity9 (Patch 0009) ist die Fläche höher (Raum für die Tipp-Blase, durchsichtig) und nimmt Klicks nur
   unten auf der Leiste an.
-- Super+Enter gibt ihr die Tastatur: Tasten kommen nicht mehr in der Kachel an, Tab und Enter wählen die erste
-  Aufteilung (Voll; bis 7.12. öffneten sie das Suchfeld der Leiste).
+- Super+Enter gibt ihr die Tastatur: Tasten kommen nicht mehr in der Kachel an, Tab (über das Fenster) und Enter
+  öffnen mit „Neues Fenster“ die Suche (bis 7.12. das Suchfeld der Leiste, bis 8.12. wählten sie „Voll“).
 - Esc, ein Klick auf eine Kachel und ein neues Fenster geben die Tastatur zurück.
 - Gesperrt holt Super+Enter die Leiste nicht über die Sperre: Das Bild bleibt, die Tasten gehen an die Sperr-Seite.
 """
@@ -20,7 +20,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (RT, SERVICE, TEST, _pixels, check, ctl, finish, info, leisten, reports, restart_service,  # noqa: E402
-                 screenshot, sh, shell_windows, start_probe_server, state, tasten, tiles, wait_until, wayland_display)
+                 screenshot, sh, shell_windows, start_probe_server, state, tasten, tasten_neues_fenster, tiles,
+                 wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PW = "leiste8test"                  # nur für diesen Test; wird am Ende wieder entfernt
@@ -163,12 +164,12 @@ def main():
     super_enter()
     tippen("b")
     check("Super+Enter: Tasten gehen nicht mehr in die Kachel", "b" not in von("eins"), von("eins"))
-    tippen("-k", "Tab", "-k", "Return")
-    check("Tab und Enter in der Leiste wählen die erste Aufteilung (Voll)",
-          wait_until(lambda: (state().get("outputs") or [{}])[0].get("layout") == "full", 5),
-          (state().get("outputs") or [{}])[0].get("layout"))
+    tippen(*tasten_neues_fenster(1))
+    check("Tab (über das Fenster) und Enter in der Leiste: „Neues Fenster“ öffnet die Suche",
+          wait_until(lambda: state().get("suche_offen") is True, 5), state().get("suche_offen"))
     screenshot("leiste-ebene-2-tastatur")
     tippen("-k", "Escape")
+    check("  Esc schließt die Suche", wait_until(lambda: not state().get("suche_offen"), 5), state().get("suche_offen"))
     tippen("c")
     check("danach geht die Taste wieder in die Kachel", "c" in von("eins"), von("eins"))
 

@@ -412,6 +412,49 @@ def tasten(*args):
        env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
 
 
+def tasten_neues_fenster(kacheln):
+    """Tasten für die Leiste, nachdem Super+Enter ihr die Tastatur gab (noch kein Element im Fokus): Tab über die
+    Einträge der Fensterliste (einer je Kachel) auf „Neues Fenster“, Enter öffnet die Suche (state.suche_offen). Seit
+    8.12. abends stehen die offenen Fenster vorn; vorher war der erste Knopf „Voll“. Ein Tab zu wenig oder zu viel
+    landet auf einem Fenster oder dem Knopf der Aufteilung: beides ohne bleibende Folgen."""
+    k = []
+    for _ in range(kacheln + 1):
+        k += ["-k", "Tab", "-s", "60"]
+    return k + ["-k", "Return"]
+
+
+# --- Leiste: Knopf und Menü der Aufteilungen (seit 8.12. abends) -------------
+# Ein Knopf (#layouts > .haupt: 2 px innen, 52 px breit) zeigt die aktive; ein Klick öffnet darüber das Menü
+# (.layout-wahl): der erste Eintrag an der linken Kante von #layouts, je 42 px breit mit 2 px Abstand, in der
+# Reihenfolge von state.layouts (0 „Voll“, 1 „Hälften“ …).
+def layouts_links(y, raw=None):
+    """Linke Kante von #layouts in Zeile y (Mitte der Leiste): erster Lauf von mindestens 6 px in der Farbe seiner
+    Fläche (--flaeche: Weiß zu 8 % auf der schwarzen Standard-Leiste, etwa 20). Gilt nur für die dunkle Leiste mit
+    einem Desktop (mit mehreren trägt die Fensterliste dieselbe Fläche) und ohne Zeiger auf dem Knopf; gesucht wird
+    ab x = 12 (so weit reicht das Dock höchstens an den Rand). None, wenn nicht gefunden."""
+    w, _h, raw = _pixels() if raw is None else raw
+    lauf = 0
+    for x in range(12, w):
+        i = (y * w + x) * 3
+        if all(abs(c - 20) <= 3 for c in raw[i:i + 3]):
+            lauf += 1
+            if lauf >= 6:
+                return x - lauf + 1
+        else:
+            lauf = 0
+    return None
+
+
+def aufteilung_knopf_x(links):
+    """Mitte des Knopfs der Aufteilung, aus der linken Kante von #layouts (layouts_links)."""
+    return links + 2 + 26
+
+
+def menue_eintrag_x(links, i):
+    """Mitte des i-ten Eintrags im offenen Menü der Aufteilungen (0 „Voll“, 1 „Hälften“ …)."""
+    return links + i * 44 + 21
+
+
 # --- Screenshots -----------------------------------------------------------
 def wayland_display():
     return sorted(glob.glob(RT + "/wayland-[0-9]"))[0]

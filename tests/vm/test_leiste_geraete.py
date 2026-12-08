@@ -11,8 +11,8 @@ Anfang keine Geräte, die virtuellen kommen erst später, und dann meldet Sway d
 Hier bleiben ein virtueller Zeiger und eine virtuelle Tastatur die ganze Zeit da. Die Leiste startet neu, während beide
 da sind (Prozess beenden, der Daemon startet sie neu). Weitere Geräte ändern danach nichts an den Fähigkeiten des
 Sitzes; Sway meldet sie der neuen Leiste also nicht noch einmal. Geprüft:
-- Klick auf „Hälften“ in der neuen Leiste: Die Aufteilung wechselt.
-- Super+Enter, dann Tab und Enter: Die Leiste wählt die erste Aufteilung („Voll“), die Tasten kommen also an.
+- Klick auf den Knopf der Aufteilung, dann auf „Hälften“ im Menü: Die Aufteilung wechselt.
+- Super+Enter, dann Tab und Enter: „Neues Fenster“ öffnet die Suche, die Tasten kommen also an.
 """
 import os
 import pwd
@@ -23,8 +23,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, TEST, _pixels, check, ctl, finish, info, leisten, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, swaymsg, tasten, wait_until, wayland_display)
+from lib import (RT, TEST, _pixels, aufteilung_knopf_x, check, ctl, finish, info, layouts_links, leisten,  # noqa: E402
+                 menue_eintrag_x, restart_service, screenshot, sh, start_probe_server, state, swaymsg, tasten,
+                 tasten_neues_fenster, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
@@ -108,25 +109,30 @@ def ablauf(geraete):
     time.sleep(1.5)
     screenshot("leiste-geraete-1-neu")
 
-    # Zeiger: Klick auf „Hälften“ (zweiter Knopf der Aufteilungen, wie test_ausblenden: Rand 1, Leiste 6, Fläche 2,
-    # „Voll“ 42, Abstand 2, halbe Breite 21)
+    # Zeiger: Klick auf den Knopf der Aufteilung öffnet das Menü, Klick auf „Hälften“ darin (seit 8.12. abends; Lage
+    # aus dem Bild: Die Fensterliste davor ist so breit wie die Namen ihrer Fenster, lib.layouts_links)
     ctl("layout", "full", "--output", "HEADLESS-1")
     wait_until(lambda: ausgabe().get("layout") == "full", 5)
-    zeiger("klick", links + 1 + 6 + 2 + 42 + 2 + 21, DOCK_Y, W, H)
-    check("Klick in der neuen Leiste kommt an (Hälften)",
-          wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
+    time.sleep(0.5)
+    lay = layouts_links(DOCK_Y)
+    check("Knopf der Aufteilung gefunden", lay is not None, lay)
+    if lay is not None:
+        zeiger("klick", aufteilung_knopf_x(lay), DOCK_Y, W, H)
+        time.sleep(0.4)
+        zeiger("klick", menue_eintrag_x(lay, 1), DOCK_Y, W, H)
+        check("Klick in der neuen Leiste kommt an (Knopf, Menü, Hälften)",
+              wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
 
-    # Tastatur: Super+Enter gibt der Leiste die Tastatur, Tab und Enter wählen die erste Aufteilung. Vorher Hälften
-    # setzen (unabhängig vom Klick oben), sonst wäre „Voll“ schon da.
-    ctl("layout", "halves", "--output", "HEADLESS-1")
-    check("vorher Hälften", wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
+    # Tastatur: Super+Enter gibt der Leiste die Tastatur, Tab (über das Fenster) und Enter öffnen mit „Neues Fenster“
+    # die Suche (bis 8.12.: Tab, Enter wählten „Voll“)
     tasten("-M", "logo", "-k", "Return", "-m", "logo")
     time.sleep(0.8)
-    tasten("-k", "Tab", "-k", "Return")
-    check("Tasten kommen in der neuen Leiste an (Tab, Enter: Voll)",
-          wait_until(lambda: ausgabe().get("layout") == "full", 5), ausgabe().get("layout"))
+    tasten(*tasten_neues_fenster(1))
+    check("Tasten kommen in der neuen Leiste an (Tab, Enter: „Neues Fenster“ öffnet die Suche)",
+          wait_until(lambda: state().get("suche_offen") is True, 5), state().get("suche_offen"))
     screenshot("leiste-geraete-2-tasten")
     tasten("-k", "Escape")
+    wait_until(lambda: not state().get("suche_offen"), 5)
 
 
 def main():
