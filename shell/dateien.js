@@ -991,7 +991,13 @@
         e.preventDefault();
         const j = e.key === "ArrowDown" ? Math.min(frei.length - 1, i + 1) : Math.max(0, i - 1);
         if (frei[j]) setze(frei[j]);
-      } else if (e.key === "Enter") { e.preventDefault(); los(); }
+      } else if (e.key === "Enter") {
+        // Nicht weiterreichen: los() schließt den Dialog sofort, dann nähme die Liste dasselbe Enter als „Öffnen“
+        // (Befund 8.12., test_dateien_kopieren: kopiert und zusätzlich die Datei in einer Ansicht geöffnet)
+        e.preventDefault();
+        e.stopPropagation();
+        los();
+      }
     };
     const was = liste.length === 1 ? "„" + liste[0].anzeige + "“" : liste.length + " Objekte";
     const p = dialog((wie === "kopieren" ? "Kopieren" : "Verschieben") + " nach …", was + " – wohin?",

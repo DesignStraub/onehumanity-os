@@ -89,5 +89,19 @@ class Sicherheit(unittest.TestCase):
         self.assertEqual(js.count('"papierkorb.entfernen"') + js.count('"papierkorb.leeren"'), 2)
 
 
+class Tasten(unittest.TestCase):
+    def test_enter_schliesst_nur_den_dialog(self):
+        """Befund 8.12. (VM-Test test_dateien_kopieren): Enter in der Ordnerauswahl von „Kopieren nach …“ schloss den
+        Dialog, dann nahm die Liste dasselbe Enter als „Öffnen“. Die Datei wurde kopiert und zusätzlich in einer
+        Ansicht geöffnet. Handler, die auf eine Taste hin den Dialog oder das Feld schließen, reichen sie nicht weiter."""
+        js = lesen("dateien.js")
+        auswahl = js.split("ul.onkeydown = (e) => {", 1)[1].split("\n    };", 1)[0]
+        enter = auswahl.split('e.key === "Enter"', 1)[1]
+        self.assertIn("e.stopPropagation();", enter)
+        self.assertLess(enter.index("e.stopPropagation();"), enter.index("los();"))
+        feld = js.split('feld.addEventListener("keydown", (e) => {', 1)[1].split("\n    });", 1)[0]
+        self.assertTrue(feld.strip().startswith("e.stopPropagation();"), feld)
+
+
 if __name__ == "__main__":
     unittest.main()
