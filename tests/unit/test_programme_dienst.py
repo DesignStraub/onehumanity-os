@@ -8,6 +8,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 import unittest
 
 from onehumanity_os import flathub
@@ -609,6 +610,18 @@ class SystemKlasse(unittest.TestCase):
         self.system(Lauf()).flatpak_ordner_loeschen()
         self.assertFalse(os.path.exists(self.fp))
         self.assertTrue(os.path.exists(os.path.join(ziel, "datei")))
+
+
+class Leerlauf(unittest.TestCase):
+    def test_verbindung_zaehlt_schon_beim_annehmen(self):
+        with tempfile.TemporaryDirectory() as d:
+            dienst = P.Dienst(system=FalschesSystem(d), zustand_ordner=d)
+            dienst.letzte_anfrage = time.monotonic() - P.LEERLAUF_S - 1
+            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            self.addCleanup(sock.close)
+            srv = P.Server(sock, dienst, os.getuid())
+            self.assertTrue(srv.verify_request(None, None))
+            self.assertLess(time.monotonic() - dienst.letzte_anfrage, 1)
 
 
 class Socket(unittest.TestCase):

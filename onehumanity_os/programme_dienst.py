@@ -70,11 +70,11 @@ FLATPAK = "/usr/bin/flatpak"
 USERDEL = "/usr/sbin/userdel"
 GROUPDEL = "/usr/sbin/groupdel"
 MAX_ZEILE = 4096
-LEERLAUF_S = 300
+LEERLAUF_S = 300            # ohne Anfrage und ohne Vorgang: Dienst endet, der Socket startet ihn bei Bedarf neu
 # Schritte eines Vorgangs (status.schritt): feste Wörter, die Einstellungs-Kachel übersetzt sie; das Journal nennt sie so
 SCHRITTE = {"paketlisten": "Paketlisten laden", "pakete": "Pakete installieren", "flathub": "Flathub einrichten",
             "rechte": "Rechte sperren", "programme_entfernen": "Programme entfernen",
-            "pakete_entfernen": "Pakete entfernen", "nutzer_entfernen": "Nutzer %s löschen" % NUTZER}            # ohne Anfrage und ohne Vorgang: Dienst endet, der Socket startet ihn bei Bedarf neu
+            "pakete_entfernen": "Pakete entfernen", "nutzer_entfernen": "Nutzer %s löschen" % NUTZER}
 # apt wartet bis zu 5 min auf die Sperre von dpkg (etwa, wenn gerade apt-daily-upgrade läuft); geladene Pakete
 # bleiben nicht im Cache liegen (sonst gut 150 MB in /var/cache/apt/archives). Konfigurationsdateien: nie fragen.
 APT_OPTIONEN = ("-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "APT::Keep-Downloaded-Packages=false",
@@ -587,6 +587,12 @@ class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self.socket.close()
         self.socket = sock
         self.dienst, self.erlaubte_uid = dienst, erlaubte_uid
+
+    def verify_request(self, request, client_address):
+        """Läuft im Haupt-Thread, bevor ein Thread die Anfrage bearbeitet: Ab jetzt zählt der Leerlauf neu. Sonst
+        könnte main() genau an der Grenze enden, während der Thread noch antwortet."""
+        self.dienst.letzte_anfrage = time.monotonic()
+        return True
 
 
 def geerbter_socket(env=None):
