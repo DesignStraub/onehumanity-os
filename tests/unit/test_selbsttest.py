@@ -55,6 +55,21 @@ class SelbsttestTest(unittest.TestCase):
     def test_lauschende_ports(self):
         self.assertEqual(selbsttest.listening_ports(TCP), {7777, 22})
 
+    def test_fs_merkmale(self):
+        # Auszug aus "tune2fs -l /dev/vda1" (LC_ALL=C) der Test-VM nach H3
+        text = ("tune2fs 1.47.2 (1-Jan-2025)\nFilesystem volume name:   <none>\n"
+                "Filesystem features:      has_journal ext_attr resize_inode dir_index filetype needs_recovery "
+                "extent 64bit flex_bg encrypt sparse_super large_file huge_file dir_nlink extra_isize metadata_csum\n"
+                "Filesystem flags:         signed_directory_hash\n")
+        m = selbsttest.fs_merkmale(text)
+        self.assertIn("encrypt", m)
+        self.assertIn("metadata_csum", m)
+        self.assertEqual(selbsttest.fs_merkmale("kaputt"), set())
+        self.assertNotIn("encrypt", selbsttest.fs_merkmale(text.replace(" encrypt", "")))
+
+    def test_speicher_ist_nie_ausfuehrbar(self):
+        self.assertIn("/var/lib/onehumanity-os/speicher", selbsttest.WRITABLE)
+
 
 if __name__ == "__main__":
     unittest.main()

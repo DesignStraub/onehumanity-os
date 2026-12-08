@@ -200,6 +200,44 @@ if [ -n "$FORKY_WEG" ]; then
     || echo "install.sh: apt-get update fehlgeschlagen; die alte forky-Liste räumt der apt-Timer später weg" >&2
 fi
 
+# --- Verschlüsselter Speicher für Anmeldungen (Account-Manager H3) ----------
+# fscrypt aus Debian (ext4-eigene Verschlüsselung im Kernel) mit dem Passwort des Geräts; nur der Einstellungs-Dienst
+# ruft es auf (onehumanity_os/speicher.py). Hier einmal: das Paket, das Merkmal encrypt auf dem Dateisystem von /
+# (geht im laufenden Betrieb, in der VM geprüft), fscrypt setup (/etc/fscrypt.conf mit eingemessenem Argon2id,
+# Metadaten in /.fscrypt, nur root darf dort anlegen) und der Ordner speicher: root, Gruppe one, eigener Mount mit
+# noexec,nosuid,nodev wie die drei Bereiche des Nutzers. Vor dem Werbeblocker (apt braucht die Namensauflösung).
+# Geht etwas schief, läuft der Rest weiter: Das Gerät speichert dann keine Anmeldungen (wie vor H3), install.sh
+# endet mit Fehler.
+SPEICHER_FEHLER=""
+SP=/var/lib/onehumanity-os/speicher
+if ! dpkg-query -W -f '${db:Status-Abbrev}' fscrypt 2>/dev/null | grep -q '^ii'; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends -o DPkg::Lock::Timeout=300 fscrypt \
+    >/dev/null || SPEICHER_FEHLER="apt-get install fscrypt fehlgeschlagen"
+fi
+WURZEL=$(findmnt -n -o SOURCE /)
+if [ -n "$SPEICHER_FEHLER" ]; then
+  :
+elif [ "$(findmnt -n -o FSTYPE /)" != ext4 ]; then
+  SPEICHER_FEHLER="/ ist kein ext4 ($(findmnt -n -o FSTYPE /))"
+elif ! tune2fs -l "$WURZEL" | grep -q '^Filesystem features:.* encrypt'; then
+  tune2fs -O encrypt "$WURZEL" >/dev/null || SPEICHER_FEHLER="tune2fs -O encrypt $WURZEL fehlgeschlagen"
+fi
+if [ -z "$SPEICHER_FEHLER" ] && [ ! -f /etc/fscrypt.conf ]; then
+  fscrypt setup --quiet </dev/null >/dev/null || SPEICHER_FEHLER="fscrypt setup fehlgeschlagen"
+fi
+if [ -z "$SPEICHER_FEHLER" ] && [ ! -d /.fscrypt/protectors ]; then
+  fscrypt setup / --quiet </dev/null >/dev/null || SPEICHER_FEHLER="fscrypt setup / fehlgeschlagen"
+fi
+install -d -o root -g one -m 0750 "$SP"
+SP_MARK="# onehumanity-os: Speicher für Anmeldungen (H3), wie die Bereiche des Nutzers nie ausführbar"
+if ! grep -qF "$SP_MARK" /etc/fstab; then
+  printf '%s\n%s %s none bind,noexec,nosuid,nodev 0 0\n' "$SP_MARK" "$SP" "$SP" >> /etc/fstab
+  systemctl daemon-reload
+fi
+mountpoint -q "$SP" || mount "$SP" || SPEICHER_FEHLER="${SPEICHER_FEHLER:-$SP nicht eingehängt}"
+# fscrypt hält Schutz und Policy in .fscrypt auf dem Dateisystem des Ordners; speicher.py nimmt dafür / an.
+[ "$(stat -c %d "$SP")" = "$(stat -c %d /)" ] || SPEICHER_FEHLER="${SPEICHER_FEHLER:-$SP liegt nicht auf /}"
+
 # --- Werbeblocker: DNS-Sperre mit den uBlock-Standardlisten -----------------
 # Programme -> dnsmasq 127.0.0.53:53 (Sperrliste) -> systemd-resolved 127.0.0.3:53 -> Internet
 # Ausnahme (A4): die GitHub-Hosts des App-Stores -> dnsmasq 127.0.0.4:53 (onehumanity-os-dns-github.service,
@@ -274,5 +312,7 @@ systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer
 # Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)
 systemctl start onehumanity-os-werbeblocker.service || echo "install.sh: Filterlisten noch nicht geladen, Timer versucht es erneut" >&2
+[ -z "$SPEICHER_FEHLER" ] || { echo "install.sh: Speicher für Anmeldungen: $SPEICHER_FEHLER" >&2
+  [ -z "$COG_FEHLER" ] || echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }
 [ -z "$COG_FEHLER" ] || { echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }
 echo "Installiert (Profil $PROFIL)"

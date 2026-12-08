@@ -47,6 +47,8 @@ packages:
   - bluez
   # Updater U4: Signatur der OS-Pakete prüfen (Einstellungs-Dienst)
   - minisign
+  # Account-Manager H3: verschlüsselter Speicher für Anmeldungen (Einstellungs-Dienst; install.sh richtet ihn ein)
+  - fscrypt
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim

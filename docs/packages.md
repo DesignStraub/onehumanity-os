@@ -55,6 +55,12 @@ Seit E2 startet Sway auf tty1 über **seatd** (`LIBSEAT_BACKEND=seatd`, `one` in
 
 **Account-Manager H2 (Passwort beim Einstellungs-Dienst, Pflicht im Profil user, Konto): kein neues Paket.** Hash und Prüfung mit `hashlib`, `secrets` und `hmac` aus der Standardbibliothek im vorhandenen Einstellungs-Dienst; den Ordner legt systemd an (`StateDirectory`). Kein PAM, kein `swaylock`.
 
+**Account-Manager H3 (verschlüsselter Speicher für Anmeldungen): 1 neues Paket.**
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `fscrypt` 0.3.5-1+b5 | H3 | Verschlüsselt den Ordner mit den Anmeldungen (Cookies und Website-Daten je Website) mit dem Passwort des Geräts: ext4-eigene Verschlüsselung im Kernel (`CONFIG_FS_ENCRYPTION`), Policy v2, AES-256-XTS/CTS, Argon2id. Nur der Einstellungs-Dienst ruft es auf, mit festen Befehlen und dem Passwort auf stdin. Kein eigener Krypto-Code. 5,8 MiB, braucht nur `libc6` und `libpam0g` (beide schon da); das vorgeschlagene `libpam-fscrypt` nicht (`--no-install-recommends`). Gewählt statt `gocryptfs` (FUSE: ein Prozess im Userspace, jeder Zugriff geht durch ihn) und LUKS mit `cryptsetup` (Container fester Größe, Gerätezuordnung als root): siehe `docs/security.md`. `install.sh` installiert es, setzt einmal das Merkmal `encrypt` auf `/` (`tune2fs` aus `e2fsprogs`, im Image) und richtet es ein (`fscrypt setup`); neue VMs bekommen es über cloud-init. |
+
 **Browser-Cache (Schritt 6): kein neues Paket.** Der Daemon gibt einer Web-Kachel nur ein anderes `XDG_CACHE_HOME` (Ordner je Website auf der Platte); Zählen und Aufräumen mit `os`/`shutil`. `~/.cache` ist dafür statt tmpfs ein Bind-Mount auf der Platte (`noexec,nosuid,nodev`).
 
 **Einrichtung beim ersten Start (Schritt 10): kein neues Paket.** Die Seite ist eine Webview wie die Sperr-Seite. Die Uhrzeit holt das schon installierte `systemd-timesyncd` (im Image), die Zeitzonen kommen aus `tzdata`, das WLAN aus `iwd` (seit F5). `install.sh` schreibt den Merker im Profil dev mit `runuser` aus `util-linux` (essenziell, im Image). In der VM geprüft: `systemd-timesyncd` 257.13-1~deb13u1, `tzdata` 2026f-0+deb13u1, `util-linux` 2.41.5-0+deb13u1.

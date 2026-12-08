@@ -54,12 +54,15 @@ ProtectHome=read-only
 ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/var/lib/raster
 # OS-Updates (U5): Paket und Signatur für den Einstellungs-Dienst (0644, sonst darf er sie nicht lesen)
 ReadWritePaths=-/var/lib/onehumanity-os/download
+# Verschlüsselter Speicher für Anmeldungen (H3): der Daemon legt darin je Website einen Ordner an (speicher/profil,
+# root:one 0770; offen erst nach dem ersten Entsperren). Eigener Mount mit noexec,nosuid,nodev (install.sh).
+ReadWritePaths=-/var/lib/onehumanity-os/speicher
 # /tmp und /var/tmp: privat und nur lesbar. Beschreibbar bleiben außerdem nur das
 # Laufzeitverzeichnis (tmpfs, Kachel-Profile, Sockets) und /dev/shm (Wayland-Puffer).
 PrivateTmp=yes
 ReadOnlyPaths=/tmp /var/tmp
 # Nirgends, wo der Nutzer schreiben kann, darf etwas ausgeführt werden.
-NoExecPaths=/home /tmp /var/tmp /dev/shm /run/onehumanity-os
+NoExecPaths=/home /tmp /var/tmp /dev/shm /run/onehumanity-os -/var/lib/onehumanity-os/speicher
 ProtectKernelModules=yes
 ProtectClock=yes
 LockPersonality=yes

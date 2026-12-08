@@ -16,7 +16,10 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
   Bluetooth   bluetoothctl (bluez). In der VM kein Adapter – UNGETESTET.
   Zeit        timedatectl (Zone, NTP an/aus, Synchronisierung), Plymouth (Startbild beenden).
   Konto       Passwort des Geräts (Account-Manager H2): Hash und Fehlversuche nur hier (root, 0600), der Daemon
-              fragt mit festen Befehlen. Kein Netz, kein Prozess.
+              fragt mit festen Befehlen. Kein Netz.
+              Verschlüsselter Speicher für Anmeldungen (H3, speicher.py): fscrypt mit dem Passwort des Geräts. Angelegt
+              mit dem ersten Passwort, geöffnet beim ersten Entsperren nach dem Start, neues Passwort für den Schutz
+              beim Ändern; das Passwort geht nur über stdin an fscrypt.
   Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil, sauber und zurueck für den Starter und
               liest dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
               OS-Pakete (U4): kopiert Paket und Signatur aus dem Download-Ordner des Daemons, prüft nur die Kopie
@@ -40,8 +43,10 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 from . import ospaket, passwort
+from . import speicher as speicher_mod
 
 log = logging.getLogger("onehumanity_os.einstellungen_dienst")
 
@@ -878,16 +883,25 @@ class Konto:
     fragen, und jeder Versuch zählt (passwort.Versuche: nach 5 Fehlversuchen 30 s, wachsend bis 5 min, übersteht
     einen Neustart). Entfernen nur im Profil dev (im Profil user ist das Passwort Pflicht). uebernehmen nimmt ein
     Passwort aus der Zeit vor H2 (Eintrag aus sperre.json des Daemons), nur solange hier keins gesetzt ist – das
-    gibt dem Daemon nicht mehr Macht als konto.setzen ohne altes Passwort."""
+    gibt dem Daemon nicht mehr Macht als konto.setzen ohne altes Passwort.
 
-    def __init__(self, ordner=KONTO_ORDNER, profil=None, uhr=time.monotonic, wand=time.time):
+    Verschlüsselter Speicher (H3, speicher.Speicher): Er hängt am Passwort. Das erste Passwort legt ihn an, das
+    richtige Passwort öffnet ihn nach dem Start (oder legt ihn an, wenn das Passwort älter ist als H3), ein neues
+    Passwort ändert erst den Schutz des Speichers und dann den Hash (geht der Hash nicht, kommt das alte zurück),
+    Entfernen (nur dev) legt ihn beiseite. Scheitert etwas am Speicher, bleibt das Entsperren trotzdem möglich: Der
+    Fehler steht im Stand (speicher.fehler), der Daemon nutzt den Speicher dann nicht."""
+
+    def __init__(self, ordner=KONTO_ORDNER, profil=None, uhr=time.monotonic, wand=time.time, speicher=None):
         self.ordner = ordner
         self.datei = os.path.join(ordner, KONTO_DATEI)
         self.profil = profil                # None: ONEHUMANITY_PROFIL (EnvironmentFile der Unit)
         self.versuche = passwort.Versuche(uhr, wand)
         self.hash = None
         self.fehler = None
+        self.speicher = speicher            # speicher.Speicher; None: ohne verschlüsselten Speicher (Tests, vor H3)
+        self.speicher_fehler = None         # letzter Fehler am Speicher (für Einstellungen › Konto), sonst None
         self._laden()
+        self._speicher_aufraeumen()
 
     def _profil(self):
         return self.profil if self.profil is not None else os.environ.get("ONEHUMANITY_PROFIL", "user")
@@ -952,7 +966,39 @@ class Konto:
             log.error("%s (der Zähler gilt weiter im Speicher)", e.meldung)
 
     def stand(self):
-        return {"passwort": self.hash is not None, "warten": self.versuche.warten(), "fehler": self.fehler}
+        d = {"passwort": self.hash is not None, "warten": self.versuche.warten(), "fehler": self.fehler}
+        if self.speicher is not None:
+            d["speicher"] = self._speicher_stand()
+        return d
+
+    # --- Verschlüsselter Speicher (H3) ----------------------------------------------------------------------------
+    def _speicher_stand(self):
+        try:
+            s = self.speicher.stand()
+        except speicher_mod.SpeicherFehler as e:
+            s = {"verfuegbar": True, "da": False, "offen": False}
+            log.error("Speicher: %s", e.meldung)
+            return dict(s, fehler=e.meldung)
+        return dict(s, fehler=self.speicher_fehler)
+
+    def _speicher_aufraeumen(self):
+        if self.speicher is not None:
+            self.speicher.aufraeumen()
+
+    def _speicher_tun(self, was, fn, *args):
+        """Aktion am Speicher; ein Fehler bleibt im Stand stehen (und im Journal, ohne Passwort), wird nicht geworfen."""
+        try:
+            erg = fn(*args)
+        except speicher_mod.SpeicherFehler as e:
+            self.speicher_fehler = e.meldung
+            log.error("Speicher (%s): %s", was, e.meldung)
+            return None
+        except OSError as e:
+            self.speicher_fehler = "Speicher (%s): %s" % (was, e.strerror or type(e).__name__)
+            log.error("%s", self.speicher_fehler)
+            return None
+        self.speicher_fehler = None
+        return erg
 
     def _pruefen(self, pw):
         rest = self.versuche.warten()
@@ -970,10 +1016,14 @@ class Konto:
         return False
 
     def pruefen(self, pw):
-        """Ergebnis: Stand und "stimmt". Ohne Passwort stimmt alles; während der Wartezeit: too_many_attempts."""
+        """Ergebnis: Stand und "stimmt". Ohne Passwort stimmt alles; während der Wartezeit: too_many_attempts.
+        Richtiges Passwort: Speicher öffnen (erstes Entsperren nach dem Start) bzw. anlegen (Passwort von vor H3)."""
         if pw is not None and not isinstance(pw, str):
             raise Fehler("bad_params", "passwort: Text erwartet")
         stimmt = self._pruefen(pw or "")         # zuerst prüfen: der Stand danach enthält die neue Wartezeit
+        if stimmt and self.hash is not None and self.speicher is not None:
+            # wie passwort.stimmt: NFC, sonst passte ein anders getipptes „ä“ zum Hash, aber nicht zu fscrypt
+            self._speicher_tun("öffnen", self.speicher.oeffnen_oder_anlegen, unicodedata.normalize("NFC", pw))
         return dict(self.stand(), stimmt=stimmt)
 
     def _neues(self, neu):
@@ -992,14 +1042,43 @@ class Konto:
         neu = self._neues(neu)
         self._alt_pruefen(alt)
         vorher = self.hash
+        # Erst der Schutz des Speichers (scheitert eher), dann der Hash. Sonst passte das neue Passwort nach einem
+        # Fehler zum Hash, aber nicht zum Speicher, und die Anmeldungen ließen sich nach dem Neustart nicht öffnen.
+        geaendert = False
+        if vorher is not None and self.speicher is not None:
+            alt_n = unicodedata.normalize("NFC", alt)
+            try:
+                geaendert = self.speicher.passwort_aendern(alt_n, neu)
+            except speicher_mod.SpeicherFehler as e:
+                if e.code != "wrong_key":
+                    self.speicher_fehler = e.meldung
+                    log.error("Speicher (Passwort ändern): %s", e.meldung)
+                    raise Fehler("failed", "Passwort nicht geändert: %s" % e.meldung)
+                # Der Speicher passt schon nicht mehr zum Passwort des Geräts (etwa nach einem Absturz mitten im
+                # letzten Wechsel): Öffnen ließe er sich nie mehr. Unten legt _speicher_neu ihn beiseite und einen
+                # neuen an – sonst ließe sich das Passwort nie mehr ändern.
+                log.warning("Speicher passt nicht zum bisherigen Passwort: wird durch einen neuen ersetzt")
         self.hash = passwort.hash_neu(neu)
         try:
             self._schreiben()
         except Fehler:
             self.hash = vorher
+            if geaendert:
+                self._speicher_tun("Passwort zurück", self.speicher.passwort_aendern, neu, alt_n)
             raise
+        if self.speicher is not None and not geaendert:
+            # Erstes Passwort (oder eines von vor H3 ohne Speicher): jetzt anlegen. Scheitert das, versucht es das
+            # nächste Entsperren noch einmal.
+            self._speicher_tun("anlegen", self._speicher_neu, neu)
         log.info("Passwort des Geräts %s", "geändert" if vorher else "gesetzt")
         return self.stand()
+
+    def _speicher_neu(self, pw):
+        """Neuer Speicher mit diesem Passwort. Einen alten, den das bisherige Passwort nicht schützte (etwa nach einer
+        kaputten Passwort-Datei), legt anlegen vorher beiseite."""
+        if not self.speicher.verfuegbar():
+            return False
+        return self.speicher.anlegen(pw)
 
     def entfernen(self, alt=None):
         if self._profil() != "dev":
@@ -1012,6 +1091,10 @@ class Konto:
         except Fehler:
             self.hash = vorher
             raise
+        if self.speicher is not None:
+            # Ohne Passwort gibt es keinen Schutz für den Speicher: beiseite (Schlüssel-Metadaten vernichtet), den
+            # Inhalt löscht der Daemon, den leeren Ordner aufraeumen.
+            self._speicher_tun("entfernen", self.speicher.entfernen)
         log.info("Passwort des Geräts entfernt")
         return self.stand()
 
@@ -1044,7 +1127,7 @@ class Dienst:
         self.startbild = startbild or Startbild()
         self.bluetooth = bluetooth or Bluetooth()
         self.update = update or Update()
-        self.konto = konto or Konto()
+        self.konto = konto or Konto(speicher=speicher_mod.Speicher())
         self._lock = threading.Lock()
         # Passwort (H2): eigene Sperre – Entsperren wartet nie hinter einem langen Befehl (WLAN verbinden, bis 30 s);
         # Versuche laufen nacheinander (PBKDF2 im Lock: kein paralleles Raten).

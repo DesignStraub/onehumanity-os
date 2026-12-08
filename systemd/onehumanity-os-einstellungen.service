@@ -1,5 +1,5 @@
 [Unit]
-Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie, Passwort)
+Description=One Humanity OS Einstellungs-Dienst (feste Befehle für Ton, Helligkeit, WLAN, Energie, Passwort, Speicher)
 Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/einstellungen_dienst.py
 # Nur der Daemon (Benutzer one) spricht mit ihm: Unix-Socket root:one 0660 + Prüfung der Peer-UID.
 After=sound.target iwd.service
@@ -40,11 +40,18 @@ ReadWritePaths=-/usr/local/lib/onehumanity-os/eingang
 # Ordner an und macht ihn trotz ProtectSystem=strict beschreibbar.
 StateDirectory=onehumanity-os/konto
 StateDirectoryMode=0700
+# Verschlüsselter Speicher für Anmeldungen (H3, speicher.py): fscrypt legt Schutz und Policy in /.fscrypt ab (root,
+# Dateien 0600); der Ordner selbst liegt unter /var/lib/onehumanity-os/speicher (install.sh, root:one 0750, eigener
+# Mount mit noexec,nosuid,nodev). /home bleibt unsichtbar (ProtectHome): In den Dateien von one arbeitet der Dienst nie.
+ReadWritePaths=-/.fscrypt -/var/lib/onehumanity-os/speicher
 DeviceAllow=char-alsa rw
 DevicePolicy=closed
-# CAP_CHOWN: Socket an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte.
+# CAP_CHOWN: Socket und Speicher-Ordner an die Gruppe one geben. Sonst braucht root hier keine Sonderrechte (auch
+# fscrypt nicht: Schlüssel einer Policy v2 darf jeder Benutzer hinzufügen und seinen wieder entfernen).
 CapabilityBoundingSet=CAP_CHOWN
-MemoryMax=64M
+# fscrypt leitet den Schlüssel mit Argon2id und 128 MiB ab (/etc/fscrypt.conf, höchstens 128 MiB, sonst ein Achtel
+# des RAM). Gemessen 8.12. in der VM: Spitze 135 MiB, mit 128M brach es ab. Dazu der Dienst selbst (Python).
+MemoryMax=256M
 
 [Install]
 WantedBy=multi-user.target

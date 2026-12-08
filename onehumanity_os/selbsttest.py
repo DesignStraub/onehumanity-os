@@ -20,7 +20,8 @@ import time
 TAG = "ONEHUMANITY-SELBSTTEST"
 HOME = "/home/one"
 LIB = "/usr/local/lib/onehumanity-os"
-WRITABLE = (HOME + "/Dateien", HOME + "/.local/state/onehumanity-os", HOME + "/.cache")
+SPEICHER = "/var/lib/onehumanity-os/speicher"       # verschlüsselter Speicher für Anmeldungen (H3)
+WRITABLE = (HOME + "/Dateien", HOME + "/.local/state/onehumanity-os", HOME + "/.cache", SPEICHER)
 TERMINALS = ("x-terminal-emulator", "foot", "xterm", "alacritty", "kitty", "gnome-terminal", "konsole",
              "lxterminal", "urxvt", "rxvt", "st", "terminator", "sakura", "wezterm", "xfce4-terminal", "uxterm")
 
@@ -99,6 +100,14 @@ def read(path):
         return ""
 
 
+def fs_merkmale(tune2fs_text):
+    """Merkmale des Dateisystems aus "tune2fs -l" (LC_ALL=C). Reine Funktion."""
+    for line in tune2fs_text.splitlines():
+        if line.startswith("Filesystem features:"):
+            return set(line.split(":", 1)[1].split())
+    return set()
+
+
 def profil():
     for line in read("/etc/onehumanity-os/profil").splitlines():
         if line.startswith("ONEHUMANITY_PROFIL="):
@@ -165,6 +174,17 @@ def checks(p):
     check("Webview: unser cog, apt behält es", cog_stufe(version) > 0 and installiert == kandidat == version,
           "%s, Kandidat %s" % (version or "-", kandidat or "-"))
 
+    # Account-Manager H3: fscrypt eingerichtet (Paket, Merkmal encrypt auf /, /etc/fscrypt.conf, Metadaten in /.fscrypt)
+    wurzel = run(["findmnt", "-n", "-o", "SOURCE", "/"])[1]
+    merkmale = fs_merkmale(run(["tune2fs", "-l", wurzel], env=dict(os.environ, LC_ALL="C"))[1]) if wurzel else set()
+    rc, fscrypt = run(["dpkg-query", "-W", "-f", "${Version}", "fscrypt"])
+    fscrypt = fscrypt if rc == 0 else ""          # sonst steht dort die Meldung von dpkg-query
+    eingerichtet = os.path.isfile("/etc/fscrypt.conf") and os.path.isdir("/.fscrypt/protectors")
+    check("Verschlüsselung für Anmeldungen eingerichtet (fscrypt)",
+          fscrypt and "encrypt" in merkmale and eingerichtet,
+          "fscrypt %s, encrypt auf %s: %s, Metadaten: %s" % (fscrypt or "-", wurzel or "/",
+                                                             "ja" if "encrypt" in merkmale else "nein",
+                                                             "ja" if eingerichtet else "nein"))
     mi = mount_options(read("/proc/self/mountinfo"))
     for m in WRITABLE:
         o = mi.get(m, set())
