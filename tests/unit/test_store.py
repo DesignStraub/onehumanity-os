@@ -349,7 +349,7 @@ class TestSuche(StoreTest):
         items.insert(3, {"full_name": "../boese"})                          # ungültig: fällt weg
         self.fake.json("/api/search/repositories", {"total_count": 8, "incomplete_results": False, "items": items})
         erg = self.store.suchen("Rechner")
-        self.assertEqual(self.fake.abfragen[0], "/api/search/repositories?q=rechner+topic%3Aonehumanity-app&per_page=20")
+        self.assertEqual(self.fake.abfragen[0], "/api/search/repositories?q=rechner+archived%3Afalse&per_page=20")
         self.assertEqual((erg["suche"], erg["gesamt"], erg["geprueft"]), ("rechner", 8, 5))
         t = erg["treffer"]
         self.assertEqual([x["repo"] for x in t], ["max/app%d" % i for i in range(7)])
@@ -457,6 +457,121 @@ class TestSuche(StoreTest):
         with self.assertRaises(ApiError) as cm:
             self.store.details("max/app3")
         self.assertEqual((cm.exception.code, cm.exception.extra), ("rate_limited", {"warten": 600}))
+
+    def test_ganz_github_apps_zuerst_webseiten_und_projekte(self):
+        self.veroeffentlichen("max/notizen", "1.0.0")
+        items = [repo_json("eva/notizblock", (), homepage="https://notizblock.example.org/app"),
+                 repo_json("eva/notiz-lib", ()),
+                 repo_json("max/notizen"),
+                 repo_json("Eva/notiz-pages", (), has_pages=True),
+                 repo_json("eva/eva.github.io", (), has_pages=True, homepage=""),
+                 repo_json("eva/boese", (), homepage="javascript:alert(1)", has_pages="ja")]
+        for i, h in enumerate(("http://alt.example.org/", "https://127.0.0.1/", "https://localhost:7777/",
+                               "https://drucker.local/", "https://x.example.org:8443/", "https://user:pw@x.example.org/",
+                               "https://" + "a" * 600 + ".org/", "https://bücher.de/", "https://x", 42,
+                               "https://app.test/", "https://nas.home/", "https://wiki.corp/", "https://[::1]/")):
+            items.append(repo_json("eva/falsch%d" % i, (), homepage=h))
+        self.fake.json("/api/search/repositories", {"total_count": 1234, "items": items})
+        erg = self.store.suchen("Notiz")
+        self.assertEqual(self.fake.abfragen[0], "/api/search/repositories?q=notiz+archived%3Afalse&per_page=20")
+        t = {x["repo"]: x for x in erg["treffer"]}
+        self.assertEqual([x["repo"] for x in erg["treffer"]][:5],
+                         ["max/notizen", "eva/notizblock", "eva/notiz-lib", "Eva/notiz-pages", "eva/eva.github.io"])
+        self.assertEqual((erg["gesamt"], erg["geprueft"]), (1234, 1))
+        self.assertEqual({r: (x["art"], x["webseite"]) for r, x in t.items() if not r.startswith("eva/falsch")},
+                         {"max/notizen": ("app", None),
+                          "eva/notizblock": ("web", "https://notizblock.example.org/app"),
+                          "eva/notiz-lib": ("projekt", None),
+                          "Eva/notiz-pages": ("web", "https://eva.github.io/notiz-pages/"),
+                          "eva/eva.github.io": ("web", "https://eva.github.io/"),
+                          "eva/boese": ("projekt", None)})
+        falsch = {r: (x["art"], x["webseite"]) for r, x in t.items() if r.startswith("eva/falsch")}
+        self.assertEqual(falsch, {"eva/falsch%d" % i: ("projekt", None) for i in range(14)})
+        self.assertTrue(t["max/notizen"]["installierbar"])
+        self.assertEqual({x["installierbar"] for r, x in t.items() if r != "max/notizen"}, {None})
+        self.assertEqual(self.fake.anzahl("/api/repos/"), 1)               # geprüft wird nur die App
+
+    def test_ohne_suchwoerter_nur_die_apps(self):
+        self.fake.json("/api/search/repositories", {"total_count": 0, "items": []})
+        for leer in (None, "", ":::"):
+            self.gh.leeren()
+            self.assertEqual(self.store.suchen(leer)["treffer"], [])
+        self.assertEqual(set(self.fake.abfragen), {"/api/search/repositories?q=topic%3Aonehumanity-app&per_page=20"})
+
+    def test_webseite_nur_wie_gezeigt(self):
+        with self.assertRaises(ApiError) as cm:                             # noch nie gezeigt
+            self.store.web_adresse("eva/notizblock")
+        self.assertEqual((cm.exception.status, cm.exception.code), (409, "not_shown"))
+        self.fake.json("/api/search/repositories", {"total_count": 2, "items": [
+            repo_json("eva/notizblock", (), homepage="https://notizblock.example.org/"),
+            repo_json("eva/notiz-lib", ())]})
+        self.store.suchen("notiz")
+        self.assertEqual(self.store.web_adresse("Eva/NotizBlock"), "https://notizblock.example.org/")
+        self.assertEqual(self.store.web_adresse("https://github.com/eva/notizblock", "webseite"),
+                         "https://notizblock.example.org/")
+        with self.assertRaises(ApiError) as cm:                             # Projekt ohne Webseite
+            self.store.web_adresse("eva/notiz-lib")
+        self.assertEqual(cm.exception.code, "not_shown")
+        # Die Seite auf GitHub geht für jedes Repo (aus den geprüften Namen gebaut); hier der Testserver
+        self.assertEqual(self.store.web_adresse("eva/notiz-lib", "github"), self.fake.basis + "/web/eva/notiz-lib")
+        self.assertEqual(G.GitHub().repo_seite("eva", "notiz-lib"), "https://github.com/eva/notiz-lib")
+        for falsch, ziel in (("eva/notizblock", "irgendwo"), ("../x", "webseite"), ("eva", "github"),
+                             ("https://example.org/eva/notizblock", "webseite")):
+            with self.assertRaises(ApiError, msg=(falsch, ziel)) as cm:
+                self.store.web_adresse(falsch, ziel)
+            self.assertEqual(cm.exception.status, 400, (falsch, ziel))
+        # Zeigt eine neue Suche das Repo ohne Webseite (homepage entfernt), gilt auch die gemerkte nicht mehr
+        self.gh.leeren()
+        self.fake.json("/api/search/repositories", {"total_count": 1, "items": [
+            repo_json("eva/notizblock", (), homepage="http://notizblock.example.org/")]})
+        self.store.suchen("notizblock")
+        with self.assertRaises(ApiError) as cm:
+            self.store.web_adresse("eva/notizblock")
+        self.assertEqual(cm.exception.code, "not_shown")
+        self.gh.leeren()
+        self.fake.json("/api/search/repositories", {"total_count": 1, "items": [
+            repo_json("eva/notizblock", (), homepage="https://notizblock.example.org/")]})
+        self.store.suchen("notizblock")
+        self.assertEqual(self.store.web_adresse("eva/notizblock"), "https://notizblock.example.org/")
+        self.jetzt[0] += S.WEB_ZEIT + 1                                     # über eine Stunde her
+        with self.assertRaises(ApiError) as cm:
+            self.store.web_adresse("eva/notizblock")
+        self.assertEqual(cm.exception.code, "not_shown")
+        self.jetzt[0] -= 2 * S.WEB_ZEIT                                     # Uhr zurückgestellt: auch nicht
+        with self.assertRaises(ApiError) as cm:
+            self.store.web_adresse("eva/notizblock")
+        self.assertEqual(cm.exception.code, "not_shown")
+
+    def test_gemerkte_webseiten_begrenzt(self):
+        for i in range(S.MAX_WEB + 5):
+            self.store._web_merken({"repo": "eva/r%d" % i, "webseite": "https://r%d.example.org/" % i})
+        self.assertEqual(len(self.store._web), S.MAX_WEB)
+        with self.assertRaises(ApiError):
+            self.store.web_adresse("eva/r0")                                # das älteste fällt weg
+        self.assertEqual(self.store.web_adresse("eva/r%d" % (S.MAX_WEB + 4)), "https://r%d.example.org/" % (S.MAX_WEB + 4))
+
+    def test_details_webseite_und_installierbar_ohne_topic(self):
+        self.fake.json("/api/repos/eva/rechner-web", repo_json("eva/rechner-web", (), homepage="https://rechner.example.org"))
+        d = self.store.details("eva/rechner-web")
+        self.assertEqual((d["art"], d["webseite"], d["installierbar"]), ("web", "https://rechner.example.org", False))
+        self.assertEqual(self.store.web_adresse("eva/rechner-web"), "https://rechner.example.org")
+        self.veroeffentlichen("eva/notiz", "2.0.0", themen=("pwa",))
+        d = self.store.details("eva/notiz")
+        self.assertEqual((d["art"], d["bekannt"], d["installierbar"]), ("app", False, True))
+
+    def test_installierte_ohne_topic_zuerst(self):
+        # Über die Repo-Adresse installiert (unbekannte Quelle): in der Suche ungeprüft, aber vorn und als installiert
+        tag, sha = self.veroeffentlichen("eva/rechner", "1.0.0", themen=())
+        self.store.details("eva/rechner")
+        self.store.installieren("eva/rechner", tag, sha)
+        self.gh.leeren()
+        self.fake.json("/api/search/repositories", {"total_count": 2, "items": [
+            repo_json("max/rechner-lib", ()), repo_json("eva/rechner", (), homepage="https://rechner.example.org/")]})
+        erg = self.store.suchen("rechner")
+        self.assertEqual([(t["repo"], t["art"], t["installiert"]) for t in erg["treffer"]],
+                         [("eva/rechner", "web", {"version": "1.0.0", "tag": "v1.0.0"}),
+                          ("max/rechner-lib", "projekt", None)])
+        self.assertEqual(erg["geprueft"], 0)
 
     def test_suche_ohne_trefferliste(self):
         self.fake.json("/api/search/repositories", {"message": "Validation Failed"})
@@ -656,6 +771,39 @@ class TestBefehle(Base):
         for falsch in (dict(args, sha256="0" * 65), dict(args, release="v" * 41), {"repo": "a/b"}):
             self.assertEqual(api.handle("POST", "/api/befehle/app.installieren", {}, falsch, role="shell")[0], 400)
         self.assertEqual(len(aufrufe), 1)
+
+    def test_web_oeffnen(self):
+        gefragt = []
+
+        class Laden:
+            def web_adresse(self, repo, ziel):
+                gefragt.append((repo, ziel))
+                if repo == "a/fehlt":
+                    raise ApiError(409, "not_shown", "nicht gezeigt")
+                return "https://notiz.example.org/" if ziel == "webseite" else "https://github.com/" + repo
+        api = Api(self.core, None, commands.build(self.core, None, None, store=Laden()))
+        st, out = api.handle("POST", "/api/befehle/store.web_oeffnen", {}, {"repo": "a/b"}, role="store")
+        self.assertEqual(st, 200, out)
+        st, out = api.handle("POST", "/api/befehle/store.web_oeffnen", {}, {"repo": "a/b", "ziel": "github"},
+                             role="store")
+        self.assertEqual(st, 200, out)
+        self.map_all()
+        urls = sorted(t["url"] for t in self.core.tile_list())
+        self.assertEqual(urls, ["https://github.com/a/b", "https://notiz.example.org/"])
+        self.assertEqual(gefragt, [("a/b", "webseite"), ("a/b", "github")])
+        st, out = api.handle("POST", "/api/befehle/store.web_oeffnen", {}, {"repo": "a/fehlt"}, role="store")
+        self.assertEqual((st, out["error"]["code"]), (409, "not_shown"))
+        st, out = api.handle("POST", "/api/befehle/store.web_oeffnen", {}, {"repo": "a/b", "ziel": "datei"},
+                             role="store")
+        self.assertEqual(st, 400)
+        # Eine URL nimmt der Befehl nicht an: Die Seite kann nur öffnen, was der Daemon gezeigt hat
+        st, out = api.handle("POST", "/api/befehle/store.web_oeffnen", {},
+                             {"repo": "a/b", "url": "https://boese.example.org/"}, role="store")
+        self.assertEqual(st, 400)
+        for rolle in ("suche", "dateien", "einstellungen", "notizen", "inbox", "rechner"):
+            st, _ = api.handle("POST", "/api/befehle/store.web_oeffnen", {}, {"repo": "a/b"}, role=rolle)
+            self.assertEqual(st, 403, rolle)
+        self.assertEqual(len(self.core.tile_list()), 2)
 
 
 if __name__ == "__main__":

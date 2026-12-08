@@ -1,6 +1,13 @@
 """App-Store (PLAN.md 3c, Schritte A3, A5 und A6): Suchen und Details über GitHub, Installieren und Aktualisieren
 aus Releases; Anfragen an die Store-Kachel (A5); Updates (A6).
 
+Suche (seit 8.12., PLAN.md 3l): Ohne Suchwörter zeigt der Store die Apps für One Humanity (Topic onehumanity-app),
+mit Suchwörtern ganz GitHub (öffentliche Repos, nicht archiviert). Jeder Treffer hat eine Art: "app" (Topic; nur
+diese prüft die Suche auf Release und Manifest, die ersten PRUEFEN), "web" (eine Webseite zum Benutzen: die Homepage
+des Repos, nur https mit einem Namen im Netz, oder seine GitHub-Pages-Seite) oder "projekt" (sonst). Webseiten öffnet
+store.web_oeffnen als Web-Kachel, aber nur, was Suche oder Details zu diesem Repo gezeigt haben (WEB_ZEIT): Die
+Store-Seite nennt nie selbst eine Adresse.
+
 Angebot: Was store.suchen (die ersten PRUEFEN Treffer) oder store.details als installierbar zeigt, merkt sich der
 Store ANGEBOT_ZEIT Sekunden: Repo, Tag, SHA-256 des Pakets (GitHubs digest) und das Manifest aus dem Repo.
 Installieren geht nur für ein gezeigtes Angebot und nur mit derselben Prüfsumme (app.installieren repo release
@@ -38,10 +45,12 @@ import threading
 import time
 import unicodedata
 from collections import OrderedDict
+from urllib.parse import quote, urlsplit
 
 from . import apppaket
 from .core import ApiError, bad_request
 from .github import github_fehler
+from .urlcheck import UrlError, check_url
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +68,14 @@ START_PAUSE = 300.0            # die tägliche Prüfung frühestens so lange nac
 NOCHMAL = 3600.0               # so oft sieht der Wächter nach, ob sie fällig ist; nach einem Fehler so viel später
 STAND = "store.json"           # {"version": 1, "updates_geprueft": <Unix-Zeit>} im Zustandsverzeichnis
 RECHTE_GRUND = "Neue Rechte: bitte einzeln im App-Store bestätigen"
+WEB_ZEIT = ANGEBOT_ZEIT        # so lange lässt sich eine gezeigte Webseite öffnen (store.web_oeffnen)
+MAX_WEB = 200
+MAX_WEBSEITE = 500
+# Name im Netz: mindestens zwei Teile, der letzte beginnt mit einem Buchstaben (keine IP-Adresse, auch nicht 127.1)
+_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+# Namen, die nur im lokalen Netz gelten (oder gelten sollen): .test ist für lokale Entwicklung reserviert, .home und
+# .corp sind in Heimnetzen und Firmen verbreitet
+_LOKAL = (".localhost", ".local", ".internal", ".lan", ".home.arpa", ".home", ".corp", ".test")
 MAX_STAND = 4096
 _STEUER = frozenset(("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"))
 _ZEIT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
@@ -100,6 +117,41 @@ def lizenz(v):
     return text(v.get("name"), 60)
 
 
+def homepage(v):
+    """Homepage aus dem Repo (trägt der Besitzer frei ein) -> Adresse für eine Web-Kachel oder None. Nur https, ein
+    Name im Netz (keine IP-Adresse, nicht localhost, .local und Ähnliches), kein anderer Port als 443, keine
+    Zugangsdaten, nichts, was check_url ablehnt."""
+    if not isinstance(v, str):
+        return None
+    v = v.strip()
+    if not v or len(v) > MAX_WEBSEITE or not v.lower().startswith("https://"):
+        return None
+    try:
+        url = check_url(v)
+        teile = urlsplit(url)
+        port = teile.port
+    except (UrlError, ValueError):
+        return None
+    host = (teile.hostname or "").rstrip(".")
+    if port not in (None, 443) or not _HOST.fullmatch(host) or ("." + host).endswith(_LOKAL):
+        return None
+    return url
+
+
+def webseite(item, besitzer, name):
+    """Wo man das Projekt im Browser benutzt: die Homepage, sonst seine GitHub-Pages-Seite (aus den geprüften Namen
+    gebaut, wenn GitHub has_pages meldet), sonst None."""
+    url = homepage(item.get("homepage"))
+    if url is not None:
+        return url
+    if item.get("has_pages") is True:
+        b = besitzer.lower()
+        if name.lower() == b + ".github.io":
+            return "https://%s.github.io/" % b
+        return "https://%s.github.io/%s/" % (b, quote(name, safe=""))
+    return None
+
+
 def treffer(item):
     """Ein Repo aus der API -> geprüfte Felder für die Anzeige; ungültig -> None."""
     if not isinstance(item, dict):
@@ -110,14 +162,18 @@ def treffer(item):
         return None
     themen = item.get("topics")
     themen = [t for t in themen if isinstance(t, str)] if isinstance(themen, list) else []
+    bekannt = THEMA in themen
+    web = webseite(item, besitzer, name)
     return {"repo": "%s/%s" % (besitzer, name), "besitzer": besitzer, "name": name,
             "kennung": apppaket.kennung(besitzer, name),
             "beschreibung": text(item.get("description"), MAX_BESCHREIBUNG),
             "sterne": zahl(item.get("stargazers_count")),
             "aktualisiert": zeit(item.get("pushed_at")) or zeit(item.get("updated_at")),
             "lizenz": lizenz(item.get("license")),
-            "bekannt": THEMA in themen,
-            "archiviert": item.get("archived") is True}
+            "bekannt": bekannt,
+            "archiviert": item.get("archived") is True,
+            "art": "app" if bekannt else ("web" if web else "projekt"),
+            "webseite": web}
 
 
 def _mb(n):
@@ -151,6 +207,7 @@ class Store:
         self._reste_entfernen()
         self._lock = threading.Lock()
         self._angebote = OrderedDict()      # (Repo klein, Tag) -> Angebot
+        self._web = OrderedDict()           # Repo klein -> (Webseite, Zeitpunkt): gezeigt, store.web_oeffnen
         self._laden = threading.Lock()      # eine Installation zur Zeit
         self._anfrage = (0, None, None, None)                 # nr, Suchtext, Repo, Zeitpunkt (mono)
         self._anfrage_cond = threading.Condition()
@@ -237,11 +294,39 @@ class Store:
                     return dict(a)
         return None
 
+    def _web_merken(self, t):
+        """Webseite eines gezeigten Treffers merken; zeigt ein Treffer keine (mehr), gilt auch die alte nicht mehr."""
+        with self._lock:
+            k = t["repo"].lower()
+            self._web.pop(k, None)
+            if t.get("webseite") is None:
+                return
+            self._web[k] = (t["webseite"], self.uhr())
+            while len(self._web) > MAX_WEB:
+                self._web.popitem(last=False)
+
+    def web_adresse(self, repo, ziel="webseite"):
+        """Adresse für store.web_oeffnen: die Webseite, die Suche oder Details zu diesem Repo gezeigt haben (höchstens
+        WEB_ZEIT her), oder die Seite des Repos auf GitHub (ziel=github)."""
+        besitzer, name = self._repo(repo)
+        if ziel == "github":
+            return self.gh.repo_seite(besitzer, name)
+        if ziel != "webseite":
+            raise bad_request("bad_params", "ziel: webseite oder github")
+        with self._lock:
+            e = self._web.get(("%s/%s" % (besitzer, name)).lower())
+        if e is None or not 0 <= self.uhr() - e[1] <= WEB_ZEIT:
+            raise ApiError(409, "not_shown", "Diese Webseite wurde nicht angezeigt (oder ist über eine Stunde her) – "
+                                             "bitte noch einmal suchen")
+        return e[0]
+
     # --- Suchen und Details --------------------------------------------------------------------------------
     def suchen(self, eingabe=None):
-        """Repos mit dem Topic onehumanity-app; die ersten PRUEFEN Treffer mit Release und Manifest."""
+        """Ohne Suchwörter die Apps für One Humanity (Topic onehumanity-app), mit Suchwörtern ganz GitHub (nicht
+        archiviert). Apps zuerst, sonst in der Reihenfolge von GitHub. Release und Manifest prüft die Suche nur bei
+        Apps, bei den ersten PRUEFEN: Das spart das Limit (60 Abfragen je Stunde)."""
         woerter = suchtext(eingabe)
-        daten = self.gh.suche(("%s topic:%s" % (woerter, THEMA)).strip(), TREFFER)
+        daten = self.gh.suche("%s archived:false" % woerter if woerter else "topic:%s" % THEMA, TREFFER)
         if not isinstance(daten, dict) or not isinstance(daten.get("items"), list):
             raise github_fehler("Suche ohne Trefferliste")
         liste, geprueft, limit = [], 0, None
@@ -249,9 +334,9 @@ class Store:
             t = treffer(item)
             if t is None:
                 continue
-            if "installierbar" not in t:
-                t.update({"release": None, "manifest": None, "installierbar": None, "grund": None})
-            if geprueft < PRUEFEN and limit is None:
+            t.update({"release": None, "manifest": None, "installierbar": None, "grund": None})
+            self._web_merken(t)
+            if t["art"] == "app" and geprueft < PRUEFEN and limit is None:
                 try:
                     t.update(self._pruefen(t))
                     geprueft += 1
@@ -263,6 +348,8 @@ class Store:
                         t["grund"] = "Nicht geprüft: %s" % e.message
             self._installiert_dazu(t)
             liste.append(t)
+        # Apps (auch installierte ohne Topic) zuerst, sonst in der Reihenfolge von GitHub (sort ist stabil)
+        liste.sort(key=lambda t: not (t["art"] == "app" or t["installiert"]))
         erg = {"suche": woerter, "treffer": liste, "gesamt": zahl(daten.get("total_count")), "geprueft": geprueft}
         if limit is not None:
             erg["limit_warten"] = limit
@@ -278,6 +365,9 @@ class Store:
         if t is None:
             raise github_fehler("Repo-Angaben unvollständig")
         t.update(self._pruefen(t))
+        if t["installierbar"]:
+            t["art"] = "app"                                # installierbar, auch ohne Topic (unbekannte Quelle)
+        self._web_merken(t)
         self._installiert_dazu(t)
         return t
 

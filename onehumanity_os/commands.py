@@ -784,9 +784,15 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         return store
     from .store import MAX_SUCHTEXT
     repo = Param("repo", "text", "Repo auf GitHub: besitzer/repo oder https://github.com/besitzer/repo", max_len=300)
-    reg.register("store.suchen", "Sucht Apps im App-Store (öffentliche GitHub-Repos mit dem Topic onehumanity-app).",
+    reg.register("store.suchen", "Sucht auf GitHub (öffentliche Repos, nicht archiviert); ohne Suchwörter: die Apps "
+                 "für One Humanity (Topic onehumanity-app).",
                  [Param("text", "text", "Suchwörter; ohne: alle Apps", pflicht=False, max_len=MAX_SUCHTEXT)],
                  lambda text=None: laden().suchen(text))
+    reg.register("store.web_oeffnen", "Öffnet die Webseite eines gezeigten Treffers (Homepage oder GitHub Pages, wie "
+                 "Suche oder Details sie zeigten) oder die Seite des Repos auf GitHub als Web-Kachel.",
+                 [repo, Param("ziel", "wahl", "webseite (Standard) oder github", pflicht=False,
+                              werte=["webseite", "github"]), ausgabe],
+                 lambda repo, ziel="webseite", ausgabe=None: core.open_tile(laden().web_adresse(repo, ziel), ausgabe))
     reg.register("store.details", "Zeigt ein Repo mit neuestem Release, Prüfsumme und Manifest (auch ohne Topic: "
                  "dann unbekannte Quelle).", [repo], lambda repo: laden().details(repo))
     reg.register("app.installieren", "Installiert ein angezeigtes Release (store.details) mit der angezeigten "

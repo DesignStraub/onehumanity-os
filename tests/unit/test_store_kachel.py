@@ -215,8 +215,9 @@ class Rolle(Base):
 
     def test_rolle_und_befehle(self):
         self.assertIn("store", ROLES)
-        self.assertEqual(STORE_BEFEHLE, {"store.suchen", "store.details", "store.updates", "app.installieren",
-                                         "app.zuruecksetzen", "app.entfernen", "app.oeffnen"})
+        # store.web_oeffnen (8.12.): nur Webseiten gezeigter Treffer und Seiten auf GitHub (test_store.TestBefehle)
+        self.assertEqual(STORE_BEFEHLE, {"store.suchen", "store.details", "store.updates", "store.web_oeffnen",
+                                         "app.installieren", "app.zuruecksetzen", "app.entfernen", "app.oeffnen"})
         alle = {b["name"] for b in self.api.reg.list()}
         self.assertLessEqual(STORE_BEFEHLE, alle)
 

@@ -156,6 +156,11 @@ class GitHub:
     def paket_url(self, besitzer, name, tag):
         return self.datei_url(besitzer, name, tag, PAKET_DATEI)
 
+    def repo_seite(self, besitzer, name):
+        """Seite des Repos im Browser (store.web_oeffnen ziel=github); beim Testserver dessen /web/…. Keine Abfrage:
+        Die Adresse öffnet eine Web-Kachel, der Daemon fragt dort nichts."""
+        return "%s/%s/%s" % (self.web, quote(besitzer, safe=""), quote(name, safe=""))
+
     # --- Abfragen ------------------------------------------------------------------------------------------
     def suche(self, q, anzahl):
         return self.json(self.suche_url(q, anzahl))

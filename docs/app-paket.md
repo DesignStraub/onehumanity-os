@@ -10,7 +10,9 @@ Installieren aus GitHub über die System-API, Netz des Daemons nur zu GitHub, St
 ## So veröffentlichst du eine App
 
 1. Das Repo bekommt das Topic `onehumanity-app` (z. B. `gh repo edit --add-topic onehumanity-app`). Nur solche Repos
-   zeigt die Standard-Suche; andere lassen sich über die Repo-Adresse finden, mit der Warnung „unbekannte Quelle“.
+   zeigt der Store ohne Suchwörter, und mit Suchwörtern stehen sie vor allen anderen Treffern aus GitHub. Andere Repos
+   lassen sich über die Repo-Adresse prüfen und installieren, mit der Warnung „unbekannte Quelle“. In der Suche erscheinen
+   sie nur als Webseite oder Projekt.
 2. Pro Release genau **eine** Datei `onehumanity-app.zip` hochladen (z. B. `gh release create v1.2.0 onehumanity-app.zip`).
    GitHub nennt für hochgeladene Release-Dateien eine SHA-256 (`digest`). Das System prüft sie vor dem Entpacken. Releases
    ohne diese Angabe lassen sich nicht installieren.
@@ -160,8 +162,8 @@ Die Grenzen werden beim Entpacken mitgezählt; die Größenangaben im ZIP allein
 
 ## Was der Store prüft, bevor er „Installieren“ anbietet
 
-Die Suche zeigt bis zu 20 Repos mit dem Topic; die ersten fünf prüft sie gleich, jedes andere die Detailansicht
-(`store.details`). Geprüft wird das neueste Release (`releases/latest`, also keine Entwürfe und keine Vorabversionen).
+Die Suche zeigt bis zu 20 Repos. Von den Apps (Topic) prüft sie die ersten fünf gleich, jede andere die Detailansicht
+(`store.details`). Repos ohne Topic prüft nur die Detailansicht. Geprüft wird das neueste Release (`releases/latest`, also keine Entwürfe und keine Vorabversionen).
 Fehlt etwas, steht statt des Knopfs der Grund da:
 
 - „Kein Release“, oder der Tag ohne führendes `v` ist keine gültige `version` (siehe Manifest).
