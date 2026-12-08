@@ -980,7 +980,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
   - H6 (Abmelden) muss den Speicher schließen und dabei „teilweise zu“ beachten. – erledigt in H6, siehe unten.
   - Auf echter Hardware nicht geprüft (Pi 5: AES-Befehle, Dauer von Argon2id beim Entsperren).
 
-**Stand 8.12. abends: H6 gebaut und in der Test-VM geprüft** (Branch `h6`, noch nicht auf main; in deiner Anzeige-VM noch nicht).
+**Stand 8.12. abends: H6 gebaut und in der Test-VM geprüft** (auf main seit 8.12. per Fast-Forward, `make test` 1992 grün; in deiner Anzeige-VM noch nicht).
 - **Was jetzt geht:** In Einstellungen › Konto gibt es die Gruppe „Anmeldungen bei Websites“ mit zwei Knöpfen, beide mit zweitem Klick zur Bestätigung:
   - **Abmelden** (nur mit Passwort): Der Bildschirm sperrt, alle Kacheln schließen, dann schließt der Einstellungs-Dienst den verschlüsselten Speicher. Danach liest auch root die Anmeldungen nicht mehr. Das nächste richtige Passwort öffnet ihn wieder, und die Kacheln kommen angemeldet zurück, wie nach einem Neustart.
   - **Alle Anmeldungen entfernen:** löscht Cookies und Website-Daten aller Websites und lädt die offenen Web-Kacheln abgemeldet neu. Darüber steht, für wie viele Websites etwas gespeichert ist.
@@ -1091,7 +1091,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 - H3: verschlüsselter Speicher (fscrypt) unter `/var/lib/onehumanity-os/speicher/profil` mit `noexec,nosuid,nodev` (statt `~/.local/state/…`, Grund oben) – gebaut am 8.12., in der Test-VM geprüft, auch mit echtem Neustart (auf main seit 8.12.).
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
-- H6: Abmelden und Zurücksetzen, Doku – gebaut am 8.12., in der Test-VM geprüft (Branch `h6`, noch nicht auf main).
+- H6: Abmelden und Zurücksetzen, Doku – gebaut am 8.12., in der Test-VM geprüft (auf main seit 8.12.).
 
 **Offene Fragen an dich** (beantwortet am 5.12.: 1 = B; 2 und 3 nach meinen Vorschlägen)
 1. **Variante A (Chromium für Web-Kacheln) oder B (bei cog bleiben)?** Meine Empfehlung: **B jetzt, A später als eigene Entscheidung.** H2, H3 und H6 braucht A genauso, es geht also nichts verloren. A bringt Passwort-Manager und Passkeys und spart ab etwa drei Web-Kacheln RAM. Es ist aber der größte Umbau seit M2 und nimmt dem Stromsparen das Einfrieren je Kachel (3f, S2–S4). Wenn du A willst, entscheide bitte vor Stromsparen S2: Dort baue ich die cgroups je Kachel.
