@@ -788,6 +788,12 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "für One Humanity (Topic onehumanity-app).",
                  [Param("text", "text", "Suchwörter; ohne: alle Apps", pflicht=False, max_len=MAX_SUCHTEXT)],
                  lambda text=None: laden().suchen(text))
+    # Mitgeliefert (8.12.): die Apps aus dem Katalog im Store, über den Treffern von GitHub; ohne GitHub, also auch
+    # offline und ohne Limit
+    reg.register("store.mitgeliefert", "Listet die mitgelieferten Apps, wie der App-Store sie zeigt (ohne "
+                 "Einstellungen, App-Store und Inbox); mit Suchwörtern nur passende. Fragt nicht GitHub.",
+                 [Param("text", "text", "Suchwörter; ohne: alle", pflicht=False, max_len=MAX_SUCHTEXT)],
+                 lambda text=None: {"apps": apps.mitgeliefert(text)})
     reg.register("store.web_oeffnen", "Öffnet die Webseite eines gezeigten Treffers (Homepage oder GitHub Pages, wie "
                  "Suche oder Details sie zeigten) oder die Seite des Repos auf GitHub als Web-Kachel.",
                  [repo, Param("ziel", "wahl", "webseite (Standard) oder github", pflicht=False,

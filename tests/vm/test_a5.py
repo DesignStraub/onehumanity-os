@@ -6,6 +6,7 @@ Bedient wird die echte Seite in ihrer Kachel – mit der Tastatur (wtype), gepr�
 - store.oeffnen öffnet die Store-Kachel (System-Kachel, eigene Seite, nicht in der Web-cgroup) und sucht
 - ganz GitHub (8.12.): Webseiten und Projekte als Karten; „Öffnen“ (mit der Tastatur) öffnet die Webseite als
   Web-Kachel daneben, die Store-Kachel bleibt
+- Mitgeliefert (8.12.): passende mitgelieferte Apps stehen über den Treffern; „Öffnen“ startet sie (hier Notizen)
 - Repo direkt (ohne Topic): unbekannte Quelle; HTML in der Beschreibung bleibt Text (kein Bild nachgeladen)
 - Installieren: Enter öffnet die Bestätigung, deren Standard „Abbrechen“ ist; erst Tab + Enter installiert;
   danach öffnet Enter auf „Öffnen“ die App
@@ -67,6 +68,10 @@ def pruefen():
     check("Seite /store mit strenger CSP (eigene Scripte, Bilder nur eigene und blob:)",
           st == 200 and "script-src 'self'" in csp and "connect-src 'self'" in csp and "img-src 'self' blob:" in csp
           and "unsafe-inline" not in csp, (st, csp))
+    oeffnen()                                          # ohne Suchwörter: Startseite
+    time.sleep(1.0)
+    screenshot("a5-0-start-mitgeliefert")
+    info("Startseite: „Mitgeliefert“ über den Apps von GitHub (Screenshot a5-0-start-mitgeliefert.png)")
     ok, out = oeffnen(text="rechner")
     t = store_kachel()
     pid = store_pid()
@@ -86,8 +91,18 @@ def pruefen():
         lambda: abfragen("/api/search/repositories?q=notiz+archived%3Afalse"), 10), steuer("abfragen")[-3:])
     time.sleep(1.0)
     screenshot("a5-1b-ganz-github")
-    # Suchfeld, „Repo-Adresse“, notiz-boese „Auf GitHub“, notiz-lib „Auf GitHub“, notizseite „Öffnen“
-    tasten("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Return")
+    # Mitgeliefert (8.12.): Über den Treffern von GitHub steht die passende mitgelieferte App „Notizen“.
+    # Suchfeld, „Repo-Adresse“, Notizen „Öffnen“
+    such_vorher = len(abfragen("/api/search/"))
+    tasten("-k", "Tab", "-k", "Tab", "-k", "Return")
+    neu = wait_until(lambda: [t for i, t in tiles().items() if i not in vorher], 10) or []
+    check("Mitgeliefert: „Öffnen“ auf „Notizen“ öffnet die eigene App (System-Kachel), ohne neue Suche bei GitHub",
+          [t.get("art") for t in neu] == ["notizen"] and len(abfragen("/api/search/")) == such_vorher, neu)
+    for t in neu:
+        ctl("close", t["id"])
+    oeffnen(text="notiz")                              # Store wieder vorn, Fokus im Suchfeld
+    # Suchfeld, „Repo-Adresse“, Notizen „Öffnen“, notiz-boese „Auf GitHub“, notiz-lib „Auf GitHub“, notizseite „Öffnen“
+    tasten("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Return")
     neu = wait_until(lambda: [t for i, t in tiles().items() if i not in vorher], 10) or []
     check("„Öffnen“ auf der Karte einer Webseite: Web-Kachel mit der Adresse aus GitHub",
           [(t.get("art"), t.get("url")) for t in neu] == [("web", "https://notizen.web-test.invalid/start")], neu)

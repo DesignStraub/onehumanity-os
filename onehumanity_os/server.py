@@ -116,8 +116,9 @@ OHNE_EINRICHTUNG = frozenset(["sperre.sperren", "system.sperren", "sperre.entspe
 NOTIZEN_BEFEHLE = frozenset(["notiz.speichern", "notiz.umbenennen", "notiz.loeschen"])
 # Nur diese Befehle darf die Store-Kachel ausführen (A5, A6). Alles von GitHub geht über den Daemon.
 # Ein Update installiert die Seite mit app.installieren (genau das gezeigte Release und die gezeigte Prüfsumme).
+# store.mitgeliefert (8.12.): die mitgelieferten Apps zum Öffnen (app.oeffnen), nur lesen, ohne GitHub.
 STORE_BEFEHLE = frozenset(["store.suchen", "store.details", "store.updates", "store.web_oeffnen", "app.installieren",
-                           "app.zuruecksetzen", "app.entfernen", "app.oeffnen"])
+                           "app.zuruecksetzen", "app.entfernen", "app.oeffnen", "store.mitgeliefert"])
 # Nur diese Befehle darf die Inbox ausführen (Updater U6b): lesen, gelesen, entfernen; dazu „Jetzt neu starten“
 # bei „Neustart empfohlen“ und der Weg in Einstellungen › Updates. Nachrichten schreibt nur der Daemon selbst.
 # App-Updates (U7b): „Alle installieren“ und „Ansehen“ (Store-Kachel mit dem Repo, bei neuen Rechten).

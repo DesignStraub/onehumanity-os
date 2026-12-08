@@ -4,6 +4,8 @@ Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installie
 
 **Öffnen:** Suche (Super) – ohne Suchtext zeigt sie alle Apps als Raster; mit Text findet sie Apps auch über Stichwörter („word“, „excel“, „todo“ …). Per Befehl: `onectl befehl app.oeffnen NAME` bzw. `POST /api/befehle/app.oeffnen {"name": NAME}`.
 
+**Im App-Store** (8.12.): Unter „Mitgeliefert“ stehen die Apps des Katalogs über den Treffern von GitHub, ohne Einstellungen, App-Store und Inbox (Teile des Systems). Mit Suchwörtern nur passende (jedes Wort muss im Titel, in den Stichwörtern oder in der Beschreibung vorkommen). Die Liste kommt vom Daemon (`store.mitgeliefert`), nicht von GitHub: Sie steht auch ohne Netz und im GitHub-Limit da. „Öffnen“ wie in der Suche (`app.oeffnen`). Titel und Beschreibungen gibt es nur auf Deutsch, wie im Raster der Suche.
+
 ## Zwei Sorten
 
 | Sorte | Apps | Wie sie laufen |

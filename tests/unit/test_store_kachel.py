@@ -216,8 +216,10 @@ class Rolle(Base):
     def test_rolle_und_befehle(self):
         self.assertIn("store", ROLES)
         # store.web_oeffnen (8.12.): nur Webseiten gezeigter Treffer und Seiten auf GitHub (test_store.TestBefehle)
+        # store.mitgeliefert (8.12.): die mitgelieferten Apps, nur lesen (test_apps.ImStore)
         self.assertEqual(STORE_BEFEHLE, {"store.suchen", "store.details", "store.updates", "store.web_oeffnen",
-                                         "app.installieren", "app.zuruecksetzen", "app.entfernen", "app.oeffnen"})
+                                         "app.installieren", "app.zuruecksetzen", "app.entfernen", "app.oeffnen",
+                                         "store.mitgeliefert"})
         alle = {b["name"] for b in self.api.reg.list()}
         self.assertLessEqual(STORE_BEFEHLE, alle)
 
@@ -234,6 +236,9 @@ class Rolle(Base):
         for q in ({"seit": "0", "apps": "x"}, {"seit": "0", "updates": ""}, {"seit": "0", "apps": "1.5"}):
             self.assertEqual(self.st("GET", "/api/store/anfrage", query=q)[0], 400, q)
         self.assertEqual(self.st("POST", "/api/befehle/app.oeffnen", {"name": "store"})[0], 200)
+        # Mitgeliefert (8.12.): ohne GitHub – FakeGitHub kann nichts, eine Abfrage endete mit 500
+        st, out = self.st("POST", "/api/befehle/store.mitgeliefert", {"text": "excel"})
+        self.assertEqual((st, [a["name"] for a in out["ergebnis"]["apps"]]), (200, ["tabelle"]))
         # Befehle des Stores sind erlaubt (Fehler kommen vom Store, nicht 403)
         self.assertEqual(self.st("POST", "/api/befehle/app.entfernen", {"name": "gibt-es-nicht"})[0], 404)
 
@@ -254,6 +259,7 @@ class Rolle(Base):
         # die Such-Seite darf den Store öffnen („Im App-Store suchen“), aber nicht selbst suchen
         self.assertEqual(self.st("POST", "/api/befehle/store.oeffnen", {"text": "x"}, role="suche")[0], 200)
         self.assertEqual(self.st("POST", "/api/befehle/store.suchen", {"text": "x"}, role="suche")[0], 403)
+        self.assertEqual(self.st("POST", "/api/befehle/store.mitgeliefert", {}, role="suche")[0], 403)
 
     def test_ohne_store_501(self):
         api = Api(self.core, None, commands.build(self.core, None, None))

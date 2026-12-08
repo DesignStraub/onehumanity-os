@@ -32,7 +32,9 @@
     "store.mehr": "{n} von {gesamt} gezeigt",
     "store.geprueft": "Release und Manifest geprüft: die ersten {n} Apps; die übrigen mit „Prüfen“.",
     "store.limit_pruefen": "GitHub-Limit: weitere Prüfungen in {zeit} möglich.",
-    "store.leer_titel": "Noch keine Apps für One Humanity",
+    "store.mitgeliefert": "Mitgeliefert", "store.auf_github": "Auf GitHub",
+    "store.offline": "Läuft auf dem Gerät, ohne Netz", "store.web_app": "Web-App · {host}",
+    "store.leer_titel": "Noch keine Apps für One Humanity auf GitHub",
     "store.leer_text": "Installieren lassen sich Apps, die auf GitHub das Topic „onehumanity-app“ tragen. Oben suchst du in ganz GitHub: Die Webseite eines Projekts öffnest du gleich als Kachel.",
     "store.nichts_titel": "Nichts gefunden", "store.nichts_text": "Nichts auf GitHub passt zu „{q}“.",
     "store.limit": "GitHub lässt gerade keine weitere Anfrage zu. Noch {zeit} – danach sucht der Store von selbst weiter.",
@@ -97,7 +99,9 @@
     "store.mehr": "showing {n} of {gesamt}",
     "store.geprueft": "Release and manifest checked: the first {n} apps; the others with “Check”.",
     "store.limit_pruefen": "GitHub limit: more checks possible in {zeit}.",
-    "store.leer_titel": "No apps for One Humanity yet",
+    "store.mitgeliefert": "Included", "store.auf_github": "On GitHub",
+    "store.offline": "Runs on this device, no network", "store.web_app": "Web app · {host}",
+    "store.leer_titel": "No apps for One Humanity on GitHub yet",
     "store.leer_text": "Apps you can install carry the topic “onehumanity-app” on GitHub. Search all of GitHub above: you can open a project’s website right away as a tile.",
     "store.nichts_titel": "Nothing found", "store.nichts_text": "Nothing on GitHub matches “{q}”.",
     "store.limit": "GitHub allows no further request right now. {zeit} left – then the store searches again by itself.",
@@ -452,6 +456,40 @@
   }
   const hauptknopf = (li) => li && li.querySelector(".aktion button");
 
+  // --- Mitgeliefert (8.12.): Apps, die mit dem System kommen, über den Treffern von GitHub -----------------------
+  // Der Daemon filtert nach denselben Suchwörtern (store.mitgeliefert) und fragt dafür nicht GitHub: Die Liste steht
+  // gleich da, auch ohne Netz oder im GitHub-Limit. Öffnen wie in der zentralen Suche (app.oeffnen).
+  let mitNr = 0;
+  async function mitgeliefertZeigen(text, aus) {
+    const nr = ++mitNr;
+    let apps = [];
+    if (!aus) {
+      try { apps = (await befehl("store.mitgeliefert", text ? { text: text } : {})).apps || []; } catch (e) { apps = []; }
+      if (nr !== mitNr) return;           // inzwischen neu gesucht
+    }
+    const ul = $("mitgeliefert"), namen = apps.map((a) => a.name).join(" ");
+    if (ul.dataset.namen !== namen) {     // gleiche Apps: nicht neu zeichnen (sonst liefe die Einblendung bei jeder Suche)
+      ul.replaceChildren(...apps.map(mitKarte));
+      ul.dataset.namen = namen;
+    }
+    $("h-mit").hidden = $("h-github").hidden = !apps.length;
+  }
+  function mitKarte(a) {
+    const sym = el("span", { className: "sym" }, [a.zeichen]);
+    sym.style.background = a.farbe;                          // CSSOM, kein style-Attribut (CSP)
+    const inhalt = el("div", { className: "inhalt" }, [
+      el("div", { className: "kopfzeile" }, [el("span", { className: "name" }, [a.titel])]),
+      el("p", { className: "beschr" }, [a.beschreibung]),
+      el("div", { className: "fakten" }, [el("span", {}, [a.offline ? T("store.offline") : T("store.web_app", { host: a.host })])])]);
+    if (a.hinweis) inhalt.appendChild(el("p", { className: "grund" }, [a.hinweis]));
+    const b = el("button", { type: "button", className: "haupt", onclick: () => oeffnen(a.name) }, [T("store.oeffnen")]);
+    b.dataset.aktion = "oeffnen";
+    inhalt.appendChild(el("div", { className: "aktion" }, [b]));
+    const li = el("li", { className: "karte" }, [sym, inhalt]);
+    li.dataset.app = a.name;
+    return li;
+  }
+
   function trefferZeichnen() {
     const ul = $("treffer");
     gemischt = treffer.some((t) => t.art !== "app" && !t.installiert);
@@ -528,6 +566,7 @@
     if (/github\.com\//i.test(text)) return repoZeigen(text);
     const nr = ++suchNr;
     gesucht = text;
+    mitgeliefertZeigen(text);
     status(T("store.sucht"));
     try {
       const r = await befehl("store.suchen", text ? { text: text } : {});
@@ -572,6 +611,7 @@
     clearInterval(limitTimer);
     const nr = ++suchNr;
     gesucht = null;
+    mitgeliefertZeigen(null, true);       // ein einzelnes Repo: ohne die mitgelieferten Apps darüber
     status(T("store.laedt"));
     try {
       const t = await befehl("store.details", { repo: text.trim() });

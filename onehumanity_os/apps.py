@@ -23,6 +23,7 @@ import threading
 from urllib.parse import urlsplit
 
 from .core import ApiError
+from .suche import _norm, _punkte
 from .urlcheck import check_url
 
 # Hinweise, kurz (die Leiste zeigt sie in einer Zeile). Belegt: Das Profil liegt im RAM und wird beim Ende der
@@ -193,6 +194,40 @@ def suchquellen(installiert=None):
             stich = stichwoerter(a["name"])
         out.append(dict(a, stichwoerter=stich))
     return out
+
+
+# App-Store (8.12.): Er zeigt die mitgelieferten Apps über den Treffern von GitHub – ohne die Teile des Systems selbst.
+NICHT_IM_STORE = ("einstellungen", "store", "inbox")
+
+
+def mitgeliefert(text=None):
+    """Für den App-Store (store.mitgeliefert): die mitgelieferten Apps ohne NICHT_IM_STORE, in der Reihenfolge des
+    Katalogs. Mit Suchwörtern nur Apps, zu denen jedes Wort passt (Titel, Stichwörter, Beschreibung; Wertung wie in
+    der zentralen Suche), beste zuerst. Je App: name, titel, beschreibung, farbe, zeichen, dazu offline (eigene App,
+    braucht kein Netz) oder host (Web-App: der Dienst, den sie öffnet) und hinweis, falls es einen gibt. Fragt nicht
+    GitHub: geht auch ohne Netz und kostet kein Limit."""
+    woerter = _norm(text or "").split()
+    gefunden = []
+    for i, a in enumerate(APPS):
+        if a["name"] in NICHT_IM_STORE:
+            continue
+        punkte = 0
+        for w in woerter:
+            p = _punkte(w, a["titel"], a.get("stichwoerter", ""), a["beschreibung"])
+            if not p:
+                break
+            punkte += p
+        else:
+            e = {k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen")}
+            if "url" in a:
+                host = urlsplit(a["url"]).hostname
+                e["host"] = host[4:] if host.startswith("www.") else host
+            else:
+                e["offline"] = True
+            if a.get("hinweis"):
+                e["hinweis"] = a["hinweis"]
+            gefunden.append((-punkte, i, e))
+    return [e for _p, _i, e in sorted(gefunden, key=lambda g: g[:2])]
 
 
 class Meldung:

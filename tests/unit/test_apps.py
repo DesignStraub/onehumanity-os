@@ -49,6 +49,58 @@ class Katalog(unittest.TestCase):
         self.assertIn("app", s)
 
 
+class ImStore(unittest.TestCase):
+    """Mitgeliefert (8.12.): die Apps des Katalogs im App-Store, ohne die Teile des Systems selbst."""
+
+    def namen(self, text=None):
+        return [a["name"] for a in A.mitgeliefert(text)]
+
+    def test_ohne_suchwoerter_alle_ausser_system(self):
+        self.assertLessEqual(set(A.NICHT_IM_STORE), set(A.NAMEN))
+        self.assertEqual(self.namen(), [n for n in A.NAMEN if n not in ("einstellungen", "store", "inbox")])
+        self.assertEqual(self.namen(""), self.namen())
+        self.assertEqual(self.namen("   "), self.namen())
+
+    def test_felder(self):
+        hosts = {}
+        for a in A.mitgeliefert():
+            k = A._NACH_NAME[a["name"]]
+            for f in ("titel", "beschreibung", "farbe", "zeichen"):
+                self.assertEqual(a[f], k[f], (a["name"], f))
+            self.assertNotIn("url", a)                     # öffnen nur über app.oeffnen, die Seite kennt keine Adresse
+            self.assertNotIn("stichwoerter", a)
+            self.assertEqual(a.get("hinweis"), k.get("hinweis"), a["name"])
+            if "art" in k:
+                self.assertEqual((a.get("offline"), "host" in a), (True, False), a["name"])
+            else:
+                self.assertNotIn("offline", a)
+                hosts[a["name"]] = a["host"]
+        self.assertEqual(hosts, {"dokument": "cryptpad.fr", "tabelle": "cryptpad.fr", "praesentation": "cryptpad.fr",
+                                 "aufgaben": "cryptpad.fr", "whiteboard": "excalidraw.com",
+                                 "diagramm": "app.diagrams.net", "karten": "openstreetmap.org",
+                                 "wikipedia": "de.wikipedia.org"})
+
+    def test_suchwoerter(self):
+        self.assertEqual(self.namen("excel"), ["tabelle"])                   # Stichwort
+        self.assertEqual(self.namen("Notiz"), ["notizen"])                   # Titel, groß/klein egal
+        self.assertEqual(self.namen("cryptpad"), ["dokument", "tabelle", "praesentation", "aufgaben"])  # Beschreibung
+        self.assertEqual(self.namen("tabelle  EXCEL"), ["tabelle"])          # jedes Wort muss passen
+        self.assertEqual(self.namen("excel word"), [])
+        self.assertEqual(self.namen("rechne"), ["rechner", "tabelle"])       # Titel vor Stichwort
+        for text in ("einstellungen", "store", "inbox", "zzz", "github"):
+            self.assertEqual(self.namen(text), [], text)
+
+
+class ImStoreBefehl(Base):
+    def test_befehl_ohne_github(self):
+        reg = commands.build(self.core, None, None)         # ohne Store (kein GitHub): nur der Katalog
+        self.assertEqual(reg.call("store.mitgeliefert", {})["ergebnis"], {"apps": A.mitgeliefert()})
+        self.assertEqual(reg.call("store.mitgeliefert", {"text": "karte"})["ergebnis"]["apps"][0]["name"], "karten")
+        with self.assertRaises(ApiError) as cm:
+            reg.call("store.mitgeliefert", {"text": "x" * 101})
+        self.assertEqual(cm.exception.code, "bad_params")
+
+
 class FarbeInDerLeiste(unittest.TestCase):
     """Leiste (7.12.): Kachel -> mitgelieferte App, für die Farbe in der Aufteilung und unter den Desktops."""
 
