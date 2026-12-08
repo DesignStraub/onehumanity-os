@@ -12,8 +12,9 @@ Bis das geklappt hat, prüft er es wie vor H2 selbst – niemand wird ausgesperr
 kein Passwort mehr hier, gilt das Gerät als gesperrt (lieber zu als offen).
 
 Seit H3 hängt am Passwort auch der verschlüsselte Speicher für Anmeldungen: Der Dienst öffnet ihn beim ersten
-richtigen Passwort nach dem Start und meldet seinen Stand in jeder Antwort ("speicher"). Der Daemon merkt sich nur
-diesen Stand (speicher_offen, für webprofil.py); er öffnet und sieht keine Schlüssel.
+richtigen Passwort nach dem Start (und nach dem Abmelden, H6) und meldet seinen Stand in jeder Antwort ("speicher").
+Der Daemon merkt sich nur diesen Stand (speicher_offen, für webprofil.py); er öffnet und sieht keine Schlüssel.
+Schließen lässt er ihn beim Abmelden (speicher_schliessen, konto.py).
 
 Grenze (siehe docs/security.md): Das ist eine Sperre der Oberfläche – der Daemon zeigt nichts anderes und nimmt
 außer sperre.* keine Befehle an. Es ist keine ext-session-lock des Compositors.
@@ -111,6 +112,7 @@ class Sperre:
         # None: unbekannt
         self._konto = None
         self.nach_entfernen = None    # H3: nach „Passwort entfernen“ (beiseitegelegten Speicher leeren, __main__)
+        self.websites = None          # H6: () -> Zahl der Websites mit Anmeldungen im Speicher (webprofil.anzahl)
         self._konto_warten_bis = 0.0                      # monoton: so lange nimmt der Dienst keinen Versuch an
         self._abgleich_zeit = None                        # monoton: letzter Versuch, den Dienst zu erreichen
         self.lokal_grund = None   # warum ein Passwort aus der Zeit vor H2 noch hier liegt (Meldung des Dienstes)
@@ -260,6 +262,19 @@ class Sperre:
         s = self.speicher
         return bool(s and s["offen"])
 
+    def speicher_schliessen(self):
+        """Abmelden (H6, konto.Konto): den Dienst den Speicher schließen lassen, wenn alle Kacheln beendet sind.
+        -> "zu", "teilweise" (Dateien darin noch in Benutzung) oder None (kein Speicher oder kein Dienst). Dienst nicht
+        erreichbar oder Speicher nicht geschlossen: ApiError (dann bleibt er offen)."""
+        if not self.im_dienst:
+            return None
+        with self._lock:
+            z = self._an_dienst("konto.abmelden")
+        if self.speicher_offen():
+            raise ApiError(502, "not_closed", self._konto_meldung() or "Speicher nicht geschlossen")
+        zu = z.get("zu")
+        return zu if zu in ("zu", "teilweise") else None
+
     @property
     def fehlversuche(self):
         """Fehlversuche eines Passworts in sperre.json (vor H2); die des Dienstes kennt der Daemon nicht."""
@@ -304,9 +319,20 @@ class Sperre:
                 "fehler": self.fehler, "konto_fehler": self._konto_meldung(), "speicher": self._speicher_zustand()}
 
     def _speicher_zustand(self):
-        """Für Einstellungen › Konto: {"verfuegbar", "da", "offen"} oder None (unbekannt)."""
+        """Für Einstellungen › Konto: {"verfuegbar", "da", "offen", "websites"} oder None (unbekannt). websites (H6):
+        Zahl der Websites mit gespeicherten Anmeldungen, nur solange er offen ist (sonst None)."""
         s = self.speicher
-        return None if s is None else {k: s[k] for k in ("verfuegbar", "da", "offen")}
+        if s is None:
+            return None
+        d = {k: s[k] for k in ("verfuegbar", "da", "offen")}
+        n = None
+        if s["offen"] and self.websites is not None:
+            try:
+                n = self.websites()
+            except Exception as e:      # zählen darf die Einstellungen nie aufhalten
+                log.warning("Websites im Speicher nicht gezählt: %s", e)
+        d["websites"] = n
+        return d
 
     # --- Prüfen (zählt Fehlversuche, auch beim Ändern in den Einstellungen) ---------------------------
     def _lokal_pruefen(self, pw):

@@ -18,8 +18,9 @@ Backends (geprüft, wo die VM es kann – Stand siehe docs/security.md und docs/
   Konto       Passwort des Geräts (Account-Manager H2): Hash und Fehlversuche nur hier (root, 0600), der Daemon
               fragt mit festen Befehlen. Kein Netz.
               Verschlüsselter Speicher für Anmeldungen (H3, speicher.py): fscrypt mit dem Passwort des Geräts. Angelegt
-              mit dem ersten Passwort, geöffnet beim ersten Entsperren nach dem Start, neues Passwort für den Schutz
-              beim Ändern; das Passwort geht nur über stdin an fscrypt.
+              mit dem ersten Passwort, geöffnet beim ersten Entsperren nach dem Start oder nach dem Abmelden, neues
+              Passwort für den Schutz beim Ändern, geschlossen beim Abmelden (H6); das Passwort geht nur über stdin an
+              fscrypt.
   Update      OS-Versionen (Updater U3): schreibt nur die Dateien stabil, sauber und zurueck für den Starter und
               liest dessen zustand.json und verlauf.json (/var/lib/onehumanity-os/update). Kein Netz.
               OS-Pakete (U4): kopiert Paket und Signatur aus dem Download-Ordner des Daemons, prüft nur die Kopie
@@ -888,8 +889,9 @@ class Konto:
     Verschlüsselter Speicher (H3, speicher.Speicher): Er hängt am Passwort. Das erste Passwort legt ihn an, das
     richtige Passwort öffnet ihn nach dem Start (oder legt ihn an, wenn das Passwort älter ist als H3), ein neues
     Passwort ändert erst den Schutz des Speichers und dann den Hash (geht der Hash nicht, kommt das alte zurück),
-    Entfernen (nur dev) legt ihn beiseite. Scheitert etwas am Speicher, bleibt das Entsperren trotzdem möglich: Der
-    Fehler steht im Stand (speicher.fehler), der Daemon nutzt den Speicher dann nicht."""
+    Entfernen (nur dev) legt ihn beiseite, Abmelden (H6) schließt ihn (das nächste richtige Passwort öffnet ihn wieder).
+    Scheitert etwas am Speicher, bleibt das Entsperren trotzdem möglich: Der Fehler steht im Stand (speicher.fehler),
+    der Daemon nutzt den Speicher dann nicht."""
 
     def __init__(self, ordner=KONTO_ORDNER, profil=None, uhr=time.monotonic, wand=time.time, speicher=None):
         self.ordner = ordner
@@ -1098,6 +1100,18 @@ class Konto:
         log.info("Passwort des Geräts entfernt")
         return self.stand()
 
+    def abmelden(self):
+        """H6: Speicher schließen. Der Daemon hat vorher alle Kacheln beendet; ein Passwort braucht das nicht (zu geht
+        immer, auf nur mit dem Passwort). -> Stand und "zu": "zu", "teilweise" (Dateien noch in Benutzung, steht dann
+        auch in speicher.fehler) oder None (kein Speicher, oder er ließ sich nicht schließen: Fehler im Stand)."""
+        zu = None
+        if self.speicher is not None:
+            zu = self._speicher_tun("schließen", self.speicher.schliessen)
+            if zu == "teilweise":
+                self.speicher_fehler = ("Beim Abmelden war der Speicher nur teilweise zu: Dateien darin waren noch in "
+                                        "Benutzung. Ganz zu ist er erst nach einem Neustart.")
+        return dict(self.stand(), zu=zu)
+
     def uebernehmen(self, eintrag):
         try:
             passwort.pruefe_eintrag(eintrag)
@@ -1169,6 +1183,7 @@ class Dienst:
             "konto.setzen": (("neu", "alt"), lambda d: self.konto.setzen(d.get("neu"), d.get("alt"))),
             "konto.entfernen": (("alt",), lambda d: self.konto.entfernen(d.get("alt"))),
             "konto.uebernehmen": (("hash",), lambda d: self.konto.uebernehmen(d.get("hash"))),
+            "konto.abmelden": ((), lambda d: self.konto.abmelden()),
         }
 
     def status(self):

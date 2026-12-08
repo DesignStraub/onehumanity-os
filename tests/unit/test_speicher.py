@@ -34,6 +34,8 @@ SCHON_OFFEN = '''[ERROR] fscrypt unlock: {pfad}: this file or
                         directory is already unlocked
 '''
 FALSCH = "[ERROR] fscrypt {was}: incorrect key provided\n"
+TEILWEISE_LOCK = ("[ERROR] fscrypt lock: Directory was incompletely locked because some files are still open. These "
+                  "files remain accessible.\n")
 
 
 class FalschesFscrypt:
@@ -46,6 +48,7 @@ class FalschesFscrypt:
         self.n = 0
         self.fehler = {}         # Befehl -> (Code, Ausgabe): erzwungener Fehler
         self.weitere_schutze = []
+        self.nach_lock = []      # Zustand nach dem n-ten lock (sonst False = ganz zu), z. B. "Partially (…)"
 
     def __call__(self, args, eingabe):
         self.aufrufe.append((list(args), eingabe))
@@ -91,6 +94,13 @@ class FalschesFscrypt:
         if befehl == "metadata destroy":
             self.metadaten.discard(args[3].split(":", 1)[1])
             return 0, ""
+        if befehl == "lock":
+            assert args[3:] == ["--quiet"] and eingabe == b"", args          # kein Passwort, nichts auf stdin
+            o = self.ordner[args[2]]
+            o["offen"] = self.nach_lock.pop(0) if self.nach_lock else False
+            if o["offen"] is False:
+                return 0, ""
+            return 1, TEILWEISE_LOCK if isinstance(o["offen"], str) else "[ERROR] fscrypt lock: permission denied\n"
         raise AssertionError("unbekannter Aufruf %r" % args)
 
     def umbenannt(self, alt, neu):
@@ -137,16 +147,19 @@ class Lesen(unittest.TestCase):
     def test_status(self):
         t = STATUS.format(pfad="/x", policy="82ed2353599d398e6c8ba6e26de38dad", offen="No", n=1, s="",
                           zeilen='72461b83bda023a2  No      custom protector "onehumanity-os"')
-        self.assertEqual(SP.status_lesen(t), {"offen": False, "policy": "82ed2353599d398e6c8ba6e26de38dad",
+        self.assertEqual(SP.status_lesen(t), {"offen": False, "zu": True, "policy": "82ed2353599d398e6c8ba6e26de38dad",
                                               "schutz": ["72461b83bda023a2"]})
-        self.assertTrue(SP.status_lesen(t.replace("Unlocked: No", "Unlocked: Yes"))["offen"])
+        offen = SP.status_lesen(t.replace("Unlocked: No", "Unlocked: Yes"))
+        self.assertTrue(offen["offen"])
+        self.assertFalse(offen["zu"])
 
     def test_teilweise_und_unbekannt_gelten_als_zu(self):
-        # So steht es in der Test-VM nach "fscrypt lock", wenn der Kernel noch Einträge hält (8.12.).
+        # So steht es in der Test-VM nach "fscrypt lock", wenn der Kernel noch Einträge hält (8.12.). Nicht offen
+        # (nichts Neues lässt sich anlegen), aber auch nicht ganz zu: Abmelden (H6) versucht es dann weiter.
         for wert in ("Partially (incompletely locked)", "Unknown"):
             t = STATUS.format(pfad="/var/lib/onehumanity-os/speicher/profil", policy="b" * 32, offen=wert, n=1,
                               s="", zeilen='72461b83bda023a2  No      custom protector "onehumanity-os"')
-            self.assertEqual(SP.status_lesen(t), {"offen": False, "policy": "b" * 32,
+            self.assertEqual(SP.status_lesen(t), {"offen": False, "zu": False, "policy": "b" * 32,
                                                   "schutz": ["72461b83bda023a2"]}, wert)
 
     def test_fremder_schutz_zaehlt_nicht(self):
@@ -363,6 +376,100 @@ class Ablauf(Basis):
         with self.assertRaises(SP.SpeicherFehler) as e:
             sp.stand()
         self.assertEqual(e.exception.code, "failed")
+
+
+class Schliessen(Basis):
+    """Abmelden (H6): fscrypt lock; bleibt er teilweise zu, Kernel-Cache leeren und noch einmal."""
+    TEILWEISE = "Partially (incompletely locked)"
+
+    def setUp(self):
+        Basis.setUp(self)
+        self.geleert = 0
+        self.nach_cache = False          # Zustand nach dem Leeren (False: ganz zu; None: ändert nichts)
+        self.sp.cache_leeren = self.cache
+        self.sp.schlafen = lambda s: None
+
+    def cache(self):
+        self.geleert += 1
+        o = self.fs.ordner.get(self.sp.pfad)
+        if o is not None and self.nach_cache is not None:
+            o["offen"] = self.nach_cache
+
+    def test_ohne_speicher_nichts(self):
+        self.assertIsNone(self.sp.schliessen())
+        os.unlink(self.konf)
+        self.assertIsNone(self.sp.schliessen())
+        self.assertNotIn("lock", self.befehle())
+
+    def test_offen_wird_zu(self):
+        self.sp.anlegen("geheim1")
+        self.assertEqual(self.sp.schliessen(), "zu")
+        self.assertEqual([a for a, _ in self.fs.aufrufe if a[1] == "lock"],
+                         [["/usr/bin/fscrypt", "lock", self.sp.pfad, "--quiet"]])
+        self.assertEqual(self.geleert, 0)                     # ganz zu: kein Cache leeren
+        self.assertEqual(self.sp.stand(), {"verfuegbar": True, "da": True, "offen": False})
+        self.assertEqual(self.sp.schliessen(), "zu")          # schon zu: kein zweites lock
+        self.assertEqual(self.befehle().count("lock"), 1)
+        self.assertEqual(self.sp.oeffnen_oder_anlegen("geheim1"), "geoeffnet")     # das Passwort öffnet ihn wieder
+
+    def test_teilweise_kernel_cache_leeren(self):
+        # Befund 8.12.: Nach dem Ende der Sitzung blieb er teilweise zu, obwohl nichts mehr offen war; drop_caches half.
+        self.sp.anlegen("geheim1")
+        self.fs.nach_lock = [self.TEILWEISE]
+        self.assertEqual(self.sp.schliessen(), "zu")
+        self.assertEqual(self.geleert, 1)
+        self.assertEqual(self.befehle().count("lock"), 1)
+
+    def test_teilweise_nach_dem_cache_noch_ein_lock(self):
+        self.sp.anlegen("geheim1")
+        self.fs.nach_lock = [self.TEILWEISE, False]
+        self.nach_cache = None
+        self.assertEqual(self.sp.schliessen(), "zu")
+        self.assertEqual((self.geleert, self.befehle().count("lock")), (1, 2))
+
+    def test_bleibt_teilweise(self):
+        # Eine Datei ist noch offen: Das bleibt so, bis sie zu ist; das Passwort öffnet ihn danach wieder ganz.
+        self.sp.anlegen("geheim1")
+        self.fs.nach_lock = [self.TEILWEISE, self.TEILWEISE]
+        self.nach_cache = None
+        self.assertEqual(self.sp.schliessen(), "teilweise")
+        self.assertEqual((self.geleert, self.befehle().count("lock")), (1, 2))
+        self.assertFalse(self.sp.stand()["offen"])
+        self.assertEqual(self.sp.oeffnen_oder_anlegen("geheim1"), "geoeffnet")
+
+    def test_teilweise_vom_letzten_mal(self):
+        self.sp.anlegen("geheim1")
+        self.fs.ordner[self.sp.pfad]["offen"] = self.TEILWEISE
+        self.assertEqual(self.sp.schliessen(), "zu")
+        self.assertEqual(self.befehle().count("lock"), 1)
+
+    def test_lock_scheitert_ganz(self):
+        self.sp.anlegen("geheim1")
+        self.fs.nach_lock = [True]
+        with self.assertRaises(SP.SpeicherFehler) as e:
+            self.sp.schliessen()
+        self.assertEqual(e.exception.code, "failed")
+        self.assertIn("permission denied", e.exception.meldung)
+        self.assertEqual(self.geleert, 0)
+
+    def test_cache_leeren_scheitert(self):
+        self.sp.anlegen("geheim1")
+        self.fs.nach_lock = [self.TEILWEISE, self.TEILWEISE]
+
+        def verboten():
+            raise PermissionError(13, "Permission denied")
+        self.sp.cache_leeren = verboten
+        self.assertEqual(self.sp.schliessen(), "teilweise")
+
+    def test_cache_leeren_schreibt_2(self):
+        p = os.path.join(self.tmp, "drop_caches")
+        open(p, "w").close()
+        with mock.patch.object(SP.os, "sync") as sync:
+            SP._cache_leeren(p)
+        sync.assert_called_once_with()
+        with open(p) as f:
+            self.assertEqual(f.read(), "2\n")                 # nur Verzeichnis-Einträge und Inodes
+        self.assertEqual(SP.DROP_CACHES, "/proc/sys/vm/drop_caches")
 
 
 class Ausfuehren(unittest.TestCase):

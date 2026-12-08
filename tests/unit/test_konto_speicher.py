@@ -23,6 +23,7 @@ class FalscherSpeicher:
         self.pw = None
         self.aufrufe = []
         self.fehler = {}          # Methode -> SpeicherFehler
+        self.zu = "zu"            # Ergebnis von schliessen (H6): "zu" oder "teilweise"
 
     def _auf(self, name, *args):
         self.aufrufe.append((name,) + args)
@@ -71,6 +72,13 @@ class FalscherSpeicher:
 
     def aufraeumen(self):
         self._auf("aufraeumen")
+
+    def schliessen(self):
+        self._auf("schliessen")
+        if not (self.verfuegbar_ and self.da):
+            return None
+        self.offen = False
+        return self.zu
 
     def namen(self):
         return [a[0] for a in self.aufrufe if a[0] != "stand"]
@@ -236,6 +244,54 @@ class KontoMitSpeicher(Schnell):
         self.assertFalse([z for z in logs.output if "geheim1" in z or "neu12345" in z])
 
 
+class Abmelden(KontoMitSpeicher):
+    """H6: konto.abmelden schließt den Speicher; das nächste richtige Passwort öffnet ihn wieder."""
+
+    def test_schliesst_und_passwort_oeffnet(self):
+        k = self.konto()
+        k.setzen("geheim1")
+        z = k.abmelden()
+        self.assertEqual(z["zu"], "zu")
+        self.assertEqual(z["speicher"], {"verfuegbar": True, "da": True, "offen": False, "fehler": None})
+        self.assertTrue(z["passwort"])                         # das Passwort bleibt
+        self.assertFalse(k.pruefen("falsch12")["speicher"]["offen"])
+        self.assertTrue(k.pruefen("geheim1")["speicher"]["offen"])
+
+    def test_ohne_speicher(self):
+        k = self.konto()
+        self.assertIsNone(k.abmelden()["zu"])                 # kein Passwort, kein Speicher
+        k2 = E.Konto(self.konto_dir, profil="dev", uhr=self.uhr, wand=self.wand)       # wie vor H3
+        self.assertIsNone(k2.abmelden()["zu"])
+
+    def test_teilweise_steht_im_stand(self):
+        k = self.konto()
+        k.setzen("geheim1")
+        self.sp.zu = "teilweise"
+        z = k.abmelden()
+        self.assertEqual(z["zu"], "teilweise")
+        self.assertFalse(z["speicher"]["offen"])
+        self.assertIn("nur teilweise zu", z["speicher"]["fehler"])
+        self.assertIsNone(k.pruefen("geheim1")["speicher"]["fehler"])    # wieder offen: Meldung weg
+
+    def test_fehler_steht_im_stand(self):
+        k = self.konto()
+        k.setzen("geheim1")
+        self.sp.fehler["schliessen"] = SPM.SpeicherFehler("failed", "Speicher nicht geschlossen: kaputt")
+        z = k.abmelden()
+        self.assertIsNone(z["zu"])
+        self.assertTrue(z["speicher"]["offen"])
+        self.assertEqual(z["speicher"]["fehler"], "Speicher nicht geschlossen: kaputt")
+
+    def test_befehl_ohne_argumente(self):
+        d = E.Dienst(konto=self.konto())
+        d.konto.setzen("geheim1")
+        r = d.ausfuehren({"befehl": "konto.abmelden"})
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(r["ergebnis"]["zu"], "zu")
+        r = d.ausfuehren({"befehl": "konto.abmelden", "args": {"passwort": "x"}})
+        self.assertEqual(r["code"], "bad_params")
+
+
 class DaemonSiehtStand(MitDienst):
     """Sperre im Daemon über den echten Dienst: speicher_offen für die Web-Kacheln, Zustand für Einstellungen."""
 
@@ -251,7 +307,7 @@ class DaemonSiehtStand(MitDienst):
         self.assertTrue(sp.abgleichen())
         self.assertFalse(sp.speicher_offen())                          # kein Passwort: kein Speicher
         z = sp.passwort_setzen("geheim1")
-        self.assertEqual(z["speicher"], {"verfuegbar": True, "da": True, "offen": True})
+        self.assertEqual(z["speicher"], {"verfuegbar": True, "da": True, "offen": True, "websites": None})
         self.assertTrue(sp.speicher_offen())
         self.fsp.offen = False                                          # Neustart: neuer Daemon, Speicher zu
         sp2 = self.sperre()
@@ -289,6 +345,55 @@ class DaemonSiehtStand(MitDienst):
         sp.nach_entfernen = kaputt
         sp.passwort_setzen("geheim1")
         self.assertFalse(sp.passwort_entfernen("geheim1")["passwort"])
+
+
+    def test_abmelden_schliesst_ueber_den_dienst(self):
+        sp = self.sperre()
+        sp.passwort_setzen("geheim1")
+        self.assertTrue(sp.speicher_offen())
+        self.assertEqual(sp.speicher_schliessen(), "zu")
+        self.assertFalse(sp.speicher_offen())                  # neue Web-Kacheln: tmpfs
+        self.assertTrue(sp.pruefen("geheim1"))
+        self.assertTrue(sp.speicher_offen())
+
+    def test_abmelden_teilweise(self):
+        sp = self.sperre()
+        sp.passwort_setzen("geheim1")
+        self.fsp.zu = "teilweise"
+        self.assertEqual(sp.speicher_schliessen(), "teilweise")
+        self.assertFalse(sp.speicher_offen())
+
+    def test_abmelden_nicht_geschlossen_ist_ein_fehler(self):
+        sp = self.sperre()
+        sp.passwort_setzen("geheim1")
+        self.fsp.fehler["schliessen"] = SPM.SpeicherFehler("failed", "Speicher nicht geschlossen: kaputt")
+        with self.assertRaises(S.ApiError) as e:
+            sp.speicher_schliessen()
+        self.assertEqual((e.exception.status, e.exception.code), (502, "not_closed"))
+        self.assertIn("kaputt", e.exception.message)
+
+    def test_abmelden_ohne_dienst(self):
+        sp = self.sperre()
+        sp.passwort_setzen("geheim1")
+        self.erreichbar = False
+        with self.assertRaises(S.ApiError) as e:
+            sp.speicher_schliessen()
+        self.assertEqual(e.exception.code, "service_unavailable")
+        self.assertIsNone(S.Sperre(self.state).speicher_schliessen())       # ohne Dienst: kein Speicher
+
+    def test_websites_nur_offen(self):
+        sp = self.sperre()
+        sp.websites = lambda: 3
+        sp.passwort_setzen("geheim1")
+        self.assertEqual(sp.zustand()["speicher"]["websites"], 3)
+        sp.speicher_schliessen()
+        self.assertIsNone(sp.zustand()["speicher"]["websites"])
+
+        def kaputt():
+            raise OSError("weg")
+        sp.pruefen("geheim1")
+        sp.websites = kaputt
+        self.assertIsNone(sp.zustand()["speicher"]["websites"])
 
 
 class SpeicherLesen(unittest.TestCase):
