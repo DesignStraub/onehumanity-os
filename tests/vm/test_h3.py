@@ -57,6 +57,11 @@ def befehl(*args):
     return ctl("befehl", *args)
 
 
+def h3_stand(sp):
+    """Die Felder des Speichers aus H3 (H6 kam websites dazu, test_h6.py)."""
+    return {k: (sp or {}).get(k) for k in ("verfuegbar", "da", "offen")}
+
+
 def fehlercode(r):
     return ((r or {}).get("error") or {}).get("code")
 
@@ -253,7 +258,7 @@ def anlegen():
     rc, r = befehl("passwort.setzen", "neu=" + PW)
     sp = ((r or {}).get("ergebnis") or {}).get("speicher")
     check("erstes Passwort legt den Speicher an (Stand im Daemon: da und offen)",
-          rc == 0 and sp == {"verfuegbar": True, "da": True, "offen": True}, r)
+          rc == 0 and h3_stand(sp) == {"verfuegbar": True, "da": True, "offen": True}, r)
     versch, auf, policy, schutz = status()
     check("fscrypt: Ordner verschlüsselt und offen, ein Schutz „onehumanity-os“",
           versch and auf and policy and len(schutz) == 1, (versch, auf, policy, schutz))
@@ -379,7 +384,7 @@ def konto_seite():
     except ValueError:
         sp = {}
     check("Einstellungen › Konto: Speicher da und offen, keine Meldung",
-          st == 200 and sp.get("speicher") == {"verfuegbar": True, "da": True, "offen": True}
+          st == 200 and h3_stand(sp.get("speicher")) == {"verfuegbar": True, "da": True, "offen": True}
           and sp.get("konto_fehler") is None, sp)
     time.sleep(2.0)
     screenshot("h3-1-konto")

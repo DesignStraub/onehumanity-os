@@ -114,6 +114,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_h2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_h3.py
 	./tests/vm/test_h3_neustart.sh
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_h6.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a3.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a4.py
