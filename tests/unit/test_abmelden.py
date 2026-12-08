@@ -133,6 +133,7 @@ class Prozess:
 class Kern:
     def __init__(self, protokoll, prozesse=()):
         self.protokoll, self.prozesse = protokoll, list(prozesse)
+        self.sperre_url = lambda: "http://127.0.0.1:7777/sperre#token=y"
 
     def abmelden(self):
         self.protokoll.append("core.abmelden")
@@ -222,6 +223,15 @@ class Ablauf(unittest.TestCase):
             k.abmelden()
         self.assertEqual((cm.exception.status, cm.exception.code), (409, "no_password"))
         self.assertEqual(self.p, [])                                # nichts geschlossen, nichts gesichert
+
+    def test_ohne_sperr_seite(self):
+        # Vor dem Sichern geprüft: Sonst schriebe zuletzt nach dem Abbruch nichts mehr (aufgeschoben bis zum Entsperren).
+        k = self.konto()
+        k.core.sperre_url = None
+        with self.assertRaises(ApiError) as cm:
+            k.abmelden()
+        self.assertEqual(cm.exception.status, 501)
+        self.assertEqual(self.p, [])
 
     def test_speicher_nicht_zu(self):
         # Abgemeldet ist trotzdem (Kacheln zu, gesperrt); den Grund zeigt Einstellungen › Konto (Stand des Dienstes).

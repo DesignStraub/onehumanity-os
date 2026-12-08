@@ -46,6 +46,8 @@ class Konto:
         with self.vorgang:
             if not self.sperre.hat_passwort:
                 raise ApiError(409, "no_password", "Abmelden geht nur mit einem Passwort des Geräts")
+            if self.core.sperre_url is None:     # vor dem Sichern prüfen: danach schriebe zuletzt nichts mehr
+                raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
             if self.zuletzt is not None:
                 self.zuletzt.vor_abmelden()
             prozesse = self.core.abmelden()
