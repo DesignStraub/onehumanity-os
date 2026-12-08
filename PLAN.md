@@ -948,6 +948,35 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
   - `encrypt` und `fscrypt setup` einmal bei der Installation.
 - Offen: Profil dev ohne Passwort (dann ohne Verschlüsselung?) und Daten, die vor H3 unverschlüsselt im Ordner liegen.
 
+**Stand 8.12.: H3 gebaut und in der Test-VM geprüft** (Branch `h3`, noch nicht auf main, in deiner Anzeige-VM noch nicht).
+- **Was jetzt geht:** Mit Passwort bleiben Anmeldungen bei Websites erhalten, auch über einen Neustart. Cookies (`cog --cookie-jar`) und Website-Daten (`XDG_DATA_HOME`: localStorage, IndexedDB) liegen je Website verschlüsselt im Speicher (Variante B vom 5.12.). Ohne Passwort bleibt alles wie bisher auf tmpfs; Einstellungen › Konto sagt in beiden Fällen dazu, was gilt.
+- **Gebaut:**
+  - Einstellungs-Dienst (`speicher.py`): fscrypt mit festen Befehlen, das Passwort nur über stdin. Das erste Passwort legt den Speicher an, das richtige öffnet ihn beim ersten Entsperren nach dem Start. Ein neues Passwort ändert nur den Schutz, die Daten bleiben. „Passwort entfernen“ (nur dev) legt ihn beiseite und vernichtet die Schlüssel-Metadaten.
+  - Daemon (`webprofil.py`): ein Ordner je Website (SHA-256 des Hosts) für die erste Kachel dieser Website, nur solange der Speicher offen ist. Beginnt die Sitzung gesperrt, wartet der letzte Zustand bis zum Entsperren, damit seine Kacheln angemeldet starten.
+  - `install.sh`: Paket `fscrypt` (`docs/packages.md`), Merkmal `encrypt` auf `/` (geht im laufenden Betrieb), `fscrypt setup`, Ordner `speicher` als eigener Mount mit `noexec,nosuid,nodev`. Der Selbsttest prüft beides.
+- **Selbst entschieden:**
+  - Ort `/var/lib/onehumanity-os/speicher/profil` statt `~/.local/state/onehumanity-os/profile/` (so stand es in den Schritten). Grund: Der Dienst ist root und soll in keinem Pfad arbeiten, der `one` gehört (kein Link-Trick), und `ProtectHome` bleibt für ihn an.
+  - Verfahren fscrypt; die Begründung steht in `docs/security.md` Punkt 33.
+  - Ein verschlüsselter Ordner für alle Websites, darin je Website ein Ordner: ein Schutz, ein Passwortwechsel.
+  - Die Bildschirmsperre schließt den Speicher nicht, weil die Kacheln weiterlaufen; er ist offen bis zum Herunterfahren.
+  - Profil dev ohne Passwort: kein Speicher, Anmeldungen bleiben wie bisher nicht erhalten. Daten von vor H3 gibt es nicht, bis H3 lag nichts davon auf der Platte.
+  - Passt der Speicher nicht zum Passwort (etwa nach einem Absturz mitten im Wechsel), geht Entsperren trotzdem, und das nächste neue Passwort ersetzt ihn (Anmeldungen weg). Sonst ließe sich das Passwort nie mehr ändern.
+- **Beim VM-Lauf gefunden und behoben:**
+  - Passwort ändern: Der OOM-Killer beendete fscrypt (zweimal Argon2id, gemessen 262 MiB; die Unit hatte 256M), und systemd stoppte darauf den ganzen Dienst. Jetzt `MemoryMax=512M` und `OOMPolicy=continue`; ein so beendetes fscrypt meldet das Signal statt „ohne Meldung“.
+  - `fscrypt status` kann „Partially (incompletely locked)“ melden, das galt als unverständliche Antwort. Jetzt gilt es als zu, und das Passwort öffnet den Speicher wieder ganz.
+  - Der nachgestellte Neustart im Test schloss den Speicher nicht immer ganz (Befund für H6, `docs/security.md` Punkt 33 j). Der Test leert dann den Kernel-Cache wie ein Neustart; der echte Neustart (`test_h3_neustart.sh`) braucht das nicht.
+- **Geprüft (8.12., Test-VM, cog `+onehumanity12`):**
+  - `make test` mit 1910 Tests grün (Python 3.9 und 3.12).
+  - `test_h3` 69 von 69: Testseite mit HttpOnly-Cookie und localStorage, Kachel zu und wieder auf, zweite Kachel frisch, wie ein Neustart (ohne Entsperren keine Datei lesbar, auch nicht für root; danach weiter angemeldet), Passwort ändern (danach öffnet nur das neue), teilweise zu, Einstellungen, Entfernen, kein Passwort im Journal.
+  - `test_h3_neustart.sh` mit echtem Neustart der VM, 21 von 21: danach zu und unlesbar, Sitzung gesperrt, nach dem Entsperren weiter angemeldet, mit den Website-Daten.
+  - Bilder: `artifacts/h3-1-konto.png` (Einstellungen › Konto), `artifacts/h3-2-nach-neustart.png` (Testseite nach Neustart und Entsperren).
+- **Offen:**
+  - Ordner je Start-Host (`docs/security.md` Punkt 33 d): Nach einer Weiterleitung auf einen anderen Host (etwa gmail.com → mail.google.com) ist eine Kachel nach dem Neustart beim ersten Mal nicht angemeldet. Vorschlag: den Ordner je Kachel im letzten Zustand merken, nie aus einem Arbeitsraum. Mit echten Websites ungetestet.
+  - Die Mindestlänge des Passworts (4 Zeichen) ist für einen Speicher, den man mit der Platte offline raten kann, knapp. Vorschlag: im Profil user mindestens 8 Zeichen. Das entscheidest du.
+  - App-Daten (`docs/security.md` Punkt 23) bleiben unverschlüsselt; das gehört zum späteren Datendienst.
+  - H6 (Abmelden) muss den Speicher schließen und dabei „teilweise zu“ beachten.
+  - Auf echter Hardware nicht geprüft (Pi 5: AES-Befehle, Dauer von Argon2id beim Entsperren).
+
 **Geprüft (nicht geraten), 5.12.**
 - **Webview heute:** cog 0.18.5 mit WPE WebKit 2.48.3 (Debian 13). Chromium 156.0.8078.129 steht in trixie bereit: 57 neue Pakete ohne Empfehlungen, 480 MB Plattenplatz.
 - **Was cog für diesen Auftrag fehlt:**
@@ -1029,7 +1058,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 **Schritte** (wie im Auftrag; jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
 - H1 ✅ (dieser Abschnitt) – entschieden am 5.12.: Variante B.
 - H2: Lücken des Sperrbildschirms (siehe oben) – gebaut am 6.12., am 7.12. auf dem Stand von main in der Test-VM geprüft, seit 7.12. abends auf main (in deiner Anzeige-VM noch nicht).
-- H3: fscrypt-Ordner `~/.local/state/onehumanity-os/profile/` mit `noexec,nosuid,nodev`. VM-Test: ungeöffnet unlesbar, nach Neustart ohne Entsperren unlesbar.
+- H3: verschlüsselter Speicher (fscrypt) unter `/var/lib/onehumanity-os/speicher/profil` mit `noexec,nosuid,nodev` (statt `~/.local/state/…`, Grund oben) – gebaut am 8.12., in der Test-VM geprüft, auch mit echtem Neustart (Branch `h3`, noch nicht auf main).
 - H4: nur Variante A – gemeinsames Web-Profil in Chromium. RAM vorher und nachher, alle alten Tests grün.
 - H5: nur Variante A – Passwort-Manager mit Füllen nur auf Klick (Richtlinie prüfen), Übersicht „Gespeicherte Zugänge“, Passkeys.
 - H6: Abmelden und Zurücksetzen, Doku.
