@@ -101,6 +101,18 @@ Auf dem Mac braucht nur `make release` minisign. **Installiert am 6.12.** nach d
 
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
+## Nur bei eingeschalteter Option: Desktop-Programme (3i)
+
+Nicht im Image und nicht von `install.sh`: Diese drei Pakete installiert der Programm-Dienst erst, wenn man in Einstellungen › Desktop-Programme einschaltet (`apt-get install --no-install-recommends`, die Kandidaten aus trixie zu dem Zeitpunkt, also mit Sicherheitsupdates), und entfernt sie beim Ausschalten wieder samt allem, was sie mitbrachten (`programme_dienst.py`).
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `flatpak` 1.16.6-1~deb13u4 | 3i S1 | Sandbox für Desktop-Programme (bubblewrap, OSTree) mit Flathub als Quelle; systemweite Installation, nur der Programm-Dienst ruft es auf. |
+| `xdg-desktop-portal` 1.20.3+ds-1 | 3i S1 | Portals: der Weg eines Programms zu Dateien (Dateidialog, S3), sonst sieht es keine. |
+| `xdg-desktop-portal-gtk` 1.15.3-1 | 3i S1 | Das Backend mit Dateidialog unter Sway; `xdg-desktop-portal-wlr` hat keinen und wird nicht installiert (PLAN 3i). Bringt GTK 3 mit. |
+
+Zusammen 92 Pakete, auf der Platte 134 MiB mehr (8.12. in der VM, `df`): vor allem GTK 3, GnuPG, FUSE 3, OSTree, AppStream, Avahi- und GStreamer-Bibliotheken. Dazu kommt der Systemnutzer `_flatpak`. Nach dem Ausschalten ist die Paketliste in der VM genau wie vorher (`tests/vm/test_programme1.py`); `apt autoremove` zählt dabei nur harte Abhängigkeiten, sonst blieben 22 Pakete stehen, die ein anderes nur empfiehlt (gnupg, fuse3, GStreamer-Plugins …).
+
 ## Abgeschaltet
 
 | Was | Grund |

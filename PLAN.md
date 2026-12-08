@@ -1100,7 +1100,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 ## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
 
-Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlt noch, umgesetzt wird also frühestens danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+Stand 8.12.: S1 gebaut und in der VM geprüft (Branch `3i`, unten „S1 gebaut“). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Pakete in trixie:**
@@ -1162,6 +1162,33 @@ Stand 5.12. abends: Plan, gebaut ist nichts. Die Voraussetzung laut Auftrag (Upd
 - S5: Grenzen und Einfrieren.
 - S6: Bereich „Desktop-Programme“ in der Store-Kachel (nur bei Option an), Doku. **Entfällt** (freigegeben am 6.12.): An seine Stelle tritt der gemeinsame Store, 3j G1–G5; die Doku zu S1–S5 kommt mit S5.
 - In der VM nicht realistisch testbar: GPU-Leistung (die VM hat keinen Render-Knoten, nur `card0`) und das Verhalten großer Programme auf dem Pi.
+
+**S1 gebaut (8.12.)**
+- **Was:**
+  - Programm-Dienst `programme_dienst.py` (root) mit `onehumanity-os-programme.socket`/`.service`; Flathub fest im Code (`flathub.py`).
+  - Im Daemon `programme.py`: Befehle `programme.status`, `programme.einschalten`, `programme.ausschalten` (Rolle `einstellungen`) und die fünf `programm.*` aus dem Auftrag.
+  - Einstellungen › Desktop-Programme: Option mit Erklärung, Bestätigung mit zweitem Klick, Fortschritt während des Einrichtens.
+  - Doku: `docs/api.md`, `docs/security.md` (Zeile Programm-Dienst, Hosts, Punkt 34), `docs/packages.md`, `CLAUDE.md`.
+- **Selbst entschieden:**
+  - **Socket-Aktivierung statt „Unit maskiert“:** Beim Gerätestart läuft nur der Socket (`root:one 0660`). Der Dienst startet bei der ersten Anfrage und endet 5 min nach der letzten. Ein maskierter Dienst bräuchte zum Einschalten einen zweiten root-Weg, der ihn entmaskiert; so gibt es nur einen. Solange die Option aus ist, lehnen Daemon und Dienst `programm.*` trotzdem ab.
+  - **Netz:** dieselbe Kette wie apt (nur `deb.debian.org`). Flathub bekommt der Dienst erst mit S2, wenn er wirklich lädt; die Quelle richtet er ohne Netz aus der Datei im Code ein.
+  - **Flathub-Datei als Python-Konstanten:** Das OS-Paket nimmt nur `.py`, `.json` und `.txt`. Ein Test prüft, dass `repo_datei()` Byte für Byte der Datei von Flathub (8.12.) gleicht.
+  - **Stand im Daemon gemerkt:** Die Einstellungs-Seite fragt alle 10 s, solange der Bereich offen ist. Der Daemon merkt sich den Stand, solange kein Vorgang läuft, sonst bliebe der root-Dienst wach. Jeder Befehl vergisst ihn.
+  - **`programm.*` registriert, wie im Auftrag:** aus → 409 `disabled`; an → 409 `not_available`, bis S2 (Installieren, Entfernen, Rechte, Netz) und S4 (Öffnen) sie bauen. Keine Kachel-Rolle darf sie; der Store bekommt sie mit 3j.
+  - **Ausschalten in der Seite:** Sie schickt `auch_programme=ja` nur, wenn keine Programme installiert sind. Die Wahl „behalten oder löschen“ kommt mit S2, erst dann gibt es Programme.
+  - **Ablauf schlank:** Erklärung in der Zeile und als Hilfe darunter, Bestätigung mit zweitem Klick wie überall, keine eigene Seite, keine Erfolgsmeldung. Die Schritte meldet der Dienst als feste Wörter, die Seite übersetzt sie.
+  - **Leichte Härtung der Unit:** siehe Befund 1.
+- **Befunde:**
+  1. Mit `ProtectKernelModules` in der Unit schrieb `update-initramfs` (ausgelöst von `fuse3`) still eine initramfs ohne Module, apt meldete 0. Das Gerät wäre nicht mehr gestartet. Jetzt keine Kernel-Schutzschalter; die VM-initramfs ist repariert (1404 Module), der VM-Test zählt sie vor und nach.
+  2. `apt autoremove` hält, was ein anderes Paket nur empfiehlt oder vorschlägt: 22 der 92 Pakete blieben stehen. Beim Aufräumen zählen jetzt nur harte Abhängigkeiten; danach ist die Paketliste genau wie vorher.
+  3. `fuse3` macht `fusermount3` im postinst setuid root. Die Sitzung läuft mit `NoNewPrivileges`, dort wirkt setuid nicht. Das Dokument-Portal mountet über FUSE; ob der Dateidialog so geht, ist **in S3 zu klären** (ungeprüft).
+  4. `flatpak` bringt `flatpak-system-helper` (root, System-Bus) mit Regeln für polkit, und `polkitd` ist im Image. `one` ist nicht in `sudo` und hat keine logind-Sitzung. Dass polkit `one` damit nichts erlaubt, prüft S2.
+  5. Nebenbei: Im Apt-Cache der VM liegen 126 MB alte `.deb` aus der Einrichtung (nicht von 3i). Das wäre auf einem Gerät verschenkter Platz; Kandidat für den Image-Bau.
+- **Geprüft:**
+  - Unit-Tests: `make test` grün.
+  - VM (`vm-fehler`): `tests/vm/test_programme1.py` grün, 42 Prüfungen, mit echten Klicks. Einschalten 51 s (92 Pakete, 134 MiB), Ausschalten 9 s, danach Paketliste genau wie vorher, initramfs 1404 Module vorher und nachher. Bilder `programme1-1-wirklich` bis `-4-aus`.
+  - Von Hand: Ausschalten mit „Programme behalten“, wieder ein, dann mit Löschen (Marke für `/var/lib/flatpak` hält).
+- **Nicht geprüft:** echte Hardware, ein Abbruch mitten in dpkg (nur Unit-Test), was flatpak bei abgelaufenem Flathub-Schlüssel tut (gültig bis 2027-06-14).
 
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
