@@ -1100,7 +1100,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 ## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
 
-Stand 8.12.: S1 gebaut und in der VM geprüft (Branch `3i`, unten „S1 gebaut“). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Pakete in trixie:**
