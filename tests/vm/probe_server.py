@@ -31,6 +31,10 @@
                     inputType, Zahl der paste-Ereignisse, hat_r=1, wenn der Text von #r darin steht), ebenso den
                     Text von #k („eingefuegt-reich“, mit fett=1, wenn „fett“ fett ankam) und Leseversuche (?lesen=1
                     beim Laden, „Lesen“ beim Klick); ?name= unterscheidet die Kacheln
+/anmelden.html?name=X  H3: „Anmeldung“ wie bei einer Website: setzt das Cookie h3anmeldung=X (HttpOnly, 1 Tag gültig)
+                    und legt X im localStorage ab (Website-Daten)
+/konto.html         H3: meldet, welches Cookie beim Server ankam (seite=konto-kopf) und was die Seite im localStorage
+                    findet (seite=konto, daten=…)
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -466,6 +470,18 @@ melden({ereignis: "geladen", fokus: String(document.activeElement === feld)});
 """
 MAX_POST = 1 << 20
 
+KONTO_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>konto</title><script src="/konto.js"></script>
+</head><body style="margin:0;background:#2a7;color:#fff;font:40px sans-serif"><h1 id="t" style="margin:20px">…</h1>
+</body></html>"""
+KONTO_JS = """const q = new URLSearchParams(location.search);
+window.addEventListener("load", () => {
+  if (q.get("name")) localStorage.setItem("h3daten", q.get("name"));
+  const daten = localStorage.getItem("h3daten") || "";
+  document.getElementById("t").textContent = location.pathname + ": " + (daten || "keine Daten");
+  fetch("/report?" + new URLSearchParams({seite: "konto", pfad: location.pathname, daten: daten}));
+});
+"""
+
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -575,6 +591,22 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
+        elif u.path in ("/anmelden.html", "/konto.html"):
+            # H3: Was die Kachel mitschickt, sieht nur der Server (HttpOnly wie bei echten Anmeldungen).
+            REPORTS.append({"seite": "konto-kopf", "pfad": u.path, "query": u.query,
+                            "cookie": self.headers.get("Cookie") or ""})
+            data = KONTO_HTML.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            name = dict(parse_qsl(u.query)).get("name")
+            if u.path == "/anmelden.html" and name and name.isalnum():
+                self.send_header("Set-Cookie", "h3anmeldung=%s; Max-Age=86400; Path=/; HttpOnly; SameSite=Lax" % name)
+            self.end_headers()
+            self.wfile.write(data)
+        elif u.path == "/konto.js":
+            self._send(200, KONTO_JS, "text/javascript")
         elif u.path == "/hits":
             self._send(200, json.dumps(HITS), "application/json")
         elif u.path == "/reports":
