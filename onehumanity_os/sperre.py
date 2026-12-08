@@ -11,6 +11,10 @@ vor H2 (Feld "hash" in sperre.json) übergibt der Daemon beim ersten Kontakt an 
 Bis das geklappt hat, prüft er es wie vor H2 selbst – niemand wird ausgesperrt. Ist der Dienst nicht erreichbar und
 kein Passwort mehr hier, gilt das Gerät als gesperrt (lieber zu als offen).
 
+Seit H3 hängt am Passwort auch der verschlüsselte Speicher für Anmeldungen: Der Dienst öffnet ihn beim ersten
+richtigen Passwort nach dem Start und meldet seinen Stand in jeder Antwort ("speicher"). Der Daemon merkt sich nur
+diesen Stand (speicher_offen, für webprofil.py); er öffnet und sieht keine Schlüssel.
+
 Grenze (siehe docs/security.md): Das ist eine Sperre der Oberfläche – der Daemon zeigt nichts anderes und nimmt
 außer sperre.* keine Befehle an. Es ist keine ext-session-lock des Compositors.
 """
@@ -64,6 +68,16 @@ def _hash(pw, salz=None, iterationen=None):
     return passwort.hash_neu(pw, salz, iterationen or ITERATIONEN)
 
 
+def speicher_lesen(s):
+    """Stand des verschlüsselten Speichers aus einer Antwort des Dienstes (H3) -> {"verfuegbar", "da", "offen",
+    "fehler"} oder None (fehlt oder ungültig: dann gilt er als zu). Reine Funktion."""
+    if not isinstance(s, dict) or not all(isinstance(s.get(k), bool) for k in ("verfuegbar", "da", "offen")):
+        return None
+    f = s.get("fehler")
+    return {"verfuegbar": s["verfuegbar"], "da": s["da"], "offen": s["da"] and s["offen"],
+            "fehler": f[:300] if isinstance(f, str) and f else None}
+
+
 def pruefe_datei(d):
     """sperre.json streng prüfen (unbekannte Schlüssel, falsche Typen: ungültig). "hash" und die Zähler gibt es nur
     noch für ein Passwort aus der Zeit vor H2, das der Einstellungs-Dienst noch nicht übernommen hat."""
@@ -93,7 +107,10 @@ class Sperre:
         self.pflicht = pflicht    # Profil user: ein Passwort ist Pflicht, Entfernen geht nicht
         self._lock = threading.RLock()
         self._versuche = passwort.Versuche(uhr, wand)     # nur für ein Passwort in sperre.json (vor H2)
-        self._konto = None        # letzter Stand des Dienstes {"passwort": bool, "fehler": str|None}; None: unbekannt
+        # letzter Stand des Dienstes {"passwort": bool, "fehler": str|None, "speicher": speicher_lesen(…)};
+        # None: unbekannt
+        self._konto = None
+        self.nach_entfernen = None    # H3: nach „Passwort entfernen“ (beiseitegelegten Speicher leeren, __main__)
         self._konto_warten_bis = 0.0                      # monoton: so lange nimmt der Dienst keinen Versuch an
         self._abgleich_zeit = None                        # monoton: letzter Versuch, den Dienst zu erreichen
         self.lokal_grund = None   # warum ein Passwort aus der Zeit vor H2 noch hier liegt (Meldung des Dienstes)
@@ -164,7 +181,8 @@ class Sperre:
         w = z.get("warten")
         w = w if type(w) is int and 0 <= w <= WARTEN_MAX else 0
         f = z.get("fehler")
-        self._konto = {"passwort": z["passwort"], "fehler": f[:300] if isinstance(f, str) else None}
+        self._konto = {"passwort": z["passwort"], "fehler": f[:300] if isinstance(f, str) else None,
+                       "speicher": speicher_lesen(z.get("speicher"))}
         self._konto_warten_bis = self.uhr() + w
         return z
 
@@ -232,6 +250,17 @@ class Sperre:
             return True if self._konto is None else self._konto["passwort"]    # unbekannt: lieber gesperrt
 
     @property
+    def speicher(self):
+        """Letzter Stand des verschlüsselten Speichers vom Dienst (H3) oder None (unbekannt, kein Dienst, vor H3)."""
+        k = self._konto
+        return k.get("speicher") if k is not None and self.im_dienst else None
+
+    def speicher_offen(self):
+        """Ist der Speicher für Anmeldungen offen? Für webprofil.WebProfil (jede neue Web-Kachel fragt hier)."""
+        s = self.speicher
+        return bool(s and s["offen"])
+
+    @property
     def fehlversuche(self):
         """Fehlversuche eines Passworts in sperre.json (vor H2); die des Dienstes kennt der Daemon nicht."""
         return self._versuche.fehlversuche
@@ -262,6 +291,9 @@ class Sperre:
             return "Einstellungs-Dienst nicht erreichbar – das Passwort lässt sich gerade nicht prüfen"
         if self.im_dienst and self._konto.get("fehler"):
             return self._konto["fehler"]
+        s = self.speicher
+        if s and s["fehler"]:
+            return s["fehler"]
         return None
 
     def zustand(self):
@@ -269,7 +301,12 @@ class Sperre:
         return {"passwort": pw, "pflicht": self.pflicht, "auto": self.auto, "auto_werte": list(AUTO_MINUTEN),
                 "hintergrund": self.hintergrund, "hintergruende": list(HINTERGRUENDE),
                 "bild": bool(self.daten.get("bild")), "bild_nr": self.bild_nr, "warten": self.warten(),
-                "fehler": self.fehler, "konto_fehler": self._konto_meldung()}
+                "fehler": self.fehler, "konto_fehler": self._konto_meldung(), "speicher": self._speicher_zustand()}
+
+    def _speicher_zustand(self):
+        """Für Einstellungen › Konto: {"verfuegbar", "da", "offen"} oder None (unbekannt)."""
+        s = self.speicher
+        return None if s is None else {k: s[k] for k in ("verfuegbar", "da", "offen")}
 
     # --- Prüfen (zählt Fehlversuche, auch beim Ändern in den Einstellungen) ---------------------------
     def _lokal_pruefen(self, pw):
@@ -347,6 +384,11 @@ class Sperre:
                 except ApiError:
                     self._stand_nach_fehler()
                     raise
+                if self.nach_entfernen is not None:
+                    try:
+                        self.nach_entfernen()
+                    except Exception as e:    # Aufräumen darf das Entfernen nie scheitern lassen
+                        log.error("Aufräumen nach „Passwort entfernen“: %s", e)
                 return self.zustand()
             self._alt_lokal(alt)
             self.daten.pop("hash", None)

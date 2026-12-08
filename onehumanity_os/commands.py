@@ -712,6 +712,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             return {"gesperrt": False}       # entsperrt prüft niemand Passwörter (kein Rate-Orakel)
         if not sp.pruefen(passwort or ""):
             raise ApiError(403, "wrong_password", "Passwort stimmt nicht")
+        if zuletzt is not None:
+            # H3: Beim ersten Entsperren nach dem Start kommt erst jetzt der letzte Zustand – der Speicher für
+            # Anmeldungen ist jetzt offen. Vor dem Aufheben der Sperre: Die Kacheln liegen schon, wenn sie fällt.
+            zuletzt.nachholen()
         return core.entsperren()
 
     def automatisch(minuten):

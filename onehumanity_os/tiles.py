@@ -2,6 +2,8 @@
 Profil im RAM (tmpfs unter XDG_RUNTIME_DIR). Argumente immer als Liste.
 Nur der Cache einer Web-Kachel darf auf die Platte (webcache.WebCache: ein Ordner je Website), und eine
 installierte App hat ihren Datenordner auf der Platte (meine_apps: XDG_DATA_HOME = app-daten/<kennung>).
+Account-Manager H3: Ist der verschlüsselte Speicher offen, legt eine Web-Kachel Cookies und Website-Daten dort ab
+(webprofil.WebProfil: ein Ordner je Website) und bleibt so angemeldet.
 
 Ende einer Kachel: cog startet eine eigene Prozessgruppe (start_new_session), in der auch die Kinder von WebKit
 laufen (Netz-Prozess, bwrap, Web-Prozess; in der VM geprüft). Sie enden erst einige Millisekunden nach cog und
@@ -20,7 +22,7 @@ import sys
 import threading
 import time
 
-from . import app_eingang
+from . import app_eingang, webprofil as webprofil_mod
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
 
@@ -162,8 +164,13 @@ class WebviewProcess:
     GRUPPE_KILL_S = 3.0
 
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
-                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None, eingang=None):
+                 cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None, eingang=None,
+                 webprofil=None):
         self.key = key
+        # Web-Kachel (H3): Ordner der Website im verschlüsselten Speicher für Cookies und Website-Daten, wenn er offen
+        # und für diese Website frei ist (webprofil.WebProfil); sonst bleibt beides im Profil auf tmpfs.
+        self.webprofil = webprofil
+        self.profil_dir = None
         # Installierte App: cog liefert oneapp://… aus diesem Ordner (nur dieser Version) und speichert die Daten
         # der App (localStorage, IndexedDB) dauerhaft in daten_dir statt im Profil auf tmpfs.
         self.app_ordner = app_ordner
@@ -215,6 +222,8 @@ class WebviewProcess:
         for sub in ("data", "cache", "config", "run", "tmp"):
             os.mkdir(os.path.join(self.profile, sub), 0o700)
         self.cache_dir = self.cache.belegen(self, self.url) if self.cache is not None else None
+        self.profil_dir = self.webprofil.belegen(self, self.url) if self.webprofil is not None else None
+        daten, cookies = webprofil_mod.umgebung(self.profil_dir) if self.profil_dir else (None, None)
         if self.daten_dir:
             os.makedirs(self.daten_dir, mode=0o700, exist_ok=True)
         filter_pfad = None
@@ -227,7 +236,7 @@ class WebviewProcess:
             "PATH": "/usr/bin:/bin",
             "LANG": os.environ.get("LANG", "C.UTF-8"),
             "HOME": self.profile,
-            "XDG_DATA_HOME": self.daten_dir or os.path.join(self.profile, "data"),
+            "XDG_DATA_HOME": self.daten_dir or daten or os.path.join(self.profile, "data"),
             # HTTP-Cache, HSTS, CacheStorage und Shader: auf der Platte, wenn der Ordner der Website frei ist
             "XDG_CACHE_HOME": self.cache_dir or os.path.join(self.profile, "cache"),
             "XDG_CONFIG_HOME": os.path.join(self.profile, "config"),
@@ -251,6 +260,8 @@ class WebviewProcess:
             args.append("--dir-handler=%s:%s" % (APP_SCHEMA, ordner))
         if filter_pfad:
             args.append("--content-filter=" + filter_pfad)
+        if cookies:
+            args.append(cookies)            # --cookie-jar=sqlite:<Ordner der Website>/cookies.sqlite
         args.append(self.url)
         # Ausgaben der Webview landen auf tmpfs (Fehlersuche), nie im Profil.
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
@@ -414,6 +425,12 @@ class WebviewProcess:
             try:
                 self.cache.freigeben(self)
             except Exception:  # Aufräumen darf das Beenden nie stören
+                pass
+        if self.webprofil is not None and self.profil_dir:
+            self.profil_dir = None
+            try:
+                self.webprofil.freigeben(self)
+            except Exception:  # dito
                 pass
 
     def _auftauen(self):

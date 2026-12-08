@@ -359,6 +359,17 @@ def main():
         webcache = WebCache(os.path.join(cache_root, "web"), an=browser_cache_an(state_dir))
         webcache.aufraeumen_spaeter()
 
+    # Account-Manager H3: Cookies und Website-Daten je Website im verschlüsselten Speicher, solange er offen ist
+    # (Stand vom Einstellungs-Dienst über die Sperre; die entsteht erst weiter unten). Sonst tmpfs wie bisher.
+    from .webprofil import WebProfil, weg_leeren
+    sperre_da = []
+    webprofil = WebProfil(offen=lambda: bool(sperre_da) and sperre_da[0].speicher_offen())
+
+    def weg_leeren_spaeter():
+        """Inhalt beiseitegelegter Speicher löschen (nach „Passwort entfernen“, nur dev; Reste beim Start)."""
+        threading.Thread(target=weg_leeren, name="speicher-weg", daemon=True).start()
+    weg_leeren_spaeter()
+
     def make_process(key, url, bg, on_exit, on_url=None, app=None, inhaltsfilter=None):
         # Web-Kacheln in die gesperrte cgroup; die Shell (System-Kachel) bleibt draußen.
         # Installierte Apps (app = meine_apps.start) sind Web-Kacheln: gleiche cgroup und Sandbox, dazu der
@@ -368,6 +379,7 @@ def main():
         return WebviewProcess(key, url, os.path.join(profiles, key), comp.client_env(), bg=bg,
                               on_exit=on_exit, on_url=on_url, cgroup_dir=web_cgroup if web else None,
                               cache=webcache if web and app is None else None,
+                              webprofil=webprofil if web and app is None else None,
                               app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None,
                               wasm_aus=bool(app) and not app["wasm"],
                               inhaltsfilter=app["inhaltsfilter"] if app else inhaltsfilter,
@@ -468,6 +480,8 @@ def main():
                     pflicht=os.environ.get("ONEHUMANITY_PROFIL", "user") != "dev")
     if sperre.fehler:
         log.error("%s", sperre.fehler)
+    sperre.nach_entfernen = weg_leeren_spaeter
+    sperre_da.append(sperre)
     sperre.abgleichen(versuche=10, pause=0.5)
     if sperre.hat_passwort:
         core.start_gesperrt()
@@ -636,7 +650,10 @@ def main():
         ebene.start()
     except OSError as e:
         log.error("System-Ebene nicht gestartet (eckige Rahmen): %s", e)
-    zuletzt.wiederherstellen()
+    if core.gesperrt:
+        zuletzt.aufschieben()        # H3: erst nach dem Entsperren, dann mit offenem Speicher (sperre.entsperren)
+    else:
+        zuletzt.wiederherstellen()
     zuletzt.starten()
 
     signale = Signale()

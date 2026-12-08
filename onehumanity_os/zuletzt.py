@@ -10,6 +10,9 @@
 - Sind die zwei letzten Starts gescheitert, startet der Daemon mit leerem Raster ("sicherer
   Start"). Der gescheiterte Zustand wird nach `zuletzt-gescheitert.json` verschoben; die Shell
   bietet "Letzten Zustand trotzdem laden" an (Befehl `zustand.laden`).
+- Beginnt die Sitzung gesperrt (Passwort gesetzt), kommt der letzte Zustand erst nach dem ersten Entsperren
+  (Account-Manager H3): Dann ist der verschlüsselte Speicher offen, und die Web-Kacheln starten mit ihren
+  gespeicherten Anmeldungen. Bis dahin sichert der Daemon nichts – das leere Raster überschriebe sonst den Zustand.
 """
 from __future__ import annotations
 
@@ -91,6 +94,8 @@ class Zuletzt:
         # (_zu) schreibt nichts mehr – die Schleife hätte womöglich einen älteren Stand.
         self._schreib_lock = threading.Lock()
         self._zu = False
+        self.aufgeschoben = False       # H3: Wiederherstellen wartet auf das erste Entsperren
+        self._nachholen_lock = threading.Lock()
 
     def _p(self, name):
         return os.path.join(self.dir, name)
@@ -143,6 +148,29 @@ class Zuletzt:
                     os.replace(self._p(ZULETZT), self._p(GESCHEITERT))
                 return None
 
+    def aufschieben(self):
+        """Beim Start, wenn die Sitzung gesperrt beginnt: statt wiederherstellen(). nachholen() lädt dann."""
+        with self._schreib_lock:
+            self.aufgeschoben = True
+        log.info("Letzter Zustand kommt nach dem Entsperren")
+
+    def nachholen(self):
+        """Nach dem richtigen Passwort (sperre.entsperren), vor dem Aufheben der Sperre: den aufgeschobenen Zustand
+        laden. Nur einmal (zwei Versuche gleichzeitig: der zweite wartet und lädt nichts). Ein Fehler hält das
+        Entsperren nie auf. -> Ergebnis von wiederherstellen oder None."""
+        with self._nachholen_lock:
+            if not self.aufgeschoben:
+                return None
+            try:
+                return self.wiederherstellen()
+            except Exception as e:      # z. B. Datei nicht lesbar: entsperren muss trotzdem gehen
+                self.fehler = str(e)
+                log.error("Letzter Zustand nach dem Entsperren nicht geladen: %s", e)
+                return None
+            finally:
+                with self._schreib_lock:
+                    self.aufgeschoben = False
+
     def trotzdem_laden(self):
         name = GESCHEITERT if os.path.exists(self._p(GESCHEITERT)) else ZULETZT
         r = self._laden(name)
@@ -161,7 +189,7 @@ class Zuletzt:
     def speichern(self):
         """Schreibt den aktuellen Zustand, wenn er sich geändert hat. -> True, wenn geschrieben."""
         with self._schreib_lock:
-            if self._zu or not self.aktiv() or self.core.shutting_down:
+            if self._zu or self.aufgeschoben or not self.aktiv() or self.core.shutting_down:
                 return False
             data = json.dumps(self.ws.export(), indent=2, ensure_ascii=False).encode("utf-8")
             if data == self._last:
@@ -218,6 +246,9 @@ class Zuletzt:
         try:
             if not self.aktiv() or self.core.shutting_down:
                 log.warning("Letzter Stand beim Beenden nicht gesichert: der Compositor läuft nicht mehr")
+            elif self.aufgeschoben:
+                gesichert = True        # nie entsperrt: der gespeicherte Stand ist der letzte
+                log.info("Letzter Stand beim Beenden unverändert (seit dem Start nicht entsperrt)")
             else:
                 geschrieben = self.speichern()
                 gesichert = True

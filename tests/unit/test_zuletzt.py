@@ -228,5 +228,85 @@ class MitKern(Base):
         self.assertEqual(self.zaehler(), 0)                   # sauberes Ende: kein Fehlstart
 
 
+
+class Aufgeschoben(MitKern):
+    """Account-Manager H3: Beginnt die Sitzung gesperrt, kommt der letzte Zustand erst nach dem Entsperren (dann ist
+    der Speicher für Anmeldungen offen). Bis dahin überschreibt das leere Raster nichts."""
+
+    def gespeichert(self):
+        self.open("https://a.example/")
+        self.open("https://b.example/")
+        self.z().speichern()
+        self.core.load_workspace({"version": 1, "outputs": [{"name": "OUT-1", "layout": "full", "tiles": []}]})
+        with open(self.datei(Z.ZULETZT)) as f:
+            return f.read()
+
+    def test_erst_nach_dem_entsperren(self):
+        vorher = self.gespeichert()
+        z = self.z()
+        z.beim_start()
+        z.aufschieben()
+        self.assertFalse(z.speichern())                         # leeres Raster: nichts schreiben
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertEqual(f.read(), vorher)
+        r = z.nachholen()
+        self.assertEqual(r["tiles"], 2)
+        self.assertFalse(z.aufgeschoben)
+        self.assertIsNone(z.nachholen())                         # nur einmal
+        self.assertEqual(len(self.core.tiles), 2)
+        self.open("https://c.example/")
+        self.assertTrue(z.speichern())                          # danach wie immer
+
+    def test_nicht_aufgeschoben_laedt_nichts(self):
+        self.gespeichert()
+        z = self.z()
+        self.assertIsNone(z.nachholen())
+        self.assertEqual(len(self.core.tiles), 0)
+
+    def test_zwei_entsperren_gleichzeitig_laden_einmal(self):
+        import threading
+        self.gespeichert()
+        z = self.z()
+        z.aufschieben()
+        laden = self.core.load_workspace
+        geladen = []
+
+        def langsam(ws):
+            geladen.append(1)
+            time.sleep(0.1)
+            return laden(ws)
+        self.core.load_workspace = langsam
+        ergebnisse = []
+        ts = [threading.Thread(target=lambda: ergebnisse.append(z.nachholen())) for _ in range(2)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(5)
+        self.assertEqual(geladen, [1])
+        self.assertEqual(sorted(r is None for r in ergebnisse), [False, True])
+
+    def test_fehler_haelt_entsperren_nicht_auf(self):
+        self.gespeichert()
+        z = self.z()
+        z.aufschieben()
+
+        def kaputt():
+            raise OSError("Platte weg")
+        z.wiederherstellen = kaputt
+        self.assertIsNone(z.nachholen())
+        self.assertFalse(z.aufgeschoben)
+        self.assertIn("Platte weg", z.fehler)
+
+    def test_beenden_vor_dem_entsperren_ueberschreibt_nichts(self):
+        vorher = self.gespeichert()
+        z = self.z()
+        z.beim_start()
+        z.aufschieben()
+        self.assertTrue(z.sauber_beenden())                      # der gespeicherte Stand ist der letzte
+        with open(self.datei(Z.ZULETZT)) as f:
+            self.assertEqual(f.read(), vorher)
+        self.assertEqual(self.zaehler(), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

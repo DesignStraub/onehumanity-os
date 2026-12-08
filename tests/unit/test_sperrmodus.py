@@ -354,6 +354,29 @@ class Passwort(SperrApi):
         self.assertEqual(self.core.auto_sperre_s, 300)
 
 
+class Nachholen(SperrApi):
+    """H3: Beim ersten Entsperren nach einem gesperrten Start kommt erst der letzte Zustand (der Speicher für
+    Anmeldungen ist jetzt offen), dann fällt die Sperre – nur mit dem richtigen Passwort."""
+
+    def test_erst_laden_dann_entsperren(self):
+        aufrufe = []
+
+        class Zuletzt:
+            def nachholen(z):
+                aufrufe.append(self.core.gesperrt)
+        reg = commands.build(self.core, None, None, zuletzt=Zuletzt(), dateien=self.dateien, sperre=self.sperre)
+        self.sperre.passwort_setzen("geheim1")
+        self.core.sperren()
+        with self.assertRaises(ApiError):
+            reg.call("sperre.entsperren", {"passwort": "falsch"})
+        self.assertEqual(aufrufe, [])
+        reg.call("sperre.entsperren", {"passwort": "geheim1"})
+        self.assertEqual(aufrufe, [True])                        # noch gesperrt, als geladen wurde
+        self.assertFalse(self.core.gesperrt)
+        reg.call("sperre.entsperren", {"passwort": "geheim1"})     # entsperrt: nichts mehr
+        self.assertEqual(aufrufe, [True])
+
+
 class Hintergrund(SperrApi):
     def test_bild_aus_dateien(self):
         eingang = os.path.join(self.tmp, "Dateien", "Eingang")

@@ -71,6 +71,8 @@
     "sperre.pw_an": "Passwort ist gesetzt", "sperre.pw_an_text": "Zum Entsperren nötig",
     "sperre.pw_pflicht_text": "Zum Entsperren nötig – auf diesem Gerät Pflicht",
     "konto.text": "Das Passwort, mit dem du das Gerät entsperrst",
+    "konto.speicher_an": "Es schützt auch die gespeicherten Anmeldungen bei Websites",
+    "konto.speicher_aus": "Ohne Passwort bleiben Anmeldungen bei Websites nicht gespeichert",
     "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
@@ -213,6 +215,8 @@
     "sperre.pw_an": "Password is set", "sperre.pw_an_text": "Needed to unlock",
     "sperre.pw_pflicht_text": "Needed to unlock – required on this device",
     "konto.text": "The password that unlocks the device",
+    "konto.speicher_an": "It also protects your saved website logins",
+    "konto.speicher_aus": "Without a password, website logins are not kept",
     "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
@@ -891,7 +895,11 @@
       s.auto, textknopf, (e) => tun(() => befehl("sperre.automatisch", { minuten: e.wert }), T("sperre.auto") + ": " + e.titel));
     $("pw-punkt").classList.toggle("an", s.passwort);
     $("pw-status").textContent = T(s.passwort ? "sperre.pw_an" : "sperre.pw_aus");
-    $("pw-text").textContent = T(!s.passwort ? "sperre.pw_aus_text" : s.pflicht ? "sperre.pw_pflicht_text" : "sperre.pw_an_text");
+    // H3: Das Passwort schützt auch den Speicher für Anmeldungen; ohne Passwort gibt es keinen (nur Profil dev).
+    const sp = s.speicher;
+    const zusatz = !sp || !sp.verfuegbar ? "" : s.passwort ? (sp.da ? "konto.speicher_an" : "") : "konto.speicher_aus";
+    $("pw-text").textContent = T(!s.passwort ? "sperre.pw_aus_text" : s.pflicht ? "sperre.pw_pflicht_text" : "sperre.pw_an_text")
+      + (zusatz ? ". " + T(zusatz) : "");
     $("pw-alt").hidden = !s.passwort;
     $("pw-entfernen").hidden = !s.passwort || !!s.pflicht;   // im Profil user Pflicht (der Daemon lehnt es auch ab)
     if (!$("pw-setzen").classList.contains("bestaetigen")) {
