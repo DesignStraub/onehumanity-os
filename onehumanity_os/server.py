@@ -140,7 +140,8 @@ EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen
                                    "leiste.setzen", "leiste.zuruecksetzen", "bluetooth.schalten", "bluetooth.suchen",
                                    "bluetooth.verbinden", "bluetooth.trennen", "bluetooth.entfernen",
                                    "sperre.sperren", "sperre.automatisch", "sperre.hintergrund", "sperre.bild",
-                                   "passwort.setzen", "passwort.entfernen", "cache.schalten", "cache.leeren",
+                                   "passwort.setzen", "passwort.entfernen", "konto.abmelden",
+                                   "konto.sitzungen_entfernen", "cache.schalten", "cache.leeren",
                                    "einrichtung.starten", "update.zuruecksetzen", "update.verlauf",
                                    "update.pruefen", "update.kanal", "update.apps_installieren",
                                    "update.apps_automatisch", "store.oeffnen", "oeffnen.setzen"])

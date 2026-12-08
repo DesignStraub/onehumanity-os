@@ -68,7 +68,8 @@ EINSTELLUNGS_BEREICHE = [
     ("Darstellung", "darstellung hintergrund farbe fokus rahmen abstand helligkeit", "darstellung"),
     ("Leiste", "leiste dock uhr datum symbole elemente akku prozent", "leiste"),
     ("Sperrbildschirm", "sperrbildschirm sperren hintergrundbild lock automatisch", "sperre"),
-    ("Konto und Passwort", "konto passwort ändern aendern entfernen account password", "konto"),
+    ("Konto und Passwort", "konto passwort ändern aendern entfernen account password abmelden logout anmeldungen "
+     "cookies", "konto"),
     ("Energie und Akku", "energie akku batterie neustart ausschalten stromsparen", "energie"),
     ("Sprache und Region", "sprache tastatur zeitzone uhrzeit zeit region englisch deutsch", "sprache"),
     ("Suchmaschine", "suchmaschine suche web duckduckgo", "suche"),

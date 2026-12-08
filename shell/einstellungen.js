@@ -73,6 +73,14 @@
     "konto.text": "Das Passwort, mit dem du das Gerät entsperrst",
     "konto.speicher_an": "Es schützt auch die gespeicherten Anmeldungen bei Websites",
     "konto.speicher_aus": "Ohne Passwort bleiben Anmeldungen bei Websites nicht gespeichert",
+    "konto.anmeldungen": "Anmeldungen bei Websites", "konto.abmelden": "Abmelden",
+    "konto.abmelden_text": "Schließt alle Kacheln und verschließt die Anmeldungen, bis du das Gerät wieder entsperrst",
+    "konto.abmelden_wirklich": "Wirklich abmelden?", "konto.entfernen": "Alle Anmeldungen entfernen",
+    "konto.entfernen_knopf": "Entfernen", "konto.entfernen_wirklich": "Wirklich entfernen?",
+    "konto.websites": "Für {n} Websites gespeichert; offene Web-Kacheln laden neu",
+    "konto.websites_eins": "Für 1 Website gespeichert; offene Web-Kacheln laden neu",
+    "konto.websites_keine": "Keine gespeichert; offene Web-Kacheln laden neu",
+    "konto.websites_aus": "Offene Web-Kacheln laden abgemeldet neu", "konto.entfernt": "Alle Anmeldungen entfernt",
     "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
@@ -217,6 +225,14 @@
     "konto.text": "The password that unlocks the device",
     "konto.speicher_an": "It also protects your saved website logins",
     "konto.speicher_aus": "Without a password, website logins are not kept",
+    "konto.anmeldungen": "Website logins", "konto.abmelden": "Sign out",
+    "konto.abmelden_text": "Closes all tiles and locks away your logins until you unlock the device again",
+    "konto.abmelden_wirklich": "Really sign out?", "konto.entfernen": "Remove all logins",
+    "konto.entfernen_knopf": "Remove", "konto.entfernen_wirklich": "Really remove?",
+    "konto.websites": "Saved for {n} websites; open web tiles reload",
+    "konto.websites_eins": "Saved for 1 website; open web tiles reload",
+    "konto.websites_keine": "None saved; open web tiles reload",
+    "konto.websites_aus": "Open web tiles reload signed out", "konto.entfernt": "All logins removed",
     "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
@@ -326,7 +342,7 @@
       "background colour color accent focus gap brightness size scale scaling text",
     leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
     sperre: "sperren sperrbildschirm hintergrundbild bild automatisch lock wallpaper image automatic",
-    konto: "konto passwort ändern entfernen account password change remove",
+    konto: "konto passwort ändern entfernen account password change remove abmelden anmeldungen cookies logout sign out",
     energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
       "power battery restart shut down screen off dim mode saver saving performance",
     sprache: "sprache tastatur zeitzone uhrzeit zeit region einrichtung assistent language keyboard timezone time setup wizard",
@@ -902,6 +918,11 @@
       + (zusatz ? ". " + T(zusatz) : "");
     $("pw-alt").hidden = !s.passwort;
     $("pw-entfernen").hidden = !s.passwort || !!s.pflicht;   // im Profil user Pflicht (der Daemon lehnt es auch ab)
+    // H6: Abmelden nur mit Passwort (ohne gibt es nichts zu verschließen); entfernen geht immer
+    $("z-abmelden").hidden = !s.passwort;
+    const n = sp && sp.offen && typeof sp.websites === "number" ? sp.websites : null;
+    $("anmeldungen-info").textContent = n === null ? T("konto.websites_aus")
+      : T(n === 0 ? "konto.websites_keine" : n === 1 ? "konto.websites_eins" : "konto.websites", { n: n });
     if (!$("pw-setzen").classList.contains("bestaetigen")) {
       $("pw-setzen").dataset.t = s.passwort ? "sperre.pw_aendern" : "sperre.pw_setzen";
       $("pw-setzen").textContent = T($("pw-setzen").dataset.t);
@@ -934,6 +955,10 @@
     const r = await tun(() => befehl("passwort.entfernen", { alt }), T("sperre.pw_entfernt"));
     if (r) $("pw-alt").value = "";
   });
+  // Abmelden schließt auch diese Seite (alle Kacheln): keine Meldung. Entfernen lädt die Web-Kacheln neu.
+  zweiSchritte($("konto-abmelden"), "konto.abmelden_wirklich", () => tun(() => befehl("konto.abmelden")));
+  zweiSchritte($("anmeldungen-entfernen"), "konto.entfernen_wirklich",
+    () => tun(() => befehl("konto.sitzungen_entfernen"), T("konto.entfernt")));
   $("sperre-bild-nehmen").addEventListener("click", () => {
     const v = $("sperre-bilder").value, i = v.indexOf("/");
     if (i <= 0) return;

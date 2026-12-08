@@ -481,6 +481,7 @@ def main():
     if sperre.fehler:
         log.error("%s", sperre.fehler)
     sperre.nach_entfernen = weg_leeren_spaeter
+    sperre.websites = webprofil.anzahl          # H6: Einstellungen › Konto zeigt, für wie viele Websites
     sperre_da.append(sperre)
     sperre.abgleichen(versuche=10, pause=0.5)
     if sperre.hat_passwort:
@@ -619,9 +620,12 @@ def main():
         core.einrichtung_beginnen()
         log.info("%s: Einrichtung%s", "Erster Start" if not einrichtung.fertig else "Profil user ohne Passwort",
                  " (Testschalter: ohne Kabel)" if ohne_lan else "")
+    # Account-Manager H6: Abmelden (Kacheln zu, Speicher zu, Sperrbildschirm) und alle Anmeldungen entfernen
+    from .konto import Konto
+    konto = Konto(core, sperre, zuletzt, webprofil)
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
-                              sprung=sprung, appupdates=appupdates)
+                              sprung=sprung, appupdates=appupdates, konto=konto)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     # Tastenkürzel: wie über den Unix-Socket (Rolle admin), also auch gesperrt und während der Einrichtung 423

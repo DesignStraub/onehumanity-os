@@ -11,6 +11,7 @@ Parameter-Typen:
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import queue
 import re
@@ -239,7 +240,7 @@ MAX_FAV_NUMMER = 50
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
           einstellungen=None, notizen=None, sperre=None, einrichtung=None, store=None, osupdate=None, inbox=None,
-          sprung=None, appupdates=None):
+          sprung=None, appupdates=None, konto=None):
     reg = Registry()
     ausgabe = Param("ausgabe", "text", "Name der Ausgabe (Bildschirm); ohne Angabe die aktive", pflicht=False, max_len=64)
     raumname = Param("name", "text", "Name des Arbeitsraums (A-Z, a-z, 0-9, _ . -)", max_len=64)
@@ -708,15 +709,21 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
 
     def entsperren(passwort=None):
         sp = spr()
-        if not core.gesperrt:
-            return {"gesperrt": False}       # entsperrt prüft niemand Passwörter (kein Rate-Orakel)
-        if not sp.pruefen(passwort or ""):
-            raise ApiError(403, "wrong_password", "Passwort stimmt nicht")
-        if zuletzt is not None:
-            # H3: Beim ersten Entsperren nach dem Start kommt erst jetzt der letzte Zustand – der Speicher für
-            # Anmeldungen ist jetzt offen. Vor dem Aufheben der Sperre: Die Kacheln liegen schon, wenn sie fällt.
-            zuletzt.nachholen()
-        return core.entsperren()
+        # H6: nie mitten im Abmelden (es schließt gleich den Speicher, den das Passwort hier öffnet): darauf warten
+        with (konto.vorgang if konto is not None else contextlib.nullcontext()):
+            if not core.gesperrt:
+                return {"gesperrt": False}       # entsperrt prüft niemand Passwörter (kein Rate-Orakel)
+            if not sp.pruefen(passwort or ""):
+                raise ApiError(403, "wrong_password", "Passwort stimmt nicht")
+            if zuletzt is not None:
+                # H3: Beim ersten Entsperren nach dem Start (H6: und nach dem Abmelden) kommt erst jetzt der letzte
+                # Zustand – der Speicher für Anmeldungen ist jetzt offen. Vor dem Aufheben der Sperre: Die Kacheln
+                # liegen schon, wenn sie fällt.
+                zuletzt.nachholen()
+            r = core.entsperren()
+            if konto is not None:
+                konto.nach_entsperren()
+            return r
 
     def automatisch(minuten):
         z = spr().auto_setzen(minuten)
@@ -754,6 +761,18 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("passwort.entfernen", "Entfernt das Passwort: Entsperren geht dann ohne (nur Profil dev; im Profil "
                  "user ist es Pflicht).", [alt],
                  lambda alt=None: spr().passwort_entfernen(alt))
+
+    # Account-Manager H6: Abmelden und alle Anmeldungen entfernen (konto.py)
+    def kon():
+        if konto is None:
+            raise ApiError(501, "not_available", "Abmelden nicht verfügbar")
+        return konto
+    reg.register("konto.abmelden", "Abmelden: schließt alle Kacheln, verschließt die gespeicherten Anmeldungen bei "
+                 "Websites (verschlüsselter Speicher) und zeigt den Sperrbildschirm. Nach dem Entsperren kommen die "
+                 "Kacheln wieder. Nur mit Passwort.", [], lambda: kon().abmelden())
+    reg.register("konto.sitzungen_entfernen", "Entfernt alle Anmeldungen bei Websites: löscht Cookies und Website-Daten "
+                 "aller Websites, offene Web-Kacheln laden abgemeldet neu. Passwörter speichert das System nicht.", [],
+                 lambda: kon().sitzungen_entfernen())
 
     # Einrichtung beim ersten Start (Schritt 10): Seite mit eigener Rolle; erneut starten aus den Einstellungen.
     def einr():

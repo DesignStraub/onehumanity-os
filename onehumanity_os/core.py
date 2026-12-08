@@ -107,8 +107,9 @@ class Tile:
         self.art = "web"            # "web", "app" (installierte App), "ansicht" oder eine System-Kachel (SYSTEM_ARTEN)
         self.app = None             # Kennung der installierten App (art "app"), sonst None
         self.ansicht = None         # art "ansicht": {"id", "ordner", "name", "typ"} der gezeigten Datei
-        self.neustart = False       # nach dem Ende des Prozesses sofort neu starten (App: andere Version; Ansicht: Link)
-        self.nr = 0                 # App-Kachel, Ansicht: Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
+        self.neustart = False       # nach dem Ende des Prozesses sofort neu starten (App: andere Version; Ansicht: Link;
+                                    # Web-Kachel: alle Anmeldungen entfernt, H6)
+        self.nr = 0                 # Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
         self.links = []             # Ansicht: Zeitpunkte (monotonic) der Links, die sie geöffnet hat
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
         self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
@@ -873,7 +874,9 @@ class Core(EventHandler):
             self._proc_starten(t)
             log.info("System-Kachel %s (%s) gestartet (PID %s)", t.id, t.art, t.proc.pid)
             return
-        t.proc = self.make_process("tile-" + t.id, t.url, None, self._on_process_exit, self._on_url)
+        t.nr += 1                                    # neu gestartet (H6): neues Profil, das alte löscht sein _reap
+        key = "tile-" + t.id if t.nr == 1 else "tile-%s-%d" % (t.id, t.nr)
+        t.proc = self.make_process(key, t.url, None, self._on_process_exit, self._on_url)
         self._proc_starten(t)
         log.info("Kachel %s gestartet (PID %s): %s", t.id, t.proc.pid, t.url)
 
@@ -1167,9 +1170,10 @@ class Core(EventHandler):
                 return
             for t in list(self.tiles.values()):
                 if t.proc is proc:
-                    if t.neustart and t.art in ("app", ANSICHT):
+                    if t.neustart and t.art in ("app", ANSICHT, "web"):
                         # App nach Zurücksetzen/Update: erst jetzt (alter Prozess beendet, Datenordner frei) neu
-                        # starten. Ansicht nach einem Link (_on_ansicht_url): wieder mit ihrer Datei.
+                        # starten. Ansicht nach einem Link (_on_ansicht_url): wieder mit ihrer Datei. Web-Kachel nach
+                        # „Alle Anmeldungen entfernen“ (H6): Ihr Ordner im Speicher ist jetzt frei und verworfen.
                         t.neustart = False
                         t.win = None
                         t.applied = None
@@ -1180,7 +1184,7 @@ class Core(EventHandler):
                             self._bump()
                             return
                         except ApiError as e:
-                            log.warning("App-Kachel %s nicht neu gestartet: %s", t.id, e.message)
+                            log.warning("Kachel %s (%s) nicht neu gestartet: %s", t.id, t.art, e.message)
                     log.info("Kachel %s beendet (Code %s)", t.id, proc.proc.returncode)
                     self._remove_tile(t)
                     self._bump()
@@ -2003,6 +2007,46 @@ class Core(EventHandler):
                     t.proc.stop(polite=2.0)
                     n += 1
             return n
+
+    def web_neu_starten(self):
+        """„Alle Anmeldungen entfernen“ (H6): jede Web-Kachel am selben Platz neu, mit ihrer aktuellen Adresse und
+        abgemeldet (Cookies leben auch im Prozess). Wie bei app_neu_starten startet der neue Prozess erst, wenn der
+        alte samt Kindern beendet ist (_on_process_exit): Bis dahin hat er den Ordner seiner Website freigegeben, und
+        webprofil hat ihn verworfen. -> Zahl der Kacheln."""
+        with self.lock:
+            n = 0
+            for t in self.tiles.values():
+                if t.art == "web" and t.proc is not None and not t.neustart:
+                    t.neustart = True
+                    t.url = t.current_url or t.url
+                    if t.win is not None:
+                        self.comp.close(t.win)
+                    t.proc.stop(polite=2.0)
+                    n += 1
+            return n
+
+    def abmelden(self):
+        """Abmelden (H6, konto.Konto): erst die Sperr-Seite zeigen, dann alle Kacheln schließen (höflich über den
+        Compositor, nach 2 s SIGTERM). Leisten, Suche und Sperr-Seite bleiben; nach dem Entsperren lädt zuletzt.py die
+        Kacheln wieder. -> Prozesse der Kacheln (zum Warten, bevor der Speicher zugeht)."""
+        with self.lock:
+            if self.sperre_url is None:
+                raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
+            self.sperren(grund="abmelden")
+            prozesse = []
+            for t in list(self.tiles.values()):
+                t.neustart = False
+                if t.win is not None:
+                    self.comp.close(t.win)
+                if t.proc is not None:
+                    t.proc.stop(polite=2.0)
+                    prozesse.append(t.proc)
+                self._remove_tile(t, refocus=False)
+            self.focused_tile = None
+            self.seite = {n: 0 for n in self._output_names()}
+            self._bump()
+            log.info("Abmelden: %d Kacheln geschlossen", len(prozesse))
+            return prozesse
 
     def active_tile(self):
         """Die fokussierte Kachel (für Befehle ohne Kachel-Parameter)."""
