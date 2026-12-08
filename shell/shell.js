@@ -771,7 +771,19 @@
   // Felder frei, jedes mit Plus für ein weiteres Fenster. Eigene Aufteilungen nur, wenn sie zur Zahl der offenen
   // Kacheln passen (bis zu 32 wären zu viele), die aktive immer. Mehr Kacheln als Felder ist erlaubt: der Rest liegt
   // auf weiteren Desktops.
-  let layKey = "";
+  // Die Knöpfe bleiben dieselben Elemente, es wechseln nur Symbol und Beschriftung (8.12. spät, VM-Befund
+  // test_ausblenden): Baute die Leiste nach einer Wahl im Menü Knopf und Einträge neu, vergaß WebKit das Element unter
+  // dem Zeiger. Verließ er die Leiste dann mit dem ersten Schritt, kam kein mouseleave, und :hover blieb an #layouts
+  // hängen, so dass auch die Rückfallebene nichts merkte: Die ausgeblendete Leiste blieb stehen. Die Symbole nehmen
+  // keinen Zeiger an (shell.css), Ziel ist immer der Knopf.
+  let layKey = "", layHaupt = null, layAnpassen = null;
+  const layKnoepfe = new Map();          // Name der Aufteilung -> ihr Knopf im Menü
+  function layKnopf(b, name, farben) {
+    b.title = layoutTitel(name);
+    b.setAttribute("aria-label", b.title);
+    b.dataset.layout = name;
+    b.replaceChildren(ikon(name, farben));
+  }
   function renderLayouts(o) {
     const f = felder();
     const n = Math.max(1, o ? o.tiles.length : 0);
@@ -790,40 +802,44 @@
       farbenVon(jetzt)]);
     if (lk === layKey) return;
     layKey = lk;
-    const knopf = (name) => {
-      const b = el("button", { type: "button", title: layoutTitel(name) }, [ikon(name, farbenVon(name))]);
-      b.setAttribute("aria-label", layoutTitel(name));
-      b.dataset.layout = name;
-      return b;
-    };
     const lay = $("layouts"), wahl = $("layout-wahl");
-    const haupt = knopf(jetzt);
-    haupt.classList.add("haupt");
-    haupt.title = T("leiste.layout_wahl") + ": " + layoutTitel(jetzt);
-    haupt.setAttribute("aria-label", haupt.title);
-    haupt.setAttribute("aria-haspopup", "true");
-    haupt.setAttribute("aria-expanded", String(layoutWahlOffen));
-    haupt.addEventListener("click", () => layoutWahl(!layoutWahlOffen));
-    lay.replaceChildren(haupt, wahl);
+    if (!layHaupt) {
+      layHaupt = el("button", { type: "button", className: "haupt" });
+      layHaupt.setAttribute("aria-haspopup", "true");
+      layHaupt.addEventListener("click", () => layoutWahl(!layoutWahlOffen));
+    }
+    layKnopf(layHaupt, jetzt, farbenVon(jetzt));
+    layHaupt.title = T("leiste.layout_wahl") + ": " + layoutTitel(jetzt);
+    layHaupt.setAttribute("aria-label", layHaupt.title);
+    layHaupt.setAttribute("aria-expanded", String(layoutWahlOffen));
+    kinderSetzen(lay, [layHaupt, wahl]);
     const eintraege = passend.map((name) => {
-      const b = knopf(name);
+      let b = layKnoepfe.get(name);
+      if (!b) {
+        b = el("button", { type: "button" });
+        b.addEventListener("click", () => {
+          layoutWahl(false);
+          act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
+        });
+        layKnoepfe.set(name, b);
+      }
+      layKnopf(b, name, farbenVon(name));
       b.setAttribute("aria-pressed", String(name === jetzt));
-      b.addEventListener("click", () => {
-        layoutWahl(false);
-        act(() => befehl("layout.setzen", { name: name, ausgabe: output }));
-      });
       return b;
     });
     if (kannAnpassen) {
-      const a = el("button", { type: "button", className: "wahl-anpassen", title: T("leiste.anpassen") },
-        [T("leiste.anpassen_menue")]);
-      a.addEventListener("click", () => {
-        layoutWahl(false);
-        act(() => befehl("aufteilung.anpassen", { ausgabe: output }));
-      });
-      eintraege.push(a);
+      if (!layAnpassen) {
+        layAnpassen = el("button", { type: "button", className: "wahl-anpassen" });
+        layAnpassen.addEventListener("click", () => {
+          layoutWahl(false);
+          act(() => befehl("aufteilung.anpassen", { ausgabe: output }));
+        });
+      }
+      layAnpassen.title = T("leiste.anpassen");
+      layAnpassen.textContent = T("leiste.anpassen_menue");
+      eintraege.push(layAnpassen);
     }
-    wahl.replaceChildren(...eintraege);
+    kinderSetzen(wahl, eintraege);
   }
   // Auswahl der Aufteilungen: legt sich über die Leiste (wie das Ein/Aus-Menü), bleibt im Bildschirm; zu nach der
   // Wahl, mit Esc, einem Klick daneben oder nach 8 s.

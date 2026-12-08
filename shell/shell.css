@@ -155,6 +155,10 @@ body.ziehen, body.ziehen * { cursor: grabbing; }
   box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten); }
 /* Layout-Symbol: Felder als kleine runde Flächen mit 1 px Abstand */
 .ikon { position: relative; display: block; width: 24px; height: 14px; margin: 0 auto; flex: none; }
+/* Symbole in Knöpfen nehmen keinen Zeiger an: Ziel ist immer der Knopf, der beim Neuzeichnen bleibt (shell.js,
+   renderLayouts). Sonst vergisst WebKit ein ersetztes Symbol unter dem Zeiger, und das Verlassen der Leiste geht
+   verloren (8.12. spät, test_ausblenden). */
+#dock button .ikon, #dock button svg { pointer-events: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
 .layouts button[aria-pressed="true"] .ikon i::before, .layouts > button.haupt .ikon i::before { opacity: 1; background: var(--akzent-leiste); }

@@ -76,7 +76,13 @@ class AppFarben(unittest.TestCase):
         self.assertIn("const v = o && o.vorschau && o.vorschau[name];", js)
         self.assertIn('v.map((id) => (id ? appFarbe(kachelVon(o, id)) : FREI))', js)
         self.assertIn('if (fa === FREI) x.className = "frei";', js)
-        self.assertIn("[ikon(name, farbenVon(name))]", js)
+        self.assertIn("layKnopf(b, name, farbenVon(name));", js)
+        self.assertIn("layKnopf(layHaupt, jetzt, farbenVon(jetzt));", js)
+        self.assertIn("b.replaceChildren(ikon(name, farben));", js)
+        # dieselben Knöpfe bei jedem Neuzeichnen (8.12. spät, test_ausblenden): nur umhängen, was sich ändert
+        self.assertIn("kinderSetzen(lay, [layHaupt, wahl]);", js)
+        self.assertIn("kinderSetzen(wahl, eintraege);", js)
+        self.assertNotIn("wahl.replaceChildren(", js)
         self.assertIn("s.kacheln.slice(0, PUNKTE_MAX)", js)
         self.assertNotIn(".innerHTML", js)
 
@@ -91,6 +97,7 @@ class AppFarben(unittest.TestCase):
                       "body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }"):
             self.assertIn(regel, css)
         self.assertRegex(css, r"\.desk \.punkte \{[^}]*pointer-events: none;")    # Klicks gehen an den Knopf
+        self.assertIn("#dock button .ikon, #dock button svg { pointer-events: none; }", css)   # Ziel: der Knopf
         # aktive Aufteilung mit Ring in der Akzentfarbe (7.12. spät); "none" darf nicht in die Schattenliste
         self.assertIn("box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten);", css)
         self.assertNotIn("--aktiv-schatten: none", css)
