@@ -846,7 +846,7 @@
   // Anpassen: Der Knopf steht immer da (7.12.; vorher erschien er erst mit einer Teilung, und die Leiste änderte beim
   // Wechsel zwischen einem Feld und mehreren ihre Breite). Ziehen lässt sich nur, wenn der sichtbare Desktop eine
   // Aufteilung mit Teilungen zeigt (o.anpassbar); sonst ist er blass (aria-disabled statt disabled: Er bleibt mit Tab
-  // erreichbar, und sein Tipp sagt, warum es nicht geht).
+  // erreichbar, und sein Titel sagt, warum es nicht geht).
   // Läuft das Anpassen auf diesem Bildschirm, ist er gedrückt (Klick: abbrechen), und in der Mitte stehen Name,
   // Speichern und Abbrechen. Den Namen füllt die Leiste einmal mit dem Vorschlag des Daemons.
   const NAME_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$/;
