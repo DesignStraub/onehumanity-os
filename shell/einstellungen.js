@@ -44,8 +44,9 @@
     "darst.hintergrund": "Hintergrund", "darst.eigene_farbe": "Eigene Farbe als #rrggbb",
     "darst.akzent": "Fokusrahmen", "darst.akzent_text": "Rahmen um die aktive Kachel", "darst.abstand": "Abstand",
     "darst.ohne": "Ohne", "darst.kein_licht": "Nur auf Geräten mit regelbarer Beleuchtung",
-    "darst.groesse": "Größe", "darst.groesse_text": "Wie groß alles auf dem Bildschirm erscheint",
-    "darst.auto": "Automatisch", "darst.auto_wert": "Automatisch ({p} %)", "darst.groesse_neustart": "Gilt nach dem Neustart",
+    "darst.groesse": "Größe", "darst.groesse_text": "Wie groß alles erscheint. Zwischen 100 % und mehr laden alle Fenster neu.",
+    "darst.auto": "Automatisch", "darst.auto_wert": "Automatisch ({p} %)", "darst.groesse_neustart": "Noch nicht angewendet",
+    "darst.groesse_anwenden": "Jetzt anwenden",
     "darst.groesse_wechsel": "Jetzt {jetzt} %, danach {dann} %", "darst.groesse_wechsel_von": "{name}: jetzt {jetzt} %, danach {dann} %",
     "leiste.text": "Farbe, Form und was die Leiste unten zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
     "leiste.ausblenden": "Leiste automatisch ausblenden",
@@ -212,8 +213,9 @@
     "darst.hintergrund": "Background", "darst.eigene_farbe": "Custom colour as #rrggbb",
     "darst.akzent": "Focus ring", "darst.akzent_text": "Ring around the active tile", "darst.abstand": "Gap",
     "darst.ohne": "None", "darst.kein_licht": "Only on devices with adjustable backlight",
-    "darst.groesse": "Size", "darst.groesse_text": "How large everything on the screen appears",
-    "darst.auto": "Automatic", "darst.auto_wert": "Automatic ({p} %)", "darst.groesse_neustart": "Applies after a restart",
+    "darst.groesse": "Size", "darst.groesse_text": "How large everything appears. Switching between 100 % and more reloads all windows.",
+    "darst.auto": "Automatic", "darst.auto_wert": "Automatic ({p} %)", "darst.groesse_neustart": "Not applied yet",
+    "darst.groesse_anwenden": "Apply now",
     "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
     "leiste.text": "Colour, shape and what the bar at the bottom shows", "leiste.farbe": "Colour",
     "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
@@ -744,8 +746,10 @@
     v.style.setProperty("--vorschau-leiste", (z.leiste || {}).farbe || "#000000");
     v.style.setProperty("--abstand", Math.max(0, d.abstand / 2) + "px");
   }
-  // Größe der Anzeige (Skalierung): Die Automatik nennt ihren Wert, wenn es nur einen Bildschirm gibt. Gilt eine
-  // Änderung erst nach dem Neustart, steht darunter, was sich ändert (keine Erfolgsmeldung).
+  // Größe der Anzeige (Skalierung): Die Automatik nennt ihren Wert, wenn es nur einen Bildschirm gibt. Eine Änderung
+  // gilt sofort; wechselt sie zwischen 100 % und mehr, lädt der Daemon alle Fenster neu, diese Seite kommt bei
+  // „Darstellung“ wieder. Hat ein angesteckter Bildschirm die Stufe der anderen übernommen, steht darunter, was
+  // „Jetzt anwenden“ ändert (keine Erfolgsmeldung).
   function renderGroesse(an) {
     const ausg = an.ausgaben || [];
     $("g-groesse").hidden = !an.groessen;
@@ -759,7 +763,10 @@
       ? wechsel.map((a) => T("darst.groesse_wechsel", { jetzt: a.aktuell, dann: a.soll })).join("")
       : wechsel.map((a) => T("darst.groesse_wechsel_von", { name: a.name, jetzt: a.aktuell, dann: a.soll })).join(" · ");
   }
-  zweiSchritte($("groesse-neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
+  $("groesse-neustart").addEventListener("click", () => {
+    const an = (zustand || {}).anzeige;
+    if (an) tun(() => befehl("darstellung.groesse", { groesse: String(an.groesse) }));
+  });
   // Eigene Farbe (Hintergrund, Leiste): Enter übernimmt, ungültige Eingabe wird rot markiert
   function hexFeld(prefix, aktuell, setzen) {
     const form = $(prefix + "-form"), feld = $(prefix), vorschau = $(prefix + "-vorschau");

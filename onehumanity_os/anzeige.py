@@ -4,7 +4,8 @@ Sway skaliert jede Ausgabe ("output NAME scale F"). Leiste, Abstände und Ebene 
 Pixeln. cog übernimmt die Skalierung sauber, wenn sie vor seinem Start feststeht (in der VM geprüft: 2 und 1,5 scharf
 und richtig groß). Ein Wechsel zwischen 1 und mehr als 1 im laufenden Betrieb lässt laufende cogs doppelt so groß
 zeichnen, oder Sway trennt sie ("Buffer size … is not divisible by scale"). Ein Wechsel, bei dem die ganze Stufe
-bleibt (1,25 ↔ 1,5 ↔ 2), geht sofort.
+bleibt (1,25 ↔ 1,5 ↔ 2), geht sofort. Wechselt die ganze Stufe, startet der Kern deshalb alle Webviews neu
+(core.skalen_neu, seit 8.12.; vorher erst nach dem nächsten Start).
 
 Mehrere Bildschirme haben deshalb immer dieselbe ganze Stufe (angleichen): Suche, Sperre und Ebene folgen der aktiven
 Ausgabe, Kacheln wandern beim Trennen auf eine andere.
@@ -91,9 +92,9 @@ def ganze_stufe(f):
 
 
 def sofort_moeglich(ist, soll):
-    """Geht der Wechsel ohne Neustart? ist/soll: {Ausgabe: Faktor}. Nur, wenn jede Ausgabe ihre ganze Stufe behält
-    (sonst zeichnen laufende cogs falsch oder werden getrennt, siehe oben). Ausgaben ohne bekannten Faktor gelten
-    als 1,0."""
+    """Geht der Wechsel, ohne die Webviews neu zu starten? ist/soll: {Ausgabe: Faktor}. Nur, wenn jede Ausgabe ihre
+    ganze Stufe behält (sonst zeichnen laufende cogs falsch oder werden getrennt, siehe oben). Ausgaben ohne bekannten
+    Faktor gelten als 1,0."""
     return all(ganze_stufe(ist.get(name, 1.0)) == ganze_stufe(f) for name, f in soll.items())
 
 

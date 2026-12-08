@@ -111,7 +111,7 @@ class Tile:
         self.app = None             # Kennung der installierten App (art "app"), sonst None
         self.ansicht = None         # art "ansicht": {"id", "ordner", "name", "typ"} der gezeigten Datei
         self.neustart = False       # nach dem Ende des Prozesses sofort neu starten (App: andere Version; Ansicht: Link;
-                                    # Web-Kachel: alle Anmeldungen entfernt, H6)
+                                    # Web-Kachel: alle Anmeldungen entfernt, H6; jede: Größe wechselt die Stufe)
         self.nr = 0                 # Zahl der gestarteten Prozesse (eigenes Profil je Prozess)
         self.links = []             # Ansicht: Zeitpunkte (monotonic) der Links, die sie geöffnet hat
         self.zuletzt_sichtbar = None  # Stromsparen S3: wann sie zuletzt sichtbar war (monotonic; Verstecken, aus)
@@ -136,6 +136,7 @@ class Shell:
         self.sichtbar = False
         self.tipp = False
         self.lage = None
+        self.neustart = False        # nach dem Ende sofort neu starten (Größe wechselt die ganze Stufe, skalen_neu)
 
 
 class SystemView:
@@ -148,6 +149,7 @@ class SystemView:
         self.offen = False
         self.applied = None          # Sperr-Seite: (x, y, w, h), solange sie gezeigt wird
         self.restarts = []
+        self.neustart = False        # nach dem Ende sofort neu starten (Größe wechselt die ganze Stufe, skalen_neu)
 
 
 class Core(EventHandler):
@@ -1173,10 +1175,11 @@ class Core(EventHandler):
                 return
             for t in list(self.tiles.values()):
                 if t.proc is proc:
-                    if t.neustart and t.art in ("app", ANSICHT, "web"):
+                    if t.neustart:
                         # App nach Zurücksetzen/Update: erst jetzt (alter Prozess beendet, Datenordner frei) neu
                         # starten. Ansicht nach einem Link (_on_ansicht_url): wieder mit ihrer Datei. Web-Kachel nach
                         # „Alle Anmeldungen entfernen“ (H6): Ihr Ordner im Speicher ist jetzt frei und verworfen.
+                        # Jede Kachel nach einem Wechsel der ganzen Stufe (skalen_neu): mit der neuen Skalierung.
                         t.neustart = False
                         t.win = None
                         t.applied = None
@@ -1192,6 +1195,8 @@ class Core(EventHandler):
                     self._remove_tile(t)
                     self._bump()
                     return
+            if self._view_neu(proc):
+                return
             v = self.suche
             if v is not None and v.proc is proc and not proc.stopping:
                 now = time.monotonic()
@@ -1249,6 +1254,26 @@ class Core(EventHandler):
                     log.warning("Shell für %s beendet (Code %s) – Neustart", name, proc.proc.returncode)
                     self._start_shell(name)
                     return
+
+    def _view_neu(self, proc):
+        """Nach _alles_neu_starten: Leiste, Suche, Sperr- oder Einrichtungs-Seite mit neustart wieder starten (ohne
+        die Zählung der Abstürze). -> True, wenn proc eine von ihnen war."""
+        for name, s in list(self.shells.items()):
+            if s.proc is proc and s.neustart:
+                s.neustart = False
+                if name in self._output_names():
+                    self._start_shell(name)
+                return True
+        for v, start in ((self.suche, self._start_suche), (self.sperre_view, self._start_sperre),
+                         (self.einrichtung_view, self._start_einrichtung)):
+            if v is not None and v.proc is proc and v.neustart:
+                v.neustart = False
+                if v is self.einrichtung_view and not self.einrichtung and not self._einrichtung_bald:
+                    self.einrichtung_view = None         # inzwischen fertig: keine neue Seite
+                else:
+                    start()
+                return True
+        return False
 
     @staticmethod
     def _haelt_ordner(t, url):
@@ -1612,13 +1637,44 @@ class Core(EventHandler):
         with self.lock:
             return dict(self._skalen)
 
-    def skalen_neu(self):
+    def skalen_neu(self, neu_starten=False):
         """Nach einer Änderung der Größe: Faktor jeder Ausgabe neu bestimmen und setzen, dann alles neu anordnen.
-        Ob das sofort geht, prüft der Aufrufer vorher (anzeige.sofort_moeglich)."""
+        Behält jede Ausgabe ihre ganze Stufe (anzeige.sofort_moeglich, prüft der Aufrufer), geht das im laufenden
+        Betrieb. Sonst neu_starten: Laufende cogs zeichneten falsch oder würden getrennt (anzeige.py); statt des
+        Geräts startet der Kern dann alle Webviews neu (_alles_neu_starten). Alles unter einem Lock: Kein neuer
+        Prozess startet vor der neuen Skalierung."""
         with self.lock:
-            geaendert = self._skalen_setzen(self._output_names(), neu_rechnen=True)
-        if geaendert:
-            self.sync_outputs()
+            if neu_starten:
+                self._alles_neu_starten()
+            if self._skalen_setzen(self._output_names(), neu_rechnen=True):
+                self.sync_outputs()
+
+    def _alles_neu_starten(self):
+        """Die Größe wechselt die ganze Stufe (skalen_neu): jede Webview beenden. _on_process_exit startet sie neu,
+        sobald ihr Prozess samt Kindern beendet ist (Profil gelöscht, Ordner der Website frei), also mit der neuen
+        Skalierung. Kacheln bleiben an ihrem Platz und laden ihre aktuelle Adresse (wie F5); Leisten, Suche, Sperr- und
+        Einrichtungs-Seite starten neu. Der Hinweis „Was ist neu?“ geht (seine Nachricht steht in der Inbox). Kacheln,
+        die schon neu starten (App-Update, Link aus einer Ansicht), tun das ohnehin mit der neuen Skalierung.
+        Aufrufer hält das Lock."""
+        self._close_suche(refocus=False)
+        self._hinweis_weg()
+        n = 0
+        for t in self.tiles.values():
+            if t.proc is None or t.neustart:
+                continue
+            t.neustart = True
+            if t.art == "web":
+                t.url = t.current_url or t.url
+            if t.win is not None:
+                self.comp.close(t.win)           # höflich: WebKit schreibt Cookies und Daten fertig
+            t.proc.stop(polite=2.0)
+            n += 1
+        for v in list(self.shells.values()) + [self.suche, self.sperre_view, self.einrichtung_view]:
+            if v is not None and v.proc is not None and not v.neustart and not v.proc.stopping:
+                v.neustart = True
+                v.proc.stop()
+                n += 1
+        log.info("Größe wechselt die ganze Stufe: %d Webviews starten neu", n)
 
     def sync_outputs(self):
         """Gleicht Ausgaben mit dem Compositor ab (Start, Anstecken, Trennen)."""

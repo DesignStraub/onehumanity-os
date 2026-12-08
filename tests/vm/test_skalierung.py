@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Skalierung (PLAN 3k, Einstellung „Größe“): Der Daemon setzt die Größe je Ausgabe, bevor Leiste und Kacheln
-starten. Ein Wechsel in derselben ganzen Stufe (200 -> 150 %) gilt sofort, einer über 100 % hinweg erst nach dem
-Neustart. Als root in der VM (Profil dev); headless mit zwei Ausgaben ohne EDID (Automatik: 100 %).
+starten. Ein Wechsel in derselben ganzen Stufe (200 -> 150 %) gilt sofort, die Kacheln laufen weiter. Seit dem 8.12.
+gilt auch einer über 100 % hinweg sofort: Laufende cogs überstehen ihn nicht, deshalb startet der Daemon alle
+Webviews neu (Leiste, Suche, Sperr-Seite, jede Kachel am selben Platz), nicht das Gerät und nicht sich selbst.
+Als root in der VM (Profil dev); headless mit zwei Ausgaben ohne EDID (Automatik: 100 %).
 Die Leiste prüft er auch im Bild (7.12.): Als Ebene blieb sie mit cog +onehumanity6 und 7 bei 150 und 200 %
 unsichtbar, ihre Lage stimmte trotzdem (leisten() rechnet sie aus der Ausgabe). Behoben mit cog-Patch 0008.
 Am Ende immer wieder Automatik und Neustart, damit die folgenden Tests bei 100 % laufen."""
@@ -10,8 +12,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (LEISTE_H, TEST, _pixels, check, ctl, finish, info, reports, restart_service, screenshot,  # noqa: E402
-                 leisten, start_probe_server, state, swaymsg, tiles, wait_until, window_of_tile)
+from lib import (LEISTE_H, SERVICE, TEST, _pixels, check, ctl, finish, info, reports, restart_service,  # noqa: E402
+                 screenshot, leisten, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid, swaymsg,
+                 tiles, wait_until, window_of_tile)
 
 AUSGABEN = []          # aktive Ausgaben beim Start (headless: HEADLESS-1)
 
@@ -76,18 +79,31 @@ def leiste_zu_sehen(logisch_h):
     return bool(n), "%s Farben" % (n or farben_der_leiste(logisch_h))
 
 
-def einstellungen_zeigen(name):
-    """Einstellungs-Kachel allein (Layout full) im Bereich Darstellung öffnen, Screenshot, wieder schließen."""
-    for k in list(tiles()):
-        ctl("close", k)
-    ctl("layout", "full")
-    ctl("befehl", "einstellungen.oeffnen", "bereich=darstellung")
-    wait_until(lambda: any(x.get("art") == "einstellungen" for x in tiles().values()), 10)
-    time.sleep(3)
-    screenshot(name)
-    for k in list(tiles()):
-        ctl("close", k)
-    ctl("layout", "halves")
+def daemon_pid():
+    rc, out, _ = sh(["systemctl", "show", "-p", "MainPID", "--value", SERVICE])
+    return out.strip()
+
+
+def webviews():
+    """PIDs der Webviews, die nicht Kachel sind: Leisten, Suche, Sperr-Seite."""
+    return {"leisten": set(shell_pids()), "suche": suche_pid(), "sperre": sperre_pid()}
+
+
+def alle_neu(alt):
+    """Leisten, Suche und Sperr-Seite laufen wieder, jede mit neuem Prozess."""
+    n = webviews()
+    return n["leisten"] and not (n["leisten"] & alt["leisten"]) and \
+        n["suche"] not in (None, alt["suche"]) and n["sperre"] not in (None, alt["sperre"])
+
+
+def kachel_pid(tid):
+    w = window_of_tile(tid)
+    return w["pid"] if w else None
+
+
+def einstellungen():
+    """Kennung der Einstellungs-Kachel oder None."""
+    return next((k for k, x in tiles().items() if x.get("art") == "einstellungen"), None)
 
 
 def lauf():
@@ -102,55 +118,76 @@ def lauf():
           skalen())
     check("Start: Ausgabe 1280 x 800", rect() == {"x": 0, "y": 0, "w": 1280, "h": 800}, rect())
     check("Start: Leiste im Bild", *leiste_zu_sehen(800))
-
-    # 200 %: über 100 % hinweg -> erst nach dem Neustart, laufende Fenster bleiben heil
-    z = groesse("200")
-    check("200 %: gilt nach dem Neustart", z.get("neustart") is True and z.get("groesse") == 200, z)
-    check("200 %: jetzt 100, danach 200", [(a.get("aktuell"), a.get("soll")) for a in z.get("ausgaben", [])]
-          == [(100, 200)] * len(AUSGABEN), z.get("ausgaben"))
-    check("200 %: Sway bleibt bis dahin bei 100 %", skalen() == alle(1.0), skalen())
-    check("200 %: Leiste bleibt", leiste_unten(1280, 800)[0], leiste())
-    einstellungen_zeigen("skalierung-einstellungen-neustart")
-    restart_service()
-    check("Nach dem Neustart: 200 %", skalen() == alle(2.0), skalen())
-    check("Nach dem Neustart: Ausgabe in logischen Pixeln (640 x 400)", rect() == {"x": 0, "y": 0, "w": 640, "h": 400},
-          rect())
-    gut, r = leiste_unten(640, 400)
-    check("200 %: Leiste über die ganze logische Breite, unten", gut, r)
-    check("200 %: Leiste im Bild (cog-Patch 0008)", *leiste_zu_sehen(400))
+    daemon = daemon_pid()
     n0 = len(reports())
     rc, t = ctl("open", TEST + "/skala.html")
     tid = t.get("id") if isinstance(t, dict) else None
-    b = wait_until(lambda: bericht(n0, lambda x: int(x["w"]) <= 640), 20)
-    check("200 %: Kachel zeichnet mit devicePixelRatio 2 in logischer Größe", b and b.get("dpr") == "2", b or bericht(n0, bool))
+    b = wait_until(lambda: bericht(n0, lambda x: x.get("dpr") == "1" and int(x["w"]) <= 1280), 20)
+    check("100 %: Kachel zeichnet mit devicePixelRatio 1", b, b or bericht(n0, bool))
+    pid100 = wait_until(lambda: kachel_pid(tid), 10)
+    alt = webviews()
+
+    # 200 %: über 100 % hinweg -> sofort (8.12.); alle Webviews starten neu, Gerät und Daemon nicht
+    n1 = len(reports())
+    z = groesse("200")
+    check("200 %: gilt sofort", z.get("neustart") is False and z.get("groesse") == 200, z)
+    check("200 %: Sway hat 2", wait_until(lambda: skalen() == alle(2.0), 5), skalen())
+    check("200 %: Ausgabe in logischen Pixeln (640 x 400)", rect() == {"x": 0, "y": 0, "w": 640, "h": 400}, rect())
+    b = wait_until(lambda: bericht(n1, lambda x: x.get("dpr") == "2" and int(x["w"]) <= 640), 20)
+    check("200 %: Kachel lädt neu und zeichnet mit devicePixelRatio 2 in logischer Größe", b, b or bericht(n1, bool))
+    pid200 = wait_until(lambda: (lambda p: p if p and p != pid100 else None)(kachel_pid(tid)), 10)
+    check("200 %: dieselbe Kachel, neuer Prozess", tid in tiles() and pid200, (pid100, kachel_pid(tid)))
+    check("200 %: Leisten, Suche und Sperr-Seite neu gestartet", wait_until(lambda: alle_neu(alt), 15),
+          (alt, webviews()))
+    gut, r = leiste_unten(640, 400)
+    check("200 %: Leiste über die ganze logische Breite, unten", gut, r)
+    check("200 %: Leiste im Bild (cog-Patch 0008)", *leiste_zu_sehen(400))
+    check("200 %: Daemon lief weiter", daemon_pid() == daemon, (daemon, daemon_pid()))
     w200 = int(b["w"]) if b else 0
     time.sleep(1)
     screenshot("skalierung-200")
 
     # 150 %: dieselbe ganze Stufe -> sofort, die Kachel läuft weiter
+    alt = webviews()
     z = groesse("150")
     check("150 %: gilt sofort", z.get("neustart") is False and z.get("groesse") == 150, z)
     check("150 %: Sway hat 1,5", wait_until(lambda: skalen() == alle(1.5), 5), skalen())
     r = rect()
     check("150 %: Ausgabe neu angeordnet (853 x 533)", r is not None and (r["w"], r["h"]) == (853, 533), r)
-    n1 = len(reports())
-    b = wait_until(lambda: bericht(n1, lambda x: w200 < int(x["w"]) <= 853), 10)
+    n2 = len(reports())
+    b = wait_until(lambda: bericht(n2, lambda x: w200 < int(x["w"]) <= 853), 10)
     check("150 %: Kachel lebt, folgt der neuen Größe und zeichnet weiter mit dpr 2", b and b.get("dpr") == "2",
-          b or bericht(n1, bool))
-    check("150 %: Fenster der Kachel noch da", tid is not None and window_of_tile(tid) is not None)
+          b or bericht(n2, bool))
+    check("150 %: derselbe Prozess der Kachel", kachel_pid(tid) == pid200, (pid200, kachel_pid(tid)))
+    check("150 %: Leisten, Suche und Sperr-Seite laufen weiter", webviews() == alt, (alt, webviews()))
     gut, r = leiste_unten(853, 533)
     check("150 %: Leiste folgt (ganze Breite, unten)", gut, r)
     check("150 %: Leiste im Bild", *leiste_zu_sehen(533))
     time.sleep(1)
     screenshot("skalierung-150")
-    einstellungen_zeigen("skalierung-einstellungen-150")
 
-    # Zurück auf Automatik (100 %): wieder über 100 % hinweg -> nach dem Neustart
+    # Zurück auf Automatik (100 %) aus den Einstellungen heraus: sofort; die Einstellungs-Kachel kommt am selben
+    # Platz wieder und zeigt „Darstellung“ (Bildschirmfoto)
+    ctl("befehl", "einstellungen.oeffnen", "bereich=darstellung")
+    eid = wait_until(einstellungen, 10)
+    check("Einstellungen offen", eid, tiles())
+    time.sleep(3)
+    screenshot("skalierung-einstellungen-150")
+    n3 = len(reports())
     z = groesse("auto")
-    check("Automatik: zurück auf 100 % gilt nach dem Neustart", z.get("neustart") is True and z.get("groesse") == "auto", z)
-    check("Automatik: auto 100, aktuell 150, danach 100",
+    check("Automatik: zurück auf 100 % gilt sofort", z.get("neustart") is False and z.get("groesse") == "auto", z)
+    check("Automatik: auto 100, aktuell 100, passend 100",
           [(a.get("auto"), a.get("aktuell"), a.get("soll")) for a in z.get("ausgaben", [])]
-          == [(100, 150, 100)] * len(AUSGABEN), z.get("ausgaben"))
+          == [(100, 100, 100)] * len(AUSGABEN), z.get("ausgaben"))
+    check("Automatik: Sway hat 1", wait_until(lambda: skalen() == alle(1.0), 5), skalen())
+    b = wait_until(lambda: bericht(n3, lambda x: x.get("dpr") == "1"), 20)
+    check("Automatik: Kachel lädt neu, devicePixelRatio 1", b, b or bericht(n3, bool))
+    check("Automatik: Einstellungs-Kachel wieder da (dieselbe Kennung)", wait_until(lambda: einstellungen() == eid, 10),
+          tiles())
+    check("Automatik: Leiste im Bild", *leiste_zu_sehen(800))
+    check("Automatik: Daemon lief weiter", daemon_pid() == daemon, (daemon, daemon_pid()))
+    time.sleep(3)
+    screenshot("skalierung-einstellungen-100")
 
 
 def main():

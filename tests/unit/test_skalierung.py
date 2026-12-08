@@ -240,24 +240,32 @@ class Groesse(Gestartet):
             self.assertEqual(json.load(f), {"groesse": 150})
         self.assertEqual(Einstellungen(self.core, self.tmp).groesse, 150)
 
-    def test_neustart_noetig(self):
+    def test_andere_stufe_auch_sofort(self):
+        # 8.12.: statt ab dem nächsten Start sofort; die Webviews starten dafür neu (GroesseNeuStart)
         self.starten([LAPTOP])
         z = self.setzen("100")
-        self.assertEqual((z["groesse"], z["neustart"]), (100, True))
-        self.assertEqual(z["ausgaben"], [{"name": "OUT-1", "auto": 200, "aktuell": 200, "soll": 100}])
-        self.assertEqual(self.core.skalen(), {"OUT-1": 2.0})                # laufende Fenster bleiben heil
-        self.assertEqual(self.skalierungen(), [("OUT-1", 2.0)])
-        # Nächster Start: gilt
+        self.assertEqual((z["groesse"], z["neustart"]), (100, False))
+        self.assertEqual(z["ausgaben"], [{"name": "OUT-1", "auto": 200, "aktuell": 100, "soll": 100}])
+        self.assertEqual(self.core.skalen(), {"OUT-1": 1.0})
+        self.assertEqual(self.groesse("OUT-1"), (2560, 1600))
+        self.assertEqual(self.skalierungen(), [("OUT-1", 2.0), ("OUT-1", 1.0)])
+        # Nächster Start: dieselbe Größe
         self.starten([LAPTOP])
         self.assertEqual(self.core.skalen(), {"OUT-1": 1.0})
         self.assertFalse(self.e.anzeige_zustand()["neustart"])
 
-    def test_zurueck_ohne_neustart(self):
+    def test_zurueck_auch_sofort(self):
         self.starten([LAPTOP])
         self.setzen("100")
         z = self.setzen("auto")
         self.assertEqual((z["groesse"], z["neustart"]), ("auto", False))
+        self.assertEqual(self.skalierungen(), [("OUT-1", 2.0), ("OUT-1", 1.0), ("OUT-1", 2.0)])
+
+    def test_gleicher_wert_aendert_nichts(self):
+        self.starten([LAPTOP])
+        self.setzen("200")
         self.assertEqual(self.skalierungen(), [("OUT-1", 2.0)])
+        self.assertFalse(any(p.stopping for p in self.procs))
 
     def test_ungueltig(self):
         self.starten([LAPTOP])
@@ -292,12 +300,151 @@ class Groesse(Gestartet):
         self.core.sync_outputs()
         self.assertEqual(self.core.skalen(), {"OUT-2": 1.0, "OUT-1": 1.0})   # Stufe der laufenden
         z = self.e.anzeige_zustand()
-        self.assertTrue(z["neustart"])                                      # nach dem Neustart passend
+        self.assertTrue(z["neustart"])                                      # noch nicht angewendet
         self.assertEqual([(a["name"], a["soll"]) for a in z["ausgaben"]], [("OUT-1", 200), ("OUT-2", 125)])
+        # „Jetzt anwenden“: derselbe Wert noch einmal; die Webviews starten mit der passenden Größe neu
+        z = self.setzen("auto")
+        self.assertFalse(z["neustart"])
+        self.assertEqual(self.core.skalen(), {"OUT-1": 2.0, "OUT-2": 1.25})
+        self.assertTrue(all(p.stopping for p in self.procs))
 
     def test_rolle_der_einstellungs_kachel(self):
         from onehumanity_os.server import EINSTELLUNGEN_BEFEHLE
         self.assertIn("darstellung.groesse", EINSTELLUNGEN_BEFEHLE)
+
+
+class GroesseNeuStart(Groesse):
+    """Wechsel der ganzen Stufe (100 % <-> mehr, 8.12.): Laufende cogs überstehen ihn nicht. Statt des Geräts startet
+    der Kern alle Webviews neu, jede erst nach dem Ende ihres alten Prozesses und damit mit der neuen Skalierung."""
+
+    def starten(self, ausgaben, ideal=None, haken=True):
+        Groesse.starten(self, ausgaben, ideal, haken)
+        self._win = itertools.count(1)
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core.sperre_url = lambda: "http://127.0.0.1:7777/sperre#token=p"
+        self.core.einstellungen_url = lambda: "http://127.0.0.1:7777/einstellungen#token=e"
+        with self.core.lock:
+            self.core._start_suche()
+            self.core._start_sperre()
+        self.fenster()
+
+    def views(self):
+        c = self.core
+        return [v for v in list(c.tiles.values()) + list(c.shells.values()) + [c.suche, c.sperre_view]
+                if v is not None]
+
+    def fenster(self):
+        """Jeder laufende Prozess ohne Fenster bekommt eins (wie test_core.Base.map_all)."""
+        mit = {v.proc.pid for v in self.views() if v.win is not None}
+        for p in list(self.procs):
+            if p.pid not in mit and not p.stopping:
+                self.core.on_window_new(next(self._win), p.pid)
+
+    def enden(self):
+        """Jeder beendete Prozess meldet sein Ende (wie tiles._reap nach dem Aufräumen), jeder einmal. Vorher ist
+        sein Fenster weg (wie bei Sway)."""
+        for p in [p for p in self.procs if p.stopping and not getattr(p, "gemeldet", False)]:
+            for v in self.views():
+                if v.proc is p and v.win is not None:
+                    self.comp.shown.pop(v.win, None)
+                    self.comp.hidden.discard(v.win)
+                    self.core.on_window_close(v.win)
+            p.gemeldet = True
+            p.on_exit(p)
+
+    def neu_gestartet(self, seit):
+        return sorted(e[1] for e in self.ereignisse[seit:] if e[0] == "start")
+
+    def test_alles_neu_am_selben_platz(self):
+        self.starten([LAPTOP])
+        a = self.core.open_tile("https://a.example/")["id"]
+        e = self.core.open_tile(None, art="einstellungen")["id"]
+        self.fenster()
+        ta, te = self.core.tiles[a], self.core.tiles[e]
+        ta.proc.on_url(ta.proc, "https://a.example/seite?x=1")
+        platz = {t.id: (t.output, t.slot) for t in (ta, te)}
+        alt = [v.proc for v in self.views()]
+        fenster = [ta.win, te.win]
+        self.core.focus_tile(e)
+        seit = len(self.ereignisse)
+        self.setzen("100")
+        # Alle alten Prozesse enden: Kacheln höflich (Fenster zu, 2 s), Leiste, Suche und Sperr-Seite sofort
+        self.assertTrue(all(p.stopping for p in alt))
+        self.assertEqual([p.polite for p in alt], [2.0, 2.0, 0.0, 0.0, 0.0])
+        self.assertTrue(set(fenster) <= set(self.comp.closed))
+        # Die neue Skalierung gilt, bevor ein neuer Prozess startet: der startet erst nach dem Ende des alten
+        self.assertEqual(self.ereignisse[seit:], [("skala", "OUT-1", 1.0)])
+        self.assertEqual(self.e.bereich_warten(-1, timeout=0)["bereich"], "darstellung")
+        self.enden()
+        self.assertEqual(self.neu_gestartet(seit), sorted(["shell-OUT-1", "suche", "sperre", "tile-%s-2" % a,
+                                                           "sys-einstellungen-%s" % e]))
+        self.assertEqual(ta.proc.url, "https://a.example/seite?x=1")        # wie F5: die aktuelle Adresse
+        self.assertEqual(sorted(self.core.tiles), sorted([a, e]))
+        self.assertEqual({t.id: (t.output, t.slot) for t in (ta, te)}, platz)
+        self.assertEqual(self.core.focused_tile, e)
+        self.assertFalse(any(v.neustart for v in self.views()))
+        self.fenster()
+        self.assertTrue(all(v.win is not None for v in self.views()))
+        # Die Leiste startet gleich in der neuen Breite (logische Pixel bei 100 %)
+        self.assertEqual(self.core.shells["OUT-1"].proc.startgroesse[0], 2560)
+
+    def test_offene_suche_zu_hinweis_weg(self):
+        self.starten([LAPTOP])
+        self.core.open_search()
+        self.comp.kein_fokus = lambda pid: None
+        self.core.hinweis_url = lambda version: "http://127.0.0.1:7777/hinweis#token=h"
+        self.assertTrue(self.core.hinweis_zeigen("0.2.0"))
+        hinweis = self.procs[-1]
+        seit = len(self.ereignisse)
+        self.setzen("100")
+        self.assertFalse(self.core.suche.offen)
+        self.assertIsNone(self.core.hinweis_view)
+        self.assertTrue(hinweis.stopping)
+        self.enden()
+        self.assertNotIn("hinweis", self.neu_gestartet(seit))                # die Nachricht steht in der Inbox
+        self.assertIn("suche", self.neu_gestartet(seit))
+
+    def test_gesperrt_bleibt_alles_verdeckt(self):
+        self.starten([LAPTOP])
+        self.core.open_tile("https://a.example/")
+        self.fenster()
+        self.core.sperren()
+        self.e.groesse_setzen(100)
+        self.enden()
+        self.fenster()
+        sperre = self.core.sperre_view
+        self.assertTrue(self.core.gesperrt)
+        self.assertEqual(self.comp.shown, {sperre.win: (0, 0, 2560, 1600)})  # nur die neue Sperr-Seite, ganz
+
+    def test_in_derselben_stufe_startet_nichts_neu(self):
+        self.starten([LAPTOP])
+        self.core.open_tile("https://a.example/")
+        self.fenster()
+        self.setzen("150")
+        self.assertFalse(any(p.stopping for p in self.procs))
+        self.assertIsNone(self.e.bereich_warten(-1, timeout=0)["bereich"])
+
+    def test_kachel_startet_schon_neu(self):
+        # Eine Kachel, die schon neu startet (hier: alle Anmeldungen entfernt), startet genau einmal neu
+        self.starten([LAPTOP])
+        a = self.core.open_tile("https://a.example/")["id"]
+        self.fenster()
+        self.assertEqual(self.core.web_neu_starten(), 1)
+        seit = len(self.ereignisse)
+        self.setzen("100")
+        self.enden()
+        self.assertEqual(self.neu_gestartet(seit).count("tile-%s-2" % a), 1)
+        self.assertNotIn("tile-%s-3" % a, self.neu_gestartet(seit))
+
+    def test_getrennte_ausgabe_keine_leiste(self):
+        self.starten([LAPTOP, SCHIRM])
+        seit = len(self.ereignisse)
+        self.setzen("100")
+        self.comp._outputs.remove(SCHIRM)
+        self.core.sync_outputs()
+        self.enden()
+        self.assertNotIn("shell-OUT-2", self.neu_gestartet(seit))
+        self.assertIn("shell-OUT-1", self.neu_gestartet(seit))
 
 
 if __name__ == "__main__":

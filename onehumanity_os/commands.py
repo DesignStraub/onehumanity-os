@@ -648,7 +648,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                      ein().darstellung_setzen(hintergrund, akzent, abstand))
     from . import anzeige
     reg.register("darstellung.groesse", "Größe der Anzeige: auto (aus dem Bildschirm) oder 100, 125, 150, 200 Prozent. "
-                 "Gilt sofort, wenn jede Ausgabe ihre ganze Stufe behält, sonst ab dem nächsten Start.",
+                 "Gilt sofort. Von 100 % auf mehr oder zurück laden alle Fenster, Leisten und die Suche neu.",
                  [Param("groesse", "wahl", "Größe", werte=[str(g) for g in anzeige.GROESSEN])],
                  lambda groesse: ein().groesse_setzen(groesse))
     from . import leiste as LEISTE

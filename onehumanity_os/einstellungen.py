@@ -653,27 +653,33 @@ class Einstellungen:
         return anzeige.faktor(self.groesse, auto)
 
     def groesse_setzen(self, groesse):
-        """Größe der Anzeige: auto, 100, 125, 150 oder 200. Sofort, wenn jede Ausgabe ihre ganze Stufe behält;
-        sonst ab dem nächsten Start (anzeige_zustand()["neustart"])."""
+        """Größe der Anzeige: auto, 100, 125, 150 oder 200. Gilt sofort. Wechselt eine Ausgabe dabei die ganze Stufe
+        (100 % <-> mehr, anzeige.sofort_moeglich), startet der Kern alle Webviews neu (core.skalen_neu); die
+        Einstellungen kommen dann bei „Darstellung“ wieder. Derselbe Wert noch einmal wendet an, was noch nicht gilt
+        (angesteckter Bildschirm mit der Stufe der anderen, anzeige_zustand()["neustart"])."""
         if isinstance(groesse, str) and groesse.isdigit():
             groesse = int(groesse)
         if not anzeige.gueltig(groesse):
             raise ApiError(400, "bad_params", "groesse: auto, 100, 125, 150 oder 200")
         self._setzen({"groesse": groesse})
         ist = self.core.skalen()
-        if anzeige.sofort_moeglich(ist, self._soll(ist)):
-            self.core.skalen_neu()
+        soll = self._soll(ist)
+        if soll != ist:
+            neu_starten = not anzeige.sofort_moeglich(ist, soll)
+            if neu_starten:
+                self.bereich_zeigen("darstellung")      # die neue Einstellungs-Seite fragt beim Laden danach
+            self.core.skalen_neu(neu_starten=neu_starten)
         self.core.notify()
         return self.anzeige_zustand()
 
     def _soll(self, ist):
-        """Faktoren nach einem Neustart mit diesen Ausgaben (wie core._skalen_setzen beim Start)."""
+        """Faktoren, die zur Einstellung passen, für diese Ausgaben (wie core._skalen_setzen beim Start)."""
         return anzeige.angleichen({name: anzeige.faktor(self.groesse, self._auto.get(name, 1.0)) for name in ist})
 
     def anzeige_zustand(self):
-        """Für die Einstellungs-Kachel: Einstellung und je Ausgabe Automatik, gesetzter Wert und Wert nach einem
-        Neustart (Prozent). neustart: Mindestens ein Wert gilt erst nach dem nächsten Start (geänderte Größe, die die
-        ganze Stufe wechselt, oder ein neu angesteckter Bildschirm, der die Stufe der anderen übernommen hat)."""
+        """Für die Einstellungs-Kachel: Einstellung und je Ausgabe Automatik, gesetzter Wert und passender Wert
+        (Prozent). neustart: Mindestens ein Wert gilt noch nicht (ein neu angesteckter Bildschirm hat die Stufe der
+        anderen übernommen); anwenden mit groesse_setzen(groesse), dann laden alle Webviews neu."""
         ist = self.core.skalen()
         soll = self._soll(ist)
         ausgaben = [{"name": name, "auto": anzeige.prozent(self._auto.get(name, 1.0)),
