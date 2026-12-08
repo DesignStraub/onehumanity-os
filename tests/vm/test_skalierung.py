@@ -6,15 +6,19 @@ Webviews neu (Leiste, Suche, Sperr-Seite, jede Kachel am selben Platz), nicht da
 Als root in der VM (Profil dev); headless mit zwei Ausgaben ohne EDID (Automatik: 100 %).
 Die Leiste prüft er auch im Bild (7.12.): Als Ebene blieb sie mit cog +onehumanity6 und 7 bei 150 und 200 %
 unsichtbar, ihre Lage stimmte trotzdem (leisten() rechnet sie aus der Ausgabe). Behoben mit cog-Patch 0008.
+Die Suche (8.12., PLAN 3m, Befund 6): Sie startet versteckt und zeichnete bei 200 % doppelt so große Bilder mit
+Pufferskalierung 1; beim ersten Öffnen übernahm Sway das manchmal (die Suche lag doppelt so groß über der Kachel). Seit
+cog-Patch 0013 gilt die Pufferskalierung von Anfang an: Log „Fenster: Skalierung 2“, Startgröße nicht verdoppelt, erstes
+Öffnen genau über der Kachel.
 Am Ende immer wieder Automatik und Neustart, damit die folgenden Tests bei 100 % laufen."""
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (LEISTE_H, SERVICE, TEST, _pixels, check, ctl, finish, info, reports, restart_service,  # noqa: E402
-                 screenshot, leisten, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid, swaymsg,
-                 tiles, wait_until, window_of_tile)
+from lib import (LEISTE_H, RT, SERVICE, TEST, _pixels, check, ctl, finish, info, reports,  # noqa: E402
+                 restart_service, screenshot, leisten, sh, shell_pids, sperre_pid, start_probe_server, state,
+                 suche_pid, suche_window, swaymsg, tiles, wait_until, window_of_tile)
 
 AUSGABEN = []          # aktive Ausgaben beim Start (headless: HEADLESS-1)
 
@@ -101,6 +105,44 @@ def kachel_pid(tid):
     return w["pid"] if w else None
 
 
+def log_von(name):
+    """Log der Webview (Ausgaben von cog, auf tmpfs; beim Neustart des Daemons leer)."""
+    try:
+        with open(os.path.join(RT, "logs", name + ".log"), "rb") as f:
+            return f.read().decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def startgroesse(pid):
+    """Sways natürliche Größe des Fensters (geometry: Größe des ersten Bildes, in logischen Punkten)."""
+    def such(n):
+        if n.get("pid") == pid:
+            return n
+        for k in n.get("nodes", []) + n.get("floating_nodes", []):
+            r = such(k)
+            if r:
+                return r
+        return None
+    n = such(swaymsg("-t", "get_tree")) or {}
+    g = n.get("geometry") or {}
+    return (g.get("width"), g.get("height"))
+
+
+def suche_ueber_der_kachel(stufe):
+    """Erstes Öffnen der Suche nach dem Start ihrer Webview: Sway übernimmt genau die Lage des Daemons (Patch 0013)."""
+    rc, out = ctl("befehl", "suche.oeffnen")
+    erg = out.get("ergebnis") if isinstance(out, dict) else None
+    soll = tuple(erg["rect"]) if isinstance(erg, dict) and erg.get("rect") else None
+    check("%s: Suche offen" % stufe, rc == 0 and soll and wait_until(lambda: state().get("suche_offen"), 5), out)
+    time.sleep(1.5)                     # das erste Bild in neuer Größe ist da (vorher übernahm Sway dann die doppelte)
+    w = suche_window()
+    check("%s: Suche beim ersten Öffnen genau über der Kachel (nicht doppelt so groß)" % stufe,
+          w is not None and w["rect"] == soll, (soll, w and w["rect"]))
+    ctl("befehl", "suche.schliessen")
+    wait_until(lambda: not state().get("suche_offen"), 5)
+
+
 def einstellungen():
     """Kennung der Einstellungs-Kachel oder None."""
     return next((k for k, x in tiles().items() if x.get("art") == "einstellungen"), None)
@@ -118,6 +160,9 @@ def lauf():
           skalen())
     check("Start: Ausgabe 1280 x 800", rect() == {"x": 0, "y": 0, "w": 1280, "h": 800}, rect())
     check("Start: Leiste im Bild", *leiste_zu_sehen(800))
+    check("Start: Suche meldet Skalierung 1 (cog-Patch 0013)",
+          wait_until(lambda: "Fenster: Skalierung 1," in log_von("suche"), 10),
+          [z for z in log_von("suche").splitlines() if "Skalierung" in z])
     daemon = daemon_pid()
     n0 = len(reports())
     rc, t = ctl("open", TEST + "/skala.html")
@@ -143,6 +188,13 @@ def lauf():
     check("200 %: Leiste über die ganze logische Breite, unten", gut, r)
     check("200 %: Leiste im Bild (cog-Patch 0008)", *leiste_zu_sehen(400))
     check("200 %: Daemon lief weiter", daemon_pid() == daemon, (daemon, daemon_pid()))
+    check("200 %: neue Suche meldet Skalierung 2 (cog-Patch 0013)",
+          wait_until(lambda: "Fenster: Skalierung 2," in log_von("suche"), 10),
+          [z for z in log_von("suche").splitlines() if "Skalierung" in z])
+    g = startgroesse(suche_pid())
+    check("200 %: Suche startet in logischer Größe (cogs 1024 x 768, nicht verdoppelt)",
+          g[0] is not None and g[0] <= 1024 and g[1] <= 768, g)
+    suche_ueber_der_kachel("200 %")
     w200 = int(b["w"]) if b else 0
     time.sleep(1)
     screenshot("skalierung-200")

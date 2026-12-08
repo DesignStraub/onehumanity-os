@@ -1,0 +1,59 @@
+Description: Fenster mit Skalierung (One Humanity OS)
+ Fenster erfuhren die Pufferskalierung bisher nur aus wl_surface.enter, WebKit die Skalierung aber schon mit dem
+ ersten configure (resize_window()). Ein Fenster, das versteckt startet (Suche, Hinweis, Kachel auf einem anderen
+ Desktop), zeichnete bei Skalierung 2 also doppelt so große Puffer mit Pufferskalierung 1. Kam beim ersten Zeigen in
+ anderer Größe ein Bild vor enter, hielt Sway die Fläche für doppelt so groß und übernahm das (schwebende Fenster
+ folgen dem Client). So lag die Suche beim ersten Öffnen nach dem Start bei 150 % doppelt so groß über dem Viertel und
+ ragte aus dem Bildschirm. Jetzt setzt init_web_view() die Pufferskalierung für jede Fläche, wie Patch 0008 für die
+ Leiste. Ein Fenster kennt dort seine Ausgaben noch nicht (ihre Meldungen kommen erst nach dem bind): Ein Roundtrip
+ holt sie, bevor WebKit das erste Bild zeigt. Plan und Befund: PLAN.md 3m, Befunde.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-09
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1403,19 +1403,30 @@
+  * wl_surface.enter. Das erste configure der Leiste kommt aber in oh_leiste_anlegen(), bevor es eine Ansicht gibt. Ohne
+  * Skalierung zeichnet WebKit mit 1x, bei Skalierung 2 verwerfen die Export-Funktionen jedes Bild (falsche Größe), die
+  * Fläche bekommt nie einen Puffer, wird nie gezeigt und bekommt nie enter: Die Leiste blieb unsichtbar. Aufruf aus
+- * init_web_view(), dann hört die Ansicht zu. */
++ * init_web_view(), dann hört die Ansicht zu.
++ * Fenster (Patch 0013): resize_window() meldet WebKit die Skalierung der Ausgabe schon mit dem ersten configure, die
++ * Pufferskalierung setzte erst enter. Ein Fenster, das versteckt startet (Suche, Hinweis, Kachel auf einem anderen
++ * Desktop), zeichnete bei Skalierung 2 doppelt so große Puffer mit Pufferskalierung 1. Kam beim ersten Zeigen in
++ * anderer Größe ein Bild vor enter, hielt Sway das Fenster für doppelt so groß und übernahm das. Darum gilt das hier für
++ * jede Fläche. Ein Fenster kennt hier seine Ausgaben noch nicht: Ihre Meldungen kommen erst nach dem bind in
++ * init_wayland() (die Leiste holt sie in oh_leiste_anlegen()). Ein Roundtrip holt sie; WebKit hat bis hier noch kein
++ * Bild gezeigt, die Hauptschleife läuft noch nicht. */
+ static void
+ oh_leiste_skalierung(void)
+ {
+-    if (oh_leiste.surface == NULL || wl_data.current_output == NULL || wpe_view_data.backend == NULL)
++    if (win_data.wl_surface == NULL || wpe_view_data.backend == NULL)
+         return;
++    if (wl_data.current_output == NULL)
++        wl_display_roundtrip(wl_data.display);
++    if (wl_data.current_output == NULL)
++        return;
+ #ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
+     if (wl_surface_get_version(win_data.wl_surface) < WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION)
+         return;
+     wl_surface_set_buffer_scale(win_data.wl_surface, wl_data.current_output->scale);
+     resize_window();
+-    g_message("Leiste: Skalierung %" PRIi32 ", %" PRId32 " x %" PRId32, wl_data.current_output->scale,
+-              win_data.width, win_data.height);
++    g_message("%s: Skalierung %" PRIi32 ", %" PRId32 " x %" PRId32, oh_leiste.surface != NULL ? "Leiste" : "Fenster",
++              wl_data.current_output->scale, win_data.width, win_data.height);
+ #endif /* WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION */
+ }
+ 
+@@ -3876,7 +3887,7 @@
+     COG_WL_PLATFORM(platform)->web_view = view;
+     oh_zwa_web_view(view); /* One Humanity OS: shared clipboard */
+     oh_markieren_web_view(view); /* One Humanity OS: Text mit der Maus markieren */
+-    oh_leiste_skalierung(); /* One Humanity OS: the bar's scale, now that the view listens */
++    oh_leiste_skalierung(); /* One Humanity OS: scale of the bar and of windows, now that the view listens */
+ }
+ 
+ static WebKitInputMethodContext *
