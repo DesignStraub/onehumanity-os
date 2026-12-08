@@ -94,7 +94,8 @@ class Zuletzt:
         # (_zu) schreibt nichts mehr – die Schleife hätte womöglich einen älteren Stand.
         self._schreib_lock = threading.Lock()
         self._zu = False
-        self.aufgeschoben = False       # H3: Wiederherstellen wartet auf das erste Entsperren
+        self.aufgeschoben = False       # H3: Wiederherstellen wartet auf das erste Entsperren (H6: auch nach Abmelden)
+        self._nach_abmelden = False     # H6: aufgeschoben durch Abmelden – dann auch im sicheren Start laden
         self._nachholen_lock = threading.Lock()
 
     def _p(self, name):
@@ -127,8 +128,10 @@ class Zuletzt:
             os._exit(70)
         return r
 
-    def wiederherstellen(self, warten=10.0):
-        if self.sicher or not os.path.exists(self._p(ZULETZT)):
+    def wiederherstellen(self, warten=10.0, auch_sicher=False):
+        """Letzten Zustand laden. Im sicheren Start nicht (auch_sicher: nach dem Abmelden, H6 – den Stand hat diese
+        Sitzung selbst gesichert)."""
+        if (self.sicher and not auch_sicher) or not os.path.exists(self._p(ZULETZT)):
             return None
         ende = time.monotonic() + warten
         while True:
@@ -154,6 +157,20 @@ class Zuletzt:
             self.aufgeschoben = True
         log.info("Letzter Zustand kommt nach dem Entsperren")
 
+    def vor_abmelden(self):
+        """Abmelden (H6), solange noch alle Kacheln laufen: Stand sichern und danach nichts mehr schreiben (die
+        Sitzung wird gleich leer), bis nachholen() ihn nach dem Entsperren lädt – wie nach einem Neustart."""
+        with self._nachholen_lock:
+            try:
+                self.speichern()
+            except (OSError, ApiError) as e:
+                log.error("Letzter Stand vor dem Abmelden nicht gesichert: %s", e)
+            with self._schreib_lock:
+                if not self.aufgeschoben:
+                    self._nach_abmelden = True
+                self.aufgeschoben = True
+        log.info("Abmelden: der letzte Zustand kommt nach dem Entsperren")
+
     def nachholen(self):
         """Nach dem richtigen Passwort (sperre.entsperren), vor dem Aufheben der Sperre: den aufgeschobenen Zustand
         laden. Nur einmal (zwei Versuche gleichzeitig: der zweite wartet und lädt nichts). Ein Fehler hält das
@@ -162,7 +179,7 @@ class Zuletzt:
             if not self.aufgeschoben:
                 return None
             try:
-                return self.wiederherstellen()
+                return self.wiederherstellen(auch_sicher=self._nach_abmelden)
             except Exception as e:      # z. B. Datei nicht lesbar: entsperren muss trotzdem gehen
                 self.fehler = str(e)
                 log.error("Letzter Zustand nach dem Entsperren nicht geladen: %s", e)
@@ -170,6 +187,7 @@ class Zuletzt:
             finally:
                 with self._schreib_lock:
                     self.aufgeschoben = False
+                    self._nach_abmelden = False
 
     def trotzdem_laden(self):
         name = GESCHEITERT if os.path.exists(self._p(GESCHEITERT)) else ZULETZT
@@ -247,8 +265,9 @@ class Zuletzt:
             if not self.aktiv() or self.core.shutting_down:
                 log.warning("Letzter Stand beim Beenden nicht gesichert: der Compositor läuft nicht mehr")
             elif self.aufgeschoben:
-                gesichert = True        # nie entsperrt: der gespeicherte Stand ist der letzte
-                log.info("Letzter Stand beim Beenden unverändert (seit dem Start nicht entsperrt)")
+                gesichert = True        # nie entsperrt (oder abgemeldet): der gespeicherte Stand ist der letzte
+                log.info("Letzter Stand beim Beenden unverändert (%s)", "seit dem Abmelden nicht entsperrt"
+                         if self._nach_abmelden else "seit dem Start nicht entsperrt")
             else:
                 geschrieben = self.speichern()
                 gesichert = True

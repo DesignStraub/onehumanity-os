@@ -26,7 +26,9 @@ class Rein(unittest.TestCase):
         self.assertEqual(Z.zaehler_lesen('{"fehlstarts": 99999}'), 1000)
 
 
-class MitKern(Base):
+class KernBasis(Base):
+    """Kern mit Schein-Compositor und Ordner für den letzten Zustand (ohne eigene Tests)."""
+
     def setUp(self):
         Base.setUp(self)
         self.dir = tempfile.mkdtemp()
@@ -43,6 +45,8 @@ class MitKern(Base):
         with open(self.datei(Z.START)) as f:
             return json.load(f)["fehlstarts"]
 
+
+class MitKern(KernBasis):
     def test_speichern_atomar_und_nur_bei_aenderung(self):
         z = self.z()
         self.open("https://a.example/")
@@ -228,8 +232,7 @@ class MitKern(Base):
         self.assertEqual(self.zaehler(), 0)                   # sauberes Ende: kein Fehlstart
 
 
-
-class Aufgeschoben(MitKern):
+class Aufgeschoben(KernBasis):
     """Account-Manager H3: Beginnt die Sitzung gesperrt, kommt der letzte Zustand erst nach dem Entsperren (dann ist
     der Speicher für Anmeldungen offen). Bis dahin überschreibt das leere Raster nichts."""
 
@@ -290,7 +293,7 @@ class Aufgeschoben(MitKern):
         z = self.z()
         z.aufschieben()
 
-        def kaputt():
+        def kaputt(**_kw):
             raise OSError("Platte weg")
         z.wiederherstellen = kaputt
         self.assertIsNone(z.nachholen())
@@ -306,6 +309,96 @@ class Aufgeschoben(MitKern):
         with open(self.datei(Z.ZULETZT)) as f:
             self.assertEqual(f.read(), vorher)
         self.assertEqual(self.zaehler(), 0)
+
+
+class NachAbmelden(KernBasis):
+    """Account-Manager H6: Abmelden sichert den Stand, solange noch alle Kacheln laufen; danach schreibt nichts mehr
+    hinein (die Sitzung wird leer), bis das Entsperren ihn lädt – wie nach einem Neustart."""
+
+    LEER = {"version": 1, "outputs": [{"name": "OUT-1", "layout": "full", "tiles": []}]}
+
+    def lesen(self):
+        with open(self.datei(Z.ZULETZT)) as f:
+            return f.read()
+
+    def abmelden(self, z):
+        z.vor_abmelden()
+        self.core.load_workspace(self.LEER)                     # wie core.abmelden: alle Kacheln zu
+
+    def test_sichern_dann_aufschieben(self):
+        z = self.z()
+        z.beim_start()
+        self.open("https://a.example/")
+        self.assertTrue(z.speichern())
+        self.open("https://b.example/")                         # noch nicht gesichert (die Schleife käme später)
+        self.abmelden(z)
+        vorher = self.lesen()
+        self.assertIn("https://b.example/", vorher)
+        self.assertTrue(z.aufgeschoben)
+        self.assertFalse(z.speichern())                         # leeres Raster: nichts schreiben
+        self.assertEqual(self.lesen(), vorher)
+        r = z.nachholen()
+        self.assertEqual(r["tiles"], 2)
+        self.assertEqual(sorted(t.url for t in self.core.tiles.values()), ["https://a.example/", "https://b.example/"])
+        self.assertFalse(z.aufgeschoben)
+        self.open("https://c.example/")
+        self.assertTrue(z.speichern())                          # danach wie immer
+
+    def test_auch_im_sicheren_start(self):
+        # Im sicheren Start lädt nichts den Stand vom Start davor; den nach dem Abmelden hat diese Sitzung selbst
+        # gesichert, er kommt also zurück. Danach gilt wieder der sichere Start.
+        self.gespeichert_und_zwei_fehlstarts()
+        z = self.z()
+        self.assertTrue(z.beim_start()["sicher"])
+        self.assertIsNone(z.wiederherstellen())
+        self.open("https://neu.example/")
+        self.abmelden(z)
+        r = z.nachholen()
+        self.assertEqual(r["tiles"], 1)
+        self.assertEqual([t.url for t in self.core.tiles.values()], ["https://neu.example/"])
+        self.assertIsNone(z.wiederherstellen())                 # nur dieses eine Mal
+
+    def gespeichert_und_zwei_fehlstarts(self):
+        self.open("https://alt.example/")
+        self.z().speichern()
+        self.core.load_workspace(self.LEER)
+        self.z().beim_start()
+        self.z().beim_start()
+
+    def test_gesperrt_gestartet_dann_abgemeldet(self):
+        # Noch nie entsperrt (H3 aufgeschoben): Der gespeicherte Stand ist schon der letzte, im sicheren Start bleibt
+        # er beiseite.
+        self.gespeichert_und_zwei_fehlstarts()
+        z = self.z()
+        z.beim_start()
+        z.aufschieben()
+        self.abmelden(z)
+        self.assertIsNone(z.nachholen())
+        self.assertEqual(len(self.core.tiles), 0)
+
+    def test_beenden_nach_dem_abmelden_ueberschreibt_nichts(self):
+        z = self.z()
+        z.beim_start()
+        self.open("https://a.example/")
+        self.abmelden(z)
+        vorher = self.lesen()
+        with self.assertLogs("onehumanity_os.zuletzt", "INFO") as cm:
+            self.assertTrue(z.sauber_beenden())
+        self.assertIn("seit dem Abmelden nicht entsperrt", "\n".join(cm.output))
+        self.assertEqual(self.lesen(), vorher)
+        self.assertEqual(self.zaehler(), 0)
+
+    def test_sichern_scheitert(self):
+        z = self.z()
+        self.open("https://a.example/")
+
+        def kaputt():
+            raise OSError("Platte voll")
+        z.speichern = kaputt
+        with self.assertLogs("onehumanity_os.zuletzt", "ERROR") as cm:
+            z.vor_abmelden()
+        self.assertIn("Platte voll", cm.output[0])
+        self.assertTrue(z.aufgeschoben)                         # das leere Raster überschreibt trotzdem nichts
 
 
 if __name__ == "__main__":
