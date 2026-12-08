@@ -8,7 +8,8 @@ vom Testserver kommt wieder). Geprüft von außen (Sway-Baum, Journal, inbox.jso
   Nach 8 s ist er weg; inbox.json merkt sich die Version.
 - Nach einem weiteren Neustart: kein Hinweis mehr (einmal je Version).
 - Klick auf den Hinweis (über dem freien Feld rechts, also über der Eingabe-Region der Ebene): Die Inbox öffnet sich,
-  der Hinweis geht weg.
+  der Hinweis geht weg. Geklickt wird erst, wenn die Karte zu sehen ist: Sway zeigt das Fenster schon 0,2 s nach dem
+  Start von cog, die Karte bleibt durchsichtig, bis das Skript der Seite läuft (Befund 8.12.).
 - Ton in einer Kachel: aplay spielt Stille im cgroup der Zähler-Seite (wie ein Tab mit Ton; die Erkennung liest
   /proc/asound). Der Hinweis wartet (Journal) und erscheint erst, wenn der Ton aus ist.
 Aufräumen (immer): aplay beendet, Kacheln zu, inbox.json wie vorher, Daemon neu gestartet.
@@ -19,8 +20,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (PORT, STATE_DIR, TEST, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, stop_service, tasten, tiles, wait_until, windows)
+from lib import (PORT, STATE_DIR, TEST, _pixels, check, ctl, finish, info, restart_service, screenshot,  # noqa: E402
+                 sh, start_probe_server, state, stop_service, tasten, tiles, wait_until, windows)
 from test_klick import klick  # noqa: E402
 from test_s3 import gruppe, journal_seit, oeffnen, zaehler  # noqa: E402
 from test_u3 import aktuell  # noqa: E402
@@ -41,6 +42,15 @@ def cmdline(pid):
 
 def hinweis_fenster():
     return [w for w in windows() if MERKMAL in cmdline(w["pid"]) and not w["scratch"]]
+
+
+def karte_zu_sehen(win, x, y):
+    """Ist die Karte an (x, y) eingeblendet? Der Punkt liegt über dem schwarzen freien Feld: ohne Karte schwarz (das
+    Fenster ist durchsichtig), mit ihr grau (28, 28, 30 bei 96 %). Erst dann nimmt sie Klicks an – vorher lädt die Seite
+    noch, und ein Mensch sieht nichts, was er anklicken könnte."""
+    w, _h, raw = _pixels(win["output"])
+    i = (y * w + x - (1280 if win["output"] == "HEADLESS-2" else 0)) * 3
+    return min(raw[i:i + 3]) >= 20
 
 
 def fokus_cmdline():
@@ -134,7 +144,13 @@ def pruefen():
         check("wieder fällig: Hinweis da", bool(hw), hw)
         if hw:
             x, y, w, h = hw[0]["rect"]
-            klick(x + w - 60, y + h // 2)                 # rechts: über dem freien Feld (Plus der Ebene)
+            kx, ky = x + w - 60, y + h // 2               # rechts: über dem freien Feld (Plus der Ebene)
+            # Befund 8.12.: Ein Klick 0,25 s nach dem Erscheinen des Fensters ging verloren (Karte wohl noch nicht da)
+            t_fenster = time.time()
+            zu_sehen = wait_until(lambda: karte_zu_sehen(hw[0], kx, ky), 5, step=0.1)
+            check("Karte eingeblendet (%.1f s nach dem Fenster), dann geklickt" % (time.time() - t_fenster),
+                  bool(zu_sehen), hw[0])
+            klick(kx, ky)
             inbox = wait_until(lambda: [t for t in tiles().values() if t.get("art") == "inbox"], 10)
             check("Klick auf den Hinweis: Inbox offen, Hinweis weg", bool(inbox) and not hinweis_fenster(),
                   (inbox, hinweis_fenster()))
