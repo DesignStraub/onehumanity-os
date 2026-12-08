@@ -64,7 +64,8 @@ install -d -o root -g root -m 0755 "$LIB/schluessel"
 [ ! -f "$SRC/schluessel/onehumanity-os.pub" ] \
   || install -o root -g root -m 0644 "$SRC/schluessel/onehumanity-os.pub" "$LIB/schluessel/onehumanity-os.pub"
 install -o root -g root -m 0755 "$SRC/bin/onectl" /usr/local/bin/onectl
-install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer /etc/systemd/system/
+install -o root -g root -m 0644 "$SRC"/systemd/*.service "$SRC"/systemd/*.timer "$SRC"/systemd/*.socket \
+  /etc/systemd/system/
 if [ "$PROFIL" = dev ] && [ -d "$SRC/tests/vm" ]; then
   install -d -o root -g root -m 0755 "$TESTS"
   rm -rf "${TESTS:?}"/*
@@ -305,8 +306,12 @@ install -o root -g root -m 0755 "$SRC/systemd/apt/policy-rc.d" /usr/sbin/policy-
 
 systemctl daemon-reload
 systemctl enable seatd.service onehumanity-os-starter.service onehumanity-os-selbsttest.service onehumanity-os-dns-github.service \
-  onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service >/dev/null
+  onehumanity-os-dns.service onehumanity-os-werbeblocker.timer onehumanity-os-einstellungen.service \
+  onehumanity-os-programme.socket >/dev/null
 systemctl restart onehumanity-os-einstellungen.service
+# Programm-Dienst (3i): nur der Socket läuft; den Dienst startet systemd bei Bedarf. Ein laufender alter Dienst
+# beendet sich nach 5 min ohne Anfrage von selbst (ein Neustart hier bräche ein laufendes apt ab).
+systemctl start onehumanity-os-programme.socket
 systemctl restart onehumanity-os-dns-github.service
 systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer

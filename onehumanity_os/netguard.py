@@ -26,6 +26,7 @@ Port 443 (Release-Datei für den großen Sprung; Sets debian4/debian6, ebenso vo
 Netz von apt (U2): apt-daily.service und apt-daily-upgrade.service erreichen außer dem DNS-Resolver
 nur deb.debian.org, Port 443. Ihre cgroup gibt es nur, solange sie laufen; deshalb lädt jeder Lauf
 seine Kette selbst (ExecStartPre, Aufruf "apt"). Geht das nicht, läuft apt nicht (fail-closed).
+Ebenso der Programm-Dienst (3i S1, onehumanity-os-programme.service): Er installiert flatpak mit apt.
 
 Aufruf (root): python3 -m onehumanity_os.netguard setup --user one [--erlaube-loopback-port 8099]
                python3 -m onehumanity_os.netguard sets   (nur Tabelle und Sets, vor dnsmasq)
@@ -50,8 +51,10 @@ NFT = "/usr/sbin/nft"
 KERN = "kern"  # Daemon und Oberfläche (cgroups.py, S2)
 DEBIAN_HOSTS = ("deb.debian.org",)  # einziger Spiegel in /etc/apt/mirrors/*.list (U2)
 # Nur diese cgroups bekommen eine apt-Kette (Name der Kette je Dienst); sonst startet der Lauf nicht.
+# Der Programm-Dienst (3i S1) installiert flatpak mit apt und braucht bis S2 nur dieselben Hosts.
 APT_DIENSTE = {"system.slice/apt-daily.service": "apt_daily",
-               "system.slice/apt-daily-upgrade.service": "apt_daily_upgrade"}
+               "system.slice/apt-daily-upgrade.service": "apt_daily_upgrade",
+               "system.slice/onehumanity-os-programme.service": "programme"}
 
 BLOCK4 = ("0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 BLOCK6 = ("::/128", "::1/128", "fe80::/10", "fc00::/7")

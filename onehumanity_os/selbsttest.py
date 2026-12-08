@@ -193,6 +193,14 @@ def checks(p):
     groesse = sv.f_blocks * sv.f_frsize
     check("/run mindestens 40 % des RAM (Bildpuffer von cog)", run_gross_genug(groesse, ram),
           "%d MiB von %d MiB" % (groesse >> 20, ram >> 20))
+    # Desktop-Programme (3i): Der Programm-Dienst ist root; nur der Daemon (one) erreicht seinen Socket.
+    try:
+        so = os.stat("/run/onehumanity-os-programme/dienst.sock")
+        rechte = "%d:%s %o" % (so.st_uid, so.st_gid, so.st_mode & 0o777)
+        so_ok = so.st_uid == 0 and so.st_mode & 0o777 == 0o660
+    except OSError:
+        rechte, so_ok = "fehlt", False
+    check("Programm-Dienst: Socket aktiv, nur für one", active("onehumanity-os-programme.socket") and so_ok, rechte)
     st = os.stat(HOME)
     check("Home gehört root (one kann dort nichts anlegen)", st.st_uid == 0 and not st.st_mode & 0o022)
     rc, out = run(["sudo", "-n", "-l", "-U", "one"])

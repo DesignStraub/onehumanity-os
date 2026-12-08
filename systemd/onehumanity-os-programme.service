@@ -1,0 +1,32 @@
+[Unit]
+Description=One Humanity OS Programm-Dienst (Desktop-Programme mit Flatpak ein- und ausschalten, 3i)
+Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/programme_dienst.py
+# Nur über den Socket gestartet (onehumanity-os-programme.socket), nie beim Start des Geräts.
+Requires=onehumanity-os-programme.socket
+After=onehumanity-os-programme.socket onehumanity-os-dns-github.service nftables.service
+
+[Service]
+Type=simple
+WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
+# Netz nur zum DNS-Resolver und zu deb.debian.org, Port 443 – dieselbe Kette wie apt-daily* (netguard, U2). Geht das
+# nicht, startet der Dienst nicht. Flathub kommt mit S2 dazu (eigene Kette).
+ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard apt
+ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.programme_dienst one
+# zustand.json (was das Einschalten neu installiert hat) und die Marke für /var/lib/flatpak, root 0755/0644
+StateDirectory=onehumanity-os/programme
+StateDirectoryMode=0755
+# apt arbeitet am ganzen System, wie apt-daily-upgrade.service: darum keine Kernel-Schutzschalter und kein
+# ProtectSystem. Mit ProtectKernelModules sah update-initramfs (ausgelöst von fuse3) keine Module und schrieb in der
+# VM still eine initramfs ohne Module, obwohl apt 0 meldete (8.12.): Das Gerät wäre nicht mehr gestartet.
+# Diese Schalter stören apt nicht (Installieren und Entfernen damit in der VM geprüft):
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+# Nie mitten in apt beenden (dpkg bliebe halb): SIGTERM nur an den Dienst selbst, der auf das Ende des laufenden
+# Vorgangs wartet – höchstens 15 min, wie apt-daily-upgrade.
+KillMode=process
+TimeoutStopSec=900

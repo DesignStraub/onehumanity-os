@@ -4,6 +4,7 @@ Documentation=file:/usr/local/lib/onehumanity-os/starter.py
 # Einmal je Gerätestart, bevor irgendetwas Code aus /usr/local/lib/onehumanity-os/aktuell startet.
 Before=onehumanity-os-einstellungen.service onehumanity-os-session.service onehumanity-os-headless.service
 Before=onehumanity-os-dns-github.service onehumanity-os-werbeblocker.service onehumanity-os-selbsttest.service
+Before=onehumanity-os-programme.service
 
 [Service]
 Type=oneshot

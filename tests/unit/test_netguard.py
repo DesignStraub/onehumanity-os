@@ -166,9 +166,11 @@ class DnsUnitsTest(unittest.TestCase):
 
 
 class AptTest(unittest.TestCase):
-    """U2: apt-daily und apt-daily-upgrade erreichen außer dem DNS-Resolver nur deb.debian.org (Port 443)."""
+    """U2: apt-daily und apt-daily-upgrade erreichen außer dem DNS-Resolver nur deb.debian.org (Port 443). 3i S1:
+    ebenso der Programm-Dienst (installiert flatpak mit apt)."""
     DIENSTE = (("system.slice/apt-daily.service", "apt_daily"),
-               ("system.slice/apt-daily-upgrade.service", "apt_daily_upgrade"))
+               ("system.slice/apt-daily-upgrade.service", "apt_daily_upgrade"),
+               ("system.slice/onehumanity-os-programme.service", "programme"))
 
     def test_nur_dns_und_debian(self):
         for pfad, _name in self.DIENSTE:
@@ -184,8 +186,8 @@ class AptTest(unittest.TestCase):
             self.assertEqual(kette(r, name), ['socket cgroupv2 level 2 "%s" jump apt' % pfad])
             self.assertIn("flush chain inet onehumanity_os_dienst %s" % name, r)
             self.assertIn("flush chain inet onehumanity_os_dienst apt", r)
-            andere = [n for _p, n in self.DIENSTE if n != name][0]
-            self.assertIsNone(re.search(r"\b%s\b" % andere, r))      # die Kette des anderen Dienstes bleibt
+            for andere in [n for _p, n in self.DIENSTE if n != name]:
+                self.assertIsNone(re.search(r"\b%s\b" % andere, r))  # die Ketten der anderen Dienste bleiben
 
     def test_sets_bleiben(self):
         r = netguard.apt_ruleset("system.slice/apt-daily.service")

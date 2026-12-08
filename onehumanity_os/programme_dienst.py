@@ -39,6 +39,7 @@ import os
 import pwd
 import re
 import shutil
+import signal
 import socket
 import socketserver
 import struct
@@ -613,11 +614,20 @@ def main(argv=None):
     sock = geerbter_socket() or eigener_socket(SOCKET, pw.pw_gid)
     dienst = Dienst()
     srv = Server(sock, dienst, pw.pw_uid)
-    srv.timeout = 10
+    srv.timeout = 2
+    beenden = []
+    # SIGTERM (Stop, Herunterfahren): erst nach dem laufenden Vorgang enden – apt mitten im Installieren abzubrechen
+    # ließe dpkg halb zurück. Die Unit schickt SIGTERM nur hierher (KillMode=process) und wartet bis zu 15 min.
+    signal.signal(signal.SIGTERM, lambda *_: beenden.append(True))
     log.info("Programm-Dienst bereit (nur UID %d), Desktop-Programme: %s", pw.pw_uid, dienst.status()["zustand"])
     while True:
         srv.handle_request()
-        if not dienst.laeuft() and time.monotonic() - dienst.letzte_anfrage > LEERLAUF_S:
+        if dienst.laeuft():
+            continue
+        if beenden:
+            log.info("Beendet (kein Vorgang mehr offen)")
+            return 0
+        if time.monotonic() - dienst.letzte_anfrage > LEERLAUF_S:
             log.info("Seit %d s keine Anfrage: Ende (der Socket startet den Dienst bei Bedarf neu)", LEERLAUF_S)
             return 0
 

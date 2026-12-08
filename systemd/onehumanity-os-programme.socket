@@ -1,0 +1,17 @@
+[Unit]
+Description=One Humanity OS Programm-Dienst: Socket (Desktop-Programme mit Flatpak, 3i)
+Documentation=file:/usr/local/lib/onehumanity-os/aktuell/onehumanity_os/programme_dienst.py
+# Nur der Daemon (Benutzer one) spricht mit dem Dienst: Socket root:one 0660, zusätzlich prüft der Dienst die
+# Peer-UID. systemd startet den Dienst erst bei der ersten Verbindung; er endet nach 5 min ohne Anfrage. Solange
+# Desktop-Programme aus sind, nimmt er nur status und einschalten an.
+
+[Socket]
+ListenStream=/run/onehumanity-os-programme/dienst.sock
+SocketUser=root
+SocketGroup=one
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
