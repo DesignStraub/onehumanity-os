@@ -1290,8 +1290,28 @@
     ENG.forEach((k, i) => document.body.classList.toggle(k, i < s));
     zonenPflegen();
   }
+  // Gemessen wird erst, wenn shell.css gilt (Befund 8.12., test_neuladen): Nach F5 lief einpassen() gelegentlich
+  // schon 60 bis 80 ms nach dem Laden, bevor WebKit das Stylesheet angewendet hatte (document.styleSheets leer, body
+  // mit 8 px Rand). Ohne Stil war die Leiste 1264 px breit; sie nahm die engste Stufe und blieb dabei, bis sich etwas
+  // änderte. Jetzt wartet die Messung auf das Stylesheet; ist es da, passt die Leiste neu ein.
+  const stil = document.querySelector('link[rel="stylesheet"]');
+  let stilWarten = 0, stilFrist = 0;
+  function stilDa() {
+    if (!stil || stil.sheet) return true;
+    if (!stilFrist) stilFrist = performance.now() + 5000;
+    return performance.now() > stilFrist;             // kommt es nie, nach 5 s trotzdem messen (kein Dauertakt)
+  }
+  function neuEinpassen() {
+    stilWarten = 0;
+    if (state) umbau(() => { zonenPflegen(); einpassen(); energieNachfuehren(); });
+  }
+  if (stil) stil.addEventListener("load", neuEinpassen);
   function einpassen() {
     if (!state) return;
+    if (!stilDa()) {                                  // jedes Bild noch einmal, bis das Stylesheet gilt
+      if (!stilWarten) stilWarten = requestAnimationFrame(neuEinpassen);
+      return;
+    }
     const b = document.body;
     b.classList.toggle("plus", tippRaum());      // Raum über der Leiste: Seite durchsichtig (shell.css)
     const platz = b.classList.contains("breit") ? window.innerWidth : window.innerWidth - 24;

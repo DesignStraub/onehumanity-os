@@ -100,6 +100,7 @@ def leiste():
     time.sleep(0.8)
     tasten("-k", "Tab")                                     # Fokus auf „Voll“
     time.sleep(0.3)
+    screenshot("neuladen-0-leiste-vorher")
     tasten("-k", "F5")
     time.sleep(3.0)
     screenshot("neuladen-1-leiste")

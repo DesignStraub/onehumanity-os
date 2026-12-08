@@ -45,6 +45,19 @@ class Desktops(unittest.TestCase):
         self.assertIn('body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }', css)
         self.assertIn("layoutWahl(!layoutWahlOffen);", js)
 
+    def test_messen_erst_mit_stylesheet(self):
+        """Befund 8.12. (test_neuladen): Nach F5 maß einpassen() gelegentlich, bevor shell.css galt (Leiste ohne Stil
+        1264 px breit), nahm die engste Stufe und blieb dabei. Gemessen wird erst mit dem Stylesheet; kommt es an,
+        passt die Leiste neu ein."""
+        js = lesen("shell.js")
+        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', lesen("index.html")), ["/shell.css"])
+        self.assertIn("const stil = document.querySelector('link[rel=\"stylesheet\"]');", js)
+        self.assertIn("if (!stil || stil.sheet) return true;", js)
+        self.assertIn('if (stil) stil.addEventListener("load", neuEinpassen);', js)
+        self.assertIn("return performance.now() > stilFrist;", js)    # nie für immer warten
+        rumpf = re.search(r"\n  function einpassen\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertLess(rumpf.index("if (!stilDa())"), rumpf.index("offsetWidth"))    # erst prüfen, dann messen
+
 
 class AppFarben(unittest.TestCase):
     """Farben der Apps (7.12.): Felder der aktiven Aufteilung und Punkte unter den Desktops (Verhalten: VM-Test
