@@ -43,7 +43,8 @@ SCHUTZ_NAME = "onehumanity-os"
 ZEIT = 60                # Sekunden je Aufruf: Argon2id dauert etwa 1 s, ein Passwortwechsel zwei davon
 
 _POLICY = re.compile(r"^Policy:\s+([0-9a-f]{16,64})\s*$", re.M)
-_OFFEN = re.compile(r"^Unlocked:\s+(Yes|No)\s*$", re.M)
+# "Unlocked:" kann auch "Partially (incompletely locked)" oder "Unknown" sagen (siehe status_lesen).
+_OFFEN = re.compile(r"^Unlocked:[ \t]*(\S[^\n]*?)[ \t]*$", re.M)
 _SCHUTZ = re.compile(r'^([0-9a-f]{16})\s+(?:Yes|No)\s+custom protector "' + re.escape(SCHUTZ_NAME) + r'"\s*$', re.M)
 
 
@@ -68,7 +69,10 @@ def status_lesen(text):
         raise ValueError("unbekannte Ausgabe von fscrypt status")
     p, o = _POLICY.search(text), _OFFEN.search(text)
     if not p or not o:
-        raise ValueError("Policy oder Unlocked fehlt in fscrypt status")
+        raise ValueError("Policy oder Unlocked fehlt")
+    # Offen heißt nur "Yes". "Partially (incompletely locked)" steht da, wenn beim Schließen noch Dateien in Benutzung
+    # waren (in der VM: Verzeichnisse, die der Kernel nach dem Ende der Sitzung noch im Cache hielt): Neues lässt sich
+    # darin nicht anlegen, also zu wie "No" und "Unknown". Öffnen mit dem Passwort stellt den Schlüssel wieder bereit.
     return {"offen": o.group(1) == "Yes", "policy": p.group(1), "schutz": _SCHUTZ.findall(text)}
 
 
@@ -83,7 +87,10 @@ def _ausfuehren(args, eingabe):
     """fscrypt als Prozess mit Argumentliste (nie Shell); eingabe (Bytes) auf stdin. -> (Code, Ausgabe)."""
     p = subprocess.run(args, input=eingabe, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=ZEIT,
                        env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}, close_fds=True)
-    return p.returncode, p.stdout.decode("utf-8", "replace")
+    aus = p.stdout.decode("utf-8", "replace")
+    if p.returncode < 0 and not aus.strip():
+        aus = "fscrypt durch Signal %d beendet" % -p.returncode         # etwa der OOM-Killer: sonst „ohne Meldung“
+    return p.returncode, aus
 
 
 class Speicher:
@@ -120,7 +127,7 @@ class Speicher:
         try:
             s = status_lesen(aus)
         except ValueError as e:
-            raise SpeicherFehler("failed", "fscrypt status: %s (%s)" % (erste_zeile(aus), e))
+            raise SpeicherFehler("failed", "fscrypt status (%s): %s" % (e, erste_zeile(aus, 300)))
         if code != 0 and s is not None:
             raise SpeicherFehler("failed", "fscrypt status: %s" % erste_zeile(aus))
         return s

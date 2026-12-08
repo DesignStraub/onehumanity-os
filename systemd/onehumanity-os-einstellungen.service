@@ -50,8 +50,12 @@ DevicePolicy=closed
 # fscrypt nicht: Schlüssel einer Policy v2 darf jeder Benutzer hinzufügen und seinen wieder entfernen).
 CapabilityBoundingSet=CAP_CHOWN
 # fscrypt leitet den Schlüssel mit Argon2id und 128 MiB ab (/etc/fscrypt.conf, höchstens 128 MiB, sonst ein Achtel
-# des RAM). Gemessen 8.12. in der VM: Spitze 135 MiB, mit 128M brach es ab. Dazu der Dienst selbst (Python).
-MemoryMax=256M
+# des RAM). Gemessen 8.12. in der VM (eigene Unit): Öffnen 134 MiB, Passwort ändern 262 MiB (zwei Ableitungen); mit
+# 256M beendete der OOM-Killer fscrypt beim Passwortwechsel. Dazu der Dienst selbst (Python).
+MemoryMax=512M
+# Beendet der OOM-Killer doch einmal fscrypt, meldet der Dienst den Fehler und läuft weiter. Ohne das stoppt systemd
+# die ganze Unit; endet der Dienst selbst, endet die Unit ohnehin.
+OOMPolicy=continue
 
 [Install]
 WantedBy=multi-user.target

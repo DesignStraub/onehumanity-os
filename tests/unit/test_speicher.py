@@ -60,7 +60,8 @@ class FalschesFscrypt:
                 return 1, NICHT.format(pfad=args[2])
             schutz = [o["schutz"]] + self.weitere_schutze
             z = "\n".join('%s  No      custom protector "%s"' % (s, SP.SCHUTZ_NAME) for s in schutz)
-            return 0, STATUS.format(pfad=args[2], policy=o["policy"], offen="Yes" if o["offen"] else "No",
+            offen = o["offen"] if isinstance(o["offen"], str) else ("Yes" if o["offen"] else "No")
+            return 0, STATUS.format(pfad=args[2], policy=o["policy"], offen=offen,
                                     n=len(schutz), s="" if len(schutz) == 1 else "s", zeilen=z)
         if befehl == "encrypt":
             pfad = args[2]
@@ -74,7 +75,7 @@ class FalschesFscrypt:
             return 0, ""
         if befehl == "unlock":
             o = self.ordner[args[2]]
-            if o["offen"]:
+            if o["offen"] is True:                      # "Partially …": unlock stellt den Schlüssel wieder bereit
                 return 1, SCHON_OFFEN.format(pfad=args[2])
             if zeilen[0] != o["pw"]:
                 return 1, FALSCH.format(was="unlock")
@@ -139,6 +140,14 @@ class Lesen(unittest.TestCase):
         self.assertEqual(SP.status_lesen(t), {"offen": False, "policy": "82ed2353599d398e6c8ba6e26de38dad",
                                               "schutz": ["72461b83bda023a2"]})
         self.assertTrue(SP.status_lesen(t.replace("Unlocked: No", "Unlocked: Yes"))["offen"])
+
+    def test_teilweise_und_unbekannt_gelten_als_zu(self):
+        # So steht es in der Test-VM nach "fscrypt lock", wenn der Kernel noch Einträge hält (8.12.).
+        for wert in ("Partially (incompletely locked)", "Unknown"):
+            t = STATUS.format(pfad="/var/lib/onehumanity-os/speicher/profil", policy="b" * 32, offen=wert, n=1,
+                              s="", zeilen='72461b83bda023a2  No      custom protector "onehumanity-os"')
+            self.assertEqual(SP.status_lesen(t), {"offen": False, "policy": "b" * 32,
+                                                  "schutz": ["72461b83bda023a2"]}, wert)
 
     def test_fremder_schutz_zaehlt_nicht(self):
         t = STATUS.format(pfad="/x", policy="a" * 32, offen="Yes", n=1, s="",
@@ -206,6 +215,14 @@ class Ablauf(Basis):
         self.assertIn("neues Passwort", e.exception.meldung)
         self.assertEqual(self.sp.oeffnen_oder_anlegen("geheim1"), "geoeffnet")
         self.assertEqual(self.sp.oeffnen_oder_anlegen("geheim1"), "offen")
+
+    def test_teilweise_zu_wird_wieder_geoeffnet(self):
+        self.sp.anlegen("geheim1")
+        self.fs.ordner[self.sp.pfad]["offen"] = "Partially (incompletely locked)"
+        self.assertEqual(self.sp.stand(), {"verfuegbar": True, "da": True, "offen": False})
+        self.assertEqual(self.sp.oeffnen_oder_anlegen("geheim1"), "geoeffnet")
+        self.assertEqual(self.befehle().count("unlock"), 1)
+        self.assertEqual(self.sp.stand()["offen"], True)
 
     def test_schon_offen_zwischen_status_und_unlock(self):
         self.sp.anlegen("geheim1")
@@ -329,6 +346,14 @@ class Ablauf(Basis):
         with self.assertRaises(SP.SpeicherFehler) as e:
             self.sp.stand()
         self.assertIn("etwas ganz anderes", e.exception.meldung)
+        # ohne Unlocked-Zeile: der Grund steht vorn, die Ausgabe wird nicht so früh abgeschnitten
+        t = STATUS.format(pfad="/var/lib/onehumanity-os/speicher/profil", policy="c" * 32, offen="Yes", n=1, s="",
+                          zeilen="").replace("Unlocked: Yes", "Entsperrt: ?")
+        self.fs.fehler["status"] = (0, t)
+        with self.assertRaises(SP.SpeicherFehler) as e:
+            self.sp.stand()
+        self.assertTrue(e.exception.meldung.startswith("fscrypt status (Policy oder Unlocked fehlt): "))
+        self.assertIn("Entsperrt: ?", e.exception.meldung)
 
     def test_fscrypt_nicht_ausfuehrbar(self):
         def kaputt(args, eingabe):
@@ -351,6 +376,13 @@ class Ausfuehren(unittest.TestCase):
         self.assertNotIn("shell", kw)
         self.assertEqual(kw["env"]["LANG"], "C")
         self.assertEqual(kw["timeout"], SP.ZEIT)
+
+    def test_signal_statt_ohne_meldung(self):
+        # In der VM (8.12.) beendete der OOM-Killer fscrypt beim Passwortwechsel: Code -9, keine Ausgabe.
+        with mock.patch.object(SP.subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], -9, b"", None)
+            self.assertEqual(SP._ausfuehren(["/usr/bin/fscrypt", "unlock", "/x"], b"pw\n"),
+                             (-9, "fscrypt durch Signal 9 beendet"))
 
 
 
@@ -388,7 +420,8 @@ class Einbau(unittest.TestCase):
         self.assertIn("\nCapabilityBoundingSet=CAP_CHOWN\n", u)              # keine neue Fähigkeit
         self.assertIn("\nProtectHome=yes\n", u)
         mem = int(re.search(r"^MemoryMax=(\d+)M$", u, re.M).group(1))
-        self.assertGreaterEqual(mem, 192)                                   # Argon2id 128 MiB, Spitze 135 MiB
+        self.assertGreaterEqual(mem, 384)                   # Passwort ändern: zweimal Argon2id, Spitze 262 MiB
+        self.assertIn("\nOOMPolicy=continue\n", u)          # fscrypt beendet: Fehler melden, Dienst läuft weiter
 
     def test_sitzung(self):
         for unit in ("onehumanity-os-session.service", "onehumanity-os-headless.service"):
