@@ -51,7 +51,10 @@ ANSICHT = "ansicht"
 # selbst immer wieder hinaus will (Neustart, Laden, Ziel, …); danach bleibt die Fehlerseite von cog stehen.
 ANSICHT_LINKS_JE_MINUTE = 4
 DIRECTIONS = ("next", "prev", "other-output")
-SUCHE_MIN = (560, 420)          # kleinere Kachel: Suche über der ganzen Fläche statt über der Kachel
+# Die Suche liegt über der aktiven Kachel bzw. dem freien Feld, auch über einem kleinen (Viertel, Spalte); ihre Seite
+# passt sich an (suche.css). Erst unter dieser Größe nimmt sie die ganze Fläche (Wunsch vom 8.12.: „im Fenster,
+# schön responsive“; vorher schon unter 560 × 420, ab dem vierten Fenster bei 150 % also in der Mitte).
+SUCHE_MIN = (260, 200)
 # Hinweis „Was ist neu?“ (Updater U6b, hinweis.py): Fenster (Karte mit 6 px durchsichtigem Rand) unten mittig über
 # der Leiste; so lange sichtbar; erscheint sein Fenster nicht in HINWEIS_START_S, endet er.
 HINWEIS_GROESSE = (400, 72)
@@ -941,7 +944,7 @@ class Core(EventHandler):
             r = Rect(*t.applied[0])
             if r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]:
                 return r
-            # Kleine Kachel (Viertel, Spalte): Suche und Apps-Raster über der ganzen Fläche ihrer Ausgabe
+            # Winzige Kachel (unter SUCHE_MIN): Suche und Apps-Raster über der ganzen Fläche ihrer Ausgabe
             try:
                 return self._area(self._get_output(t.output))
             except ApiError:
@@ -2555,7 +2558,8 @@ class Core(EventHandler):
 
     def plus_klick(self, ausgabe, x, y):
         """Klick der Ebene auf ein Plus (Punkt in Ausgabe-Koordinaten): Suche über diesem freien Feld öffnen, bei
-        einem kleinen Feld über der Fläche der Ausgabe. Was sie öffnet, kommt in dieses Feld (_feld_aus_suche).
+        einem winzigen Feld (unter SUCHE_MIN) über der Fläche der Ausgabe. Was sie öffnet, kommt in dieses Feld
+        (_feld_aus_suche).
         Liegt dort kein Plus mehr (das Bild der Ebene war veraltet), passiert nichts."""
         with self.lock:
             self._nicht_gesperrt()
@@ -2599,6 +2603,23 @@ class Core(EventHandler):
                 res = self._suche_zeigen(rect, (ausgabe, None))
             self._suche_frei = True          # die Suche zeigt „als neues Fenster öffnen“ (suche/zustand)
             return dict(res, frei=True)
+
+    def suche_gross(self):
+        """Die Suche öffnet einen ihrer Editoren (Vorlage, Layout entwerfen): Sie braucht mehr Platz, als ein kleines
+        Feld hat, und liegt bis zum Schließen über der ganzen Fläche ihrer Ausgabe. Wohin sie öffnet, bleibt gleich."""
+        with self.lock:
+            if not self._suche_offen():
+                raise ApiError(409, "suche_not_open", "Suche ist nicht offen")
+            s = self._suche_lage
+            o = next((o for o in self.outputs if o.x <= s[0] < o.x + o.w and o.y <= s[1] < o.y + o.h), None)
+            if o is None:
+                return {"rect": list(s)}
+            rect = self._area(o)
+            if tuple(rect) != tuple(s):
+                self.comp.show(self.suche.win, rect)
+                self._suche_lage = tuple(rect)
+                self._bump()
+            return {"rect": list(rect)}
 
     def suche_ins_freie_feld(self):
         """Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste freie Feld (ohne freies Feld

@@ -13,6 +13,7 @@ from onehumanity_os import commands
 from onehumanity_os import dateien as D
 from onehumanity_os import notizen as N
 from onehumanity_os.commands import Param
+from onehumanity_os.compositor import Output
 from onehumanity_os.core import BAR_HEIGHT, SUCHE_MIN, SYSTEM_ARTEN, ApiError
 from onehumanity_os.server import NOTIZEN_BEFEHLE, Api
 from onehumanity_os.urlcheck import check_url
@@ -427,7 +428,20 @@ class SucheUeberKleinerKachel(Base):
         self.core._start_suche()
         self.map_all()
 
-    def test_viertel_ist_zu_klein(self):
+    def test_viertel_reicht(self):
+        # Wunsch vom 8.12.: auch über einem Viertel liegt die Suche im Fenster (vorher über der ganzen Fläche, in der
+        # Mitte des Bildschirms); ihre Seite passt sich an (suche.css)
+        self.core.set_layout("OUT-1", "quarters")
+        a = self.open("https://a.example/")
+        self.open("https://b.example/")
+        self.core.focus_tile(a)
+        self.core.open_search()
+        self.assertEqual(self.comp.shown[self.core.suche.win], self.rect(a))
+
+    def test_winzige_kachel_ganze_flaeche(self):
+        # Unter SUCHE_MIN doch über der ganzen Fläche: Bildschirm 480 × 400, Viertel 240 × 174
+        self.comp._outputs = [Output("OUT-1", 0, 0, 480, 400, True)]
+        self.core.sync_outputs()
         self.core.set_layout("OUT-1", "quarters")
         a = self.open("https://a.example/")
         self.open("https://b.example/")
@@ -435,7 +449,19 @@ class SucheUeberKleinerKachel(Base):
         w, h = self.rect(a)[2:]
         self.assertTrue(w < SUCHE_MIN[0] or h < SUCHE_MIN[1], (w, h))
         self.core.open_search()
+        self.assertEqual(self.comp.shown[self.core.suche.win], (0, 0, 480, 400 - BAR_HEIGHT))
+
+    def test_editor_holt_die_ganze_flaeche(self):
+        # suche.gross (Vorlage oder Layout entwerfen in einem kleinen Feld): bis zum Schließen über der ganzen Fläche
+        self.core.set_layout("OUT-1", "quarters")
+        a = self.open("https://a.example/")
+        self.core.focus_tile(a)
+        self.core.open_search()
+        self.assertEqual(self.core.suche_gross(), {"rect": [0, 0, 1280, 800 - BAR_HEIGHT]})
         self.assertEqual(self.comp.shown[self.core.suche.win], (0, 0, 1280, 800 - BAR_HEIGHT))
+        self.core.close_search()
+        with self.assertRaises(ApiError):
+            self.core.suche_gross()                     # nur bei offener Suche
 
     def test_haelfte_reicht(self):
         a = self.open("https://a.example/")

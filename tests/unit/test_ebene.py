@@ -173,8 +173,8 @@ class KernMitEbene(Base):
         self.assertIsNotNone(b["fokus"])
 
     def test_offene_suche_ueber_der_flaeche_ausgespart(self):
-        # Viertel: die Kachel ist zu klein, die Suche liegt über der ganzen Fläche. Dort malt die Ebene nichts:
-        # weder Rahmen noch Ecken über ihrer Karte (Befund vom 6.12.: der Rahmen kreuzte die Karte)
+        # Liegt die Suche über der ganzen Fläche (Editor in der Suche, suche.gross; winzige Kachel), malt die Ebene
+        # dort nichts: weder Rahmen noch Ecken über ihrer Karte (Befund vom 6.12.: der Rahmen kreuzte die Karte)
         self.suche_bereit()
         self.core.set_layout(None, "quarters")
         self.open("https://a.example/")
@@ -182,6 +182,7 @@ class KernMitEbene(Base):
         e = FakeEbene()
         self.core.set_ebene(e)
         self.core.open_search()
+        self.core.suche_gross()
         b = e.bilder[-1]["ausgaben"]["OUT-1"]
         self.assertEqual((b["fokus"], b["loecher"]), (None, [[0, 0, 1280, 748]]))
         self.core.close_search()

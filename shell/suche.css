@@ -90,6 +90,40 @@ html:not(.gezeigt) #karte { opacity: 0; }
   content: ""; position: absolute; width: 2px; height: 5px; background: #fff;
   right: -3px; bottom: -5px; transform: rotate(-45deg); border-radius: 1px;
 }
+/* Kleine Felder (8.12.): Die Suche liegt auch über einem Viertel oder einer Spalte, nicht mehr über der ganzen Fläche
+   (core.SUCHE_MIN). Dort weniger Rand, kleinere Symbole, kein Fuß; Apps-Raster und Liste teilen sich die Höhe und
+   scrollen. Das Fenster der Suche ist genau so groß wie das Feld, also messen die Abfragen das Feld. */
+@media (max-height: 600px) {
+  body { padding-top: 5%; }
+}
+@media (max-height: 460px) {
+  body { padding: 8px; }
+  #karte { border-radius: 12px; }
+  #kopf { height: 44px; padding: 0 12px; gap: 8px; }
+  #q { font-size: 17px; }
+  #apps { grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 2px; padding: 6px; min-height: 0; }
+  .rasterapp { gap: 4px; padding: 5px 2px 4px; font-size: 11px; }
+  .rasterapp .sym, .rasterapp .sym img { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  #liste { padding: 4px; }
+  .v { gap: 10px; padding: 5px 8px; }
+  .v .ic { width: 24px; height: 24px; border-radius: 6px; font-size: 12px; }
+  #fuss { display: none; }
+}
+@media (max-height: 300px) {
+  /* Ganz flach: Raster und Liste je etwa zur Hälfte (Mindesthöhe eine Zeile Raster) */
+  #apps { flex: 0 1 50%; min-height: 64px; }
+  .rasterapp .n { display: none; }
+}
+@media (max-width: 520px) {
+  body { padding-left: 8px; padding-right: 8px; }
+  #fuss { display: none; }
+  #apps { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+}
+@media (max-width: 360px) {
+  #q { font-size: 16px; }
+  .v .d { display: none; }
+}
+
 /* Kurzes Einblenden beim Öffnen (wie Spotlight) */
 @keyframes auf {
   from { opacity: 0; transform: translateY(-6px) scale(.985); }

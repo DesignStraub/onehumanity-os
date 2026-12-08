@@ -302,6 +302,9 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("suche.ins_freie_feld", "Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste "
                  "freie Feld; die aktive Kachel bleibt (sonst ersetzt das Neue sie).", [],
                  lambda: core.suche_ins_freie_feld())
+    reg.register("suche.gross", "Die Suche öffnet einen Editor (Vorlage, Layout entwerfen): bis zum Schließen über der "
+                 "ganzen Fläche ihres Bildschirms statt über einem kleinen Feld.", [],
+                 lambda: core.suche_gross())
 
     # Layout und Leiste
     reg.register("layout.setzen", "Setzt das Layout eines Bildschirms.",

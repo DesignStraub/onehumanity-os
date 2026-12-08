@@ -1649,6 +1649,19 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 10. **Erst wechseln, wenn die Seite gezeichnet hat: auf main und in deiner Anzeige-VM (7.12. mittags).** Du hast zugestimmt. Der vermutete Haken trifft nicht zu: Unsichtbare Fenster (`opacity 0`) bekommen weiter Bild-Takte. Ergebnis siehe „Erledigt“.
 11. **Tastenkürzel direkt: auf main und in deiner Anzeige-VM (7.12. mittags).** Aus dem Befund zu Super+Tab, selbst entschieden. Sway meldet Kürzel dem Daemon, statt je einen `onectl` zu starten: 20 bis 30 ms schneller, kein Prozess je Tastendruck. Ergebnis siehe „Erledigt“.
 
+## 3m. Deine Rückmeldung vom 8.12. abends – Leiste mit Fenstern, Suche in der Kachel, Größe ohne Neustart (Branch `wuensche-8-12`)
+
+**Deine Punkte (8.12., 21:45):** App-Store zeigt nichts; Größe der Fenster ändern braucht einen Neustart; Fenster lassen sich nicht umsortieren; die Leiste ergibt keinen Sinn; die Texte, die unten auftauchen, verwirren; ab dem vierten Fenster erscheint die Suche (Super) in der Mitte statt im Fenster.
+
+**Befund aus dem Journal deiner Anzeige-VM (alter Stand 0.1.0, ohne H6 und 3i):** Du hast die Größe auf 150 % gestellt, die Einstellungen boten „Neu starten“ an, das Gerät startete neu (20:35). Danach beendete der Kernel 5 bis 15 s nach dem Start drei Seitenprozesse (`WPEWebProcess`, 730, 570 und 230 MB) wegen Speichermangel: 4 GB für drei CryptPad-Kacheln, Google, Dateien und Einstellungen bei 150 % (cog zeichnet dann doppelt so fein, also viermal so viele Bildpunkte, und die VM rechnet ohne Grafikkarte). Eine Kachel ohne Seitenprozess zeigt die englische Seite „Crash!“ von cog. Den App-Store hast du um 20:36:53 geöffnet; bis zum Ende 50 s später steht im Journal nichts Weiteres von ihm. Mit main zeigt er bei 150 % sofort die mitgelieferten Apps (in der Test-VM fotografiert); dein alter Stand hatte sie noch nicht und fragte nur GitHub.
+
+**Entscheidungen (selbst getroffen, wie besprochen):**
+1. **Die Leiste zeigt deine Fenster.** Jede Kachel des Bildschirms steht als Knopf mit Farbe und Namen darin (App-Name, bei Webseiten die Domain, bei Dateien der Dateiname), in der Reihenfolge der Felder; Desktops sind Gruppen. Klick: nach vorn. Ziehen auf ein anderes Fenster: beide tauschen die Plätze (auch über Desktops). × schließt. Damit fallen die Desktop-Nummern und das Adressfeld weg; die Domain der aktiven Web-Kachel steht in ihrem Knopf (Schutz vor Täuschung bleibt: nur die Domain, als Text). Beides lässt sich in Einstellungen › Leiste wieder einschalten.
+2. **Aufteilungen in einem Knopf.** Statt fünf Symbolen nur die aktive mit kleinem Pfeil; ein Klick zeigt alle darüber, dazu „Anpassen“.
+3. **Keine Texte mehr in der Leiste:** keine Tipps beim Zeigen, keine Hinweise beim Öffnen einer App, keine Bestätigungen. Nur noch Fehler, die du beheben kannst.
+4. **Suche immer im aktiven Fenster,** auch in kleinen Feldern; die Suche passt sich an (kleinere Abstände, weniger Zeilen, kein Fuß). Nur unter 260 × 200 Punkten nimmt sie den ganzen Bildschirm.
+5. **Größe sofort, ohne Gerätestart:** Wechselt die ganze Stufe (100 % ↔ über 100 %), startet der Daemon alle Webviews neu (Leiste, Suche, Kacheln) statt des Geräts. Seiten laden dabei neu, wie nach F5; die Einstellungen bleiben bei „Darstellung“. Später besser per cog-Patch (ohne Neuladen), siehe 3k.
+
 ## 4. Repo-Struktur (geplant)
 
 ```

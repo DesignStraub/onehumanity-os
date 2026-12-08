@@ -196,6 +196,13 @@
     pruefen();
   }
 
+  // Editoren brauchen Platz: Liegt die Suche über einem kleinen Feld (Viertel, Spalte; 8.12.), liegt sie danach bis
+  // zum Schließen über der ganzen Fläche (suche.gross). Klappt das nicht, bleibt sie, wo sie ist.
+  function platzFuerEditor() {
+    if (window.innerWidth >= 560 && window.innerHeight >= 420) return;
+    api("POST", "/api/befehle/suche.gross", {}).catch(() => {});
+  }
+
   async function bearbeiten() {
     try {
       const v = await api("GET", "/api/vorlage");
@@ -210,6 +217,7 @@
         b.addEventListener("click", () => einfuegen(x.name));
         chips.appendChild(b);
       });
+      platzFuerEditor();
       $("karte").classList.add("bearbeiten");
       $("editor").hidden = false;
       q.value = "Vorlage bearbeiten";
@@ -410,6 +418,7 @@
       lname.value = vorhanden ? name : "";
       lsel = -1;
       zug = null;
+      platzFuerEditor();
       $("karte").classList.add("layout");
       document.body.classList.add("layout");
       $("leditor").hidden = false;
