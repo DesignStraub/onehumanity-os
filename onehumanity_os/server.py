@@ -51,6 +51,7 @@ STATIC = {
     "/bewegung.js": ("bewegung.js", "text/javascript; charset=utf-8"),
     "/texte.js": ("texte.js", "text/javascript; charset=utf-8"),
     "/bereit.js": ("bereit.js", "text/javascript; charset=utf-8"),
+    "/neuladen.js": ("neuladen.js", "text/javascript; charset=utf-8"),
     "/basis.css": ("basis.css", "text/css; charset=utf-8"),
     "/herz.svg": ("herz.svg", "image/svg+xml"),
     "/suche": ("suche.html", "text/html; charset=utf-8"),

@@ -228,8 +228,9 @@ class Seiten(unittest.TestCase):
     def test_jede_system_seite(self):
         for art in self.SEITEN:
             skripte = re.findall(r'<script src="/([a-z]+)\.js" defer></script>', self.lesen(art + ".html"))
-            # zuerst: liest das Token, bevor die Seite es aus der Adresse entfernt
-            self.assertEqual(skripte[0], "bereit", art)
+            # nach neuladen.js (setzt das Fragment nach F5 wieder ein, test_neuladen) zuerst: liest das Token, bevor die
+            # Seite es aus der Adresse entfernt
+            self.assertEqual(skripte[:2], ["neuladen", "bereit"], art)
             self.assertEqual(skripte[-1], art, art)
             js = self.lesen(art + ".js")
             self.assertRegex(js, r"window\.Bereit\.(melden|sofort)\(\)", art)
