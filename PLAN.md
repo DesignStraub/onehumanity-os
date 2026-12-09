@@ -1651,6 +1651,8 @@ Du hast in der Anzeige-VM (3840 × 2160) vier Dinge gefunden und sie vor alle gr
 
 ## 3m. Deine Rückmeldung vom 8.12. abends – Leiste mit Fenstern, Suche in der Kachel, Größe ohne Neustart (Branch `wuensche-8-12`)
 
+Stand 9.12.: auf main per Fast-Forward („nur mergen“, `make test` 2101 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht.
+
 **Deine Punkte (8.12., 21:45):** App-Store zeigt nichts; Größe der Fenster ändern braucht einen Neustart; Fenster lassen sich nicht umsortieren; die Leiste ergibt keinen Sinn; die Texte, die unten auftauchen, verwirren; ab dem vierten Fenster erscheint die Suche (Super) in der Mitte statt im Fenster.
 
 **Befund aus dem Journal deiner Anzeige-VM (alter Stand 0.1.0, ohne H6 und 3i):** Du hast die Größe auf 150 % gestellt, die Einstellungen boten „Neu starten“ an, das Gerät startete neu (20:35). Danach beendete der Kernel 5 bis 15 s nach dem Start drei Seitenprozesse (`WPEWebProcess`, 730, 570 und 230 MB) wegen Speichermangel: 4 GB für drei CryptPad-Kacheln, Google, Dateien und Einstellungen bei 150 % (cog zeichnet dann doppelt so fein, also viermal so viele Bildpunkte, und die VM rechnet ohne Grafikkarte). Eine Kachel ohne Seitenprozess zeigt die englische Seite „Crash!“ von cog. Den App-Store hast du um 20:36:53 geöffnet; bis zum Ende 50 s später steht im Journal nichts Weiteres von ihm. Mit main zeigt er bei 150 % sofort die mitgelieferten Apps (in der Test-VM fotografiert); dein alter Stand hatte sie noch nicht und fragte nur GitHub.
