@@ -120,6 +120,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_programme1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_programme2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_programme3.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_programme4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a3.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_a4.py

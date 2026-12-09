@@ -11,7 +11,7 @@ Geprüft von außen (dpkg, flatpak, Dateien, Socket, CLI, API mit dem Token der 
   programme1-2-laeuft), ein zweiter Vorgang 409 busy. Danach an (Bild programme1-3-an): Pakete da, Flathub mit fester
   Adresse und Signaturprüfung, globale Sperren genau wie erwartet, Nutzer _flatpak, initramfs mit allen Modulen, keine
   .deb im Cache, Netzsperre des Dienstes (nur DNS, deb.debian.org und dl.flathub.org). programm.rechte eines nicht
-  installierten Programms 404, programm.oeffnen 409 not_available (S4). Installieren: test_programme2 (S2).
+  installierten Programms 404, programm.oeffnen ebenso (seit S4). Installieren: test_programme2 (S2).
 - Echter Klick auf „Ausschalten“ (zweimal; Bild programme1-4-aus): Paketliste genau wie vorher, kein _flatpak, kein
   /var/lib/flatpak, kein Zustand, initramfs unverändert.
 Aufräumen (immer): ausschalten (CLI), falls noch etwas da ist.
@@ -238,7 +238,8 @@ def einschalten(xy, vorher, module_vorher):
     check("Option an: programm.rechte eines nicht installierten Programms 404 not_found",
           rc != 0 and code(r) == "not_found", r)
     rc, r = ctl("befehl", "programm.oeffnen", "kennung=" + KENNUNG)
-    check("Option an: programm.oeffnen 409 not_available (kommt mit S4)", rc != 0 and code(r) == "not_available", r)
+    check("Option an: programm.oeffnen eines nicht installierten Programms 404 not_found (S4)",
+          rc != 0 and code(r) == "not_found", r)
 
 
 def ausschalten(xy, vorher, module_vorher):
