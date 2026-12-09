@@ -1877,6 +1877,32 @@ Stand 9.12.: auf main per Fast-Forward („nur mergen“, `make test` 2101 grün
 
 **Branch `ladefehler` (9.12., auf `offen-3m`, selbst entschieden; seit 9.12. abends auf main, in deiner Anzeige-VM noch nicht):** Befund 3, „Nebenbei gesehen“, umgesetzt (cog `+onehumanity15`, siehe oben). `make test` 2113 grün. **Gesamtlauf aller VM-Tests mit cog `+onehumanity15`** (9.12., 9:58–10:33, Test-VM ohne Bildschirm, Stand 67a86ed): **70 von 70 grün, 2096 Prüfungen**, darunter `ladefehler` (57), `absturz` (60), `ansicht` (44), `a2` (72) und `programme1` (42), dazu h3_neustart und m7 (Start bis zur Shell 6,8 s, frühere Läufe 5,8–7,9 s). Wie immer ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Wartet zusammen mit `offen-3m` auf dein OK für main; in deiner Anzeige-VM noch nicht.
 
+## 3n. Zurück in Kacheln und Öffnen im selben Feld (deine Rückmeldung vom 9.12. abends)
+
+Stand 9.12. abends: **Vorschlag, gebaut ist nichts.** Deine Worte: „zurück navigieren in Tabs … eine smarte Lösung“; Apps aus dem Store „sollte in derselben Ansicht bleiben … wenn es nicht gefällt, navigiert man wieder zurück“.
+
+**Geprüft (nicht geraten), 9.12.**
+- Deine Anzeige-VM lief mit dem Stand vom 7.12. (0.1.0). Dort hatte der Store noch kein „Öffnen“ für Webseiten und mitgelieferte Apps; das kam am 8.12. (3m). Auf main öffnet „Öffnen“ beides, aber **im Feld daneben**, der Store bleibt (`tests/vm/test_a5.py`, im Gesamtlauf vom 9.12. grün). „Auf GitHub“ öffnet die Seite des Repos ebenso daneben.
+- Zurück gibt es heute nur versteckt: **Alt+← und Alt+→** fängt cog selbst ab und geht im Verlauf der Seite (`docs/webview.md`); der Datei-Manager macht dabei mit (`history.pushState`). Einen Knopf gibt es nicht, und was ein Feld vorher zeigte (etwa die Kachel, die die Suche ersetzt hat), ist weg.
+- Der Daemon startet cog mit `stdin` = `/dev/null` und liest nur `stderr`: Ob eine Seite zurück kann, weiß er nicht, und auslösen kann er Zurück nicht. Tastenkürzel über Sway (`nop`, IPC-Ereignis `binding`) gibt es schon.
+
+**Vorschlag: ein Zurück für alles, wie in einem Browser-Tab**
+1. **Jede Kachel hat einen Verlauf wie ein Tab.** Was eine Kachel ersetzt (die Suche, „Öffnen“ und „Auf GitHub“ im Store), ist wie ein Klick auf einen Link im selben Tab: Das Neue kommt ins Feld, das Alte in den Verlauf. Die alte Kachel schließt weiter (deine Regel vom 6.12. bleibt), gemerkt werden nur Art, Adresse und Titel, beim Store auch der Suchtext.
+2. **Zurück geht erst in der Seite zurück, am Anfang der Seite zum vorigen Inhalt des Feldes.** Vor entsprechend. Beispiel: Store → App öffnen → in der App blättern → Zurück, Zurück … → der Store, mit derselben Suche.
+3. **Überall gleich auszulösen:** Alt+← und Alt+→ (wie heute, jetzt auch über den Seitenanfang hinaus), die Zurück- und Vor-Taste der Maus, Wischen mit drei Fingern auf dem Touchpad und ein **← in der Leiste** an der aktiven Kachel, nur sichtbar, wenn es zurückgeht.
+4. **Store:** „Öffnen“ (Webseiten, mitgelieferte und installierte Apps) und „Auf GitHub“ öffnen im Feld des Stores; Zurück holt den Store mit derselben Suche. Umschalt+Klick öffnet im Feld daneben, wie Umschalt+Enter in der Suche.
+5. **Grenzen:** Zurück zu einer Web-Kachel lädt ihre letzte Adresse neu, wie ein wieder geöffneter Tab (ersetzte Kacheln laufen nicht verdeckt weiter: In der VM mit 4 GB beendete der Kernel schon bei drei CryptPad-Kacheln Seitenprozesse, 3m). Desktop-Programme bleiben außen vor: Sie ersetzen nie und werden nie ersetzt (3i S4); Alt+← bleibt beim Programm.
+
+**Technik**
+- cog-Patch 0016 (Paket `+onehumanity16`): meldet auf `stderr`, ob die Seite zurück oder vor kann; Alt+← am Anfang der Seite meldet er dem Daemon, statt nichts zu tun; Befehle „zurück“ und „vor“ vom Daemon über eine Pipe; Maustasten 8 und 9.
+- Verlauf und Entscheidung (Seite oder Feld) als reine Funktion mit Unit-Tests; Befehle `kachel.zurueck` und `kachel.vor` (aktive Kachel); Wischen über Sway (`bindgesture`, `nop` wie die Tastenkürzel).
+
+**Schritte** (jeder mit Unit- und VM-Tests, eigenem Commit und Meldung)
+- **Z1:** Verlauf je Kachel im Kern, Ersetzen durch die Suche schreibt ihn, `kachel.zurueck`/`kachel.vor` mit Neu-Öffnen.
+- **Z2:** cog-Patch und Paket, Zurück in der Seite über den Daemon, Alt+← am Seitenanfang, Maustasten.
+- **Z3:** Store öffnet im selben Feld, Zurück mit derselben Suche; ← in der Leiste, Wischen.
+- **Z4:** Doku (`docs/api.md`, `docs/webview.md`), Gesamtlauf, Bericht.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
