@@ -102,6 +102,8 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_werbeblocker.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_sperre.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_neuladen.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_absturz.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ladefehler.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s0.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_s2.py

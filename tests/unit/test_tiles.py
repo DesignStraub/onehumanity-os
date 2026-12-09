@@ -10,7 +10,7 @@ import unittest
 from unittest import mock
 
 from onehumanity_os import tiles
-from onehumanity_os.tiles import parse_load_line, redact
+from onehumanity_os.tiles import meldet_nicht_gezeigte, parse_bleibt_line, parse_load_line, redact
 
 # Echte Zeilen aus der VM (cog 0.18.4), Token gekürzt.
 REAL = [
@@ -36,6 +36,55 @@ class ParseTest(unittest.TestCase):
     def test_token_maskiert(self):
         raw = b"<http://127.0.0.1:7777/#token=BGSH_-9x&output=HEADLESS-1> Loading...\n"
         self.assertEqual(redact(raw), b"<http://127.0.0.1:7777/#token=***&output=HEADLESS-1> Loading...\n")
+
+
+# Echte Zeile aus der VM (cog +onehumanity15, 9.12.): Download aus einer Seite heraus, die Seite blieb stehen.
+BLEIBT = "Cog-Message: 08:48:37.444: <http://127.0.0.1:8099/download.bin> Seite bleibt (Patch 0015)\n"
+
+
+class NichtGezeigtTest(unittest.TestCase):
+    """Patch 0015: Ziele, die cog nicht gezeigt hat; nur Ansichten werten sie aus (Link aus einer PDF daneben)."""
+
+    def test_echte_zeile(self):
+        self.assertEqual(parse_bleibt_line(BLEIBT), "http://127.0.0.1:8099/download.bin")
+        self.assertEqual(parse_bleibt_line("Cog-Message: <https://example.org/a?b=1> Seite bleibt (Patch 0015)"),
+                         "https://example.org/a?b=1")
+
+    def test_fremde_zeilen(self):
+        for line in ("Cog-Message: 08:48:37.444: Ladefehler: eigene Seite ohne Knopf (Patch 0015)",
+                     "Cog-Core-Message: <https://x/> Seite bleibt (Patch 0015)",
+                     "xCog-Message: <https://x/> Seite bleibt (Patch 0015)",
+                     "CONSOLE LOG Cog-Message: <https://x/> Seite bleibt (Patch 0015)",
+                     "Cog-Message: <https://x/> Seite bleibt (Patch 0015) extra",
+                     "Cog-Message: <https://x/> Seite bleibt",
+                     "Cog-Message: <> Seite bleibt (Patch 0015)", "",
+                     "Cog-Core-Message: <https://x/> Loading..."):
+            self.assertIsNone(parse_bleibt_line(line), line)
+        self.assertIsNone(parse_load_line(BLEIBT))
+
+    def test_zu_lang(self):
+        self.assertIsNone(parse_bleibt_line("Cog-Message: <https://x/%s> Seite bleibt (Patch 0015)" % ("a" * 9000)))
+
+    def test_nur_ansichten(self):
+        for key in ("sys-ansicht-t3", "sys-ansicht-t3-2"):
+            self.assertTrue(meldet_nicht_gezeigte(key), key)
+        for key in ("tile-t1", "sys-einstellungen-t2", "sys-dateien-t4", "shell-HEADLESS-1", "suche", "sperre",
+                    "sys-ansichtx-t1", "ansicht-t1"):
+            self.assertFalse(meldet_nicht_gezeigte(key), key)
+
+    def _gemeldet(self, key, zeilen):
+        p = tiles.WebviewProcess(key, "https://example.org/", "/nicht-da", {})
+        gemeldet = []
+        p.on_url = lambda proc, url: gemeldet.append(url)
+        p.proc = mock.Mock(stderr=io.BytesIO("".join(zeilen).encode("utf-8")))
+        p._read_stderr(io.BytesIO())
+        return gemeldet
+
+    def test_leser(self):
+        laden = "Cog-Core-Message: 08:48:35.929: <http://127.0.0.1:8099/zum-download.html> Loading...\n"
+        self.assertEqual(self._gemeldet("sys-ansicht-t3", [laden, BLEIBT]),
+                         ["http://127.0.0.1:8099/zum-download.html", "http://127.0.0.1:8099/download.bin"])
+        self.assertEqual(self._gemeldet("tile-t1", [laden, BLEIBT]), ["http://127.0.0.1:8099/zum-download.html"])
 
 
 class BerechtigungenTest(unittest.TestCase):

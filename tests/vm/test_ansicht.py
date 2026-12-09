@@ -111,10 +111,13 @@ def ansicht_prozess():
 
 
 def fehlerseite(rect):
-    """Zeigt das Rechteck die Fehlerseite von cog? Sie beginnt mit einem dunkelgrauen Balken „Page load error“;
-    der Betrachter der PDF hat oben eine helle Werkzeugleiste."""
+    """Zeigt das Rechteck eine Fehlerseite von cog? Die von cog selbst beginnt mit einem dunkelgrauen Balken „Page load
+    error“, die eigene (ab +onehumanity15, Patch 0015) ist fast schwarz (#0c0c0d); der Betrachter der PDF hat oben
+    eine helle Werkzeugleiste."""
     x0, y0, w, _h = rect
-    return anteil((x0, y0, w, 70), lambda p: 60 <= min(p) and max(p) <= 110, raster=2) > 0.15
+    oben = (x0, y0, w, 70)
+    return (anteil(oben, lambda p: 60 <= min(p) and max(p) <= 110, raster=2) > 0.15
+            or anteil(oben, lambda p: max(p) <= 20, raster=2) > 0.9)
 
 
 def probe_anfragen(pfad):

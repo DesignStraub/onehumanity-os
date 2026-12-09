@@ -1,0 +1,176 @@
+Description: Eigene Seiten bei Ladefehlern (One Humanity OS)
+ Lud eine Seite nicht (Netz, TLS), zeigte cog seine englische Seite „Page load error“ bzw. „TLS Error“ und setzte
+ die Adresse ungeprüft in HTML und in ein onclick-Skript; eine Adresse mit Token stand damit sichtbar im Bild. Jetzt
+ zeigt cog in jeder Ansicht eigene Seiten wie bei Patch 0014 (nur feste Texte, keine Adresse, Sprache aus
+ ONEHUMANITY_COG_SPRACHE): „Seite nicht erreichbar“ bzw. „Keine sichere Verbindung“, beide mit „Erneut versuchen“
+ (lädt neu wie F5). Was WebKit nicht zeigen will (Bereich WebKitPolicyError: Download, Typ, gesperrter Port,
+ Inhaltsfilter; dazu ein unbekanntes Schema), ersetzt die Seite davor nicht mehr; gibt es noch keine, steht dort
+ „Lässt sich hier nicht öffnen“. Abbruch und Medien wie bei cog. Ins Log kommt jeder Fehler wie bei cog
+ („<Adresse> Page load error …“) mit Bereich und Code; bleibt die Seite stehen, auch das Ziel („<Ziel> Seite bleibt
+ (Patch 0015)“): Daraus öffnet der Daemon einen gesperrten Link aus einer Ansicht daneben, wie bisher an cogs
+ Fehlerseite. Plan und Befund: PLAN.md 3m, Nebenbefund zu Befund 3.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-09
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -579,7 +579,8 @@
+ static gboolean
+ oh_neu_laden(void *data)
+ {
+-    g_message("Neu laden nach Seite beendet (Patch 0014)");
++    const char *grund = g_object_get_data(G_OBJECT(data), "oh-grund");
++    g_message("Neu laden nach %s (Patch 0014)", grund ? grund : "eigener Seite");
+     webkit_web_view_reload(WEBKIT_WEB_VIEW(data));
+     return G_SOURCE_REMOVE;
+ }
+@@ -600,29 +601,112 @@
+     return TRUE;
+ }
+ 
+-static void
+-oh_seite_beendet(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, G_GNUC_UNUSED void *userdata)
++static gboolean
++oh_englisch(void)
+ {
+-    g_signal_stop_emission_by_name(web_view, "web-process-terminated");
++    return g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0;
++}
+ 
+-    gboolean    en = g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0;
+-    const char *titel = en ? "Page stopped" : "Seite beendet";
+-    const char *text = en ? "This page's process was stopped, often because memory ran low."
+-                          : "Der Prozess dieser Seite wurde beendet, meist weil der Speicher knapp war.";
+-    const char *knopf = en ? "Reload" : "Neu laden";
+-    const char *uri = webkit_web_view_get_uri(web_view);
+-    g_autofree char *adresse = g_strdup(uri && *uri ? uri : "about:blank");
+-    g_autofree char *html = g_strconcat("<!DOCTYPE html><html lang=\"", en ? "en" : "de",
++/* Eigene Seite als Ersatz für adresse: nur feste Texte; knopf NULL: ohne Knopf. grund steht beim Neuladen im Log. */
++static void
++oh_seite_zeigen(WebKitWebView *web_view, const char *adresse, const char *grund, const char *titel, const char *text,
++                const char *knopf)
++{
++    g_autofree char *ziel = g_strdup(adresse && *adresse ? adresse : "about:blank");
++    g_autofree char *html = g_strconcat("<!DOCTYPE html><html lang=\"", oh_englisch() ? "en" : "de",
+                                         "\"><head><meta charset=\"utf-8\"><title>", titel, "</title><style>",
+-                                        oh_stil, "</style></head><body><main><h1>", titel, "</h1><p>", text,
+-                                        "</p><a id=\"n\" href=\"" OH_NEU_LADEN "\" autofocus>", knopf,
+-                                        "</a></main><script>document.getElementById(\"n\").focus()</script>"
++                                        oh_stil, "</style></head><body><main><h1>", titel, "</h1><p>", text, "</p>",
++                                        knopf ? "<a id=\"n\" href=\"" OH_NEU_LADEN "\" autofocus>" : "",
++                                        knopf ? knopf : "", knopf ? "</a>" : "", "</main>",
++                                        knopf ? "<script>document.getElementById(\"n\").focus()</script>" : "",
+                                         "</body></html>",
+                                         NULL);
++    g_object_set_data(G_OBJECT(web_view), "oh-grund", (void *) grund);
++    webkit_web_view_load_alternate_html(web_view, html, ziel, NULL);
++}
++
++static void
++oh_seite_beendet(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, G_GNUC_UNUSED void *userdata)
++{
++    g_signal_stop_emission_by_name(web_view, "web-process-terminated");
++
++    gboolean en = oh_englisch();
+     g_message("Seite beendet (Grund %d): eigene Seite mit Neu laden (Patch 0014)", (int) reason);
+-    webkit_web_view_load_alternate_html(web_view, html, adresse, NULL);
++    oh_seite_zeigen(web_view, webkit_web_view_get_uri(web_view), "Seite beendet",
++                    en ? "Page stopped" : "Seite beendet",
++                    en ? "This page's process was stopped, often because memory ran low."
++                       : "Der Prozess dieser Seite wurde beendet, meist weil der Speicher knapp war.",
++                    en ? "Reload" : "Neu laden");
+ }
+ 
++/*
++ * One Humanity OS (Patch 0015): eigene Seiten bei Ladefehlern. cogs Seiten „Page load error“ und „TLS Error“ waren
++ * englisch und setzten die Adresse ungeprüft in HTML und in ein onclick-Skript (eine Adresse mit Token stand damit
++ * auch sichtbar im Bild). Unsere Seiten sehen aus wie die aus Patch 0014, enthalten nur feste Texte und keine Adresse
++ * (die zeigt die Leiste); „Erneut versuchen“ lädt neu wie dort.
++ * - Netz und alles Übrige: „Seite nicht erreichbar“ mit „Erneut versuchen“.
++ * - TLS: „Keine sichere Verbindung“ mit „Erneut versuchen“. Eine Ausnahme für das Zertifikat gibt es nicht.
++ * - Was WebKit nicht zeigen will (Bereich WebKitPolicyError: Download, Typ, der sich nicht zeigen lässt, gesperrter
++ *   Port, Inhaltsfilter; dazu ein unbekanntes Schema): Die Seite davor bleibt stehen, wie bei WebKit ohne cogs
++ *   Handler. Ihr Zustand geht so nicht verloren (cog ersetzte sie durch seine Seite). Gibt es noch keine, „Lässt sich
++ *   hier nicht öffnen“ ohne Knopf; erneut versuchen hilft da nicht.
++ * - Abbruch (die Adresse wechselt gerade) und Medien, die WebKit selbst zeigt: nichts, wie bei cog.
++ * Ins Log kommt jeder Fehler wie bei cog („<Adresse> Page load error …“, darauf prüft test_a2), dazu Bereich und Code
++ * und was cog daraus macht; bleibt die Seite stehen, mit dem Ziel („<Ziel> Seite bleibt …“, liest der Daemon für
++ * Ansichten). Plan: PLAN.md 3m, Nebenbefund zu Befund 3.
++ */
++static gboolean
++oh_laden_fehlgeschlagen(WebKitWebView *web_view, G_GNUC_UNUSED WebKitLoadEvent ereignis, char *adresse, GError *fehler,
++                        G_GNUC_UNUSED void *userdata)
++{
++#if COG_USE_WPE2
++    if (g_error_matches(fehler, WEBKIT_MEDIA_ERROR, WEBKIT_MEDIA_ERROR_WILL_HANDLE_LOAD))
++#else
++    if (g_error_matches(fehler, WEBKIT_PLUGIN_ERROR, WEBKIT_PLUGIN_ERROR_WILL_HANDLE_LOAD))
++#endif
++        return FALSE;
++    if (g_error_matches(fehler, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_CANCELLED))
++        return FALSE;
++
++    gboolean en = oh_englisch();
++    g_warning("<%s> Page load error (%s %d): %s", adresse, fehler ? g_quark_to_string(fehler->domain) : "-",
++              fehler ? fehler->code : 0, fehler ? fehler->message : "-");
++    if (fehler && (fehler->domain == WEBKIT_POLICY_ERROR
++                   || g_error_matches(fehler, WEBKIT_NETWORK_ERROR, WEBKIT_NETWORK_ERROR_UNKNOWN_PROTOCOL))) {
++        if (webkit_back_forward_list_get_current_item(webkit_web_view_get_back_forward_list(web_view))) {
++            /* Mit dem Ziel: So öffnet der Daemon einen gesperrten Link aus einer Ansicht daneben (bisher sah er ihn
++             * erst an cogs Fehlerseite, die unter dem Ziel festgeschrieben wurde). */
++            g_message("<%s> Seite bleibt (Patch 0015)", adresse);
++            return TRUE;
++        }
++        g_message("Ladefehler: eigene Seite ohne Knopf (Patch 0015)");
++        oh_seite_zeigen(web_view, adresse, "Ladefehler", en ? "Can't open this here" : "Lässt sich hier nicht öffnen",
++                        en ? "This system can't open downloads or files of this kind yet."
++                           : "Downloads und Dateien dieser Art kann das System noch nicht öffnen.",
++                        NULL);
++        return TRUE;
++    }
++    g_message("Ladefehler: eigene Seite mit Erneut versuchen (Patch 0015)");
++    oh_seite_zeigen(web_view, adresse, "Ladefehler", en ? "Page not reachable" : "Seite nicht erreichbar",
++                    en ? "Check the connection and try again." : "Prüfe die Verbindung und versuche es noch einmal.",
++                    en ? "Try again" : "Erneut versuchen");
++    return TRUE;
++}
++
++static gboolean
++oh_tls_fehler(WebKitWebView *web_view, char *adresse, G_GNUC_UNUSED GTlsCertificate *zertifikat,
++              GTlsCertificateFlags fehler, G_GNUC_UNUSED void *userdata)
++{
++    gboolean en = oh_englisch();
++    g_warning("<%s> TLS error (0x%x)", adresse, (unsigned) fehler);
++    g_message("Ladefehler TLS: eigene Seite mit Erneut versuchen (Patch 0015)");
++    oh_seite_zeigen(web_view, adresse, "TLS-Fehler", en ? "No secure connection" : "Keine sichere Verbindung",
++                    en ? "The website's certificate is not valid, so the page was not loaded."
++                       : "Das Zertifikat der Website ist nicht gültig. Die Seite wurde deshalb nicht geladen.",
++                    en ? "Try again" : "Erneut versuchen");
++    return TRUE;
++}
++
+ static WebKitWebView *
+ cog_launcher_create_view(CogLauncher *self, CogShell *shell)
+ {
+@@ -691,6 +775,12 @@
+     }
+     g_clear_pointer(&s_options.background_color, g_free);
+ 
++    /* One Humanity OS (Patch 0015): eigene Seiten bei Ladefehlern, in jeder Ansicht; Neu laden über oh_entscheiden().
++     * Vor cogs Standard (unten) verbunden, darum verbindet cog seine Seiten gar nicht. */
++    g_signal_connect(web_view, "decide-policy", G_CALLBACK(oh_entscheiden), NULL);
++    g_signal_connect(web_view, "load-failed", G_CALLBACK(oh_laden_fehlgeschlagen), NULL);
++    g_signal_connect(web_view, "load-failed-with-tls-errors", G_CALLBACK(oh_tls_fehler), NULL);
++
+     switch (s_options.on_failure.action_id) {
+     case WEBPROCESS_FAIL_ERROR_PAGE:
+         // Nothing else needed, the default error handler (connected
+@@ -698,7 +788,6 @@
+         /* One Humanity OS (Patch 0014): eigene Seite statt „Crash!“; vor cogs Standard (unten) verbunden, darum
+          * verbindet cog seinen gar nicht. */
+         g_signal_connect(web_view, "web-process-terminated", G_CALLBACK(oh_seite_beendet), NULL);
+-        g_signal_connect(web_view, "decide-policy", G_CALLBACK(oh_entscheiden), NULL);
+         break;
+ 
+     case WEBPROCESS_FAIL_EXIT:

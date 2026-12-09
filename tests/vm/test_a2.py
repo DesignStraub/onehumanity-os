@@ -33,7 +33,7 @@ import zipfile
 from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, STATE_DIR, check, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
+from lib import (RT, STATE_DIR, check, cog_nr, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
                  state, stop_service, suche_token, tiles, wait_until)
 
 PAKETE = "/var/tmp/a2-pakete"
@@ -355,13 +355,18 @@ def navigation_pruefen():
         else:
             check("%s: Navigation zur Domain aus dem Manifest nicht gesperrt (Netzfehler ist hier egal)" % app,
                   zeile and "content blocker" not in zeile, zeile)
+        if gesperrt and cog_nr() >= 15:
+            check("%s: Die Seite der App bleibt stehen (cog-Patch 0015)" % app,
+                  wait_until(lambda: "Seite bleibt (Patch 0015)" in (log_text(app) or ""), 5),
+                  (log_text(app) or "")[-600:])
         t = kachel(app)
         check("%s: Der Daemon behält die Adresse der App" % app,
               t and t["current_url"] == "oneapp://%s/index.html" % app, t and t["current_url"])
         if gesperrt and app == WEG[0][0]:
             time.sleep(1.0)
             screenshot("a2-3-navigation-gesperrt")
-            info("Gesperrte Navigation (Fehlerseite von cog): Screenshot a2-3-navigation-gesperrt.png")
+            info("Gesperrte Navigation (bis cog 14 die Fehlerseite von cog, ab 15 die App): "
+                 "Screenshot a2-3-navigation-gesperrt.png")
         rc, r = ctl("befehl", "app.entfernen", app)
         check("%s entfernt" % app, rc == 0 and wait_until(lambda: kachel(app) is None, 15), r)
 

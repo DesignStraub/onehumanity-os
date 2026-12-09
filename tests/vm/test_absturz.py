@@ -17,28 +17,20 @@ Geprüft:
 Nicht geprüft: echter Speichermangel (der Kernel schickt dasselbe SIGKILL), mehrere Abstürze in Folge.
 """
 import os
-import re
 import signal
 import sys
 import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, SERVICE, TEST, _pixels, check, cog_pids_mit_url, ctl, finish, info, leisten,  # noqa: E402
-                 restart_service, screenshot, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid,
-                 suche_window, tasten, tiles, wait_painted, wait_until, windows)
+from lib import (SERVICE, TEST, check, cog_nr, cog_pids_mit_url, ctl, farbe_ist, finish, info, leisten,  # noqa: E402
+                 log_von, restart_service, screenshot, sh, shell_pids, sperre_pid, start_probe_server, state,
+                 suche_pid, suche_window, tasten, tiles, wait_painted, wait_until, windows)
 
 SEITE = (0x0c, 0x0c, 0x0d)       # Fläche der Absturz-Seite (Patch 0014, wie shell/basis.css)
 TESTSEITE = (0xf6, 0xc5, 0x60)   # A.html (probe_server.COLORS)
 NOTIZEN = "/home/one/Dateien/Notizen"
 STRG_N = ("-M", "ctrl", "-k", "n", "-m", "ctrl")
-
-
-def cog_nr():
-    """Nummer unseres cog-Pakets (+onehumanityN), 0 für Debians cog."""
-    _rc, out, _ = sh(["dpkg-query", "-W", "-f", "${Version}", "cog"])
-    m = re.search(r"\+onehumanity(\d+)$", out.strip())
-    return int(m.group(1)) if m else 0
 
 
 def eltern():
@@ -93,23 +85,6 @@ def beenden(pids):
         except ProcessLookupError:
             pass
     return getroffen
-
-
-def log_von(key):
-    try:
-        with open(os.path.join(RT, "logs", key + ".log"), encoding="utf-8", errors="replace") as f:
-            return f.read()
-    except OSError:
-        return ""
-
-
-def farbe_ist(rect, farbe):
-    """Hat das Feld rect (x, y, w, h) am rechten Rand, auf halber Höhe, die Farbe farbe? Dort steht weder Text noch
-    Knopf, nur die Fläche der Seite."""
-    w, _h, raw = _pixels()
-    x, y = rect[0] + rect[2] - 6, rect[1] + rect[3] // 2
-    i = (y * w + x) * 3
-    return all(abs(raw[i + k] - farbe[k]) <= 6 for k in range(3))
 
 
 def kachel(sprache="de"):

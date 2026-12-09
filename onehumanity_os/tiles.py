@@ -87,6 +87,12 @@ def laufende():
 # aus dem Seiteninhalt. Der Daemon prüft sie trotzdem erneut (urlcheck).
 _LOAD_RE = re.compile(r"^Cog-Core-Message: (?:[0-9:.]+: )?<(.+)> (Loading\.\.\.|Loaded successfully\.)$")
 
+# Unser cog ab Patch 0015 (9.12.): Will WebKit ein Ziel nicht zeigen (Download, Inhaltsfilter, fremdes Schema), bleibt
+# die Seite stehen, und cog nennt das Ziel in dieser Zeile. Davor (und bei Debians cog) schrieb cog seine Fehlerseite
+# unter dem Ziel fest; der Kern sah das Ziel so in der Zeile "<Ziel> Loading...". Ausgewertet nur für Ansichten
+# (meldet_nicht_gezeigte): Dort öffnet der Kern einen gesperrten Link daneben.
+_BLEIBT_RE = re.compile(r"^Cog-Message: (?:[0-9:.]+: )?<(.+)> Seite bleibt \(Patch 0015\)$")
+
 
 _TOKEN_RE = re.compile(rb"token=[A-Za-z0-9_-]+")
 
@@ -106,6 +112,21 @@ def parse_load_line(line):
         return None
     m = _LOAD_RE.match(line.rstrip("\r\n"))
     return m.group(1) if m else None
+
+
+def parse_bleibt_line(line):
+    """Ziel einer Navigation, die cog nicht gezeigt hat (die Seite blieb stehen, Patch 0015), sonst None."""
+    if len(line) > MAX_LINE:
+        return None
+    m = _BLEIBT_RE.match(line.rstrip("\r\n"))
+    return m.group(1) if m else None
+
+
+def meldet_nicht_gezeigte(key):
+    """Ansicht (sys-ansicht-…): Ihr Inhaltsfilter sperrt jeden Link aus der Datei, und der Kern öffnet das Ziel daneben
+    (core._on_ansicht_url). Dafür braucht er auch Ziele, die cog nicht gezeigt hat. In allen anderen Kacheln meldet
+    on_url die Adresse der Seite; ein Ziel, bei dem die Seite stehen blieb, ist das nicht."""
+    return key.startswith("sys-ansicht-")
 
 
 def gruppe_lebt(pgid):
@@ -374,7 +395,10 @@ class WebviewProcess:
                 whole = fresh and raw.endswith(b"\n")
                 fresh = raw.endswith(b"\n")
                 if self.on_url and whole:
-                    url = parse_load_line(raw.decode("utf-8", "replace"))
+                    text = raw.decode("utf-8", "replace")
+                    url = parse_load_line(text)
+                    if url is None and meldet_nicht_gezeigte(self.key):
+                        url = parse_bleibt_line(text)
                     if url:
                         try:
                             self.on_url(self, url)

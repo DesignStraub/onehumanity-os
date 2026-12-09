@@ -10,6 +10,9 @@
 /popup.html         F3: oberes Drittel window.open, Mitte Knopf (meldet nur), unten Link mit target=_blank
 /datei.html         F3: ganze Seite ist ein Dateiauswahl-Feld
 /download.bin       F6: Anhang (Content-Disposition: attachment)
+/zum-download.html  Ladefehler (Patch 0015): ruft 1,5 s nach dem Laden /download.bin auf (wie ein Klick auf
+                    einen Download-Link); Farbe C
+/zu-mailto.html     Ladefehler: ruft 1,5 s nach dem Laden mailto:test@example.invalid auf; Farbe D
 /zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
 /ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
@@ -536,6 +539,17 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+        elif u.path in ("/zum-download.html", "/zu-mailto.html"):
+            # Ladefehler (Patch 0015): Die Seite soll stehen bleiben, wenn WebKit das Ziel nicht zeigen will.
+            name = u.path[1:-len(".html")]
+            farbe = COLORS["C"] if name == "zum-download" else COLORS["D"]
+            self._send(200, '<!DOCTYPE html><html><head><script src="/%s.js"></script></head>'
+                            '<body style="margin:0;background:%s;font:64px sans-serif">'
+                            '<h1 style="margin:20px">%s</h1></body></html>' % (name, farbe, name), "text/html")
+        elif u.path in ("/zum-download.js", "/zu-mailto.js"):
+            ziel = "/download.bin" if u.path == "/zum-download.js" else "mailto:test@example.invalid"
+            self._send(200, 'window.addEventListener("load", () => setTimeout(() => '
+                            '{ location.href = "%s"; }, 1500));' % ziel, "text/javascript")
         elif u.path == "/klick.html":
             self._send(200, KLICK_HTML, "text/html")
         elif u.path in ("/popup.html", "/datei.html"):

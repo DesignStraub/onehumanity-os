@@ -1132,7 +1132,8 @@ class Core(EventHandler):
     def _on_url(self, proc, url):
         """Navigation in einer Kachel. Nur gültige http(s)-URLs übernehmen – in einer App-Kachel nur Adressen
         oneapp://<kennung>/… genau dieser App (urlcheck.check_app_url). Andere Ziele sperrt dort der Inhaltsfilter;
-        cog zeigt dann eine Fehlerseite unter der gesperrten Adresse, die der Daemon nicht übernimmt."""
+        Debians cog zeigt dann eine Fehlerseite unter der gesperrten Adresse, die der Daemon nicht übernimmt (unser cog
+        ab Patch 0015 lässt die Seite der App stehen und meldet hier nichts)."""
         with self.lock:
             t = next((t for t in self.tiles.values() if t.proc is proc), None)
             if t is None:
@@ -1150,7 +1151,8 @@ class Core(EventHandler):
 
     def _on_ansicht_url(self, proc, url):
         """Navigation in einer Ansicht (7.12.). Ein Link in einer PDF führt nie hinaus (Inhaltsfilter); cog zeigte
-        statt der Datei eine Fehlerseite. Statt dessen öffnet der Kern das Ziel, geprüft wie jede Adresse (nur
+        statt der Datei eine Fehlerseite (unser cog ab Patch 0015 lässt die Datei stehen und nennt das Ziel in einer
+        eigenen Zeile, tiles.parse_bleibt_line). Statt dessen öffnet der Kern das Ziel, geprüft wie jede Adresse (nur
         http/https, nie der Port des Daemons), in einer Web-Kachel daneben (open_tile mit daneben) und startet die
         Ansicht neu: Sie zeigt wieder ihre Datei. Eigene Adressen (Daemon, blob: der PDF, Betrachter von WebKit)
         lehnt check_url ab; sie bleiben, wie sie sind."""

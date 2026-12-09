@@ -5,6 +5,7 @@ import itertools
 import json
 import os
 import pwd
+import re
 import shutil
 import struct
 import subprocess
@@ -513,3 +514,28 @@ def unpainted_tiles(output="HEADLESS-1", ox=0):
 
 def wait_painted(output="HEADLESS-1", ox=0, timeout=5):
     return wait_until(lambda: not unpainted_tiles(output, ox), timeout) or not unpainted_tiles(output, ox)
+
+
+def farbe_ist(rect, farbe, output="HEADLESS-1"):
+    """Hat das Feld rect (x, y, w, h) am rechten Rand, auf halber Höhe, die Farbe farbe (je Kanal ±6)? Dort steht bei
+    den Testseiten und den eigenen Seiten von cog (Patch 0014, 0015) weder Text noch Knopf, nur die Fläche der Seite."""
+    w, _h, raw = _pixels(output)
+    x, y = rect[0] + rect[2] - 6, rect[1] + rect[3] // 2
+    i = (y * w + x) * 3
+    return all(abs(raw[i + k] - farbe[k]) <= 6 for k in range(3))
+
+
+def cog_nr():
+    """Nummer unseres cog-Pakets (+onehumanityN), 0 für Debians cog."""
+    _rc, out, _ = sh(["dpkg-query", "-W", "-f", "${Version}", "cog"])
+    m = re.search(r"\+onehumanity(\d+)$", out.strip())
+    return int(m.group(1)) if m else 0
+
+
+def log_von(key):
+    """Log eines Prozesses des Daemons (Kachel "tile-<id>", System-Kachel "sys-<art>-<id>", …); leer, wenn es fehlt."""
+    try:
+        with open(os.path.join(RT, "logs", key + ".log"), encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
