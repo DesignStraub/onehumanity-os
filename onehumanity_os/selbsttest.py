@@ -22,6 +22,8 @@ HOME = "/home/one"
 LIB = "/usr/local/lib/onehumanity-os"
 SPEICHER = "/var/lib/onehumanity-os/speicher"       # verschlüsselter Speicher für Anmeldungen (H3)
 WRITABLE = (HOME + "/Dateien", HOME + "/.local/state/onehumanity-os", HOME + "/.cache", SPEICHER)
+# Daten der Desktop-Programme (3i S2): kommt mit install.sh; fehlt er, kann auch flatpak ihn nicht anlegen (Home: root)
+WRITABLE_WENN_DA = (HOME + "/.var",)
 TERMINALS = ("x-terminal-emulator", "foot", "xterm", "alacritty", "kitty", "gnome-terminal", "konsole",
              "lxterminal", "urxvt", "rxvt", "st", "terminator", "sakura", "wezterm", "xfce4-terminal", "uxterm")
 
@@ -186,7 +188,7 @@ def checks(p):
                                                              "ja" if "encrypt" in merkmale else "nein",
                                                              "ja" if eingerichtet else "nein"))
     mi = mount_options(read("/proc/self/mountinfo"))
-    for m in WRITABLE:
+    for m in WRITABLE + tuple(m for m in WRITABLE_WENN_DA if os.path.lexists(m)):
         o = mi.get(m, set())
         check("%s noexec,nosuid,nodev" % m, {"noexec", "nosuid", "nodev"} <= o, ",".join(sorted(o)))
     sv, ram = os.statvfs("/run"), mem_total(read("/proc/meminfo"))

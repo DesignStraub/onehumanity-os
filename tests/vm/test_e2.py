@@ -103,14 +103,14 @@ def im_dienst(cmd):
 def sicherheits_basis():
     print("E2 – Sicherheits-Basis (Schreiben, Ausführen, sudo, Terminal)")
     H = "/home/one"
-    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", RT):
+    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT):
         rc, _, err = im_dienst("touch %s/e2-probe && rm %s/e2-probe" % (d, d))
         check("Dienst darf schreiben: %s" % d, rc == 0, err)
     for d in (H, H + "/.local", H + "/.local/state", "/tmp", "/var/tmp", "/etc", "/usr/local/lib/onehumanity-os",
               "/var/lib"):
         rc, _, err = im_dienst("touch %s/e2-probe" % d)
         check("Dienst darf nicht schreiben: %s" % d, rc != 0, err)
-    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", RT, "/dev/shm"):
+    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT, "/dev/shm"):
         rc, out, err = im_dienst("printf '#!/bin/sh\\necho LAEUFT\\n' > %s/e2.sh && chmod +x %s/e2.sh && %s/e2.sh; "
                                  "r=$?; rm -f %s/e2.sh; exit $r" % (d, d, d, d))
         check("Skript in %s nicht ausführbar" % d, rc != 0 and "LAEUFT" not in out, (rc, out, err))
@@ -121,7 +121,7 @@ def sicherheits_basis():
     check("~/Dateien systemweit noexec (Skript als one)", rc != 0 and "LAEUFT" not in out, (rc, out, err))
     os.unlink("/home/one/Dateien/e2.sh")
     mi = open("/proc/self/mountinfo").read()
-    for m in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache"):
+    for m in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var"):
         line = [l for l in mi.splitlines() if l.split()[4] == m]
         check("Mount %s: noexec,nosuid,nodev" % m,
               line and all(o in line[-1].split()[5].split(",") for o in ("noexec", "nosuid", "nodev")), line)

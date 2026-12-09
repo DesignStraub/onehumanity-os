@@ -81,7 +81,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 # Home nur lesbar; beschreibbar sind nur die drei Bereiche des Nutzers.
 ProtectHome=read-only
-ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/var/lib/raster
+ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/home/one/.var -/var/lib/raster
 # OS-Updates (U5): Paket und Signatur für den Einstellungs-Dienst (0644, sonst darf er sie nicht lesen)
 ReadWritePaths=-/var/lib/onehumanity-os/download
 # Verschlüsselter Speicher für Anmeldungen (H3): der Daemon legt darin je Website einen Ordner an (speicher/profil,

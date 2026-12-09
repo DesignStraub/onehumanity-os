@@ -90,10 +90,12 @@ H=/home/one
 # Home und alles darin gehört root: one kann dort nichts anlegen.
 chown root:root "$H"
 chmod 0755 "$H"
-find "$H" -mindepth 1 -maxdepth 1 -not -name Dateien -not -name .local -not -name .cache -exec chown -hR root:root {} +
+find "$H" -mindepth 1 -maxdepth 1 -not -name Dateien -not -name .local -not -name .cache -not -name .var \
+  -exec chown -hR root:root {} +
 install -d -o root -g root -m 0755 "$H/.local" "$H/.local/state"
-# Die drei beschreibbaren Bereiche
-install -d -o one -g one -m 0700 "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache"
+# Die beschreibbaren Bereiche. ~/.var (3i S2): Daten der Desktop-Programme, flatpak legt dort ~/.var/app/<id> an
+# (fest in flatpak, „vorgesehener Flatpak-Datenordner“ im Auftrag); leer, solange keins installiert ist.
+install -d -o one -g one -m 0700 "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache" "$H/.var"
 
 # Beschreibbar heißt nie ausführbar: noexec,nosuid,nodev (eigene Mounts, siehe docs/security.md)
 FSTAB_MARK="# onehumanity-os (nicht von Hand ändern)"
@@ -105,6 +107,10 @@ $H/.local/state/onehumanity-os $H/.local/state/onehumanity-os none bind,noexec,n
 $H/.cache $H/.cache none bind,noexec,nosuid,nodev 0 0
 EOF
 fi
+# ~/.var kam mit 3i S2 dazu (Geräte mit dem Block von vorher bekommen nur diese Zeile)
+if ! grep -q "^$H/.var $H/.var " /etc/fstab; then
+  echo "$H/.var $H/.var none bind,noexec,nosuid,nodev 0 0" >> /etc/fstab
+fi
 # ~/.cache lag bis Schritt 6 auf tmpfs (256 MiB); jetzt auf der Platte: Browser-Cache je Website,
 # die Größe begrenzt der Daemon (webcache.py). Alte Zeile ersetzen, tmpfs aushängen.
 if grep -q "^tmpfs $H/.cache tmpfs " /etc/fstab; then
@@ -114,7 +120,7 @@ if grep -q "^tmpfs $H/.cache tmpfs " /etc/fstab; then
   fi
 fi
 systemctl daemon-reload
-for m in "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache"; do
+for m in "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache" "$H/.var"; do
   mountpoint -q "$m" || mount "$m"
 done
 chown one:one "$H/.cache"

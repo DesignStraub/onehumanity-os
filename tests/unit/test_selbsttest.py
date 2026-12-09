@@ -69,6 +69,7 @@ class SelbsttestTest(unittest.TestCase):
 
     def test_speicher_ist_nie_ausfuehrbar(self):
         self.assertIn("/var/lib/onehumanity-os/speicher", selbsttest.WRITABLE)
+        self.assertEqual(selbsttest.WRITABLE_WENN_DA, ("/home/one/.var",))       # Daten der Desktop-Programme (3i S2)
 
 
 if __name__ == "__main__":
