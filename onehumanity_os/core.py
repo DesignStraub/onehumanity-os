@@ -721,12 +721,18 @@ class Core(EventHandler):
         """Weiteres Fenster eines Programms (3i S4): wie ein Dateidialog im Teilbereich seiner Kachel. Die Tastatur
         bekommt es nur, wenn seine Kachel gewählt ist. Kommt es nach der Bitte zu schließen, fragt das Programm nach
         („Änderungen speichern?“): Die Bitte ist damit beantwortet, ein weiteres Schließen bittet wieder, statt es zu
-        beenden (sonst verlöre ein schneller zweiter Druck die Arbeit, die es eben retten will)."""
+        beenden (sonst verlöre ein schneller zweiter Druck die Arbeit, die es eben retten will). Die Frage soll man
+        sehen (S5): Eine verdeckte Kachel (über die Leiste geschlossen) kommt dafür nach vorn; sonst bliebe sie
+        unbemerkt, und mit Stromsparen fröre der Takt das Programm samt Frage wieder ein."""
         d = Dialog(win, pid, t.id, eigen=True)
         self.dialoge[win] = d
         if t.schliesst is not None:
             t.schliesst = None
             log.info("Programm-Kachel %s (%s) fragt nach", t.id, t.programm)
+            if self.focused_tile != t.id and not self._vorhang_zu():
+                self.focused_tile = t.id         # vor _apply: zeigt den Desktop dieser Kachel (wie _focus)
+                self.focus_pending = None
+                entdrosseln(t.proc, "Fokus")
         log.info("Fenster %s des Programms %s (Kachel %s) im Teilbereich", win, t.programm, t.id)
         self._apply(t.output)
         if d.applied is not None and t.win is not None and self.focused_tile == t.id:
@@ -1502,6 +1508,9 @@ class Core(EventHandler):
         (_on_process_exit) oder nachfragt (ein Dialog im Teilbereich). Nach PROGRAMM_SCHLIESSEN_S sieht
         _programm_nachsehen nach."""
         t.schliesst = seit = time.monotonic()
+        # 3i S5: Eingefroren käme die Bitte nicht an. Bis zur Antwort lässt der Takt es aus (einfrier_kandidaten).
+        auftauen(t.proc, "schließen")
+        entdrosseln(t.proc, "schließen")
         fenster = [t.win] + [d.win for d in self.dialoge.values() if d.kachel == t.id and d.eigen]
         for w in fenster:
             if w is not None:
@@ -1789,8 +1798,10 @@ class Core(EventHandler):
             return True              # Ausgabe gerade getrennt: kein sichtbarer Platz
 
     def einfrier_kandidaten(self):
-        """Stromsparen S3/S4 (einfrieren.py): [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar, Fokus)] der Web-
-        und App-Kacheln mit eigener cgroup. Sichtbar heißt: auf dem sichtbaren Desktop ihrer Ausgabe, kein Vorhang
+        """Stromsparen S3/S4 (einfrieren.py): [(Kachel-ID, Prozess, sichtbar, zuletzt sichtbar, Fokus)] der Web-,
+        App- und Programm-Kacheln (3i S5) mit eigener cgroup. Ein Programm, das gerade gebeten wird zu schließen
+        (_programm_schliessen hat es aufgetaut), fehlt: Eingefroren könnte es die Bitte nicht beantworten, und
+        gedrosselt soll es sich zügig beenden. Sichtbar heißt: auf dem sichtbaren Desktop ihrer Ausgabe, kein Vorhang
         (gesperrt, Einrichtung) und der Bildschirm an. "zuletzt sichtbar" (monotonic oder None) setzt der Kern beim
         Verstecken und beim Ausschalten des Bildschirms: Auch wer kürzer als ein Takt sichtbar war, wartet danach
         wieder die ganze Zeit. Fokus: die gewählte Kachel (focused_tile), auch während die Suche offen ist. Der
@@ -1802,8 +1813,8 @@ class Core(EventHandler):
             plaene = {}
             out = []
             for t in self.tiles.values():
-                if getattr(t.proc, "gruppe", None) is None or t.art == PROGRAMM:
-                    continue                  # Programme (3i S4): Einfrieren und Drosseln erst mit S5, dort geprüft
+                if getattr(t.proc, "gruppe", None) is None or (t.art == PROGRAMM and t.schliesst is not None):
+                    continue
                 sichtbar = False
                 if not zu:
                     if t.output not in plaene:
@@ -2269,7 +2280,17 @@ class Core(EventHandler):
             zuerst = art == "web" and weg is not None and self._haelt_ordner(weg, url)
             if zuerst:
                 self._kachel_schliessen(weg, refocus=False)
-            self._start_tile(t, info)
+            try:
+                self._start_tile(t, info)
+            except (OSError, ValueError) as e:
+                if art != PROGRAMM:
+                    raise
+                # 3i S5: z. B. Grenzen nicht schreibbar. Keine Kachel ohne Prozess; die ersetzte bleibt (zuerst gilt
+                # nur für Web-Kacheln).
+                log.error("Programm-Kachel %s (%s) nicht gestartet: %s", t.id, t.programm, e)
+                self._remove_tile(t, refocus=False)
+                self._bump()
+                raise ApiError(503, "service_unavailable", "Das Programm konnte nicht starten")
             if weg is not None and not zuerst:
                 self._kachel_schliessen(weg, refocus=False)   # erst nach dem Start der neuen
             if focus or weg is not None:
@@ -3406,7 +3427,14 @@ class Core(EventHandler):
                     if target != o["name"]:
                         tile.slot = ANS_ENDE + tile.slot
                     self.tiles[tile.id] = tile
-                    self._start_tile(tile, info)
+                    try:
+                        self._start_tile(tile, info)
+                    except (OSError, ValueError) as e:
+                        if tile.art != PROGRAMM:
+                            raise
+                        log.error("Programm %s aus dem Arbeitsraum nicht gestartet: %s", tile.programm, e)
+                        del self.tiles[tile.id]
+                        continue
                     erste = erste or tile
                     opened += 1
             for t in behalten.values():

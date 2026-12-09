@@ -37,12 +37,39 @@ class Basis(unittest.TestCase):
 
 
 class EinrichtenTest(Basis):
+    def schreiben_merken(self, fehler=None):
+        """Jedes Schreiben (im Kernel ein Befehl, keine Datei: die nächste Zeile überschreibt hier die vorige)."""
+        geschrieben = []
+        echt = cgroups._schreiben
+
+        def schreiben(pfad, text):
+            if fehler is not None and fehler(pfad, text):
+                raise OSError(2, "Regler nicht verfügbar")
+            geschrieben.append((os.path.relpath(pfad, self.dienst), text))
+            echt(pfad, text)
+        patcher = mock.patch.object(cgroups, "_schreiben", schreiben)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return geschrieben
+
     def test_umzug_dann_regler(self):
+        geschrieben = self.schreiben_merken()
         erg = cgroups.einrichten(self.dienst, self.web, pid=4711)
-        self.assertEqual(erg, {"kern": True, "regler": True})
+        self.assertEqual(erg, {"kern": True, "regler": True, "grenzen": True})
         self.assertEqual(lesen(os.path.join(self.dienst, "kern", "cgroup.procs")), "4711")
-        self.assertEqual(lesen(os.path.join(self.dienst, "cgroup.subtree_control")), "+cpu")
-        self.assertEqual(lesen(os.path.join(self.web, "cgroup.subtree_control")), "+cpu")
+        # erst umziehen, dann cpu (Drosseln), dann Speicher und Prozesse (Grenzen der Programme, 3i S5), je Zeile
+        self.assertEqual(geschrieben, [("kern/cgroup.procs", "4711"),
+                                       ("cgroup.subtree_control", "+cpu"), ("web/cgroup.subtree_control", "+cpu"),
+                                       ("cgroup.subtree_control", "+memory +pids"),
+                                       ("web/cgroup.subtree_control", "+memory +pids")])
+
+    def test_ohne_speicher_und_prozesse(self):
+        # Lehnt der Kernel memory oder pids ab: Drosseln geht, Programme nicht (__main__ bietet dann keine an)
+        self.schreiben_merken(fehler=lambda pfad, text: "memory" in text)
+        with self.assertLogs("onehumanity_os.cgroups", "WARNING") as logs:
+            erg = cgroups.einrichten(self.dienst, self.web, pid=4711)
+        self.assertEqual(erg, {"kern": True, "regler": True, "grenzen": False})
+        self.assertIn("keine Desktop-Programme", logs.output[0])
 
     def test_eigener_prozess_und_kern_schon_da(self):
         os.mkdir(os.path.join(self.dienst, "kern"))
@@ -54,13 +81,13 @@ class EinrichtenTest(Basis):
         # Regler für Kinder, solange die cgroup eigene Prozesse hat)
         with self.assertLogs("onehumanity_os.cgroups", "WARNING"):
             erg = cgroups.einrichten(os.path.join(self.tmp, "gibt-es-nicht"), self.web)
-        self.assertEqual(erg, {"kern": False, "regler": False})
+        self.assertEqual(erg, {"kern": False, "regler": False, "grenzen": False})
         self.assertFalse(os.path.exists(os.path.join(self.web, "cgroup.subtree_control")))
 
     def test_regler_fehlt(self):
         with self.assertLogs("onehumanity_os.cgroups", "WARNING"):
             erg = cgroups.einrichten(self.dienst, os.path.join(self.dienst, "fehlt"))
-        self.assertEqual(erg, {"kern": True, "regler": False})
+        self.assertEqual(erg, {"kern": True, "regler": False, "grenzen": False})
 
 
 class GruppeTest(Basis):
@@ -132,6 +159,25 @@ class GruppeTest(Basis):
         os.unlink(os.path.join(g.pfad, "cgroup.kill"))
         os.rmdir(g.pfad)
         g.toeten()                                           # ohne cgroup: nichts zu tun
+
+    def test_grenzen_setzen(self):
+        # 3i S5: Grenzen eines Programms; nach dem Drosseln gilt wieder seine CPU-Grenze, nicht FREI
+        g = KachelGruppe(self.web, "tile-t1")
+        os.mkdir(g.pfad)
+        self.addCleanup(shutil.rmtree, g.pfad, True)
+        g.grenzen_setzen([("memory.max", "2147483648"), ("pids.max", "512"), ("cpu.max", "300000 100000")])
+        self.assertEqual([lesen(os.path.join(g.pfad, d)) for d in ("memory.max", "pids.max", "cpu.max")],
+                         ["2147483648", "512", "300000 100000"])
+        self.assertTrue(g.drosseln(True))
+        self.assertEqual(lesen(os.path.join(g.pfad, "cpu.max")), cgroups.DROSSEL)
+        self.assertTrue(g.drosseln(False))
+        self.assertEqual(lesen(os.path.join(g.pfad, "cpu.max")), "300000 100000")
+
+    def test_grenzen_scheitern(self):
+        g = KachelGruppe(self.web, "tile-t1")             # keine cgroup: Fehler an den Aufrufer (kein Start)
+        with self.assertRaises(OSError):
+            g.grenzen_setzen([("memory.max", "2147483648")])
+        self.assertEqual(g.cpu_frei, cgroups.FREI)
 
     def test_nicht_entfernbar(self):
         g = KachelGruppe(self.web, "tile-t1")

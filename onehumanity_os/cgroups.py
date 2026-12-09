@@ -12,7 +12,8 @@ geprüft). Was der Daemon hier einrichtet, bleibt also nicht für eine ältere V
 
 cgroup v2 gibt Regler nur aus cgroups ohne eigene Prozesse an die Kinder weiter. Deshalb erst umziehen, dann den
 cpu-Regler an "kern", "web" und die Kacheln weitergeben (cpu.max je Kachel für das Drosseln). Fehlt der Regler,
-läuft alles weiter, nur ohne Drosseln.
+läuft alles weiter, nur ohne Drosseln. Dazu kommen (3i S5) die Regler für Speicher und Prozesse: Mit ihnen setzt
+programmkachel.py die Grenzen eines Desktop-Programms. Fehlen sie, startet kein Programm (es gäbe keine Grenzen).
 
 Nur Dateien unter /sys/fs/cgroup lesen und schreiben, keine Befehle.
 """
@@ -28,6 +29,7 @@ log = logging.getLogger("onehumanity_os.cgroups")
 
 KERN = "kern"
 REGLER = "cpu"
+GRENZ_REGLER = ("memory", "pids")     # 3i S5: Grenzen der Programm-Kacheln (memory.max, pids.max …)
 # Stromsparen S4: eine gedrosselte Kachel bekommt höchstens 25 ms CPU-Zeit je 100 ms, alle ihre Prozesse zusammen
 # (also höchstens ein Viertel eines Kerns); FREI hebt die Grenze wieder auf.
 DROSSEL = "25000 100000"
@@ -44,11 +46,13 @@ def _schreiben(pfad, text):
 
 
 def einrichten(dienst_dir, web_dir, pid=None):
-    """Zieht den Daemon nach kern und gibt den cpu-Regler weiter. -> {"kern": bool, "regler": bool}
+    """Zieht den Daemon nach kern und gibt die Regler weiter. -> {"kern": bool, "regler": bool, "grenzen": bool}
 
-    Die Netzsperre hängt an keinem der beiden Schritte (sie prüft nur "web"). Fehler werden geloggt, und der
-    Start geht weiter: ohne kern und ohne Regler gibt es nur kein Drosseln."""
-    erg = {"kern": False, "regler": False}
+    regler: cpu (Drosseln); grenzen: Speicher und Prozesse (Grenzen der Programme, 3i S5). Je ein eigener Schritt:
+    Lehnt der Kernel einen Regler ab, nimmt er die ganze Zeile nicht an. Die Netzsperre hängt an keinem der Schritte
+    (sie prüft nur "web"). Fehler werden geloggt, und der Start geht weiter: ohne cpu-Regler gibt es kein Drosseln,
+    ohne die anderen keine Desktop-Programme."""
+    erg = {"kern": False, "regler": False, "grenzen": False}
     kern = os.path.join(dienst_dir, KERN)
     try:
         try:
@@ -58,7 +62,7 @@ def einrichten(dienst_dir, web_dir, pid=None):
         _schreiben(os.path.join(kern, "cgroup.procs"), str(pid or os.getpid()))
         erg["kern"] = True
     except OSError as e:
-        log.warning("Daemon nicht nach %s umgezogen: %s – ohne Drosseln", kern, e)
+        log.warning("Daemon nicht nach %s umgezogen: %s – ohne Drosseln und ohne Desktop-Programme", kern, e)
         return erg
     try:
         for d in (dienst_dir, web_dir):
@@ -66,6 +70,12 @@ def einrichten(dienst_dir, web_dir, pid=None):
         erg["regler"] = True
     except OSError as e:
         log.warning("cpu-Regler nicht an die Kacheln weitergegeben: %s – ohne Drosseln", e)
+    try:
+        for d in (dienst_dir, web_dir):
+            _schreiben(os.path.join(d, "cgroup.subtree_control"), " ".join("+" + r for r in GRENZ_REGLER))
+        erg["grenzen"] = True
+    except OSError as e:
+        log.warning("Regler für Speicher und Prozesse nicht weitergegeben: %s – keine Desktop-Programme", e)
     return erg
 
 
@@ -79,6 +89,7 @@ class KachelGruppe:
         self.pfad = os.path.join(web_dir, name)
         self.gefroren = False         # zuletzt geschrieben: cgroup.freeze = 1 (Stromsparen S3, einfrieren.py)
         self.gedrosselt = False       # zuletzt geschrieben: cpu.max = DROSSEL (Stromsparen S4, einfrieren.py)
+        self.cpu_frei = FREI          # cpu.max ohne Drosseln; bei einem Programm seine Grenze (grenzen_setzen, 3i S5)
 
     def anlegen(self):
         try:
@@ -132,11 +143,21 @@ class KachelGruppe:
         self.gefroren = bool(an)
         return True
 
+    def grenzen_setzen(self, grenzen):
+        """Schreibt Grenzen [(Datei, Wert)] in die angelegte cgroup, bevor ein Prozess eintritt (Programme, 3i S5,
+        programmkachel.grenzen). Fehler gehen an den Aufrufer: Ohne Grenzen startet das Programm nicht. Die Grenze in
+        cpu.max gilt danach auch, wenn das Drosseln endet (cpu_frei)."""
+        for datei, wert in grenzen:
+            _schreiben(os.path.join(self.pfad, datei), wert)
+            if datei == "cpu.max":
+                self.cpu_frei = wert
+
     def drosseln(self, an):
-        """cpu.max = DROSSEL (an) oder FREI (aus) für alle Prozesse der Kachel zusammen (Stromsparen S4). Ohne
-        cpu-Regler (einrichten) fehlt die Datei: dann wird nie gedrosselt. -> True, wenn geschrieben."""
+        """cpu.max = DROSSEL (an) oder cpu_frei (aus: FREI, bei einem Programm seine Grenze) für alle Prozesse der
+        Kachel zusammen (Stromsparen S4). Ohne cpu-Regler (einrichten) fehlt die Datei: dann wird nie gedrosselt.
+        -> True, wenn geschrieben."""
         try:
-            _schreiben(os.path.join(self.pfad, "cpu.max"), DROSSEL if an else FREI)
+            _schreiben(os.path.join(self.pfad, "cpu.max"), DROSSEL if an else self.cpu_frei)
         except FileNotFoundError:
             return False                    # Kachel schon beendet oder kein cpu-Regler
         except OSError as e:

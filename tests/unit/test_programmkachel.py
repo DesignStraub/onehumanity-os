@@ -363,11 +363,6 @@ class Schutz(ProgrammBasis):
         self.assertTrue(self.core.tiles[b].neustart)
         self.assertFalse(self.core.tiles[a].neustart)
 
-    def test_nicht_eingefroren(self):
-        a = self.programm()
-        self.progs[0].gruppe = object()
-        self.assertNotIn(a, [k[0] for k in self.core.einfrier_kandidaten()])
-
 
 class Sitzung(unittest.TestCase):
     """Die Sitzung lässt flatpak run arbeiten (3i S4): /tmp und /run/user beschreibbar, beide nicht ausführbar."""
@@ -552,6 +547,7 @@ class Schema(unittest.TestCase):
 # --- programmkachel.py: der Prozess --------------------------------------------------------------------------------
 
 START = {"kennung": K, "kommando": "mpv", "args": ["--player-operation-mode=pseudo-gui", "--"]}
+GRENZEN = PK.grenzen(4, 8 * 1024 ** 3)                  # S5: Pi 5 mit 8 GB
 
 
 class Befehl(unittest.TestCase):
@@ -612,7 +608,7 @@ class CgroupVon(unittest.TestCase):
         self.pid(9, "0::/system.slice/onehumanity-os-session.service/web/tile-3.123\n")
         self.pid(10, "0::/system.slice/onehumanity-os-session.service/kern\n")
         p = PK.ProgrammProzess("tile-3", START, web, None, lambda: "/run/onehumanity-os/wayland-1", self.proc,
-                               proc_root=self.proc)
+                               GRENZEN, proc_root=self.proc)
         self.assertFalse(p.besitzt(7))                       # vor dem Start: keine cgroup
         p.gruppe = mock.Mock(pfad=web + "/tile-3.12")
         self.assertEqual([p.besitzt(x) for x in (7, 8, 9, 10, 11)], [True, True, False, False, False])
@@ -627,7 +623,13 @@ class Prozess(unittest.TestCase):
         self.ende = threading.Event()
         self.p = PK.ProgrammProzess("tile-3", START, self.web, lambda p: self.ende.set(),
                                     lambda: "/run/onehumanity-os/wayland-1", os.path.join(self.tmp, "logs"),
-                                    uid=1001, home="/home/one", sprache="de")
+                                    GRENZEN, uid=1001, home="/home/one", sprache="de")
+        # S5: Grenzen setzen schriebe hier Dateien in die cgroup (im Kernel keine): dann ginge sie nicht mehr weg
+        self.gesetzt = []
+        patcher = mock.patch.object(PK.KachelGruppe, "grenzen_setzen",
+                                    lambda g, grenzen: self.gesetzt.append((g.pfad, list(grenzen))))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_start_ueber_das_trampolin(self):
         laeuft = threading.Event()
@@ -668,7 +670,7 @@ class Prozess(unittest.TestCase):
 
     def test_beenden(self):
         self.p.proc = mock.Mock()
-        self.p.gruppe = mock.Mock(gefroren=True, **{"pids.return_value": [5, 6]})
+        self.p.gruppe = mock.Mock(gefroren=True, gedrosselt=False, **{"pids.return_value": [5, 6]})
         with mock.patch.object(PK.os, "kill") as kill:
             self.p._beenden(0.0, 0.0)
         self.p.gruppe.einfrieren.assert_called_once_with(False)
@@ -677,7 +679,7 @@ class Prozess(unittest.TestCase):
 
     def test_beenden_wenn_es_endet(self):
         self.p.proc = mock.Mock()
-        self.p.gruppe = mock.Mock(gefroren=False)
+        self.p.gruppe = mock.Mock(gefroren=False, gedrosselt=False)
         self.p._ende.set()
         with mock.patch.object(PK.os, "kill") as kill:
             self.p._beenden(0.0, 0.0)

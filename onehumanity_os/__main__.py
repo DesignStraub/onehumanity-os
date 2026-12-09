@@ -302,6 +302,7 @@ def main():
     # nft-Regeln hat ExecStartPre (root) geladen. Gefordert, aber nicht vorhanden -> nicht starten.
     web_cgroup = None
     regler = False                  # cpu-Regler für die Kachel-cgroups (Stromsparen S4: Drosseln)
+    grenz_regler = False            # dazu Speicher und Prozesse: Grenzen der Desktop-Programme (3i S5)
     if os.environ.get("ONEHUMANITY_NETSPERRE") == "1":
         from .cgroups import einrichten
         from .netguard import CGROOT, WEB, own_cgroup
@@ -310,11 +311,14 @@ def main():
         if not (os.access(web_cgroup, os.W_OK) and os.access(os.path.join(web_cgroup, "cgroup.procs"), os.W_OK)):
             log.error("Netzsperre gefordert, aber %s fehlt oder ist nicht beschreibbar – Abbruch", web_cgroup)
             return 3
-        # Vor jedem Kindprozess: Daemon nach kern, dann der cpu-Regler für die Kacheln (cgroups.py)
+        # Vor jedem Kindprozess: Daemon nach kern, dann die Regler für die Kacheln (cgroups.py): cpu, dazu memory
+        # und pids für die Grenzen der Desktop-Programme (3i S5)
         aufbau = einrichten(dienst_cgroup, web_cgroup)
         regler = aufbau["regler"]
-        log.info("Netzsperre: Web-Kacheln je in einer eigenen cgroup unter %s; Daemon in kern: %s, cpu-Regler: %s",
-                 web_cgroup, "ja" if aufbau["kern"] else "nein", "ja" if aufbau["regler"] else "nein")
+        grenz_regler = aufbau["regler"] and aufbau["grenzen"]
+        log.info("Netzsperre: Web-Kacheln je in einer eigenen cgroup unter %s; Daemon in kern: %s, cpu-Regler: %s, "
+                 "Regler für Speicher und Prozesse: %s", web_cgroup, "ja" if aufbau["kern"] else "nein",
+                 "ja" if aufbau["regler"] else "nein", "ja" if aufbau["grenzen"] else "nein")
 
     # Token je Sitzung: 256 Bit aus dem Betriebssystem-Zufall.
     token = secrets.token_urlsafe(32)
@@ -633,14 +637,24 @@ def main():
     core.bei_erster_shell.append(programme.beim_start)
     # S4: Programme als Kachel, nur mit Netzsperre (eigene cgroup unter "web" je Kachel, wie eine Web-Kachel)
     core.programme = programme
+    programm_grenzen = None
     if web_cgroup is not None:
+        # 3i S5: Programme nur mit Grenzen für Speicher, CPU und Prozesse (Regler weitergegeben, Gerät bekannt)
+        from .programmkachel import geraet, grenzen
+        try:
+            if not grenz_regler:
+                raise ValueError("Regler für CPU, Speicher und Prozesse nicht weitergegeben")
+            programm_grenzen = grenzen(*geraet())
+        except (OSError, ValueError) as e:
+            log.error("Desktop-Programme nicht verfügbar: keine Grenzen (%s)", e)
+    if programm_grenzen is not None:
         from .programmkachel import ProgrammProzess
         programm_logs = os.path.join(rt, "logs")
 
         def make_programm(key, start, on_exit):
             return ProgrammProzess(key, start, web_cgroup, on_exit,
                                    wayland=lambda: comp.client_env()["WAYLAND_DISPLAY"], log_ordner=programm_logs,
-                                   sprache=sprache_jetzt[0]())
+                                   grenzen=programm_grenzen, sprache=sprache_jetzt[0]())
         core.make_programm = make_programm
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
