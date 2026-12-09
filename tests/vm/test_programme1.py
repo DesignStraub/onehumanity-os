@@ -10,8 +10,8 @@ Geprüft von außen (dpkg, flatpak, Dateien, Socket, CLI, API mit dem Token der 
 - Echter Klick auf „Einschalten“ (zweimal, der erste fragt nur; Bild programme1-1-wirklich): Vorgang läuft (Bild
   programme1-2-laeuft), ein zweiter Vorgang 409 busy. Danach an (Bild programme1-3-an): Pakete da, Flathub mit fester
   Adresse und Signaturprüfung, globale Sperren genau wie erwartet, Nutzer _flatpak, initramfs mit allen Modulen, keine
-  .deb im Cache, Netzsperre des Dienstes (nur DNS und deb.debian.org). programm.installieren und programm.oeffnen:
-  409 not_available (S2, S4).
+  .deb im Cache, Netzsperre des Dienstes (nur DNS, deb.debian.org und dl.flathub.org). programm.rechte eines nicht
+  installierten Programms 404, programm.oeffnen 409 not_available (S4). Installieren: test_programme2 (S2).
 - Echter Klick auf „Ausschalten“ (zweimal; Bild programme1-4-aus): Paketliste genau wie vorher, kein _flatpak, kein
   /var/lib/flatpak, kein Zustand, initramfs unverändert.
 Aufräumen (immer): ausschalten (CLI), falls noch etwas da ist.
@@ -40,7 +40,9 @@ SPERREN = {
     "features": {"!devel", "!multiarch", "!bluetooth", "!canbus"},
     "filesystems": {"!host:reset", "!host-etc", "!host-os", "!home", "!host"},
 }
-NETZ = "Netzsperre für system.slice/onehumanity-os-programme.service: nur DNS und deb.debian.org (Port 443)"
+# Seit 3i S2 darf der Dienst zusätzlich dl.flathub.org (Programme laden; test_programme2)
+NETZ = ("Netzsperre für system.slice/onehumanity-os-programme.service: nur DNS, deb.debian.org und "
+        "dl.flathub.org (Port 443)")
 # Lage des Knopfs (1280×800, Einstellungen links, 622×724; Bild programme1-1-wirklich): rechts in der ersten Zeile,
 # 32 px vom rechten Rand der Kachel, 116 px unter ihrer Oberkante. Geklickt wird 20 px links von seinem rechten Rand:
 # Das trifft auch die breitere Frage „Wirklich …?“ (rechtsbündig) und „Ausschalten“ an derselben Stelle.
@@ -143,7 +145,7 @@ def aus():
           aktiv("onehumanity-os-programme.service") == "active")
     rc, r = ctl("befehl", "programm.installieren", "kennung=" + KENNUNG)
     check("Option aus: programm.installieren abgelehnt (409 disabled)", rc != 0 and code(r) == "disabled", r)
-    for befehl in ("programm.oeffnen", "programm.rechte"):
+    for befehl in ("programm.oeffnen", "programm.rechte", "programm.entfernen"):
         rc, r = ctl("befehl", befehl, "kennung=" + KENNUNG)
         check("Option aus: %s abgelehnt (disabled)" % befehl, rc != 0 and code(r) == "disabled", r)
     rc, r = ctl("befehl", "programm.installieren", "kennung=gimp; rm -rf /")
@@ -230,10 +232,11 @@ def einschalten(xy, vorher, module_vorher):
     debs = [p for p in glob.glob("/var/cache/apt/archives/*.deb")
             if os.path.basename(p).startswith(("flatpak_", "xdg-desktop-portal"))]
     check("keine .deb des Einschaltens im Cache", not debs, debs)
-    check("Netzsperre des Programm-Diensts: nur DNS und deb.debian.org", NETZ in H.journal())
-    rc, r = ctl("befehl", "programm.installieren", "kennung=" + KENNUNG)
-    check("Option an: programm.installieren 409 not_available (kommt mit S2)",
-          rc != 0 and code(r) == "not_available", r)
+    check("Netzsperre des Programm-Diensts: nur DNS, deb.debian.org und dl.flathub.org", NETZ in H.journal())
+    # Installieren gibt es seit S2 (lädt von Flathub): test_programme2. Hier nur, was ohne Laden geht.
+    rc, r = ctl("befehl", "programm.rechte", "kennung=" + KENNUNG)
+    check("Option an: programm.rechte eines nicht installierten Programms 404 not_found",
+          rc != 0 and code(r) == "not_found", r)
     rc, r = ctl("befehl", "programm.oeffnen", "kennung=" + KENNUNG)
     check("Option an: programm.oeffnen 409 not_available (kommt mit S4)", rc != 0 and code(r) == "not_available", r)
 
