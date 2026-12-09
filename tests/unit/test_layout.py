@@ -85,6 +85,70 @@ class SlotRects(unittest.TestCase):
             L.slot_rects("full", Rect(0, 0, True, 100))
 
 
+class PopupTeilung(unittest.TestCase):
+    """Erweiterung 2, Punkt 3 (gebaut mit 3i S3): Popup 40 % entlang der längeren Seite, mindestens so groß, wie es
+    braucht; Reiter, wenn es quer nicht passt oder dem Inhalt weniger als ein Drittel bliebe."""
+
+    def test_quer_nebeneinander(self):
+        inhalt, popup = L.popup_teilung((0, 0, 1600, 900), mindest=(1, 1))
+        self.assertEqual(inhalt, L.Rect(0, 0, 960, 900))
+        self.assertEqual(popup, L.Rect(960, 0, 640, 900))
+
+    def test_hoch_untereinander(self):
+        inhalt, popup = L.popup_teilung((100, 40, 800, 1000), mindest=(1, 1))
+        self.assertEqual(inhalt, L.Rect(100, 40, 800, 600))
+        self.assertEqual(popup, L.Rect(100, 640, 800, 400))
+
+    def test_quadrat_nebeneinander(self):
+        inhalt, popup = L.popup_teilung((0, 0, 1000, 1000), mindest=(1, 1))
+        self.assertEqual((inhalt.w, popup.w, popup.x), (600, 400, 600))
+
+    def test_abstand_wie_zwischen_kacheln(self):
+        for rect in ((10, 20, 1601, 900), (0, 0, 700, 1333), (5, 5, 1919, 1080)):
+            for gap in (0, 4, 12):
+                inhalt, popup = L.popup_teilung(rect, gap=gap, mindest=(1, 1))
+                x, y, w, h = rect
+                if w >= h:
+                    self.assertEqual(popup.x - (inhalt.x + inhalt.w), gap)
+                    self.assertEqual(inhalt.w + gap + popup.w, w)
+                    self.assertEqual((inhalt.y, inhalt.h, popup.y, popup.h), (y, h, y, h))
+                else:
+                    self.assertEqual(popup.y - (inhalt.y + inhalt.h), gap)
+                    self.assertEqual(inhalt.h + gap + popup.h, h)
+                self.assertGreaterEqual(inhalt.w * inhalt.h, popup.w * popup.h)   # der Inhalt behält mehr
+
+    def test_mindestens_was_das_popup_braucht(self):
+        # 40 % wären 400, das Popup braucht 480: der Inhalt gibt ab, behält aber mehr als ein Drittel
+        self.assertEqual(L.popup_teilung((0, 0, 1000, 700), mindest=(480, 360)),
+                         (L.Rect(0, 0, 520, 700), L.Rect(520, 0, 480, 700)))
+        inhalt, popup = L.popup_teilung((0, 0, 1200, 700), mindest=(480, 360))
+        self.assertEqual(popup, L.Rect(720, 0, 480, 700))       # 40 % = genau die Mindestbreite
+        # untereinander: die Mindesthöhe zählt entlang der Teilung
+        self.assertEqual(L.popup_teilung((0, 0, 700, 1000), mindest=(600, 500))[1], L.Rect(0, 500, 700, 500))
+
+    def test_zu_klein_reiter(self):
+        # quer zur Teilung zu schmal
+        self.assertEqual(L.popup_teilung((0, 0, 1200, 300), mindest=(480, 360)), (None, L.Rect(0, 0, 1200, 300)))
+        self.assertEqual(L.popup_teilung((0, 0, 600, 775), mindest=(608, 368)), (None, L.Rect(0, 0, 600, 775)))
+        # dem Inhalt bliebe weniger als ein Drittel
+        self.assertEqual(L.popup_teilung((0, 0, 800, 700), mindest=(608, 368)), (None, L.Rect(0, 0, 800, 700)))
+        self.assertIsNone(L.popup_teilung((0, 0, 640, 387))[0])
+        # genau ein Drittel reicht
+        self.assertEqual(L.popup_teilung((0, 0, 900, 500), mindest=(600, 368))[0], L.Rect(0, 0, 300, 500))
+
+    def test_standard_mindestgroesse(self):
+        # 1920 × 1080 abzüglich Leiste: ganz, als Hälfte (dann untereinander) und als Viertel geteilt
+        self.assertEqual(L.popup_teilung((0, 0, 1920, 1028))[1], L.Rect(1152, 0, 768, 1028))
+        self.assertEqual(L.popup_teilung((0, 0, 960, 1028))[1], L.Rect(0, 617, 960, 411))
+        self.assertEqual(L.popup_teilung((0, 0, 960, 514)), (L.Rect(0, 0, 352, 514), L.Rect(352, 0, 608, 514)))
+        # 1280 × 800 (VM): ganz geteilt (Dialog 608 statt 512 breit), als Hälfte untereinander
+        self.assertEqual(L.popup_teilung((0, 0, 1280, 752)), (L.Rect(0, 0, 672, 752), L.Rect(672, 0, 608, 752)))
+        self.assertEqual(L.popup_teilung((0, 0, 640, 752)), (L.Rect(0, 0, 640, 384), L.Rect(0, 384, 640, 368)))
+        for rect in ((0, 0, 1920, 1028), (0, 0, 960, 514), (0, 0, 1280, 752), (0, 0, 640, 752)):
+            popup = L.popup_teilung(rect)[1]
+            self.assertTrue(popup.w >= 608 and popup.h >= 368)
+
+
 class Gap(unittest.TestCase):
     def test_halves_mit_abstand(self):
         self.assertEqual(

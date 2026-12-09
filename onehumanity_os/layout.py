@@ -300,6 +300,37 @@ def slot_rects(layout, area, gap=0):
 
 
 # ---------------------------------------------------------------------------
+# Popups: Teilbereich der eigenen Kachel (Erweiterung 2, Punkt 3; gebaut mit 3i S3 für den Dateidialog)
+# ---------------------------------------------------------------------------
+POPUP_ANTEIL = F(2, 5)      # das Popup bekommt 40 % der längeren Seite …
+POPUP_MIN = (608, 368)      # … mindestens aber so viel (Breite, Höhe in Punkten): Der Dateidialog (GTK 3) braucht
+                            # 607 × 362, kleiner klemmt Sway ihn nicht (3i S3, gemessen am 9.12.)
+INHALT_MIN = F(1, 3)        # dem Inhalt bleibt mindestens ein Drittel der längeren Seite, sonst Reiter
+
+
+def popup_teilung(rect, gap=0, mindest=POPUP_MIN):
+    """Teilt die Fläche einer Kachel für ein Popup entlang der längeren Seite (gleich lange Seiten: nebeneinander).
+    Der Inhalt bleibt vorn (links bzw. oben), das Popup bekommt 40 % der Seite, mindestens aber mindest (Breite,
+    Höhe); dazwischen der Abstand gap wie zwischen Kacheln. Ergebnis (inhalt, popup) als Rect.
+
+    Keine Teilung, (None, rect), wenn das Popup quer zur Teilung nicht genug Platz hätte oder dem Inhalt weniger als
+    ein Drittel der Seite bliebe: Das Popup liegt dann auf der ganzen Fläche der Kachel (Reiter-Fallback); nichts
+    überlagert sich teilweise."""
+    x, y, w, h = rect
+    quer = w >= h
+    lang, breit = (w, h) if quer else (h, w)
+    min_lang, min_breit = (mindest[0], mindest[1]) if quer else (mindest[1], mindest[0])
+    rest = lang - gap
+    pl = max(int(rest * POPUP_ANTEIL), min_lang)
+    il = rest - pl
+    if breit < min_breit or il < 1 or il < rest * INHALT_MIN:
+        return None, Rect(x, y, w, h)
+    if quer:
+        return Rect(x, y, il, h), Rect(x + il + gap, y, pl, h)
+    return Rect(x, y, w, il), Rect(x, y + il + gap, w, pl)
+
+
+# ---------------------------------------------------------------------------
 # Teilungen: Grenzen zwischen Feldern verschieben (Aufteilung anpassen, Schritt 9)
 # ---------------------------------------------------------------------------
 def _spannen(f, achse):
