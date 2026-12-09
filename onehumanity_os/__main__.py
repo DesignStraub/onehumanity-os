@@ -631,6 +631,17 @@ def main():
     programme = Programme(wayland=lambda: comp.wayland_display)
     core.ist_dialog = portale.ist_dialog
     core.bei_erster_shell.append(programme.beim_start)
+    # S4: Programme als Kachel, nur mit Netzsperre (eigene cgroup unter "web" je Kachel, wie eine Web-Kachel)
+    core.programme = programme
+    if web_cgroup is not None:
+        from .programmkachel import ProgrammProzess
+        programm_logs = os.path.join(rt, "logs")
+
+        def make_programm(key, start, on_exit):
+            return ProgrammProzess(key, start, web_cgroup, on_exit,
+                                   wayland=lambda: comp.client_env()["WAYLAND_DISPLAY"], log_ordner=programm_logs,
+                                   sprache=sprache_jetzt[0]())
+        core.make_programm = make_programm
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
                               sprung=sprung, appupdates=appupdates, konto=konto, programme=programme)

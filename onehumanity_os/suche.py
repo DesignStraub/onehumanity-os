@@ -94,7 +94,7 @@ BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "ka
                      "suche.ins_freie_feld", "suche.gross",
                      "vorlage.oeffnen", "vorlage.setzen", "layout.speichern", "layout.loeschen",
                      "dateien.oeffnen", "datei.oeffnen", "einstellungen.oeffnen", "app.oeffnen", "sperre.sperren",
-                     "store.oeffnen", "stromsparen.setzen"])
+                     "store.oeffnen", "stromsparen.setzen", "programm.oeffnen"])
 
 
 def _norm(s):
@@ -170,8 +170,9 @@ def _store_eintrag(text, url):
 
 def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     """anfrage: Text aus dem Suchfeld.
-    quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name", "titel"}],
-              "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel}
+    quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name"|"kennung", "titel"}],
+              "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel,
+              "programme": [{"kennung", "titel"}] (Desktop-Programme, 3i S4; nur mit Suchtext)}
     Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"[, "hinweis"]} – beste zuerst.
     """
     if not isinstance(anfrage, str):
@@ -197,6 +198,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         elif k.get("art") == "ansicht":
             titel = k.get("titel") or "Datei"     # Ansicht (7.12.): Name der Datei
             stich = "datei ansicht"
+        elif k.get("art") == "programm":
+            titel = k.get("titel") or k.get("programm") or "Programm"     # Name aus der Desktop-Datei (nur Text)
+            stich = "programm " + (k.get("programm") or "")
         else:
             titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
             stich = k["art"] if system else k["url"]
@@ -211,10 +215,19 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         if a.get("hinweis"):
             e["hinweis"] = a["hinweis"]
         add(_punkte(q, a["titel"], a.get("stichwoerter", "")), 1, e)
+    # Desktop-Programme (3i S4): wie Apps nur mit Suchtext; Name aus der Desktop-Datei (nicht vertrauenswürdig: die
+    # Such-Seite zeigt ihn nur als Text), dazu die Kennung
+    for pr in quellen.get("programme", []) if q else []:
+        add(_punkte(q, pr["titel"], pr["kennung"] + " programm"), 1,
+            {"art": "programm", "titel": pr["titel"], "detail": "Programm · " + pr["kennung"],
+             "befehl": "programm.oeffnen", "args": {"kennung": pr["kennung"]}})
     for f in quellen.get("favoriten", []):
         if f.get("typ") == "raum":
             titel, detail = "Raum " + f["name"], "Favorit · Arbeitsraum"
             p = _punkte(q, f["name"], "raum arbeitsraum favorit")
+        elif f.get("typ") == "programm":
+            titel, detail = f.get("titel") or f["kennung"], "Favorit · Programm"
+            p = _punkte(q, titel, f["kennung"], "favorit programm")
         else:
             titel, detail = f.get("titel") or _kurz(f["url"]), "Favorit · " + _kurz(f["url"])
             p = _punkte(q, titel, f["url"], "favorit")
@@ -263,7 +276,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     if teile[0] in ("entfernen", "löschen", "loeschen"):
         rest = _norm(teile[1]) if len(teile) > 1 else ""
         for f in quellen.get("favoriten", []):
-            titel = "Raum " + f["name"] if f.get("typ") == "raum" else (f.get("titel") or _kurz(f["url"]))
+            titel = ("Raum " + f["name"] if f.get("typ") == "raum" else f.get("titel") or f["kennung"]
+                     if f.get("typ") == "programm" else f.get("titel") or _kurz(f["url"]))
             if not rest or rest in _norm(titel):
                 treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Favorit entfernen: " + titel,
                                                       "detail": "Favorit %d" % f["nummer"],

@@ -10,10 +10,13 @@ from .core import ApiError, not_found
 
 
 def _kachel(t):
-    """Kachel aus dem Zustand -> Eintrag im Arbeitsraum: url (Web), art (System-Kachel) oder app (installierte App)."""
+    """Kachel aus dem Zustand -> Eintrag im Arbeitsraum: url (Web), art (System-Kachel), app (installierte App) oder
+    programm (Desktop-Programm, 3i S4)."""
     art = t.get("art", "web")
     if art == "app":
         return {"app": t["app"]}
+    if art == "programm":
+        return {"programm": t["programm"]}
     if art != "web":
         return {"art": art}
     return {"url": t.get("current_url") or t["url"]}

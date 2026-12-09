@@ -1,10 +1,11 @@
-"""Favoriten: eine Kachel (URL + optional Feld) oder ein gespeicherter Arbeitsraum.
+"""Favoriten: eine Kachel (URL + optional Feld), ein Desktop-Programm (3i S4) oder ein gespeicherter Arbeitsraum.
 
 Datei: <Zustandsverzeichnis>/favoriten.json, Rechte 0600, atomar geschrieben.
 {
   "version": 1,
   "favoriten": [
     {"typ": "kachel", "url": "https://example.org/", "feld": 0, "titel": "example.org"},
+    {"typ": "programm", "kennung": "io.mpv.Mpv", "titel": "mpv"},
     {"typ": "raum", "name": "arbeit"}
   ]
 }
@@ -19,6 +20,7 @@ import os
 import threading
 import unicodedata
 
+from . import flathub
 from . import layout as L
 from . import schema
 from .core import ApiError, not_found
@@ -52,8 +54,8 @@ def validate(obj, blocked_ports=()):
     clean = []
     for i, f in enumerate(favs):
         w = "favoriten[%d]" % i
-        if not isinstance(f, dict) or f.get("typ") not in ("kachel", "raum"):
-            _fail(w + ".typ", "muss \"kachel\" oder \"raum\" sein")
+        if not isinstance(f, dict) or f.get("typ") not in ("kachel", "programm", "raum"):
+            _fail(w + ".typ", "muss \"kachel\", \"programm\" oder \"raum\" sein")
         if f["typ"] == "kachel":
             schema._keys(f, w, ("typ", "url"), ("feld", "titel"))
             try:
@@ -65,6 +67,15 @@ def validate(obj, blocked_ports=()):
                 if not schema._is_int(f["feld"]) or not 0 <= f["feld"] <= MAX_FELD:
                     _fail(w + ".feld", "ganze Zahl 0..%d erwartet" % MAX_FELD)
                 item["feld"] = f["feld"]
+            if "titel" in f:
+                if not isinstance(f["titel"], str) or len(f["titel"]) > MAX_TITLE:
+                    _fail(w + ".titel", "Text bis %d Zeichen erwartet" % MAX_TITLE)
+                item["titel"] = _clean_title(f["titel"])
+        elif f["typ"] == "programm":
+            schema._keys(f, w, ("typ", "kennung"), ("titel",))
+            if not flathub.gueltige_kennung(f["kennung"]):
+                _fail(w + ".kennung", "ungültige Kennung eines Programms (Flatpak-ID wie org.example.Name)")
+            item = {"typ": "programm", "kennung": f["kennung"]}
             if "titel" in f:
                 if not isinstance(f["titel"], str) or len(f["titel"]) > MAX_TITLE:
                     _fail(w + ".titel", "Text bis %d Zeichen erwartet" % MAX_TITLE)
@@ -135,7 +146,8 @@ class Favorites:
             favs = self._read()
             for i, f in enumerate(favs, 1):
                 same = (f["typ"] == item["typ"] == "raum" and f["name"] == item["name"]) or \
-                       (f["typ"] == item["typ"] == "kachel" and f["url"] == item["url"])
+                       (f["typ"] == item["typ"] == "kachel" and f["url"] == item["url"]) or \
+                       (f["typ"] == item["typ"] == "programm" and f["kennung"] == item["kennung"])
                 if same:
                     return {"nummer": i, "favorit": f, "neu": False}
             if len(favs) >= MAX_FAVS:
@@ -174,6 +186,33 @@ class Favorites:
         if gone is None:
             return self.add_tile(url, feld=feld)
         self.on_change()  # erst nach dem Freigeben des eigenen Locks
+        return {"entfernt": gone[0], "favorit": gone[1]}
+
+    def _programm(self, kennung, titel):
+        if not flathub.gueltige_kennung(kennung):
+            raise ApiError(400, "bad_params", "ungültige Kennung eines Programms")
+        item = {"typ": "programm", "kennung": kennung}
+        if titel:
+            item["titel"] = _clean_title(titel)
+        return item
+
+    def add_programm(self, kennung, titel=None):
+        return self._add(self._programm(kennung, titel))
+
+    def toggle_programm(self, kennung, titel=None):
+        """Stern der Leiste bei einem Programm (3i S4): gemerkt -> entfernt, sonst gemerkt."""
+        item = self._programm(kennung, titel)
+        gone = None
+        with self.lock:
+            favs = self._read()
+            for i, f in enumerate(favs, 1):
+                if f["typ"] == "programm" and f["kennung"] == kennung:
+                    gone = (i, favs.pop(i - 1))
+                    self._write(favs)
+                    break
+        if gone is None:
+            return self._add(item)
+        self.on_change()
         return {"entfernt": gone[0], "favorit": gone[1]}
 
     def add_workspace(self, name):

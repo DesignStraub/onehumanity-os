@@ -47,6 +47,14 @@ SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Ei
 # Ansicht (7.12., ansicht.py): eine geöffnete Datei in einer System-Kachel. Nicht in SYSTEM_ARTEN: Es gibt sie nur mit
 # einer Datei (datei_ansicht), nicht leer aus der Suche, dem App-Raster oder einem Arbeitsraum.
 ANSICHT = "ansicht"
+# Desktop-Programme (3i S4): das Fenster eines Flatpak-Programms als Kachel, je Programm eine. Erkannt an der cgroup
+# seines Prozesses (die der Kachel, programmkachel.py); weitere Fenster des Programms liegen wie ein Dateidialog im
+# Teilbereich der Kachel.
+PROGRAMM = "programm"
+# Schließen: Das Programm bekommt die Bitte, seine Fenster zu schließen, und darf nachfragen (z. B. „Speichern?“ im
+# Teilbereich). Hat es so lange danach kein Fenster mehr und läuft noch, beendet es der Kern; ein zweites Schließen
+# in dieser Zeit beendet es sofort.
+PROGRAMM_SCHLIESSEN_S = 5.0
 # Links aus einer Ansicht (_on_ansicht_url): höchstens so viele je Minute und Ansicht. Schutz gegen eine Datei, die
 # selbst immer wieder hinaus will (Neustart, Laden, Ziel, …); danach bleibt die Fehlerseite von cog stehen.
 ANSICHT_LINKS_JE_MINUTE = 4
@@ -118,6 +126,9 @@ class Tile:
         self.desktop_bis = 0.0      # bis dahin wartet der Wechsel zu ihrem Desktop auf ihr Fenster (DESKTOP_WARTET_S)
         self.bereit = True          # Seite hat mit Inhalt gezeichnet (System-Kachel: meldet sie, UNSICHTBAR); Web: immer
         self.eingang = False        # App-Kachel mit Eingang für Dateien (Standard-Öffner, app_eingang)
+        self.programm = None        # art "programm": Kennung des Programms (Flatpak-ID), 3i S4
+        self.programm_start = None  # dazu {"kennung", "kommando", "args"} aus programme.start (Desktop-Datei)
+        self.schliesst = None       # Programm: Zeit (monotonic) der Bitte zu schließen, bis es nachfragt oder endet
 
 
 class Shell:
@@ -153,13 +164,15 @@ class SystemView:
 
 
 class Dialog:
-    """Fenster eines Dateidialogs (3i S3, portale.py). Es gehört zur Kachel, die beim Erscheinen gewählt war, und liegt
-    in deren Teilbereich (layout.popup_teilung); ohne Kachel mittig auf einer Ausgabe."""
+    """Fenster eines Dateidialogs (3i S3, portale.py) oder ein weiteres Fenster eines Programms (S4, eigen). Es gehört
+    zur Kachel, die beim Erscheinen gewählt war (eigenes Fenster: zu der des Programms), und liegt in deren Teilbereich
+    (layout.popup_teilung); ohne Kachel mittig auf einer Ausgabe."""
 
-    def __init__(self, win, pid, kachel):
+    def __init__(self, win, pid, kachel, eigen=False):
         self.win = win
         self.pid = pid
         self.kachel = kachel         # Kachel-ID oder None
+        self.eigen = eigen           # Fenster des Programms selbst (S4): wird seine Kachel, wenn deren Fenster geht
         self.ausgabe = None          # ohne Kachel: die Ausgabe, auf der er liegt
         self.applied = None          # zuletzt an den Compositor gegebenes Rechteck; None = versteckt
         self.mindest = tuple(L.POPUP_MIN)   # wächst, wenn er sich selbst größer macht (nachpruefen)
@@ -233,6 +246,11 @@ class Core(EventHandler):
         # ohne bleibt jedes fremde Fenster unbekannt und wird geschlossen. dialoge: Fenster -> Dialog
         self.ist_dialog = None
         self.dialoge = {}
+        # Desktop-Programme als Kachel (3i S4): programme.Programme (start, titel) und die Fabrik für ihren Prozess
+        # make_programm(key, start, on_exit) (programmkachel.ProgrammProzess, start aus programme.start); setzt
+        # __main__ nur mit Netzsperre (web-cgroup), sonst gibt es keine.
+        self.programme = None
+        self.make_programm = None
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -699,6 +717,32 @@ class Core(EventHandler):
                 self._comp_fokus(win)
         self._bump()
 
+    def _programm_fenster(self, t, win, pid):
+        """Weiteres Fenster eines Programms (3i S4): wie ein Dateidialog im Teilbereich seiner Kachel. Die Tastatur
+        bekommt es nur, wenn seine Kachel gewählt ist."""
+        d = Dialog(win, pid, t.id, eigen=True)
+        self.dialoge[win] = d
+        log.info("Fenster %s des Programms %s (Kachel %s) im Teilbereich", win, t.programm, t.id)
+        self._apply(t.output)
+        if d.applied is not None and t.win is not None and self.focused_tile == t.id:
+            self._fenster_fokus(t.win)
+        self._bump()
+
+    def _programm_hauptfenster(self, t):
+        """Das Fenster einer Programm-Kachel ist zu, das Programm läuft weiter: Sein neuestes eigenes weiteres Fenster
+        wird die Kachel (z. B. das Dokument nach dem Startfenster); sonst wird es das nächste, das erscheint."""
+        d = None
+        for x in self.dialoge.values():
+            if x.kachel == t.id and x.eigen:
+                d = x
+        if d is not None:
+            del self.dialoge[d.win]
+            t.win = d.win
+            t.applied = None
+            log.info("Fenster %s ist jetzt die Kachel %s (%s)", d.win, t.id, t.programm)
+            if self.focused_tile == t.id:
+                self._fenster_fokus(t.win)
+
     def _dialoge_schliessen(self, tid):
         """Die Kachel geht zu: ihre Dialoge auch (das Programm bekommt "abgebrochen"). Sofort aus dem Bild, das Fenster
         endet gleich danach (on_window_close findet es dann nicht mehr)."""
@@ -756,6 +800,11 @@ class Core(EventHandler):
             return None, None
         t = self.tiles.get(self.focused_tile)
         if t is None or t.output != name:
+            return None, None
+        if t.art == PROGRAMM:
+            # Ein Programm ersetzt sie nie (es könnte ungespeicherte Arbeit haben): Das Neue kommt daneben, wie nach
+            # Shift+Enter (3i S4).
+            self._wachsen(name)
             return None, None
         return self._eff(t), t
 
@@ -991,6 +1040,15 @@ class Core(EventHandler):
             t.proc = self.make_process(key, info["url"], None, self._on_process_exit, self._on_url, app=info)
             self._proc_starten(t)
             log.info("App-Kachel %s (%s) gestartet (PID %s)", t.id, t.app, t.proc.pid)
+            return
+        if t.art == PROGRAMM:
+            # Programm (3i S4): flatpak run in einer eigenen cgroup unter "web" (Schlüssel "tile-": Netzsperre wie eine
+            # Web-Kachel); sein Fenster erkennt on_window_new an dieser cgroup.
+            t.nr += 1
+            key = "tile-" + t.id if t.nr == 1 else "tile-%s-%d" % (t.id, t.nr)
+            t.proc = self.make_programm(key, t.programm_start, self._on_process_exit)
+            self._proc_starten(t)
+            log.info("Programm-Kachel %s (%s) gestartet (PID %s)", t.id, t.programm, t.proc.pid)
             return
         if t.art == ANSICHT:
             # Ansicht (7.12.): Seite vom Daemon (Rolle "ansicht"), die Kennung der Datei im Fragment; nicht in der
@@ -1415,11 +1473,44 @@ class Core(EventHandler):
         f = getattr(t.proc, "haelt_ordner_fuer", None)
         return f is not None and bool(f(url))
 
-    def _kachel_schliessen(self, t, refocus=True):
+    def _kachel_schliessen(self, t, refocus=True, sofort=False):
+        if t.art == PROGRAMM and not sofort and t.schliesst is None:
+            self._programm_schliessen(t)
+            return
         if t.win is not None:
             self.comp.close(t.win)
-        t.proc.stop(polite=2.0)
+        t.proc.stop(polite=0.0 if t.art == PROGRAMM else 2.0)
         self._remove_tile(t, refocus)
+
+    def _programm_schliessen(self, t):
+        """Programm-Kachel schließen (3i S4): Bitte an alle eigenen Fenster; die Kachel bleibt, bis das Programm endet
+        (_on_process_exit) oder nachfragt (ein Dialog im Teilbereich). Nach PROGRAMM_SCHLIESSEN_S sieht
+        _programm_nachsehen nach."""
+        t.schliesst = seit = time.monotonic()
+        fenster = [t.win] + [d.win for d in self.dialoge.values() if d.kachel == t.id and d.eigen]
+        for w in fenster:
+            if w is not None:
+                self.comp.close(w)
+        log.info("Programm-Kachel %s (%s): gebeten zu schließen", t.id, t.programm)
+        timer = threading.Timer(PROGRAMM_SCHLIESSEN_S, self._programm_nachsehen, args=(t.id, seit))
+        timer.daemon = True
+        timer.start()
+        self._bump()
+
+    def _programm_nachsehen(self, tid, seit):
+        """PROGRAMM_SCHLIESSEN_S nach der Bitte: Läuft das Programm noch ohne ein Fenster, beendet der Kern es. Hat es
+        noch eins (es fragt nach oder bleibt offen), bleibt die Kachel wie vorher."""
+        with self.lock:
+            t = self.tiles.get(tid)
+            if t is None or t.schliesst != seit or self.shutting_down:
+                return                        # schon beendet oder erneut gebeten
+            if t.win is None and self._dialog_der_kachel(t.id) is None:
+                log.info("Programm-Kachel %s (%s) ohne Fenster: wird beendet", t.id, t.programm)
+                self._kachel_schliessen(t, sofort=True)
+            else:
+                log.info("Programm-Kachel %s (%s) bleibt offen (es fragt nach oder schließt nicht)", t.id, t.programm)
+                t.schliesst = None
+            self._bump()
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
@@ -1539,7 +1630,10 @@ class Core(EventHandler):
             self._neue_fenster = {w: t for w, t in self._neue_fenster.items() if now - t < 2.0}
             self._neue_fenster[win] = now
             for t in self.tiles.values():
-                if t.proc and t.proc.pid == pid:
+                if t.proc and (t.proc.pid == pid or (t.art == PROGRAMM and t.proc.besitzt(pid))):
+                    if t.art == PROGRAMM and t.win is not None and t.win != win:
+                        self._programm_fenster(t, win, pid)      # weiteres Fenster: Dialog im Teilbereich
+                        return
                     if t.win is not None and t.win != win:
                         # Zweites Fenster derselben Kachel = Popup. cog (0.18.5) öffnet window.open und
                         # target=_blank im selben Fenster; kommt doch eines, überlagert es nie etwas.
@@ -1641,6 +1735,10 @@ class Core(EventHandler):
                 if t.win == win:
                     t.win = None
                     t.applied = None
+                    if t.art == PROGRAMM:
+                        self._programm_hauptfenster(t)
+                        self._apply(t.output)
+                        self._bump()
             for s in self.shells.values():
                 if s.win == win:
                     s.win = None
@@ -1689,8 +1787,8 @@ class Core(EventHandler):
             plaene = {}
             out = []
             for t in self.tiles.values():
-                if getattr(t.proc, "gruppe", None) is None:
-                    continue
+                if getattr(t.proc, "gruppe", None) is None or t.art == PROGRAMM:
+                    continue                  # Programme (3i S4): Einfrieren und Drosseln erst mit S5, dort geprüft
                 sichtbar = False
                 if not zu:
                     if t.output not in plaene:
@@ -1849,8 +1947,8 @@ class Core(EventHandler):
         # Das alte Fenster fasst der Kern danach nicht mehr an: Es kann jederzeit weg sein, und Sway lehnt Befehle
         # dafür ab ("No matching node", 8.12. in der VM). Bis das neue erscheint, zählt die Webview als ohne Fenster.
         for t in self.tiles.values():
-            if t.proc is None or t.neustart:
-                continue
+            if t.proc is None or t.neustart or t.art == PROGRAMM:
+                continue                         # ein Programm skaliert selbst (Wayland); neu gestartet verlöre es Arbeit
             t.neustart = True
             if t.art == "web":
                 t.url = t.current_url or t.url
@@ -2009,6 +2107,9 @@ class Core(EventHandler):
         Ansicht: der Name der Datei (Text; die Leiste zeigt ihn statt einer Adresse)."""
         if t.art == ANSICHT:
             return {"titel": t.ansicht["name"]}
+        if t.art == PROGRAMM:
+            titel = self.programme.titel(t.programm) if self.programme is not None else None
+            return {"programm": t.programm, "titel": titel or t.programm}
         if t.art != "app":
             return {}
         return {"app": t.app, "titel": (self.apps.titel(t.app) if self.apps is not None else None) or t.app}
@@ -2076,10 +2177,15 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None, daneben=False, ersetze=None, mit_datei=False):
+                  ansicht=None, daneben=False, ersetze=None, mit_datei=False, programm=None):
         with self.lock:
             info = None
-            if art == ANSICHT:
+            if art == PROGRAMM:
+                # Nur über open_programm: programm ist dessen Ergebnis von programme.start (geprüft, vor dem Lock)
+                if self.make_programm is None or not isinstance(programm, dict):
+                    raise ApiError(501, "not_available", "Desktop-Programme nicht verfügbar")
+                url = "programm:" + programm["kennung"]
+            elif art == ANSICHT:
                 # Nur über datei_ansicht (geprüfte Datei); eine URL von außen gibt es dafür nicht.
                 if self._system_url(ANSICHT) is None or ansicht is None or self.api_port is None:
                     raise ApiError(501, "not_available", "Ansicht nicht verfügbar")
@@ -2131,6 +2237,10 @@ class Core(EventHandler):
             t.art = art
             t.app = app if art == "app" else None
             t.ansicht = dict(ansicht) if art == ANSICHT else None
+            t.programm = programm["kennung"] if art == PROGRAMM else None
+            if art == PROGRAMM:
+                t.programm_start = {"kennung": programm["kennung"], "kommando": programm.get("kommando"),
+                                    "args": list(programm.get("args") or [])}
             self.tiles[t.id] = t
             u = self._setze(t, name, pos)   # eine Kachel im gewählten Feld rückt dabei ans Ende
             if u is not weg:
@@ -2166,6 +2276,26 @@ class Core(EventHandler):
                     self._bump()
                     return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
             return self.open_tile(None, output, art="app", app=kennung)
+
+    def open_programm(self, kennung, output=None):
+        """Öffnet ein installiertes Programm als Kachel (3i S4). Je Programm eine Kachel: Ist es offen, kommt sie nach
+        vorn. Die Prüfung (Option an, installiert) fragt womöglich den Programm-Dienst, deshalb vor dem Lock."""
+        if self.programme is None or self.make_programm is None:
+            raise ApiError(501, "not_available", "Desktop-Programme nicht verfügbar")
+        info = self.programme.start(kennung)
+        with self.lock:
+            for t in self.tiles.values():
+                if t.art == PROGRAMM and t.programm == info["kennung"]:
+                    self._focus(t)
+                    self._bump()
+                    return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
+            return self.open_tile(None, output, art=PROGRAMM, programm=info)
+
+    def programm_offen(self, kennung=None):
+        """Hat dieses Programm (ohne kennung: irgendeins) eine Kachel? Entfernen und Ausschalten erst danach (3i S4):
+        Ein Programm kann ungespeicherte Arbeit haben, und seine Daten würden unter ihm gelöscht."""
+        with self.lock:
+            return any(t.art == PROGRAMM and kennung in (None, t.programm) for t in self.tiles.values())
 
     def datei_ansicht(self, ordner, name, typ, output=None):
         """Öffnet eine Datei (Ordner, Name und Typ schon geprüft, commands.datei_oeffnen) in einer Ansicht (7.12.).
@@ -3170,7 +3300,23 @@ class Core(EventHandler):
         "slot" ist die Position in der Reihenfolge (ältere Dateien: Feld; gleiche Werte behalten die
         Dateireihenfolge). Fehlt eine gespeicherte Ausgabe, landen ihre Kacheln als weitere Desktops auf
         der ersten vorhandenen Ausgabe und kehren zurück, sobald sie erscheint.
+
+        Desktop-Programme (3i S4): Offene bleiben offen (sie könnten ungespeicherte Arbeit haben). Steht eins im
+        Arbeitsraum, kommt seine Kachel an dessen Platz, sonst hinter die neuen. Neue prüft programme.start vor dem
+        Lock (fragt den Programm-Dienst); fehlt eins oder ist die Option aus, bleibt seine Kachel weg.
         """
+        with self.lock:
+            offen = {t.programm for t in self.tiles.values() if t.art == PROGRAMM}
+        starts = {}
+        for o in ws["outputs"]:
+            for t in o["tiles"]:
+                k = t.get("programm")
+                if k is None or k in offen or k in starts or self.programme is None or self.make_programm is None:
+                    continue
+                try:
+                    starts[k] = self.programme.start(k)
+                except ApiError as e:
+                    log.warning("Arbeitsraum: Programm %s nicht geöffnet: %s", k, e.message)
         with self.lock:
             if not self.outputs:
                 raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
@@ -3181,7 +3327,11 @@ class Core(EventHandler):
                 raise ApiError(409, "too_many_layouts", "zu viele eigene Layouts (höchstens %d)" % L.MAX_EIGENE)
             for n, d in neu:
                 L.registrieren(n, d.felder, d.raster)
+            behalten = {}
             for t in list(self.tiles.values()):
+                if t.art == PROGRAMM:
+                    behalten[t.programm] = t
+                    continue
                 if t.win is not None:
                     self.comp.close(t.win)
                 t.proc.stop(polite=2.0)
@@ -3191,6 +3341,8 @@ class Core(EventHandler):
             names = self._output_names()
             opened = 0
             apps_offen = set()
+            programme_da = set()
+            erste = None
             for o in ws["outputs"]:
                 self.layouts[o["name"]] = o["layout"]
                 target = o["name"] if o["name"] in names else names[0]
@@ -3209,6 +3361,25 @@ class Core(EventHandler):
                         apps_offen.add(t["app"])
                         tile = Tile(self._new_id(), info["url"], target, t["slot"])
                         tile.art, tile.app = "app", t["app"]
+                    elif "programm" in t:
+                        k = t["programm"]
+                        if k in programme_da:
+                            continue
+                        programme_da.add(k)
+                        alt = behalten.pop(k, None)
+                        if alt is not None:
+                            # offen: an den Platz aus dem Arbeitsraum
+                            alt.output, alt.home_output = target, o["name"]
+                            alt.slot = t["slot"] if target == o["name"] else ANS_ENDE + t["slot"]
+                            erste = erste or alt
+                            opened += 1
+                            continue
+                        if k not in starts:
+                            continue
+                        tile = Tile(self._new_id(), "programm:" + k, target, t["slot"])
+                        tile.art, tile.programm = PROGRAMM, k
+                        tile.programm_start = {"kennung": k, "kommando": starts[k].get("kommando"),
+                                               "args": list(starts[k].get("args") or [])}
                     elif art in SYSTEM_ARTEN and self._system_url(art) is not None:
                         tile = Tile(self._new_id(), SYSTEM_ARTEN[art], target, t["slot"])
                         tile.art = art
@@ -3221,8 +3392,11 @@ class Core(EventHandler):
                         tile.slot = ANS_ENDE + tile.slot
                     self.tiles[tile.id] = tile
                     self._start_tile(tile, info)
+                    erste = erste or tile
                     opened += 1
-            first = next(iter(self.tiles.values()), None)
+            for t in behalten.values():
+                t.slot = ANS_ENDE + t.slot          # offene Programme, die nicht im Arbeitsraum stehen: dahinter
+            first = erste or next(iter(self.tiles.values()), None)
             if first is not None:
                 self._focus(first)
             self._apply_all()

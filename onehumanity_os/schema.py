@@ -13,8 +13,8 @@ Optional "layouts": {"NAME": [[x, y, b, h], …]} – eigene Layouts (E5, Raster
 Arbeitsraum nutzt; per Ziehen angepasste als {"raster": 48, "felder": [[x, y, b, h], …]} (feines Raster).
 Geprüft mit denselben Regeln wie im Editor (layout.pruefe_definition).
 Eine Kachel hat genau eins von "url" (Web-Kachel), "art" (System-Kachel: vorlage, dateien, einstellungen,
-notizen, rechner, store, inbox) und "app" (installierte App, Kennung wie oneapp://<kennung>/; fehlt sie beim Laden, bleibt die
-Kachel weg). "slot" ist die Position der Kachel: Passen alle auf einen Desktop, ist es
+notizen, rechner, store, inbox), "app" (installierte App, Kennung wie oneapp://<kennung>/; fehlt sie beim Laden, bleibt die
+Kachel weg) und "programm" (Desktop-Programm, Flatpak-ID, 3i S4; fehlt es oder ist die Option aus, bleibt sie weg). "slot" ist die Position der Kachel: Passen alle auf einen Desktop, ist es
 das Feld; sonst die Reihenfolge, aus der die Desktops entstehen (layout.seiten).
 Unbekannte Schlüssel, doppelte Schlüssel, falsche Typen und zu große Dateien
 werden mit einer Meldung abgelehnt, die die Stelle nennt.
@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import re
 
+from . import flathub
 from . import layout as L
 from .urlcheck import UrlError, check_url, gueltige_kennung
 
@@ -108,6 +109,11 @@ def validate(obj, blocked_ports=()):
                 if not gueltige_kennung(t["app"]):
                     _fail(tw + ".app", "ungültige App-Kennung (a-z, 0-9, -, max. 63)")
                 eintrag = {"app": t["app"]}
+            elif isinstance(t, dict) and "programm" in t:
+                _keys(t, tw, ("programm", "slot"))
+                if not flathub.gueltige_kennung(t["programm"]):
+                    _fail(tw + ".programm", "ungültige Kennung eines Programms (Flatpak-ID wie org.example.Name)")
+                eintrag = {"programm": t["programm"]}
             elif isinstance(t, dict) and "art" in t:
                 _keys(t, tw, ("art", "slot"))
                 if t["art"] not in SYSTEM_ARTEN:

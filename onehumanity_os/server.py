@@ -552,6 +552,8 @@ class Api:
             else suche.STANDARD_SUCHMASCHINE,
             "apps": apps.suchquellen(self._apps()),
             "oeffnen": self._oeffenbar(wirksam=True),
+            # Desktop-Programme (3i S4): nur mit Suchtext; ist die Option aus, fragt liste() den Dienst nicht
+            "programme": self.core.programme.liste() if q.strip() and self.core.programme is not None else [],
         }
         # Leere Anfrage: die Such-Seite zeigt die Apps als Raster über der Liste
         return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port),

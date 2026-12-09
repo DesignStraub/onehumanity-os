@@ -787,6 +787,12 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         if programme is None:
             raise ApiError(501, "not_available", "Desktop-Programme nicht verfügbar")
         return programme
+
+    def zu(kennung=None):
+        """Offene Programme schließt der Nutzer selbst (S4): nur er weiß, ob noch etwas zu speichern ist."""
+        if core.programm_offen(kennung):
+            raise ApiError(409, "program_open", "Bitte erst das Programm schließen" if kennung
+                           else "Bitte erst alle Desktop-Programme schließen")
     reg.register("programme.status", "Stand der Desktop-Programme (Flatpak): aus, an oder halb eingerichtet, dazu ein "
                  "laufender Vorgang mit Schritt, der letzte Fehler und wie viele Programme installiert sind.", [],
                  lambda: prg().status())
@@ -797,16 +803,16 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "installiert hat. Läuft im Hintergrund.",
                  [Param("auch_programme", "wahl", "ja = installierte Programme mit löschen, nein = für später behalten",
                         werte=["ja", "nein"])],
-                 lambda auch_programme: prg().ausschalten(auch_programme == "ja"))
+                 lambda auch_programme: zu() or prg().ausschalten(auch_programme == "ja"))
     programm = Param("kennung", "text", "Kennung des Programms (Flatpak-ID, z. B. org.gnome.Calculator)", max_len=255)
     reg.register("programm.installieren", "Installiert ein Programm von Flathub und sperrt seine Rechte (nur mit "
                  "Wayland-Fenster). Läuft im Hintergrund, Stand in programme.status.", [programm],
                  lambda kennung: prg().installieren(kennung))
     reg.register("programm.entfernen", "Entfernt ein installiertes Programm samt seinen Daten und nicht mehr "
                  "gebrauchten Laufzeiten. Läuft im Hintergrund.", [programm],
-                 lambda kennung: prg().entfernen(kennung))
-    reg.register("programm.oeffnen", "Öffnet ein installiertes Programm als Kachel (kommt mit S4).", [programm],
-                 lambda kennung: prg().oeffnen(kennung))
+                 lambda kennung: zu(kennung) or prg().entfernen(kennung))
+    reg.register("programm.oeffnen", "Öffnet ein installiertes Programm als Kachel (ein offenes kommt nach vorn).",
+                 [programm, ausgabe], lambda kennung, ausgabe=None: core.open_programm(kennung, ausgabe))
     reg.register("programm.rechte", "Zeigt die angeforderten Rechte eines installierten Programms und was davon "
                  "nach den Sperren des Systems wirkt.", [programm], lambda kennung: prg().rechte(kennung))
     reg.register("programm.netz_erlauben", "Erlaubt einem installierten Programm Netz oder nimmt es wieder.",
@@ -923,12 +929,16 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             ws().load_check(raum)
             return favs().add_workspace(raum)
         t = core.active_tile()
+        if t.get("art") == "programm":
+            return favs().add_programm(t["programm"], t.get("titel"))
         if t.get("art", "web") != "web":
             raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
         return favs().add_tile(t["current_url"], feld=t["slot"])
 
     def fav_toggle():
         t = core.active_tile()
+        if t.get("art") == "programm":
+            return favs().toggle_programm(t["programm"], t.get("titel"))
         if t.get("art", "web") != "web":
             raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
         return favs().toggle_tile(t["current_url"], feld=t["slot"])
@@ -937,6 +947,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         f = favs().get(nummer)
         if f["typ"] == "raum":
             return {"favorit": nummer, "raum": ws().load_saved(f["name"])}
+        if f["typ"] == "programm":
+            return {"favorit": nummer, "kachel": core.open_programm(f["kennung"])}
         feld = f.get("feld")
         if feld is not None and feld >= core.slot_count_on(None):
             feld = None  # Feld gibt es im aktuellen Layout nicht: nächstes freies Feld
@@ -949,7 +961,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("favorit.umschalten",
                  "Stern der Leiste: merkt die aktive Kachel als Favorit, oder entfernt ihn, wenn ihre Adresse schon "
                  "einer ist.", [], fav_toggle)
-    reg.register("favorit.oeffnen", "Öffnet einen Favoriten (Kachel oder Arbeitsraum).", [nummer], fav_open)
+    reg.register("favorit.oeffnen", "Öffnet einen Favoriten (Kachel, Programm oder Arbeitsraum).", [nummer], fav_open)
     reg.register("favorit.entfernen", "Entfernt einen Favoriten aus der Liste.", [nummer],
                  lambda nummer: favs().remove(nummer))
     return reg

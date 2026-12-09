@@ -527,6 +527,7 @@
     else if (host) name = host;
     else if (t.art === "app") name = t.titel || t.app || "App";
     else if (t.art === "ansicht") name = t.titel || T("system.ansicht", { name: "" });
+    else if (t.art === "programm") name = t.titel || t.programm || "?";   // Desktop-Programm (3i S4): Name als Text
     else if (t.art === "web") name = kurz(url);
     else {
       const k = "system." + t.art, tx = T(k);
@@ -900,12 +901,14 @@
   let favNeu = true;
   function renderFavoriten() {
     const aktiv = alleKacheln().find((x) => x.id === state.focused_tile);
-    const merkbar = !!aktiv && aktiv.art === "web";
+    const programm = !!aktiv && aktiv.art === "programm";      // Desktop-Programm (3i S4): Favorit mit Kennung
+    const merkbar = !!aktiv && (aktiv.art === "web" || programm);
     const f = state.favoriten || { liste: [], fehler: null };
     // Stern gefüllt, wenn die Adresse der aktiven Kachel schon ein Favorit ist (6.12.); ein Klick entfernt ihn dann
     // wieder (favorit.umschalten). Der Daemon speichert genau die Adresse, die er als current_url meldet.
-    const url = merkbar ? (aktiv.current_url || aktiv.url) : null;
-    const nr = url ? f.liste.findIndex((x) => x.typ !== "raum" && x.url === url) + 1 : 0;
+    const url = merkbar && !programm ? (aktiv.current_url || aktiv.url) : null;
+    const nr = programm ? f.liste.findIndex((x) => x.typ === "programm" && x.kennung === aktiv.programm) + 1
+      : url ? f.liste.findIndex((x) => x.typ === "kachel" && x.url === url) + 1 : 0;
     const m = $("merken");
     m.disabled = !merkbar;
     m.hidden = !merkbar;            // nur bei einer Web-Seite (7.12. spät: ein blasser Stern sagte nichts)
@@ -921,13 +924,14 @@
     const box = $("favs");
     box.replaceChildren();
     f.liste.forEach((fav, i) => {
-      const raum = fav.typ === "raum";
-      const titel = raum ? fav.name : (fav.titel || kurz(fav.url));
+      const raum = fav.typ === "raum", prg = fav.typ === "programm";
+      const titel = raum ? fav.name : prg ? (fav.titel || fav.kennung) : (fav.titel || kurz(fav.url));
       const b = el("button", { type: "button", className: "fav" + (raum ? " raum" : ""),
-        title: (raum ? T("leiste.arbeitsraum", { name: fav.name }) : fav.url) + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
+        title: (raum ? T("leiste.arbeitsraum", { name: fav.name }) : prg ? titel : fav.url)
+          + (i < 9 ? " (Super+Shift+" + (i + 1) + ")" : "") },
       [el("span", { className: "nr" }, [String(i + 1)]), el("span", { className: "t" }, [titel])]);
       b.dataset.favorit = String(i + 1);
-      b.dataset.schluessel = raum ? "raum:" + fav.name : "url:" + fav.url;
+      b.dataset.schluessel = raum ? "raum:" + fav.name : prg ? "programm:" + fav.kennung : "url:" + fav.url;
       b.addEventListener("click", () => act(() => befehl("favorit.oeffnen", { nummer: i + 1 })));
       box.appendChild(b);
       if (vorher && !vorher.has(b.dataset.schluessel)) B.einblenden(b);

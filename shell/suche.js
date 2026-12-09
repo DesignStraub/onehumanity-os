@@ -8,7 +8,7 @@
   const q = $("q");
   const liste = $("liste");
   const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤", app: "◆",
-    store: "↓" };
+    store: "↓", programm: "▢" };
   let appsKey = "";
   let items = [];
   let sel = 0;

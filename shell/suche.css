@@ -65,6 +65,7 @@ html:not(.gezeigt) #karte { opacity: 0; }
 .rasterapp .sym img { display: block; width: 100%; height: 100%; border-radius: 11px; object-fit: contain; }
 .rasterapp .n { max-width: 100%; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v.app .ic { background: #ff9f0a; }
+.v.programm .ic { background: #a2845e; }   /* Desktop-Programm (3i S4) */
 .v {
   display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 9px; cursor: default;
 }
