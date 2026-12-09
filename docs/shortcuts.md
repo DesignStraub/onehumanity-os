@@ -32,7 +32,9 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 | Einstellungs-Kachel | – | Tab/Pfeiltasten wie in jeder Webseite; Neu starten und Ausschalten brauchen einen zweiten Klick innerhalb von 4 s |
 | Notizen | – | **Strg+N** neue Notiz, **Strg+S** sofort speichern (sonst von selbst 700 ms nach der letzten Eingabe); im Titelfeld Enter übernimmt den Namen, Escape verwirft |
 | Rechner | – | Ziffern, `+ - * / %`, Komma oder Punkt, **Enter** oder `=` rechnet, **Escape**/Entf löscht alles, Rücktaste die letzte Ziffer |
-| Alt+← / Alt+→ | – | in cog eingebaut: in der aktiven Kachel zurück / vor (z. B. nach einem Popup, das cog im selben Fenster öffnet) |
+| Alt+← / Alt+→ | – | Zurück / Vor wie in einem Browser-Tab (seit 9.12., PLAN.md 3n): erst in der Seite, an ihrem Anfang zu dem, was das Feld davor zeigte (etwa der Store vor „Öffnen“ oder die Kachel, die die Suche ersetzt hat), mit Vor wieder hin. Fängt unser cog ab (Patch 0016) und meldet den Anfang dem Daemon (`kachel.zurueck` / `kachel.vor`). Programme haben keinen Verlauf. In der Leiste zeigt „←“ am aktiven Fenster, dass Zurück geht; ein Klick darauf wirkt wie Alt+← |
+| Maustasten Zurück / Vor (seitliche Tasten) | – | dasselbe in der Kachel unter dem Zeiger (Patch 0016; die Seite bekommt den Klick nicht) |
+| Wischen mit drei Fingern nach rechts / links (Touchpad) | – | `kachel.zurueck` / `kachel.vor` in der aktiven Kachel (Sway, `bindgesture`). In der VM nur die Bindung geprüft, kein echtes Wischen (kein Touchpad) |
 | Alt + Ziehen mit linker Maustaste | – | Kachel in ein anderes Feld ziehen; liegt dort eine Kachel, tauschen beide den Platz. Das Zielfeld wird beim Ziehen markiert. Alt+Klick erreicht Webseiten deshalb nicht. |
 
 ## Konfliktprüfung (E1)
