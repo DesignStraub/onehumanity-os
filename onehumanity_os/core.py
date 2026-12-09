@@ -162,6 +162,7 @@ class Dialog:
         self.kachel = kachel         # Kachel-ID oder None
         self.ausgabe = None          # ohne Kachel: die Ausgabe, auf der er liegt
         self.applied = None          # zuletzt an den Compositor gegebenes Rechteck; None = versteckt
+        self.mindest = tuple(L.POPUP_MIN)   # wächst, wenn er sich selbst größer macht (nachpruefen)
 
 
 class Core(EventHandler):
@@ -606,9 +607,9 @@ class Core(EventHandler):
                 if sichtbar:
                     d = self._dialog_der_kachel(t.id)
                 if d is not None:
-                    rect, d_rect = L.popup_teilung(p.rect, self.gap)
+                    rect, d_rect = L.popup_teilung(p.rect, self.gap, d.mindest)
                     if rect is None:
-                        d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)))
+                        d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)), d.mindest)
                 if rect is None:
                     if t.win is not None and t.applied != (None, False):
                         self.comp.hide(t.win)
@@ -680,7 +681,7 @@ class Core(EventHandler):
             o = self._get_output(d.ausgabe)
         except ApiError:
             return
-        self._dialog_zeigen(d, L.popup_mitte(self._area(o)))
+        self._dialog_zeigen(d, L.popup_mitte(self._area(o), mindest=d.mindest))
 
     def _dialog_neu(self, win, pid):
         t = self.tiles.get(self.focused_tile)
@@ -1493,6 +1494,14 @@ class Core(EventHandler):
                 ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
                 if win not in geo or geo[win] == ziel:
                     continue                # passt (oder Fenster gerade weg)
+                if isinstance(obj, Dialog) and geo[win] is not None and (geo[win][2] > ziel[2]
+                                                                         or geo[win][3] > ziel[3]):
+                    # GTK zeichnet einen Dialog nie kleiner als seine kleinste Größe, und Sway übernimmt bei einem
+                    # schwebenden Fenster die Größe des Clients: Das ist sein Mindestmaß (sonst schnitte Sway ab).
+                    neu = (max(obj.mindest[0], geo[win][2]), max(obj.mindest[1], geo[win][3]))
+                    if neu != obj.mindest:
+                        log.info("Dateidialog %s braucht mindestens %d x %d", win, neu[0], neu[1])
+                        obj.mindest = neu
                 alt, versuche = self._nachgelegt.get(win, (None, 0))
                 if alt != ziel:
                     versuche = 0

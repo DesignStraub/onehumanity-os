@@ -137,36 +137,50 @@ class PopupTeilung(unittest.TestCase):
         self.assertEqual(L.popup_teilung((0, 0, 900, 500), mindest=(600, 368))[0], L.Rect(0, 0, 300, 500))
 
     def test_standard_mindestgroesse(self):
-        # 1920 × 1080 abzüglich Leiste: ganz, als Hälfte (dann untereinander) und als Viertel geteilt
-        self.assertEqual(L.popup_teilung((0, 0, 1920, 1028))[1], L.Rect(1152, 0, 768, 1028))
+        """800 × 380: Der deutsche Dialog zum Speichern braucht 786 × 368 (Versuch 9, 9.12.)."""
+        # 1920 × 1080 abzüglich Leiste: ganz und als Hälfte (dann untereinander) geteilt; das Viertel ist zu schmal
+        self.assertEqual(L.popup_teilung((0, 0, 1920, 1028))[1], L.Rect(1120, 0, 800, 1028))
         self.assertEqual(L.popup_teilung((0, 0, 960, 1028))[1], L.Rect(0, 617, 960, 411))
-        self.assertEqual(L.popup_teilung((0, 0, 960, 514)), (L.Rect(0, 0, 352, 514), L.Rect(352, 0, 608, 514)))
-        # 1280 × 800 (VM): ganz geteilt (Dialog 608 statt 512 breit), als Hälfte untereinander
-        self.assertEqual(L.popup_teilung((0, 0, 1280, 752)), (L.Rect(0, 0, 672, 752), L.Rect(672, 0, 608, 752)))
-        self.assertEqual(L.popup_teilung((0, 0, 640, 752)), (L.Rect(0, 0, 640, 384), L.Rect(0, 384, 640, 368)))
-        for rect in ((0, 0, 1920, 1028), (0, 0, 960, 514), (0, 0, 1280, 752), (0, 0, 640, 752)):
+        self.assertIsNone(L.popup_teilung((0, 0, 960, 514))[0])
+        # 1280 × 800 (VM, Abstand 12): ganz geteilt (Dialog 800 statt 497 breit); die Hälfte ist zu schmal
+        self.assertEqual(L.popup_teilung((12, 12, 1256, 724), gap=12),
+                         (L.Rect(12, 12, 444, 724), L.Rect(468, 12, 800, 724)))
+        self.assertIsNone(L.popup_teilung((12, 12, 622, 724), gap=12)[0])
+        for rect in ((0, 0, 1920, 1028), (0, 0, 960, 1028), (0, 0, 1280, 752)):
             popup = L.popup_teilung(rect)[1]
-            self.assertTrue(popup.w >= 608 and popup.h >= 368)
+            self.assertTrue(popup.w >= 786 and popup.h >= 368, rect)
 
 
 class PopupReiter(unittest.TestCase):
+    KLEIN = (608, 368)          # ein kleiner Dialog (wie der englische zum Öffnen)
+
     def test_kachel_gross_genug(self):
-        self.assertEqual(L.popup_reiter((0, 0, 640, 376), (0, 0, 1280, 748)), L.Rect(0, 0, 640, 376))
+        self.assertEqual(L.popup_reiter((0, 0, 900, 400), (0, 0, 1280, 748)), L.Rect(0, 0, 900, 400))
 
     def test_waechst_um_die_mitte(self):
-        # Drittel von 1280: 426 breit, der Dialog braucht 608
-        self.assertEqual(L.popup_reiter((426, 0, 427, 748), (0, 0, 1280, 748)), L.Rect(336, 0, 608, 748))   # 426 - (608 - 427) // 2
+        # Drittel von 1280: 427 breit, der Dialog braucht 608
+        self.assertEqual(L.popup_reiter((426, 0, 427, 748), (0, 0, 1280, 748), self.KLEIN),
+                         L.Rect(336, 0, 608, 748))   # 426 - (608 - 427) // 2
+        # Standard 800 × 380 (deutsch): 426 - (800 - 427) // 2
+        self.assertEqual(L.popup_reiter((426, 0, 427, 748), (0, 0, 1280, 748)), L.Rect(240, 0, 800, 748))
+        # Hälfte der VM (1280 × 800, Abstand 12): an den linken Rand geschoben
+        self.assertEqual(L.popup_reiter((12, 12, 622, 724), (0, 0, 1280, 748)), L.Rect(0, 12, 800, 724))
 
     def test_bleibt_auf_der_ausgabe(self):
-        self.assertEqual(L.popup_reiter((0, 0, 426, 748), (0, 0, 1280, 748)), L.Rect(0, 0, 608, 748))
-        self.assertEqual(L.popup_reiter((853, 400, 427, 300), (0, 0, 1280, 748)), L.Rect(672, 366, 608, 368))
-        self.assertEqual(L.popup_reiter((1280, 0, 426, 748), (1280, 0, 1280, 748)), L.Rect(1280, 0, 608, 748))
+        self.assertEqual(L.popup_reiter((0, 0, 426, 748), (0, 0, 1280, 748), self.KLEIN), L.Rect(0, 0, 608, 748))
+        self.assertEqual(L.popup_reiter((853, 400, 427, 300), (0, 0, 1280, 748), self.KLEIN),
+                         L.Rect(672, 366, 608, 368))
+        self.assertEqual(L.popup_reiter((853, 400, 427, 300), (0, 0, 1280, 748)), L.Rect(480, 360, 800, 380))
+        self.assertEqual(L.popup_reiter((1280, 0, 426, 748), (1280, 0, 1280, 748)), L.Rect(1280, 0, 800, 748))
         # kleiner Bildschirm: nie größer als die Fläche
         self.assertEqual(L.popup_reiter((0, 0, 300, 200), (0, 0, 500, 300)), L.Rect(0, 0, 500, 300))
 
     def test_mitte(self):
         self.assertEqual(L.popup_mitte((0, 0, 1280, 748)), L.Rect(140, 24, 1000, 700))
         self.assertEqual(L.popup_mitte((1280, 0, 800, 600)), L.Rect(1280, 0, 800, 600))
+        # braucht der Dialog mehr als 1000 × 700, bekommt er es (höchstens die Fläche)
+        self.assertEqual(L.popup_mitte((0, 0, 1920, 1028), mindest=(1100, 750)), L.Rect(410, 139, 1100, 750))
+        self.assertEqual(L.popup_mitte((0, 0, 1280, 748), mindest=(1400, 800)), L.Rect(0, 0, 1280, 748))
 
 
 class Gap(unittest.TestCase):

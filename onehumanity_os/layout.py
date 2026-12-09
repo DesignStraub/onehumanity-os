@@ -303,8 +303,10 @@ def slot_rects(layout, area, gap=0):
 # Popups: Teilbereich der eigenen Kachel (Erweiterung 2, Punkt 3; gebaut mit 3i S3 für den Dateidialog)
 # ---------------------------------------------------------------------------
 POPUP_ANTEIL = F(2, 5)      # das Popup bekommt 40 % der längeren Seite …
-POPUP_MIN = (608, 368)      # … mindestens aber so viel (Breite, Höhe in Punkten): Der Dateidialog (GTK 3) braucht
-                            # 607 × 362, kleiner klemmt Sway ihn nicht (3i S3, gemessen am 9.12.)
+POPUP_MIN = (800, 380)      # … mindestens aber so viel (Breite, Höhe in Punkten). Der Dateidialog (GTK 3, deutsch)
+                            # braucht zum Speichern 786 × 368, zum Öffnen 635 × 368 (englisch 607 × 362; 3i S3, Versuch 9
+                            # am 9.12.). Kleiner zeichnet GTK ihn nicht, Sway schneidet ihn dann ab: Der Knopf
+                            # „Speichern“ fehlte. Braucht ein Dialog mehr, merkt sich das der Kern (core.Dialog.mindest).
 INHALT_MIN = F(1, 3)        # dem Inhalt bleibt mindestens ein Drittel der längeren Seite, sonst Reiter
 
 
@@ -345,10 +347,10 @@ def popup_reiter(rect, bereich, mindest=POPUP_MIN):
 POPUP_MITTE = (1000, 700)   # Popup ohne Kachel (keine gewählt): so groß, mittig
 
 
-def popup_mitte(bereich, groesse=POPUP_MITTE):
-    """Popup ohne eigene Kachel: mittig in bereich, höchstens groesse."""
+def popup_mitte(bereich, groesse=POPUP_MITTE, mindest=(0, 0)):
+    """Popup ohne eigene Kachel: mittig in bereich, so groß wie groesse, mindestens mindest, höchstens bereich."""
     bx, by, bw, bh = bereich
-    w, h = min(groesse[0], bw), min(groesse[1], bh)
+    w, h = min(max(groesse[0], mindest[0]), bw), min(max(groesse[1], mindest[1]), bh)
     return Rect(bx + (bw - w) // 2, by + (bh - h) // 2, w, h)
 
 

@@ -2,6 +2,7 @@
 
 Erkannt wird er an seinem Prozess (portale.ist_dialog: cgroup der Bus-Einheit); hier steht eine feste PID dafür."""
 import unittest
+from unittest import mock
 
 from onehumanity_os import layout as L
 from tests.unit.test_core import Base
@@ -13,8 +14,16 @@ FLAECHE = (0, 0, 1280, 748)     # OUT-1 ohne Leiste
 
 
 class DialogBasis(Base):
+    """Die Geometrie-Tests rechnen mit einem kleinen Dialog (608 × 368, wie der englische zum Öffnen), damit eine Hälfte
+    von 1280 × 800 teilbar bleibt. Mit dem deutschen Mindestmaß (layout.POPUP_MIN): Mindestmass."""
+    MINDEST = (608, 368)
+
     def setUp(self):
         super().setUp()
+        if self.MINDEST is not None:
+            patcher = mock.patch.object(L, "POPUP_MIN", self.MINDEST)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.core.ist_dialog = lambda pid: pid == DIALOG_PID
 
     def dialog(self, win=DLG):
@@ -60,7 +69,7 @@ class Teilbereich(DialogBasis):
         self.assertLess(feld[2], L.POPUP_MIN[0])
         self.dialog()
         self.assertIn(self.win(a), self.comp.hidden)          # die Kachel wartet hinter dem Dialog
-        self.assertEqual(self.comp.shown[DLG], tuple(L.popup_reiter(feld, FLAECHE)))
+        self.assertEqual(self.comp.shown[DLG], tuple(L.popup_reiter(feld, FLAECHE, L.POPUP_MIN)))
         self.assertEqual(self.comp.focused, DLG)
         self.core.on_window_close(DLG)
         self.assertEqual(self.rect(a), feld)
@@ -177,9 +186,42 @@ class Nachkontrolle(DialogBasis):
     def test_dialog_wird_neu_angelegt(self):
         self.open("https://a.example/")
         self.dialog()
-        self.comp.shown[DLG] = (0, 380, 800, 600)               # der Dialog nahm sich eine eigene Größe
+        self.comp.shown[DLG] = (40, 300, 600, 368)              # verschoben und kleiner: nur neu anlegen
         self.assertEqual(self.core.nachpruefen(), 1)
         self.assertEqual(self.comp.shown[DLG], (0, 380, 640, 368))
+        self.assertEqual(self.core.dialoge[DLG].mindest, (608, 368))
+
+    def test_dialog_macht_sich_groesser(self):
+        """GTK zeichnet nie kleiner als seine kleinste Größe; Sway übernimmt sie bei einem schwebenden Fenster. Der
+        Kern merkt sie sich und legt neu an: Hier passt der Dialog nicht mehr unter die Kachel (Reiter)."""
+        a = self.open("https://a.example/")
+        self.dialog()
+        self.comp.shown[DLG] = (0, 380, 700, 368)
+        self.assertEqual(self.core.nachpruefen(), 1)
+        self.assertEqual(self.core.dialoge[DLG].mindest, (700, 368))
+        self.assertEqual(self.comp.shown[DLG], (0, 0, 700, 748))
+        self.assertIn(self.win(a), self.comp.hidden)
+        self.assertEqual(self.core.nachpruefen(), 0)            # liegt jetzt, wie er will
+
+
+class Mindestmass(DialogBasis):
+    """Mit dem deutschen Mindestmaß (800 × 380; Speichern braucht 786 × 368, Versuch 9)."""
+    MINDEST = None
+
+    def test_voll_geteilt(self):
+        a = self.open("https://a.example/")
+        self.core.set_layout("OUT-1", "full")
+        self.dialog()
+        self.assertEqual(self.rect(a), (0, 0, 480, 748))
+        self.assertEqual(self.comp.shown[DLG], (480, 0, 800, 748))
+
+    def test_haelfte_als_reiter(self):
+        a = self.open("https://a.example/")
+        self.dialog()
+        self.assertIn(self.win(a), self.comp.hidden)
+        self.assertEqual(self.comp.shown[DLG], (0, 0, 800, 748))
+        self.core.on_window_close(DLG)
+        self.assertEqual(self.rect(a), (0, 0, 640, 748))
 
 
 class Sperre(SperrBasis):
@@ -190,8 +232,8 @@ class Sperre(SperrBasis):
         self.core.sperren()
         self.assertIn(DLG, self.comp.hidden)
         self.core.entsperren()
-        self.assertEqual(self.comp.shown[DLG], (0, 380, 640, 368))
-        self.assertEqual(self.comp.shown[self.core.tiles[a].win], (0, 0, 640, 380))
+        self.assertEqual(self.comp.shown[DLG], (0, 0, 800, 748))        # deutsches Mindestmaß: als Reiter
+        self.assertIn(self.core.tiles[a].win, self.comp.hidden)
 
     def test_ohne_kachel_gesperrt_versteckt(self):
         self.core.ist_dialog = lambda pid: pid == DIALOG_PID
