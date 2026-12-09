@@ -1239,7 +1239,7 @@ Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.1
 - **Versuche vorher** (fünf Läufe in `vm-fehler`, Skripte und Bilder nur im Scratchpad, Ergebnisse hier):
   1. `fusermount3` (setuid root) scheitert unter `NoNewPrivileges` („Operation not permitted“), mit der Grenze nur `CAP_SYS_ADMIN` ebenso („Permission denied“: root ohne DAC-Fähigkeit kommt nicht in den Laufzeit-Ordner von one). Mit `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` hängt das Dokument-Portal ein. Ein späterer Mount kommt in einer schon laufenden Einheit mit den Schutzschaltern der Sitzung an (`shared,slave`).
   2. Ohne eigene Konfiguration bietet das Portal den Programmen 18 Schnittstellen, darunter OpenURI, Email, Kamera, Standort, Drucken. Mit `default=none` und nur `FileChooser=gtk` bleiben der Dateidialog und 7 eingebaute ohne Backend (GameMode, MemoryMonitor, NetworkMonitor, PowerProfileMonitor, ProxyResolver, Realtime, Trash).
-  3. Der Dialog (GTK 3, `xdg-desktop-portal-gtk`) braucht mindestens 607 × 362 Punkte; Sway klemmt kleinere Größen darauf. Er erscheint 0,3 s nach der Anfrage, sein Prozess liegt in der cgroup der Bus-Einheit.
+  3. Der Dialog (GTK 3, `xdg-desktop-portal-gtk`) braucht mindestens 607 × 362 Punkte; Sway klemmt kleinere Größen darauf. (So nur englisch und nur beim ersten Zeigen: Deutsch braucht er mehr, und später schneidet Sway ab, siehe „S3 gebaut“, Befund 1.) Er erscheint 0,3 s nach der Anfrage, sein Prozess liegt in der cgroup der Bus-Einheit.
   4. Bestätigen per Klick geht; Enter per `wtype` löst ihn nie aus (auch nicht mit Nachlauf). Echte Tastatur nicht geprüft.
   5. Das Portal meldet Pfade unter **seinem** `XDG_RUNTIME_DIR` und sucht dort auch die Instanz des Programms (`.flatpak/<id>/bwrapinfo.json`). Die Sandbox sieht das Dokument-Portal immer unter `/run/user/<uid>/doc`. Erst mit `/run/user/1001` für Portale und Programm stimmte beides: Öffnen gab genau die gewählte Datei (lesen und schreiben), die andere blieb unsichtbar; Speichern legte eine neue Datei in `~/Dateien` an.
   6. `flatpak run` scheitert unter den Schutzschaltern der Sitzung an `ReadOnlyPaths=/tmp` („open(O_TMPFILE): Read-only file system“), nicht an `/var/tmp`. Für S4.
@@ -1254,12 +1254,51 @@ Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.1
   - **Deutsch** über eine eigene Locale im Ordner der Portale (der Programm-Dienst erzeugt sie einmal); fehlen die Quellen, bleibt der Dialog englisch.
   - **Startordner `~/Dateien`**, keine „Zuletzt verwendet“, Lesezeichen „Eingang“ (statt beider Lesezeichen aus der ersten Planung: „Persönlicher Ordner“ ist schon `~/Dateien`).
   - **Wann:** Ist die Option an, startet der Daemon die Portale beim Start der Sitzung und nach dem Einschalten. Ohne Dialog belegen sie wenig (Bus, Rechte-Speicher, Dokument-Portal); der Dialog-Prozess startet erst bei der ersten Anfrage (zusammen 18–29 MB gemessen).
-  - **Teilbereich:** Ein Dialog gehört zur Kachel, die beim Erscheinen gewählt ist. Teilung entlang der längeren Seite: der Dialog bekommt 40 %, **mindestens aber, was er braucht** (607 × 362, gerundet 608 × 368); der Kachel bleibt mindestens ein Drittel. Passt das nicht, deckt der Dialog die Kachel (Reiter-Fallback, ohne eigene Reiterleiste: Der Dialog ist kurz offen, danach ist die Kachel wieder da). Ohne gewählte Kachel liegt er mittig. Geht die Kachel zu, schließt der Daemon ihren Dialog (das Programm bekommt „abgebrochen“). Erkannt wird ein Dialog an der cgroup seines Prozesses (die Bus-Einheit), nicht am Programmnamen.
+  - **Teilbereich:** Ein Dialog gehört zur Kachel, die beim Erscheinen gewählt ist. Teilung entlang der längeren Seite: der Dialog bekommt 40 %, **mindestens aber, was er braucht** (geplant 608 × 368, nach dem VM-Test 800 × 380: „S3 gebaut“, Befund 1); der Kachel bleibt mindestens ein Drittel. Passt das nicht, deckt der Dialog die Kachel (Reiter-Fallback, ohne eigene Reiterleiste: Der Dialog ist kurz offen, danach ist die Kachel wieder da). Ohne gewählte Kachel liegt er mittig. Geht die Kachel zu, schließt der Daemon ihren Dialog (das Programm bekommt „abgebrochen“). Erkannt wird ein Dialog an der cgroup seines Prozesses (die Bus-Einheit), nicht am Programmnamen.
 - **Schritte:**
   1. `portale.py`: Konfiguration als Python-Konstanten, Argumente für `systemd-run`, Erkennung (cgroup), alles reine Funktionen mit Unit-Tests.
   2. Programm-Dienst: Befehl `portale` (an/aus), Sitzung aus der cgroup des Aufrufers, Locale, Warten auf Bus und Mount; Ausschalten stoppt die Portale zuerst.
   3. Daemon: Portale beim Start und nach dem Einschalten; Dialog-Fenster erkennen und im Teilbereich der Kachel zeigen (`layout.popup_teilung`).
   4. VM-Test `test_programme3`: Portale laufen, Dialog liegt im Teilbereich, Klick wählt die Datei, das Programm liest genau diese; Speichern; Kachel zu schließt den Dialog; Option aus stoppt die Portale.
+
+**S3 gebaut (9.12.)** (Branch `programme-s3` auf `programme-s2`, d13b80d … ba2e880)
+- **Was:**
+  - `portale.py`: Konfiguration der Portale, Argumente für `systemd-run`, Erkennung der Dialoge an der cgroup, alles reine Funktionen.
+  - Programm-Dienst: Befehl `portale` (an/aus). Er findet die Sitzung, erzeugt einmal die deutsche Locale, startet Bus-Einheit und Dokument-Portal und wartet auf Bus und Mount. Ausschalten stoppt die Portale zuerst.
+  - Daemon (`programme.py`): Portale beim Start der Sitzung (nach der ersten Anfrage der Leiste; ob die Option an ist, liest er aus `zustand.json`, ohne den Dienst zu wecken) und nach einem Einschalten (Stand alle 3 s).
+  - Kern: Dialog-Fenster (`core.Dialog`) im Teilbereich der gewählten Kachel (`layout.popup_teilung`), sonst als Reiter (`popup_reiter`), ohne Kachel mittig (`popup_mitte`). Er hat die Tastatur, ein Klick wählt seine Kachel, er geht mit ihr zu und versteckt sich mit ihrem Desktop und hinter der Sperre. Unter ihm zeichnet die Ebene kein Plus.
+  - VM-Test `tests/vm/test_programme3.py` mit der Sonde `portal_sonde.py` (fragt in der Sandbox von mpv über D-Bus nach dem Dialog).
+- **Selbst entschieden:**
+  - **Sitzung** (Abweichung von Schritt 2): nicht aus der cgroup des Aufrufers (das ist immer der Daemon), sondern die eine laufende Einheit aus `portale.SITZUNGEN` (`systemctl is-active`). Laufen keine oder zwei: 409 `not_possible`. Nur eine, die schon läuft: `BindsTo=` startete eine stehende Sitzung sonst mit.
+  - **Mindestmaß 800 × 380** statt 608 × 368 (Befund 1). Bei 1280 × 800: „Voll“ teilt (Kachel 444, Dialog 800), eine Hälfte (622 breit) wird Reiter. Bei Full HD: „Voll“ nebeneinander, Hälften untereinander (Dialog 960 × 411), Viertel als Reiter.
+  - **Größeres Maß lernen, als Netz:** Übernimmt Sway eine größere Größe des Dialogs (das tut es, wenn der Dialog seine Geometrie ändert), merkt sich der Kern sie in der Nachkontrolle als sein Mindestmaß und legt ihn neu an. Schneidet Sway dagegen ab, sieht der Kern das nicht (Sways Baum zeigt es nicht, Befund 1). Darum trägt das feste Maß mit Reserve die Last; das Lernen ist nur in Unit-Tests geprüft.
+  - **Reiter mit Abstand zum Rand** wie die Kacheln (12 px), wenn der Platz dafür reicht.
+  - **Fokusrahmen** am Dialog der gewählten Kachel; ein Dialog ohne Kachel hat keinen (nur er ist zu sehen).
+- **Befunde** (in der VM, `vm-fehler`, 9.12.):
+  1. **Deutsch ist der Dialog größer:** Speichern braucht 786 × 368, Öffnen 635 × 368 (gemessen war nur englisch, 607 × 362). GTK zeichnet ihn nie kleiner. Sway übernimmt die Größe eines schwebenden Fensters nur, wenn sich dessen Geometrie ändert, sonst schneidet es ab: Im ersten VM-Lauf fehlte der Knopf „Speichern“ (Dialog 622 breit). Das Feld `geometry` in Sways Baum zeigt die natürliche Größe (1203 × 949) und hilft nicht. Behoben mit Mindestmaß und Lernen (oben).
+  2. **Plus der Ebene:** Die Plus-Felder nehmen Klicks an. Lag ein Dialog über einem freien Feld, hätte ein Klick dort das Plus getroffen statt den Dialog. Jetzt kein Plus unter einem Dialog (48f9119); der VM-Test klickt ohne Kachel auf „Abbrechen“, wo vorher das Plus lag, und es öffnet sich nichts.
+  3. **Ohne Kachel ist die Suche offen:** Nach dem Schließen der letzten Kachel öffnet sich die Suche und behält die Tastatur; ein Dialog ohne Kachel bekommt sie dann nicht. Der Test schließt die Suche vorher. Für S4 notiert.
+  4. **Testablauf:** Im ersten Lauf zog ein Fehler weitere nach sich (ein übriger Dialog galt als der nächste). Jetzt nimmt der Test nur neue Dialoge und räumt nach jedem Schritt Dialoge und Sandbox weg.
+  5. **Reiter am Rand:** Als Reiter lag der Dialog bei x = 0, die Kacheln halten 12 px Abstand. Behoben (7fae07b).
+  6. **Ordner der Portale blieb nach dem Ausschalten** (Gesamtlauf): `test_programme1` fand danach noch `/var/lib/onehumanity-os/programme/portale` (Konfiguration und Locale aus S3). Ausschalten soll genau wegräumen, was das Einschalten brachte. Behoben (ba2e880): Der Dienst löscht den Ordner, sobald die Portale gestoppt sind (folgt keinem Link; scheitert das Stoppen, bleibt er). Danach `test_programme1` einzeln: 43 von 43.
+- **Für S4 notiert:**
+  - Die Sitzung braucht für `flatpak run` ein beschreibbares `/tmp` (Versuch 6) und `ReadWritePaths=/run/user/<uid>`.
+  - Programme starten mit `XDG_RUNTIME_DIR=/run/user/<uid>`, `WAYLAND_DISPLAY` als absolutem Pfad und `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/onehumanity-os-portale/bus` (so startet der VM-Test die Sonde).
+  - Zusagen des Dokument-Portals gelten bis zum Ende der Sitzung (tmpfs). Ob ein Programm eine gewählte Datei nach einem Neustart noch öffnen darf, entscheidet S4.
+  - Ein Dialog ohne Kachel bekommt die Tastatur nicht, solange die Suche offen ist (Befund 3).
+- **Geprüft:**
+  - Unit-Tests: `make test` 2223 grün mit Python 3.9.6 (75 neu für S3; 3 übersprungen, die nur unter Linux gehen).
+  - VM (`vm-fehler`): `tests/vm/test_programme3.py` 73 von 73 im Gesamtlauf, mit mpv (`io.mpv.Mpv`):
+    - Portale laufen ab dem Start der Sitzung und sind an sie gebunden. Der Bus-Prozess läuft als `one`, ohne Fähigkeiten, mit `NoNewPrivs`, deutsch.
+    - Sicht der Bus-Einheit: von `/var/lib/onehumanity-os` nur ihr Ordner (nur lesbar), von `/home` nur `~/Dateien`, die Laufzeit-Ordner von Sitzung und root-Diensten leer, der Wayland-Socket einzeln.
+    - Öffnen („Voll“): Kachel 444 breit, Dialog 800 daneben, mit der Tastatur; nach 2 s liegt er noch so. Ein Klick wählt die Datei. Die Sandbox liest und schreibt genau sie; die andere Datei im selben Ordner sieht sie nicht.
+    - Speichern: neue Datei in `~/Dateien` mit dem Inhalt aus der Sandbox, gehört `one`.
+    - „Hälften“: Dialog als Reiter (12, 12, 800, 724). Kachel zu schließt ihn, das Programm bekommt Antwort 2.
+    - Ohne Kachel: mittig (1000 × 700) mit der Tastatur; „Abbrechen“ gibt Antwort 1 und öffnet nichts.
+    - Neustart der Sitzung: neue Einheiten, wieder gebunden. Befehl `portale`: aus, an, zweites an, falscher und fehlender Socket.
+  - Gesamtlauf (9.12., 13:05–13:43, `vm-fehler`, Anzeige-VM aus; Stand df51e1d mit den Änderungen von 9aed216, nur Kommentar und Doku; cog `0.18.5-1+onehumanity15`): 71 von 72 VM-Tests grün, 2228 von 2229 Prüfungen; ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Der eine Fehler war Befund 6 (`test_programme1`), behoben in ba2e880; danach `test_programme1` einzeln 43 von 43.
+  - Bilder: `artifacts/programme3-oeffnen.png`, `programme3-oeffnen-gewaehlt.png`, `programme3-speichern.png`, `programme3-reiter.png`, `programme3-ohne-kachel.png`.
+- **Nicht geprüft:** echte Tastatur im Dialog (Enter löste per `wtype` nie aus, Versuch 4), echte Hardware, andere Sprachen als deutsch und englisch (ein Dialog breiter als 800 würde abgeschnitten, wenn Sway ihn nicht wachsen lässt), das Lernen eines größeren Maßes in der VM (nur Unit-Tests), ein Programm mit eigenem Fenster neben dem Dialog (S4), Dialoge anderer Toolkits (nur GTK 3 über `xdg-desktop-portal-gtk`).
 
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
