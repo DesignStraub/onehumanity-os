@@ -40,6 +40,12 @@
                     findet (seite=konto, daten=…)
 /link.html          Verlauf (PLAN.md 3n): die ganze Seite ist ein Link auf /C.html?von=link (Farbe E); ein Klick
                     irgendwo navigiert in derselben Kachel
+/medien.html?art=A  Medien (PLAN.md 3o): A = video (<video> mit /ton.wav, stumm, autoplay), audio (<audio> mit
+                    /ton.wav), webaudio (Oszillator wie /ton.html) oder sprache (speechSynthesis); meldet jede Sekunde
+                    art und einen Zähler (seite=medien), solange die Seite lebt
+/ton.wav            1 s Sinus 440 Hz, 8 kHz mono, 16 Bit (für /medien.html)
+/speicher.html?mb=N Speicher (PLAN.md 3o): belegt N MiB (höchstens 2000) in Blöcken zu 1 MiB, jede 4-KiB-Seite
+                    beschrieben, aber gut komprimierbar; meldet jede Sekunde Ladekennung, belegte MiB, fertig, Zähler
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -206,6 +212,61 @@ setInterval(() => { n += 1; document.getElementById("n").textContent = n; }, 250
 setInterval(() => fetch("/report?" + new URLSearchParams({seite: "zaehler", lade: lade, n: n, eingabe: feld.value,
                                                          t: Date.now()})), 1000);"""
 
+
+# Medien (PLAN.md 3o, 10.12.): löst je nach ?art= die Wege aus, über die WebKit GStreamer braucht. Ohne die Plugins
+# stürzte der Seitenprozess bei <video> und <audio> ab (fehlender Tonausgang autoaudiosink, yalantis.com).
+MEDIEN_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>medien</title>'
+               '<script src="/medien.js" defer></script></head><body style="margin:0;background:#2a6;color:#fff;'
+               'font:48px sans-serif"><p id="z" style="margin:24px">Medien</p></body></html>')
+MEDIEN_JS = """const art = new URLSearchParams(location.search).get("art") || "video";
+let n = 0, fehler = "";
+try {
+  if (art === "video" || art === "audio") {
+    const m = document.createElement(art);
+    m.src = "/ton.wav"; m.autoplay = true; m.muted = art === "video"; m.loop = true;
+    document.body.appendChild(m);
+    const p = m.play(); if (p) p.catch((e) => { fehler = e.name; });
+  } else if (art === "webaudio") {
+    const ac = new AudioContext(), o = ac.createOscillator();
+    o.connect(ac.destination); o.start();
+  } else if (art === "sprache") {
+    speechSynthesis.speak(new SpeechSynthesisUtterance("Hallo"));
+  }
+} catch (e) { fehler = e.name + ": " + e.message; }
+document.getElementById("z").textContent = "Medien: " + art;
+setInterval(() => { n += 1; fetch("/report?" + new URLSearchParams({seite: "medien", art: art, n: n,
+                                                                  fehler: fehler})); }, 1000);"""
+
+SPEICHER_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>speicher</title>'
+                 '<script src="/speicher.js" defer></script></head><body style="margin:0;background:#46a;color:#fff;'
+                 'font:48px sans-serif"><p id="z" style="margin:24px">Speicher</p></body></html>')
+SPEICHER_JS = """const lade = Math.random().toString(36).slice(2, 10);
+const mb = Math.min(2000, Number(new URLSearchParams(location.search).get("mb")) || 300);
+const bloecke = [];
+let fertig = 0, fehler = "", n = 0;
+function fuellen() {
+  try {
+    for (let k = 0; k < 20 && bloecke.length < mb; k++) {
+      const a = new Uint8Array(1 << 20);
+      for (let j = 0; j < a.length; j += 256) a[j] = (bloecke.length + j) & 255;
+      bloecke.push(a);
+    }
+  } catch (e) { fehler = e.name; }
+  if (bloecke.length < mb && !fehler) setTimeout(fuellen, 0); else fertig = 1;
+  document.getElementById("z").textContent = "Speicher: " + bloecke.length + " MiB";
+}
+fuellen();
+setInterval(() => { n += 1; fetch("/report?" + new URLSearchParams({seite: "speicher", lade: lade, mb: bloecke.length,
+                                                                  fertig: fertig, n: n, fehler: fehler})); }, 1000);"""
+
+def ton_wav():
+    """1 s Sinus 440 Hz, 8 kHz mono, 16 Bit, als WAV (RIFF)."""
+    import math
+    import struct
+    daten = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / 8000))) for i in range(8000))
+    kopf = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(daten), b"WAVE", b"fmt ", 16, 1, 1, 8000, 16000, 2,
+                       16, b"data", len(daten))
+    return kopf + daten
 
 # S3b (Ton): Dauerton über Web Audio, sehr leise. Startet beim Laden; verlangt WebKit eine Nutzergeste, startet er beim
 # ersten Tastendruck. Meldet jede Sekunde Zustand des AudioContext und einen Zähler, dazu einmal, ob getUserMedia da ist.
@@ -493,7 +554,7 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def _send(self, code, body, ctype):
-        data = body.encode("utf-8")
+        data = body if isinstance(body, bytes) else body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
@@ -571,6 +632,16 @@ class H(BaseHTTPRequestHandler):
             self._send(200, TON_HTML, "text/html")
         elif u.path == "/ton.js":
             self._send(200, TON_JS, "text/javascript")
+        elif u.path == "/medien.html":
+            self._send(200, MEDIEN_HTML, "text/html")
+        elif u.path == "/medien.js":
+            self._send(200, MEDIEN_JS, "text/javascript")
+        elif u.path == "/ton.wav":
+            self._send(200, ton_wav(), "audio/wav")
+        elif u.path == "/speicher.html":
+            self._send(200, SPEICHER_HTML, "text/html")
+        elif u.path == "/speicher.js":
+            self._send(200, SPEICHER_JS, "text/javascript")
         elif u.path == "/skala.html":
             self._send(200, SKALA_HTML, "text/html")
         elif u.path == "/skala.js":
