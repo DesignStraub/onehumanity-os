@@ -5,8 +5,9 @@ Stirbt der WebKit-Prozess einer Seite (im Gerät meist, weil der Kernel bei Spei
 beendet; hier beendet ihn der Test mit SIGKILL), zeigte cog bisher seine englische Seite „Crash!“ und blieb so stehen.
 Geprüft:
 - Web-Kachel: Die Kachel bleibt offen. Unser cog (ab +onehumanity14, Patch 0014) zeigt eine eigene Seite „Seite
-  beendet“ mit dem Knopf „Neu laden“ (Farbe im Bild, Zeile im Log); Enter auf dem Knopf lädt die Seite neu (neuer
-  Seitenprozess, die Testseite ist wieder zu sehen). Mit älterem cog nur, dass die Kachel offen bleibt.
+  beendet“ mit dem Knopf „Neu laden“ (dunkle Fläche im Bild, Zeile im Log); Enter auf dem Knopf lädt die Seite neu
+  wie F5 (neuer Seitenprozess, die Testseite ist wieder zu sehen). Dasselbe auf Englisch (nur Bild, zum Ansehen).
+  Mit älterem cog nur, dass die Kachel offen bleibt.
 - Leiste und Suche: cog endet (--webprocess-failure=exit), der Daemon startet sie neu (neue PID, Leiste wieder da).
 - Sperre: cog endet und startet neu; das Gerät bleibt die ganze Zeit gesperrt, kein anderes Fenster wird sichtbar.
 
@@ -23,7 +24,8 @@ from lib import (RT, TEST, _pixels, check, cog_pids_mit_url, ctl, finish, info, 
                  screenshot, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid, suche_window,
                  tasten, tiles, wait_painted, wait_until, windows)
 
-AKZENT = (0x00, 0x71, 0xe3)      # Knopf „Neu laden“ der Absturz-Seite (Patch 0014)
+SEITE = (0x0c, 0x0c, 0x0d)       # Fläche der Absturz-Seite (Patch 0014, wie shell/basis.css)
+TESTSEITE = (0xf6, 0xc5, 0x60)   # A.html (probe_server.COLORS)
 
 
 def cog_nr():
@@ -56,15 +58,15 @@ def name_von(pid):
         return None
 
 
-def webprozess(cog_pid):
-    """Der WebKit-Prozess der Seite unter cog (über die Sandbox bubblewrap hinweg ein Nachfahre), oder None."""
+def webprozesse(cog_pid):
+    """Die WebKit-Prozesse der Seiten unter cog (über die Sandbox bubblewrap hinweg Nachfahren); meist einer, ein
+    vorbereiteter oder zurückgelegter kann dazukommen. Leere Menge, wenn keiner da ist."""
     p = eltern()
     nachfahren, neu = set(), {cog_pid}
     while neu:
         nachfahren |= neu
         neu = {k for k, v in p.items() if v in neu and k not in nachfahren}
-    treffer = [k for k in nachfahren if k != cog_pid and name_von(k) == "WPEWebProcess"]
-    return treffer[0] if len(treffer) == 1 else None
+    return {k for k in nachfahren if k != cog_pid and name_von(k) == "WPEWebProcess"}
 
 
 def lebt(pid):
@@ -75,12 +77,16 @@ def lebt(pid):
         return False
 
 
-def beenden(pid):
-    try:
-        os.kill(pid, signal.SIGKILL)
-        return True
-    except ProcessLookupError:
-        return False
+def beenden(pids):
+    """SIGKILL an alle pids, wie der Kernel bei Speichermangel. True, wenn mindestens einer lief."""
+    getroffen = False
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+            getroffen = True
+        except ProcessLookupError:
+            pass
+    return getroffen
 
 
 def log_von(key):
@@ -91,20 +97,17 @@ def log_von(key):
         return ""
 
 
-def akzent_im_feld(rect):
-    """Hat das Feld rect (x, y, w, h) Bildpunkte in der Farbe des Knopfs „Neu laden“?"""
+def farbe_ist(rect, farbe):
+    """Hat das Feld rect (x, y, w, h) am rechten Rand, auf halber Höhe, die Farbe farbe? Dort steht weder Text noch
+    Knopf, nur die Fläche der Seite."""
     w, _h, raw = _pixels()
-    x0, y0, ww, hh = rect
-    for y in range(y0 + 4, y0 + hh - 4, 3):
-        for x in range(x0 + 4, x0 + ww - 4, 3):
-            i = (y * w + x) * 3
-            if all(abs(raw[i + k] - AKZENT[k]) <= 6 for k in range(3)):
-                return True
-    return False
+    x, y = rect[0] + rect[2] - 6, rect[1] + rect[3] // 2
+    i = (y * w + x) * 3
+    return all(abs(raw[i + k] - farbe[k]) <= 6 for k in range(3))
 
 
-def kachel():
-    print("Absturz – Web-Kachel")
+def kachel(sprache="de"):
+    print("Absturz – Web-Kachel (%s)" % sprache)
     url = TEST + "/A.html"
     rc, t = ctl("open", url)
     check("Kachel geöffnet", rc == 0 and t, t)
@@ -117,35 +120,45 @@ def kachel():
         return
     cog = next(iter(pids))
     check("Testseite gezeichnet", wait_painted(timeout=15))
-    wp = wait_until(lambda: webprozess(cog), 10)
+    wp = wait_until(lambda: webprozesse(cog), 10)
     check("Seitenprozess (WPEWebProcess) unter cog gefunden", wp, wp)
     if not wp:
         return
-    vorher = log_von("tile-" + tid).count("Loaded successfully")
-    check("Seitenprozess beendet (SIGKILL)", beenden(wp))
+    fenster = next((w for w in windows() if w["pid"] == cog), None)
+    check("Fenster der Kachel gefunden, Testseite zu sehen",
+          fenster is not None and wait_until(lambda: farbe_ist(fenster["rect"], TESTSEITE), 10), fenster)
+    if fenster is None:
+        return
+    key = "tile-" + tid
+    vorher = log_von(key).count("Loaded successfully")
+    check("Seitenprozess beendet (SIGKILL)", beenden(wp), wp)
     check("cog läuft weiter, die Kachel bleibt offen",
           not wait_until(lambda: not lebt(cog) or tid not in tiles(), 3) and lebt(cog) and tid in tiles())
-    fenster = next((w for w in windows() if w["pid"] == cog), None)
     if cog_nr() < 14:
         info("cog %d: zeigt seine Seite „Crash!“ (eigene Seite erst ab +onehumanity14)" % cog_nr())
         time.sleep(1.5)
         screenshot("absturz-kachel-alt")
+        ctl("close", tid)
         return
     check("Log: eigene Seite statt „Crash!“ (Patch 0014)",
-          wait_until(lambda: "Seite beendet" in log_von("tile-" + tid), 10), log_von("tile-" + tid)[-600:])
-    check("Absturz-Seite gezeichnet (Knopf „Neu laden“ im Bild)",
-          fenster is not None and wait_until(lambda: akzent_im_feld(fenster["rect"]), 10), fenster)
-    screenshot("absturz-kachel")
+          wait_until(lambda: "Seite beendet (Grund" in log_von(key), 10), log_von(key)[-600:])
+    check("Absturz-Seite gezeichnet (ihre dunkle Fläche statt der Testseite)",
+          wait_until(lambda: farbe_ist(fenster["rect"], SEITE), 10))
+    check("kein „Crash!“ von cog", "Crash!" not in log_von(key), log_von(key)[-600:])
+    time.sleep(0.5)
+    screenshot("absturz-kachel" if sprache == "de" else "absturz-kachel-" + sprache)
     check("Kachel hat den Fokus", wait_until(lambda: state()["focused_tile"] == tid, 5), state()["focused_tile"])
-    tasten("-k", "Return")                           # der Knopf hat den Fokus (autofocus)
-    wp2 = wait_until(lambda: webprozess(cog), 10)
-    check("Neu laden: neuer Seitenprozess", wp2 and wp2 != wp, (wp, wp2))
-    check("Neu laden: Testseite wieder geladen", wait_until(
-        lambda: log_von("tile-" + tid).count("Loaded successfully") >= vorher + 2, 10),
-        log_von("tile-" + tid)[-600:])
-    check("Neu laden: Knopf weg, Testseite zu sehen",
-          fenster is not None and wait_until(lambda: not akzent_im_feld(fenster["rect"]), 10))
-    screenshot("absturz-kachel-neu")
+    tasten("-k", "Return")                           # der Knopf hat den Fokus
+    check("Log: Neu laden (Patch 0014)",
+          wait_until(lambda: "Neu laden nach Seite beendet" in log_von(key), 10), log_von(key)[-600:])
+    wp2 = wait_until(lambda: webprozesse(cog), 10)
+    check("Neu laden: neuer Seitenprozess", wp2 and not (wp2 & wp), (wp, wp2))
+    check("Neu laden: Testseite wieder geladen (wie F5)", wait_until(
+        lambda: log_von(key).count("Loaded successfully") >= vorher + 2, 10), log_von(key)[-600:])
+    check("Neu laden: Testseite wieder zu sehen", wait_until(lambda: farbe_ist(fenster["rect"], TESTSEITE), 10))
+    check("Neu laden: dieselbe Adresse", tiles().get(tid, {}).get("url") == url, tiles().get(tid))
+    if sprache == "de":
+        screenshot("absturz-kachel-neu")
     ctl("close", tid)
     wait_until(lambda: tid not in tiles(), 10)
 
@@ -155,7 +168,7 @@ def leiste_und_suche():
     alt = shell_pids()
     check("Leiste läuft", len(alt) == 1, alt)
     if len(alt) == 1:
-        wp = wait_until(lambda: webprozess(alt[0]), 10)
+        wp = wait_until(lambda: webprozesse(alt[0]), 10)
         check("Seitenprozess der Leiste gefunden", wp, wp)
         if wp:
             beenden(wp)
@@ -167,7 +180,7 @@ def leiste_und_suche():
     alt = suche_pid()
     check("Suche läuft", alt, alt)
     if alt:
-        wp = wait_until(lambda: webprozess(alt), 10)
+        wp = wait_until(lambda: webprozesse(alt), 10)
         check("Seitenprozess der Suche gefunden", wp, wp)
         if wp:
             beenden(wp)
@@ -184,7 +197,7 @@ def sperre():
     ctl("befehl", "sperre.sperren")
     check("gesperrt", wait_until(lambda: state().get("gesperrt"), 5))
     alt = sperre_pid()
-    wp = wait_until(lambda: webprozess(alt), 10) if alt else None
+    wp = wait_until(lambda: webprozesse(alt), 10) if alt else None
     check("Seitenprozess der Sperre gefunden", wp, (alt, wp))
     if not wp:
         return
@@ -213,11 +226,18 @@ def main():
     info("cog +onehumanity%d" % cog_nr())
     try:
         kachel()
+        if cog_nr() >= 14:
+            rc, r = ctl("befehl", "sprache.setzen", "sprache=en")
+            check("Sprache Englisch", rc == 0, r)
+            kachel("en")
+            rc, r = ctl("befehl", "sprache.setzen", "sprache=de")
+            check("Sprache wieder Deutsch", rc == 0, r)
         leiste_und_suche()
         sperre()
     finally:
         for tid in list(tiles()):
             ctl("close", tid)
+        ctl("befehl", "sprache.setzen", "sprache=de")
     finish()
 
 

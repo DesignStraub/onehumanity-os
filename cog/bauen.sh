@@ -18,7 +18,7 @@
 set -euo pipefail
 
 QUELLE="0.18.5-1"
-VERSION="0.18.5-1+onehumanity13"
+VERSION="0.18.5-1+onehumanity14"
 HIER="$(cd "$(dirname "$0")" && pwd)"            # cog/ dieses Checkouts: Vorlage und Patches
 HAUPT="$(cd "$HIER" && git worktree list --porcelain | sed -n '1s/^worktree //p')"
 [ -d "$HAUPT/build/vm" ] || { echo "Haupt-Checkout mit build/vm nicht gefunden" >&2; exit 1; }

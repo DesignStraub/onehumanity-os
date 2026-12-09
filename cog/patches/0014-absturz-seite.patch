@@ -1,0 +1,105 @@
+Description: Eigene Seite, wenn der Seitenprozess endet (One Humanity OS)
+ Stirbt der WebKit-Prozess einer Seite (im Gerät meist, weil der Kernel bei Speichermangel den größten Prozess
+ beendet), zeigte cog seine englische Seite „Crash!“ mit der Adresse; wieder geladen hat sie nur F5. Jetzt zeigt cog
+ bei --webprocess-failure=error-page (Standard) eine eigene Seite in den Farben der System-Seiten und in der Sprache
+ aus ONEHUMANITY_COG_SPRACHE ("en", sonst Deutsch), mit einem Knopf „Neu laden“, der den Fokus hat. Er ist ein Link
+ auf about:onehumanity-neu-laden; diese Navigation fängt cog ab und lädt neu wie F5 (webkit_web_view_reload() lädt
+ bei einer Ersatzseite die Adresse, die nicht erreichbar war). Die Seite hat keine Basis-Adresse (about:blank wie bei
+ cog) und enthält nur feste Texte. Andere Aktionen (exit, exit-ok, restart) bleiben, wie sie sind; Leiste, Suche
+ und Sperre nutzen exit, der Daemon startet sie neu. Plan und Befund: PLAN.md 3m, Befund 3.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-09
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -549,7 +549,79 @@
+     webkit_web_view_load_request(web_view, webkit_navigation_action_get_request(action));
+     return NULL;
+ }
++
++/*
++ * One Humanity OS (Patch 0014): eigene Seite, wenn der Seitenprozess endet. Ohne --webprocess-failure zeigte cog
++ * seine englische Seite „Crash!“ mit der Adresse; wieder geladen hat sie nur F5, und das zeigte sie nirgends.
++ * Unsere Seite hat die Farben der System-Seiten (shell/basis.css), die Sprache aus ONEHUMANITY_COG_SPRACHE ("en",
++ * sonst Deutsch) und einen Knopf „Neu laden“, der den Fokus hat (Enter genügt). Er ist ein Link auf eine feste
++ * Adresse, die oh_entscheiden() abfängt: Sie lädt neu wie F5 (webkit_web_view_reload() lädt bei einer Ersatzseite
++ * die Adresse, die nicht erreichbar war). Die Seite ist ohne Basis-Adresse geladen (about:blank wie bei cog): Ihr
++ * Skript sieht keine Daten der Website, und sie enthält nur feste Texte, keine Adresse. Der Handler hängt vor cogs
++ * Standard (cog_web_view_connect_default_error_handlers) und hält die Ausgabe an, damit „Crash!“ nicht folgt.
++ * Plan und Befund: PLAN.md 3m, Befund 3.
++ */
++#define OH_NEU_LADEN "about:onehumanity-neu-laden"
+ 
++static const char oh_stil[] =
++    "html,body{margin:0;height:100%;background:#0c0c0d;color:#f5f5f7;"
++    "font:400 13px/1.4 'Inter Variable','Inter','DejaVu Sans',sans-serif;-webkit-font-smoothing:antialiased}"
++    "body{display:flex;align-items:center;justify-content:center}"
++    "main{max-width:32em;padding:24px;text-align:center}"
++    "h1{margin:0 0 6px;font-size:17px;font-weight:600}"
++    "p{margin:0 0 18px;color:#98989d}"
++    "a{display:inline-block;height:32px;line-height:32px;padding:0 14px;border-radius:9px;background:#f5f5f7;"
++    "color:#000;font-weight:600;text-decoration:none}"
++    "a:hover{opacity:.9}"
++    "a:focus{outline:2px solid #f5f5f7;outline-offset:2px}";
++
++static gboolean
++oh_neu_laden(void *data)
++{
++    g_message("Neu laden nach Seite beendet (Patch 0014)");
++    webkit_web_view_reload(WEBKIT_WEB_VIEW(data));
++    return G_SOURCE_REMOVE;
++}
++
++static gboolean
++oh_entscheiden(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type,
++               G_GNUC_UNUSED void *userdata)
++{
++    if (type != WEBKIT_POLICY_DECISION_TYPE_NAVIGATION_ACTION)
++        return FALSE;
++    WebKitNavigationAction *action =
++        webkit_navigation_policy_decision_get_navigation_action(WEBKIT_NAVIGATION_POLICY_DECISION(decision));
++    if (g_strcmp0(webkit_uri_request_get_uri(webkit_navigation_action_get_request(action)), OH_NEU_LADEN) != 0)
++        return FALSE;
++    /* Auch eine Website könnte diese Adresse aufrufen; sie lädt sich damit nur selbst neu. */
++    webkit_policy_decision_ignore(decision);
++    g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, oh_neu_laden, g_object_ref(web_view), g_object_unref);
++    return TRUE;
++}
++
++static void
++oh_seite_beendet(WebKitWebView *web_view, WebKitWebProcessTerminationReason reason, G_GNUC_UNUSED void *userdata)
++{
++    g_signal_stop_emission_by_name(web_view, "web-process-terminated");
++
++    gboolean    en = g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0;
++    const char *titel = en ? "Page stopped" : "Seite beendet";
++    const char *text = en ? "This page's process was stopped, often because memory ran low."
++                          : "Der Prozess dieser Seite wurde beendet, meist weil der Speicher knapp war.";
++    const char *knopf = en ? "Reload" : "Neu laden";
++    const char *uri = webkit_web_view_get_uri(web_view);
++    g_autofree char *adresse = g_strdup(uri && *uri ? uri : "about:blank");
++    g_autofree char *html = g_strconcat("<!DOCTYPE html><html lang=\"", en ? "en" : "de",
++                                        "\"><head><meta charset=\"utf-8\"><title>", titel, "</title><style>",
++                                        oh_stil, "</style></head><body><main><h1>", titel, "</h1><p>", text,
++                                        "</p><a id=\"n\" href=\"" OH_NEU_LADEN "\" autofocus>", knopf,
++                                        "</a></main><script>document.getElementById(\"n\").focus()</script>"
++                                        "</body></html>",
++                                        NULL);
++    g_message("Seite beendet (Grund %d): eigene Seite mit Neu laden (Patch 0014)", (int) reason);
++    webkit_web_view_load_alternate_html(web_view, html, adresse, NULL);
++}
++
+ static WebKitWebView *
+ cog_launcher_create_view(CogLauncher *self, CogShell *shell)
+ {
+@@ -622,6 +694,9 @@
+     case WEBPROCESS_FAIL_ERROR_PAGE:
+         // Nothing else needed, the default error handler (connected
+         // below) already implements displaying an error page.
++        /* One Humanity OS (Patch 0014): eigene Seite statt „Crash!“, vor cogs Standard (unten) verbunden. */
++        g_signal_connect(web_view, "web-process-terminated", G_CALLBACK(oh_seite_beendet), NULL);
++        g_signal_connect(web_view, "decide-policy", G_CALLBACK(oh_entscheiden), NULL);
+         break;
+ 
+     case WEBPROCESS_FAIL_EXIT:
