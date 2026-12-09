@@ -130,6 +130,7 @@ class KernBasis(Base):
             self.procs.append(p)
             return p
         self.core.make_process = make
+        self.core.verlauf_cog = True                    # wie mit unserem cog ab +onehumanity16
         self.core.system_urls = {"store": lambda: STORE_URL,
                                  "notizen": lambda: "http://127.0.0.1:7777/notizen#token=n",
                                  "ansicht": lambda k: "http://127.0.0.1:7777/ansicht#token=a&ansicht=" + k}
@@ -281,6 +282,15 @@ class Kern(KernBasis):
         pa.melden("anfang")
         pa.melden("ende")
         self.assertEqual(list(self.core.tiles), [a])
+
+    def test_aelteres_cog_ohne_pipe(self):
+        # Älteres cog (vor Patch 0016): Die Kachel bekommt keine Pipe; Zurück von außen geht gleich ins Feld
+        self.core.verlauf_cog = False
+        self.open("https://a.example/")
+        b = self.aus_der_suche("https://b.example/")
+        self.assertIsNone(self.kachel(b).proc.on_nav)
+        r = self.zurueck()
+        self.assertEqual((r["wie"], self.kachel(r["id"]).url), (V.FELD, "https://a.example/"))
 
     def test_cog_hoert_nicht_dann_feld(self):
         self.open("https://a.example/")
@@ -528,17 +538,18 @@ class Prozess(unittest.TestCase):
         return p, gesehen, ende
 
     def test_zeilen(self):
-        self.assertEqual(tiles.parse_nav_line("Cog-Message: 12:01:02.345: Verlauf zurueck=1 vor=0 (Patch 0016)\n"),
+        w = "Cog-Wayland-Message: "                       # Wayland-Teil von cog (G_LOG_DOMAIN "Cog-Wayland")
+        self.assertEqual(tiles.parse_nav_line(w + "12:01:02.345: Verlauf zurueck=1 vor=0 (Patch 0016)\n"),
                          ("verlauf", True, False))
-        self.assertEqual(tiles.parse_nav_line("Cog-Message: Verlauf zurueck=0 vor=1 (Patch 0016)"),
-                         ("verlauf", False, True))
-        self.assertEqual(tiles.parse_nav_line("Cog-Message: Anfang des Verlaufs (Patch 0016)\n"), ("anfang",))
-        self.assertEqual(tiles.parse_nav_line("Cog-Message: 1:2: Ende des Verlaufs (Patch 0016)"), ("ende",))
-        for falsch in ("Cog-Message: Verlauf zurueck=2 vor=0 (Patch 0016)",
-                       "x Cog-Message: Anfang des Verlaufs (Patch 0016)",
-                       "Cog-Message: Anfang des Verlaufs (Patch 0016) und mehr",
+        self.assertEqual(tiles.parse_nav_line(w + "Verlauf zurueck=0 vor=1 (Patch 0016)"), ("verlauf", False, True))
+        self.assertEqual(tiles.parse_nav_line(w + "Anfang des Verlaufs (Patch 0016)\n"), ("anfang",))
+        self.assertEqual(tiles.parse_nav_line(w + "1:2: Ende des Verlaufs (Patch 0016)"), ("ende",))
+        for falsch in (w + "Verlauf zurueck=2 vor=0 (Patch 0016)",
+                       "x " + w + "Anfang des Verlaufs (Patch 0016)",
+                       "Cog-Message: Anfang des Verlaufs (Patch 0016)",
+                       w + "Anfang des Verlaufs (Patch 0016) und mehr",
                        "Cog-Core-Message: <https://a.example/> Loading...",
-                       "Cog-Message: Anfang des Verlaufs" + " " * tiles.MAX_LINE + "(Patch 0016)"):
+                       w + "Anfang des Verlaufs" + " " * tiles.MAX_LINE + "(Patch 0016)"):
             self.assertIsNone(tiles.parse_nav_line(falsch), falsch)
 
     def test_ohne_kern_keine_pipe(self):
@@ -548,7 +559,7 @@ class Prozess(unittest.TestCase):
         self.assertFalse(p.navigieren("zurueck"))
 
     def test_pipe_und_befehle(self):
-        p, g, ende = self.starten(stderr=b"Cog-Message: 10:00:00.000: Verlauf zurueck=0 vor=0 (Patch 0016)\n")
+        p, g, ende = self.starten(stderr=b"Cog-Wayland-Message: 10:00:00.000: Verlauf zurueck=0 vor=0 (Patch 0016)\n")
         self.assertEqual(g["env"]["ONEHUMANITY_COG_NAV_FD"], str(g["pass_fds"][0]))
         with self.assertRaises(OSError):
             os.fstat(g["pass_fds"][0])                    # im Daemon geschlossen
@@ -575,17 +586,17 @@ class Prozess(unittest.TestCase):
 
     def test_meldungen(self):
         p, _g, _ende = self.starten()
-        p._nav_melden("Cog-Message: Verlauf zurueck=1 vor=0 (Patch 0016)\n")
-        p._nav_melden("Cog-Message: Verlauf zurueck=1 vor=0 (Patch 0016)\n")      # unverändert: keine Meldung
-        p._nav_melden("Cog-Message: Anfang des Verlaufs (Patch 0016)\n")
-        p._nav_melden("Cog-Message: Ende des Verlaufs (Patch 0016)\n")
-        p._nav_melden("Cog-Message: irgendwas (Patch 0016)\n")
+        p._nav_melden("Cog-Wayland-Message: Verlauf zurueck=1 vor=0 (Patch 0016)\n")
+        p._nav_melden("Cog-Wayland-Message: Verlauf zurueck=1 vor=0 (Patch 0016)\n")      # unverändert: keine Meldung
+        p._nav_melden("Cog-Wayland-Message: Anfang des Verlaufs (Patch 0016)\n")
+        p._nav_melden("Cog-Wayland-Message: Ende des Verlaufs (Patch 0016)\n")
+        p._nav_melden("Cog-Wayland-Message: irgendwas (Patch 0016)\n")
         self.assertEqual(self.meldungen, [("verlauf", True, False), ("anfang", True, False), ("ende", True, False)])
 
     def test_ohne_pipe_nie_steuerbar(self):
         p, _g, _ende = self.starten()
         p._leiste_schliessen()                            # Pipe schon zu (cog beendet)
-        p._nav_melden("Cog-Message: Verlauf zurueck=1 vor=1 (Patch 0016)\n")
+        p._nav_melden("Cog-Wayland-Message: Verlauf zurueck=1 vor=1 (Patch 0016)\n")
         self.assertFalse(p.steuerbar)
         self.assertFalse(p.navigieren("zurueck"))
 
@@ -593,7 +604,7 @@ class Prozess(unittest.TestCase):
         p, _g, _ende = self.starten()
         p.on_nav = mock.Mock(side_effect=RuntimeError("kaputt"))
         with self.assertLogs("onehumanity_os.tiles", level="ERROR"):
-            p._nav_melden("Cog-Message: Anfang des Verlaufs (Patch 0016)\n")
+            p._nav_melden("Cog-Wayland-Message: Anfang des Verlaufs (Patch 0016)\n")
 
 
 if __name__ == "__main__":

@@ -40,6 +40,9 @@ WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
 LEISTE_EBENE_AB = 8
 # Raum für Tipps über der Leiste und Ausblenden (Patch 0009: Eingabe nur unten, Befehle o/u und z/v): ab +onehumanity9.
 LEISTE_PLUS_AB = 9
+# Verlauf über den Anfang der Seite hinaus (PLAN.md 3n, Patch 0016: Pipe ONEHUMANITY_COG_NAV_FD, Meldungen auf stderr):
+# ab +onehumanity16. Älteres cog bekäme die Pipe vererbt, ohne sie zu kennen; dann geht Zurück nur im Feld.
+VERLAUF_AB = 16
 
 # Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
 # der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
@@ -114,12 +117,13 @@ def parse_load_line(line):
     return m.group(1) if m else None
 
 
-# Unser cog ab Patch 0016 (PLAN.md 3n): Verlauf der Seite. "Verlauf zurueck=<0|1> vor=<0|1>" bei jeder Änderung (und
+# Unser cog ab Patch 0016 (PLAN.md 3n, im Wayland-Teil von cog, daher "Cog-Wayland-Message"): Verlauf der Seite.
+# "Verlauf zurueck=<0|1> vor=<0|1>" bei jeder Änderung (und
 # einmal beim Start: daran erkennt der Daemon, dass dieser cog Befehle über ONEHUMANITY_COG_NAV_FD annimmt);
 # "Anfang des Verlaufs" / "Ende des Verlaufs": Zurück bzw. Vor (Alt+Pfeil, Maustaste, Befehl) ging in der Seite nicht
 # weiter, jetzt ist das Feld dran. Nur Kacheln werten das aus (on_nav); die Leiste und die Suche nicht.
-_NAV_RE = re.compile(r"^Cog-Message: (?:[0-9:.]+: )?(?:Verlauf zurueck=([01]) vor=([01])|(Anfang|Ende) des Verlaufs) "
-                     r"\(Patch 0016\)$")
+_NAV_RE = re.compile(r"^Cog-Wayland-Message: (?:[0-9:.]+: )?"
+                     r"(?:Verlauf zurueck=([01]) vor=([01])|(Anfang|Ende) des Verlaufs) \(Patch 0016\)$")
 
 
 def parse_nav_line(line):

@@ -1,0 +1,208 @@
+Description: Zurück und Vor über den Anfang der Seite hinaus (One Humanity OS)
+ Was im Feld einer Kachel vorher war (die Suche oder der Store hat sie ersetzt), weiß nur der Daemon. Darum geht
+ Zurück erst in der Seite und meldet sich an ihrem Anfang: Alt+Pfeil links/rechts, die Maustasten Zurück und Vor
+ (BTN_SIDE/BTN_BACK, BTN_EXTRA/BTN_FORWARD; WebKit bekommt sie nicht mehr) und Befehle des Daemons (je ein Byte über
+ die Pipe aus ONEHUMANITY_COG_NAV_FD: 'z' zurück, 'v' vor; wie die Leiste in Patch 0006 nicht vererbt, nicht
+ blockierend) gehen zurück bzw. vor, solange die Seite kann. Sonst steht „Anfang des Verlaufs (Patch 0016)“ bzw.
+ „Ende des Verlaufs (Patch 0016)“ im Log, und der Daemon öffnet im selben Feld, was es vorher bzw. danach zeigte. Jede
+ Änderung von „kann zurück“ und „kann vor“ meldet cog als „Verlauf zurueck=<0|1> vor=<0|1> (Patch 0016)“ (höchstens
+ eine Meldung je Durchlauf der Hauptschleife), die erste gleich nach dem Start; danach zeigt die Leiste ihre Knöpfe.
+ Ohne Pipe meldet cog nichts, und Zurück geht wie bisher nur in der Seite. Plan: PLAN.md 3n.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-09
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1868,9 +1868,143 @@
+                                             button_modifier() | oh_tasten()};
+ 
+     wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
++}
++
++/* One Humanity OS (Patch 0016, PLAN.md 3n): Zurück und Vor wie in einem Browser-Tab, über den Anfang der Seite
++ * hinaus. Alt+Pfeil, die Maustasten Zurück und Vor und Befehle des Daemons (je ein Byte über die Pipe aus
++ * ONEHUMANITY_COG_NAV_FD: 'z' zurück, 'v' vor) gehen in der Seite, solange sie kann. Am Anfang bzw. Ende meldet cog
++ * das auf stderr („Anfang des Verlaufs“, „Ende des Verlaufs“), und der Daemon zeigt im selben Feld, was es vorher
++ * bzw. danach zeigte. Jede Änderung von „kann zurück“ und „kann vor“ meldet cog auch (Knöpfe der Leiste), die erste
++ * gleich nach dem Start: Daran erkennt der Daemon dieses cog. Ohne Pipe (Leiste, Suche, Debians Aufruf) meldet cog
++ * nichts, und Zurück geht nur in der Seite wie bisher. */
++static struct {
++    WebKitWebView *web_view;
++    int            kanal;     /* Lese-Ende der Pipe des Daemons; -1: keine */
++    int            zurueck;   /* zuletzt gemeldet: 0 oder 1; -1: noch nichts */
++    int            vor;
++    guint          melden_id; /* geplante Meldung (idle) */
++} oh_nav = { NULL, -1, -1, -1, 0 };
++
++static gboolean
++oh_nav_melden(gpointer data)
++{
++    oh_nav.melden_id = 0;
++    if (oh_nav.web_view == NULL || oh_nav.kanal == -1)
++        return G_SOURCE_REMOVE;
++    int zurueck = webkit_web_view_can_go_back(oh_nav.web_view) ? 1 : 0;
++    int vor = webkit_web_view_can_go_forward(oh_nav.web_view) ? 1 : 0;
++    if (zurueck != oh_nav.zurueck || vor != oh_nav.vor) {
++        oh_nav.zurueck = zurueck;
++        oh_nav.vor = vor;
++        g_message("Verlauf zurueck=%d vor=%d (Patch 0016)", zurueck, vor);
++    }
++    return G_SOURCE_REMOVE;
++}
++
++/* Mehrere Änderungen in einem Durchlauf der Hauptschleife ergeben höchstens eine Meldung. */
++static void
++oh_nav_planen(void)
++{
++    if (oh_nav.melden_id == 0 && oh_nav.kanal != -1)
++        oh_nav.melden_id = g_idle_add(oh_nav_melden, NULL);
++}
++
++static void
++oh_nav_liste_geaendert(WebKitBackForwardList *liste, WebKitBackForwardListItem *neu, gpointer entfernt, gpointer data)
++{
++    oh_nav_planen();
++}
++
++static void
++oh_nav_laden(WebKitWebView *view, WebKitLoadEvent ereignis, gpointer data)
++{
++    oh_nav_planen();
++}
++
++static void
++oh_nav_zurueck(void)
++{
++    if (oh_nav.web_view == NULL)
++        return;
++    if (webkit_web_view_can_go_back(oh_nav.web_view))
++        webkit_web_view_go_back(oh_nav.web_view);
++    else if (oh_nav.kanal != -1)
++        g_message("Anfang des Verlaufs (Patch 0016)");
++}
++
++static void
++oh_nav_vor(void)
++{
++    if (oh_nav.web_view == NULL)
++        return;
++    if (webkit_web_view_can_go_forward(oh_nav.web_view))
++        webkit_web_view_go_forward(oh_nav.web_view);
++    else if (oh_nav.kanal != -1)
++        g_message("Ende des Verlaufs (Patch 0016)");
++}
++
++static gboolean
++oh_nav_befehl(gint fd, GIOCondition condition, gpointer data)
++{
++    char puffer[16];
++    for (;;) {
++        ssize_t n = read(fd, puffer, sizeof puffer);
++        if (n > 0) {
++            for (ssize_t i = 0; i < n; i++) {
++                if (puffer[i] == 'z')
++                    oh_nav_zurueck();
++                else if (puffer[i] == 'v')
++                    oh_nav_vor();
++            }
++            continue;
++        }
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
++            return G_SOURCE_CONTINUE;
++        /* Ende der Pipe (Daemon weg) oder Fehler: keine Befehle und keine Meldungen mehr */
++        close(fd);
++        oh_nav.kanal = -1;
++        return G_SOURCE_REMOVE;
++    }
+ }
+ 
++/* The read end of the daemon's pipe from ONEHUMANITY_COG_NAV_FD; -1 if missing or not a pipe. Not inherited by
++ * WebKit's processes (close-on-exec), non-blocking. */
++static int
++oh_nav_kanal(void)
++{
++    const char *text = g_getenv("ONEHUMANITY_COG_NAV_FD");
++    gint64      fd = -1;
++    struct stat info;
++    if (text == NULL)
++        return -1;
++    if (!g_ascii_string_to_signed(text, 10, 3, G_MAXINT, &fd, NULL) || fstat((int) fd, &info) == -1 ||
++        !S_ISFIFO(info.st_mode) || fcntl((int) fd, F_SETFD, FD_CLOEXEC) == -1 ||
++        !g_unix_set_fd_nonblocking((int) fd, TRUE, NULL)) {
++        g_warning("Verlauf: ONEHUMANITY_COG_NAV_FD ungültig, Zurück nur in der Seite");
++        return -1;
++    }
++    return (int) fd;
++}
++
++/* Aus init_web_view(): Pipe des Daemons, Signale der Ansicht, erste Meldung. */
+ static void
++oh_nav_web_view(WebKitWebView *view)
++{
++    oh_nav.web_view = view;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_nav.web_view);
++    oh_nav.kanal = oh_nav_kanal();
++    if (oh_nav.kanal == -1)
++        return;
++    g_unix_fd_add(oh_nav.kanal, G_IO_IN | G_IO_HUP | G_IO_ERR, oh_nav_befehl, NULL);
++    g_signal_connect(webkit_web_view_get_back_forward_list(view), "changed", G_CALLBACK(oh_nav_liste_geaendert),
++                     NULL);
++    g_signal_connect(view, "load-changed", G_CALLBACK(oh_nav_laden), NULL);
++    oh_nav_planen();
++}
++
++static void
+ pointer_on_button(void *data,
+                   struct wl_pointer *pointer,
+                   uint32_t serial,
+@@ -1880,6 +2014,19 @@
+ {
+     wl_data.event_serial = serial;
+ 
++    /* One Humanity OS (Patch 0016): die Maustasten Zurück und Vor wie Alt+Pfeil; WebKit bekommt sie nicht */
++    if (button == BTN_SIDE || button == BTN_BACK || button == BTN_EXTRA || button == BTN_FORWARD) {
++        if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
++            if (popup_data.wl_surface)
++                destroy_popup();
++            if (button == BTN_SIDE || button == BTN_BACK)
++                oh_nav_zurueck();
++            else
++                oh_nav_vor();
++        }
++        return;
++    }
++
+     if (button >= BTN_MOUSE)
+         button = button - BTN_MOUSE + 1;
+     else
+@@ -2133,15 +2280,15 @@
+         return true;
+     }
+ 
+-    /* Alt+Left, navigate back */
++    /* Alt+Left, navigate back (One Humanity OS, Patch 0016: at the start of the page, the daemon goes on) */
+     if (modifiers == wpe_input_keyboard_modifier_alt && unicode == 0 && keysym == XKB_KEY_Left) {
+-        webkit_web_view_go_back(self->web_view);
++        oh_nav_zurueck();
+         return true;
+     }
+ 
+-    /* Alt+Right, navigate forward */
++    /* Alt+Right, navigate forward (Patch 0016: at the end, the daemon goes on) */
+     if (modifiers == wpe_input_keyboard_modifier_alt && unicode == 0 && keysym == XKB_KEY_Right) {
+-        webkit_web_view_go_forward(self->web_view);
++        oh_nav_vor();
+         return true;
+     }
+ 
+@@ -3888,6 +4035,7 @@
+     oh_zwa_web_view(view); /* One Humanity OS: shared clipboard */
+     oh_markieren_web_view(view); /* One Humanity OS: Text mit der Maus markieren */
+     oh_leiste_skalierung(); /* One Humanity OS: scale of the bar and of windows, now that the view listens */
++    oh_nav_web_view(view); /* One Humanity OS (Patch 0016): Zurück und Vor über den Anfang der Seite hinaus */
+ }
+ 
+ static WebKitInputMethodContext *

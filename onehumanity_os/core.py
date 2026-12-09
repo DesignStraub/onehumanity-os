@@ -260,6 +260,9 @@ class Core(EventHandler):
         # frisch geöffnete Store-Kachel, so zu suchen (store_anfrage(text)); setzt __main__, wenn es den Store gibt.
         self.store_suche = None
         self.store_anfrage = None
+        # Unser cog ab Patch 0016 (tiles.VERLAUF_AB) meldet den Verlauf der Seite und nimmt Zurück und Vor an; setzt
+        # __main__. Sonst bekommt cog keine Pipe dafür, und Zurück von außen geht gleich ins Feld.
+        self.verlauf_cog = False
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -1114,9 +1117,9 @@ class Core(EventHandler):
 
     def _proc_starten(self, t):
         """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog). Eine
-        Webview meldet dazu ihren Verlauf (cog ab Patch 0016, _on_nav); Programme nicht."""
+        Webview meldet dazu ihren Verlauf, wenn unser cog das kann (verlauf_cog, Patch 0016, _on_nav); Programme nie."""
         t.proc.startgroesse = self._startgroesse(t)
-        if hasattr(t.proc, "on_nav"):
+        if self.verlauf_cog and hasattr(t.proc, "on_nav"):
             t.proc.on_nav = self._on_nav
         t.proc.start()
 
