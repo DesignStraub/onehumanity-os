@@ -1879,7 +1879,7 @@ Stand 9.12.: auf main per Fast-Forward („nur mergen“, `make test` 2101 grün
 
 ## 3n. Zurück in Kacheln und Öffnen im selben Feld (deine Rückmeldung vom 9.12. abends)
 
-Stand 9.12. abends: **Vorschlag, gebaut ist nichts.** Deine Worte: „zurück navigieren in Tabs … eine smarte Lösung“; Apps aus dem Store „sollte in derselben Ansicht bleiben … wenn es nicht gefällt, navigiert man wieder zurück“.
+Stand 9.12. spät: **gebaut auf Branch `zurueck`** (Z1–Z4), noch nicht auf main und nicht in deiner Anzeige-VM. Der Vorschlag unten ist so umgesetzt; was ich dabei selbst entschieden habe, steht unter „Gebaut“ am Ende des Abschnitts. Deine Worte: „zurück navigieren in Tabs … eine smarte Lösung“; Apps aus dem Store „sollte in derselben Ansicht bleiben … wenn es nicht gefällt, navigiert man wieder zurück“.
 
 **Geprüft (nicht geraten), 9.12.**
 - Deine Anzeige-VM lief mit dem Stand vom 7.12. (0.1.0). Dort hatte der Store noch kein „Öffnen“ für Webseiten und mitgelieferte Apps; das kam am 8.12. (3m). Auf main öffnet „Öffnen“ beides, aber **im Feld daneben**, der Store bleibt (`tests/vm/test_a5.py`, im Gesamtlauf vom 9.12. grün). „Auf GitHub“ öffnet die Seite des Repos ebenso daneben.
@@ -1902,6 +1902,29 @@ Stand 9.12. abends: **Vorschlag, gebaut ist nichts.** Deine Worte: „zurück na
 - **Z2:** cog-Patch und Paket, Zurück in der Seite über den Daemon, Alt+← am Seitenanfang, Maustasten.
 - **Z3:** Store öffnet im selben Feld, Zurück mit derselben Suche; ← in der Leiste, Wischen.
 - **Z4:** Doku (`docs/api.md`, `docs/webview.md`), Gesamtlauf, Bericht.
+
+**Gebaut (9.12., Branch `zurueck`, auf main b9a781f):** Z1 a40ca9f, Z2 1b98368, Z3 61a985c, Tests bdff0d0 und a60176d, Doku 15a0695.
+- **Selbst entschieden** (mit Grund):
+  1. **Programme haben keinen Verlauf**, auch wenn die Suche sie über einer Web-Kachel öffnet. Zurück schlösse sonst das Programm, ungespeicherte Arbeit wäre weg.
+  2. **Zurück öffnet neu, im selben Feld, mit denselben Prüfungen wie beim ersten Mal.** Geht ein Schritt nicht mehr (Adresse gesperrt, App entfernt, Datei weg), fällt er still weg, und der nächste kommt dran. Eine Fehlermeldung zu einem Schritt, den man gar nicht sehen wollte, wäre Spam.
+  3. **Ist das Ziel schon offen** (eine App, eine System-Kachel wie der Store, dieselbe Datei), bekommt jene Kachel den Fokus, statt ein zweites Mal aufzugehen; der Verlauf bleibt.
+  4. **Höchstens 20 Schritte zurück** je Feld; ein neues Ersetzen löscht die Schritte vor, wie im Browser.
+  5. **Den Kanal zu cog bekommt nur cog ab `+onehumanity16`.** Ein älteres cog erbte sonst ein Pipe-Ende, das es nicht kennt. Mit älterem cog geht `kachel.zurueck` gleich zum Schritt des Feldes; Alt+← bleibt dort in der Seite.
+  6. **Die Maustasten Zurück und Vor fängt cog ab**, die Seite bekommt den Klick nicht (wie in Browsern; sonst wirkte er doppelt).
+  7. **Wischen mit drei Fingern**, nicht mit zwei: Zwei Finger scrollen in der Seite, das bekäme Sway gar nicht als Geste. Nach rechts zurück, nach links vor, wie in Browsern auf dem Mac.
+  8. **„←“ nur am aktiven Fenster** in der Leiste: An allen Fenstern wäre die Leiste unruhig, und Zurück wirkt ohnehin auf das aktive.
+  9. **Der Store merkt sich nur den Suchtext**, nicht Reiter und Detailansicht. Ins Journal kommt nur „Store kommt wieder, mit seiner Suche“, nie der Text.
+  10. **Installierte Apps** öffnet „Öffnen“ im Store ebenso im Feld des Stores wie mitgelieferte Apps und Webseiten.
+- **Geprüft:**
+  - Unit-Tests: `make test` 2365 grün mit Python 3.9.6 (44 mehr als nach S5; 3 übersprungen, die nur unter Linux gehen).
+  - cog `0.18.5-1+onehumanity16` in der Bau-VM gebaut, ohne Warnungen aus dem Patch; Prüfsumme in `cog/paket.sha256`.
+  - VM (`vm-fehler`, einzeln): `test_verlauf.py` 37 von 37 (die Suche ersetzt A durch B; Alt+← am Anfang der Seite bringt A ins selbe Feld, Alt+→ wieder B; nach einem Link geht Alt+← erst in der Seite zurück, das nächste ins Feld; Maustasten Zurück und Vor; `kachel.zurueck`/`kachel.vor`; eine Kachel ohne Verlauf bleibt; unbekannte Kachel ergibt einen Fehler; Sways Konfiguration hat beide Gesten, ohne Fehler im Log). `test_a5.py` 36 von 36 (Notizen und eine Webseite öffnen im Feld des Stores; „←“ in der Leiste geklickt bringt den Store mit derselben Suche; `kachel.zurueck` bringt den Store; Shift+Enter öffnet daneben, der Store bleibt; die installierte App öffnet im Feld des Stores).
+  - Teillauf der verwandten Tests (`vm-fehler`, gleicher Stand): `cog_paket`, `suche`, `leiste_fenster`, `ablegen`, `oeffnen`, `ansicht`, `ladefehler`, `absturz`, `neuladen` und `a3` grün, `a6` zuerst 4 von 21 rot (nächster Punkt).
+  - `test_a6.py` brauchte eine Anpassung: Er öffnete die App aus dem Reiter „Installiert“ mit Enter und nutzte danach die Store-Seite weiter. Jetzt öffnet er sie mit Shift+Enter daneben (22 von 22); Enter allein prüft `test_a5.py`.
+  - **Gesamtlauf** (9.12., 21:19–22:04, `vm-fehler`, Anzeige-VM aus; Stand a60176d; cog `0.18.5-1+onehumanity16`): **75 von 75 VM-Tests grün, 2390 von 2390 Prüfungen**; ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Neu darin `verlauf` (37); `a5` 36, `a6` 22.
+  - Bilder: `artifacts/verlauf-1-b-kann-zurueck.png` („←“ am aktiven Fenster), `a5-1b2-notizen-im-feld-des-stores.png`, `a5-1b3-store-wieder-da.png` (mit der Suche „notiz“), `a5-1c-webseite-offen.png`, `a5-1d-webseite-daneben.png`.
+- **Nicht geprüft:** echtes Wischen (die Test-VM hat kein Touchpad; geprüft ist nur die Bindung in Sway), eine echte Maus mit Seitentasten (in der VM über den virtuellen Zeiger der Tests), „Auf GitHub“ im Feld des Stores nur im Unit-Test (derselbe Befehl wie „Öffnen“ einer Webseite, mit `ziel=github`; die Test-VM soll github.com nicht laden), Zurück zu einer Website mit Anmeldung im verschlüsselten Speicher.
+- **Grenzen:** wie im Vorschlag (Web-Kacheln laden neu, Programme bleiben außen vor). Dazu: Bei 16 offenen Kacheln lehnt die Suche weiter ab (409), statt zu ersetzen; das war schon vorher so.
 
 ## 4. Repo-Struktur (geplant)
 
