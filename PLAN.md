@@ -1100,7 +1100,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 ## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
 
-Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+Stand 9.12. abends: S4 gebaut (unten „S4 gebaut“, Branch `programme-s4`), davor S3 (`programme-s3`) und S2 (`programme-s2`); alle drei noch nicht auf main. Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Pakete in trixie:**
@@ -1300,9 +1300,59 @@ Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.1
   - Bilder: `artifacts/programme3-oeffnen.png`, `programme3-oeffnen-gewaehlt.png`, `programme3-speichern.png`, `programme3-reiter.png`, `programme3-ohne-kachel.png`.
 - **Nicht geprüft:** echte Tastatur im Dialog (Enter löste per `wtype` nie aus, Versuch 4), echte Hardware, andere Sprachen als deutsch und englisch (ein Dialog breiter als 800 würde abgeschnitten, wenn Sway ihn nicht wachsen lässt), das Lernen eines größeren Maßes in der VM (nur Unit-Tests), ein Programm mit eigenem Fenster neben dem Dialog (S4), Dialoge anderer Toolkits (nur GTK 3 über `xdg-desktop-portal-gtk`).
 
+**S4 gebaut (9.12.)** (Branch `programme-s4` auf `programme-s3`, 7cc4022 … d54edf3)
+- **Was:**
+  - `programme.py`: Name und Start „wie aus dem Menü“ aus der Desktop-Datei, die flatpak exportiert (`desktop_name`, `desktop_start`). Vor jedem Öffnen prüft `start()` Option, Installation, die wirksamen Sperren (`sperren_verletzt`) und die Portale.
+  - `programmkachel.py`: feste Argumentliste (`befehl`), feste Umgebung (`umgebung`), `ProgrammProzess` (`flatpak run` über `cgexec.py` in `web/tile-<id>.<n>`, Ende über die cgroup) und `cgroup_von`.
+  - Kern: Art `programm`, eine Kachel je Programm. Fenster gehören über die cgroup ihres Prozesses zur Kachel, weitere Fenster liegen als Dialog im Teilbereich (wie in S3). Schließen ist höflich, mit Frist. Die Suche ersetzt eine Programm-Kachel nie, eine neue Skalierung startet sie nie neu, Stromsparen lässt sie in Ruhe. Arbeitsräume und letzter Zustand kennen `{"programm": …}`.
+  - Befehle: `programm.oeffnen [ausgabe]`; `programm.entfernen` und `programme.ausschalten` 409 `program_open`, solange ein Programm offen ist; Favoriten `{"typ": "programm"}` (Stern der Leiste, `favorit.oeffnen`); die Suche findet installierte Programme (nur mit Text).
+  - Sitzung (beide Units): `/tmp` beschreibbar (privat, `noexec`), `/run/user` beschreibbar (`noexec`).
+  - VM-Test `tests/vm/test_programme4.py` mit mpv.
+- **Selbst entschieden:**
+  1. **cgroup der Kachel unter `web`** statt `programme/<id>` (Plan oben, „Grenzen je Programm“), **ohne eigene Kette** (S2: „eigene cgroup und Kette“). Ein Programm mit Netz bekommt so genau die Regeln der Web-Kacheln: öffentliche Adressen, keine privaten, Loopback nur zum Resolver, nicht die Daemon-API. Eine zweite Kette hätte dieselben Regeln doppelt. Unter `web` greifen außerdem Einfrieren und Drosseln, wenn S5 sie für Programme einschaltet. Ohne Zustimmung hat ein Programm ohnehin kein Netz (eigener Netz-Namespace von flatpak, nur `lo`).
+  2. **Fenster über die cgroup, nicht über die `app_id`** (Plan oben: „Die Wayland-`app_id` ist die Flatpak-ID“): Die `app_id` setzt das Programm selbst. Die cgroup der Kachel kann es nicht verlassen: flatpak zeigt `/sys/fs/cgroup` nicht in der Sandbox, und für `one` gibt es keine Nutzer-Instanz von systemd, die es in einen eigenen Scope verschieben würde.
+  3. **Jedes weitere Fenster ist ein Dialog im Teilbereich**, nicht nur Fenster mit Elternfenster: Ein zweites Hauptfenster bräuchte eine zweite Kachel je Programm. Geht das Hauptfenster zu, wird das neueste weitere Fenster die Kachel.
+  4. **Schließen ist eine Bitte:** Der Compositor bittet jedes Fenster zu schließen. Hat das Programm nach 5 s kein Fenster mehr, beendet der Daemon es über die cgroup (SIGTERM, nach 3 s SIGKILL). Bleibt ein Fenster, bleibt auch die Kachel. Ein zweites Schließen in diesen 5 s beendet das Programm. Hat es inzwischen ein weiteres Fenster geöffnet (die Frage nach dem Speichern), ist die Bitte beantwortet, und auch das zweite Schließen bittet nur. Nach den 5 s bittet Schließen wieder.
+     Warum so: Von außen sieht der Daemon nicht, ob ein Programm in seinem eigenen Fenster nachfragt (libadwaita zeigt Dialoge im Fenster) oder nach der Bitte hängt (Befund 3). Ein automatisches Beenden könnte also Arbeit vernichten. Andere Systeme beenden nur auf ausdrücklichen Wunsch („Beenden erzwingen“); hier ist das der zweite Druck. Abmelden und Herunterfahren warten nur 2 s, wie bei Web-Kacheln; ungespeicherte Arbeit kann dabei verloren gehen.
+  5. **Start wie aus dem Menü:** Aus der Exec-Zeile der Desktop-Datei nimmt der Daemon nur `--command` und die Argumente des Programms; `--file-forwarding`, `--branch` und `--arch` setzt er nicht. mpv startet so mit `--player-operation-mode=pseudo-gui` und zeigt ein Fenster.
+  6. **Laden eines Arbeitsraums lässt Programme offen** (sie könnten ungespeicherte Arbeit haben). Steht ein Programm im Arbeitsraum, kommt seine Kachel an dessen Platz, sonst hinter die Kacheln des Arbeitsraums.
+  7. **Entfernen und Ausschalten nur bei geschlossenen Programmen** (409 `program_open`), statt sie dabei zu beenden: aus demselben Grund.
+  8. **Suche:** Programme nur mit Text, nicht im App-Raster. Das Raster zeigt Apps mit Symbol; für Programme gibt es keins (der Daemon zeigt nichts aus der Desktop-Datei außer dem Namen als Text).
+  9. **Zusagen des Dokument-Portals** (in S3 notiert) gelten weiter nur bis zum Ende der Sitzung. Nach einem Neustart fragt ein Programm über den Dialog neu; „zuletzt geöffnete Dateien“ eines Programms gehen dann nicht direkt auf.
+  10. **Der MPRIS-Name von mpv bleibt gesperrt** (Befund 3), obwohl mpv dann erst auf das zweite Schließen endet. Den Namen zu besitzen wäre auf dem eigenen Bus der Portale zwar harmlos, denn niemand dort spricht mit MPRIS. Die Sperre bleibt aber einfach und prüfbar (nur Portale, `sperren_verletzt`), und hängen kann jedes Programm; den Ausweg (zweites Schließen) braucht es also ohnehin. Frage 3 unten.
+- **Befunde** (in der VM, `vm-fehler`, 9.12.):
+  1. **`/run/user` blieb nur lesbar:** `flatpak run` scheiterte mit „Unable to allocate instance id“. `ProtectHome=read-only` deckt auch `/run/user` ab. Ein `ReadWritePaths=` auf genau diesen Pfad verschmilzt systemd mit dem Eintrag von ProtectHome, und nur lesbar gewinnt (nachgestellt). Behoben mit `ReadOnlyPaths=/home -/root` statt ProtectHome (8c31d1e); `ProtectSystem=strict` hält den Rest nur lesbar. Dazu braucht flatpak ein beschreibbares `/tmp` (S3, Versuch 6). Beide sind `noexec`.
+  2. **Der Kern hielt Sway für beendet:** mpv mit zwei Fenstern endete. Der Kern wollte das zweite Fenster noch verstecken („No matching node“), und der Thread zum Aufräumen brach ab. Dasselbe in der Schleife der Sway-Meldungen beendete die Schleife: „Compositor meldet Ende“, danach keine Fenster-Meldungen mehr, und beim Neustart blieb der letzte Zustand ungesichert. Behoben in f93f9cc: Fenster eines beendeten Programms fasst der Kern nicht mehr an, und ein Fehler des Kerns beendet die Schleife nicht mehr (Unit-Tests für beides).
+  3. **mpv von Flathub endet nicht auf die Bitte:** Es nimmt sie an („Exiting… (Quit)“), aber sein Fenster bleibt. Der Thread des MPRIS-Plugins (`cplugin/mpris`) endet nicht, und mpv wartet auf ihn. Ursache ist der gesperrte Bus-Name `org.mpris.MediaPlayer2.mpv.*` (unsere Sperre: nur Portale). Gemessen ab dem Schließen:
+     - Name gesperrt: Instanz läuft nach 30 s noch.
+     - Name nur zum Versuch erlaubt (Override danach zurück): endet in 0,5 s.
+     - ohne Session-Bus: endet in 0,5 s.
+     - ohne Skripte (`load-scripts=no`): nach 5 s beendet (nicht genauer gemessen).
+
+     Beim Hängen braucht mpv 0,1 % CPU. Nebenbei: Solange der Name erlaubt war, lehnte die Prüfung vor dem Öffnen den Start ab („Sperren nicht wirksam (session_bus)“). Folge: Entscheidung 4 (zweites Schließen) und 10.
+  4. **Die `app_id` von mpv ist `mpv`, nicht `io.mpv.Mpv`.** Das bestätigt Entscheidung 2.
+  5. **mpv passt sein Fenster dem Video an** (1256×706 statt 1256×724). Der Kern legt es einmal neu an und lässt es dann so.
+  6. **Der D-Bus-Proxy des Programms** (`xdg-dbus-proxy`, eigenes bwrap mit Elternprozess 1) liegt in der cgroup der Kachel. Das Beenden über die cgroup erfasst ihn mit.
+  7. **Grenzen:**
+     - Das Dokument-Portal ist im Namespace der Sitzung nicht `noexec` (`rw,nosuid,nodev`). Es hängt sein FUSE erst ein, wenn die Sitzung schon läuft (`docs/security.md`, Zeile Programm-Kacheln).
+     - `NoExecPaths=/home` legt auf `/home` selbst keinen Mount an: Dort ist nichts beschreibbar. Die beschreibbaren Bereiche darunter sind eigene `noexec`-Mounts. Das war schon vor S4 so.
+     - Abstrakte Unix-Sockets bietet das System keine an (`ss -xl`). Ein Programm mit Netz teilt den Netz-Namespace des Systems.
+  8. **Nicht geändert:** Scheitert ein Befehl der API unerwartet (hier: Fokus auf ein eben verschwundenes Fenster, während die Schleife aus Befund 2 tot war), bricht der Daemon die Verbindung ohne Antwort ab, statt 500 zu senden. Das war schon vorher so und ist nicht Teil von S4.
+- **Geprüft:**
+  - Unit-Tests: `make test` 2292 grün mit Python 3.9.6 (69 neu für S4; 3 übersprungen, die nur unter Linux gehen).
+  - VM: `tests/vm/test_programme4.py` 59 von 59 (einzeln, nach den Korrekturen, Stand f93f9cc).
+  - **Gesamtlauf** (9.12., 14:21–15:03, `vm-fehler`, Anzeige-VM aus; Stand d54edf3; cog `0.18.5-1+onehumanity15`): **73 von 73 VM-Tests grün, 2290 von 2290 Prüfungen**; ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Darunter e2 (Sitzung, 70 Prüfungen), programme1 bis programme4 (43, 50, 73, 64; programme4 schaltet die Option selbst ein, installiert mpv und räumt am Ende alles ab), der echte Neustart (h3_neustart) und der Gerätestart (m7).
+  - Bilder: `artifacts/programme4-kachel.png` (mpv als Kachel im ganzen Feld), `artifacts/programme4-zweites-fenster.png` (weiteres Fenster im Teilbereich, die Kachel daneben).
+- **Nicht geprüft:**
+  - ein echtes Programm mit mehreren Fenstern (der VM-Test nimmt dafür eine zweite Instanz von mpv in der cgroup der Kachel);
+  - ein Programm, das beim Schließen nachfragt (nur Unit-Tests). Fragt es in seinem eigenen Fenster nach, beendet ein zweites Schließen in den 5 s es trotzdem (Entscheidung 4);
+  - echte Hardware und GPU, Ton (Programme bleiben stumm).
+  - Ein Hinweis „schließt nicht, noch einmal schließen beendet es“ fehlt noch. Man sieht nur, dass das Fenster bleibt.
+
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
 2. **Ton:** Programme bleiben vorerst stumm. Einverstanden?
+3. **mpv und MPRIS (S4):** mpv endet erst auf das zweite Schließen, weil sein MPRIS-Name gesperrt ist (Befund 3, Entscheidung 10). Sollen Programme ihren MPRIS-Namen auf dem Bus der Portale besitzen dürfen? Dann endet mpv auf die erste Bitte; die Sperre bekäme diese eine Ausnahme. Mein Vorschlag: nein, so lassen.
 
 ## 3j. Gemeinsamer App-Store für Web-Apps und Desktop-Programme (Auftrag: `docs/auftrag/gemeinsamer-store.md`)
 
