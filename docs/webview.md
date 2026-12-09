@@ -328,7 +328,7 @@ Gegenprobe mit wirkungsloser `neuladen.js`: 10 von 17 scheitern, darunter alle v
 
 ## Absturz des Seitenprozesses (Patch 0014, 9.12.2026)
 
-**Befund (Journal der Anzeige-VM, 8.12.; PLAN.md 3m, Befund 3):** Bei Speichermangel beendet der Kernel den größten Prozess, meist einen `WPEWebProcess`. cog zeigte dann seine englische Seite „Crash!“ mit der Adresse. Wieder geladen hat sie nur F5, und das stand nirgends. Leiste, Suche und Sperre hätten genauso stehen bleiben können: Ihr cog lief weiter, also startete der Daemon nichts neu, und die Sperr-Seite wäre ohne Passwortfeld geblieben.
+**Befund (Journal der Anzeige-VM, 8.12.; PLAN.md 3m, Befund 3):** Bei Speichermangel beendet der Kernel den größten Prozess, meist einen `WPEWebProcess`. cog zeigte dann seine englische Seite „Crash!“ mit der Adresse. Wieder geladen hat sie nur F5, und das stand nirgends. Leiste, Suche und Sperre hätten dieselbe Seite gezeigt: Ihr cog lief weiter, also startete der Daemon nichts neu (aus dem Code, nicht nachgestellt).
 
 **Seiten ohne Kachel (ohne Patch):** Leiste (`shell-<Ausgabe>`), Suche, Sperre, Einrichtung und Hinweis starten mit `--webprocess-failure=exit` (gibt es in jedem cog 0.18). Stirbt ihr Seitenprozess, endet cog, und der Kern startet sie wie nach jedem Ende neu (`core._on_process_exit`, mit den Grenzen für Absturzserien). Gesperrt bleibt gesperrt, die anderen Fenster bleiben dabei versteckt. Entscheidung: `tiles.endet_bei_absturz(key)`, Unit-Test `test_tiles.py` (`AbsturzDesSeitenprozesses`).
 
@@ -340,3 +340,11 @@ Gegenprobe mit wirkungsloser `neuladen.js`: 10 von 17 scheitern, darunter alle v
 - Im Log der Kachel: „Seite beendet (Grund N): eigene Seite mit Neu laden (Patch 0014)“, nach dem Knopf „Neu laden nach Seite beendet (Patch 0014)“.
 
 cog verbindet seine Seite „Crash!“ nur, wenn für das Signal noch kein Handler da ist (`cog_web_view_connect_default_error_handlers`, in der Quelle 0.18.5 nachgelesen); unserer kommt vorher, zur Sicherheit hält er außerdem die Ausgabe des Signals an. Debians cog und ältere Pakete ignorieren die Variable und zeigen weiter „Crash!“. Wie bei cog gibt es keine Grenze für wiederholte Abstürze: Stirbt auch der neue Prozess, kommt die Seite wieder. In `cog/patches/0014-absturz-seite.patch`, Paket ab `+onehumanity14`.
+
+**Geprüft am 9.12. (Test-VM, `+onehumanity14`):** `tests/vm/test_absturz.py`, 60 von 60. Der Test beendet die Seitenprozesse (`WPEWebProcess` unter cog) mit SIGKILL, wie es der Kernel bei Speichermangel tut:
+- Web-Kachel: Die Kachel bleibt offen, kein „Crash!“ im Log, die eigene Seite im Bild (deutsch, englisch mit Fragment in der Adresse). Enter auf dem Knopf lädt die Testseite wieder, dieselbe Adresse.
+- System-Kachel Notizen: Nach „Neu laden“ speichert eine neue Notiz, kein 401 im Journal; das Token kam also über `neuladen.js` zurück.
+- Leiste und Suche: cog endet, der Daemon startet sie neu (neue PID, Leiste wieder da, Suche versteckt bereit).
+- Sperre: cog endet und startet neu, das Gerät bleibt die ganze Zeit gesperrt, kein anderes Fenster wird sichtbar, die neue Seite entsperrt mit einer Taste (Profil dev ohne Passwort).
+
+Gesamtlauf mit diesem Stand (Branch `offen-3m`): 69 von 69 VM-Tests grün, 2037 Prüfungen. Bilder: `artifacts/absturz-kachel.png`, `absturz-kachel-en.png`, `absturz-kachel-neu.png`, `absturz-notizen-neu.png`, `absturz-sperre.png`. Im Bild fehlt der Fokusrahmen um den Knopf; Enter wirkt trotzdem. Nicht geprüft: echter Speichermangel, App-Kacheln (`oneapp:`), die Ansicht mit ihrem Inhaltsfilter, mehrere Abstürze hintereinander, Einrichtung und Hinweis (gleicher Weg wie Leiste und Suche).
