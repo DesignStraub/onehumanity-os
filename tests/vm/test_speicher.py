@@ -3,7 +3,7 @@
 zu beenden. Als root in der VM (Profil dev, 4 GB), Testserver auf 8099.
 
 Befund vom 7.–9.12. (Journal der Anzeige-VM): Ohne Auslagerung beendete der Kernel bei vollem Speicher Seitenprozesse
-(je 230–930 MB, einmal 20 hintereinander); die Fenster zeigten „Seite beendet“. In der Test-VM nachgestellt mit den
+(je 230–900 MB belegt, einmal 20 in zehn Minuten); die Fenster zeigten „Seite beendet“. In der Test-VM nachgestellt mit den
 Fenstern vom 9.12. bei 4K und 150 %: ohne zram ein Abbruch beim siebten Fenster, mit zram keiner.
 
 Geprüft:
