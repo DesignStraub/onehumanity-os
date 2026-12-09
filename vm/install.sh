@@ -245,6 +245,22 @@ mountpoint -q "$SP" || mount "$SP" || SPEICHER_FEHLER="${SPEICHER_FEHLER:-$SP ni
 # fscrypt hält Schutz und Policy in .fscrypt auf dem Dateisystem des Ordners; speicher.py nimmt dafür / an.
 [ "$(stat -c %d "$SP")" = "$(stat -c %d /)" ] || SPEICHER_FEHLER="${SPEICHER_FEHLER:-$SP liegt nicht auf /}"
 
+# --- Auslagerung in komprimierten Arbeitsspeicher (zram, PLAN.md 3o) ---------
+# Ohne Auslagerung beendete der Kernel bei vollem Speicher Seitenprozesse („Seite beendet“, Anzeige-VM 7.–9.12.: 4 GB,
+# 4K mit 150 %, sieben bis acht Fenster). systemd-zram-generator legt bei jedem Start /dev/zram0 als Swap an (zstd,
+# Größe in systemd/zram-generator.conf), nie auf der Platte; hier zusätzlich sofort, ohne Neustart. Vor dem
+# Werbeblocker (apt braucht die Namensauflösung). Geht etwas schief, läuft der Rest weiter, install.sh endet mit Fehler.
+ZRAM_FEHLER=""
+if ! dpkg-query -W -f '${db:Status-Abbrev}' systemd-zram-generator 2>/dev/null | grep -q '^ii'; then
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends -o DPkg::Lock::Timeout=300 \
+    systemd-zram-generator >/dev/null || ZRAM_FEHLER="apt-get install systemd-zram-generator fehlgeschlagen"
+fi
+install -o root -g root -m 0644 "$SRC/systemd/zram-generator.conf" /etc/systemd/zram-generator.conf
+if [ -z "$ZRAM_FEHLER" ]; then
+  systemctl daemon-reload
+  systemctl start dev-zram0.swap || ZRAM_FEHLER="dev-zram0.swap startet nicht"
+fi
+
 # --- Werbeblocker: DNS-Sperre mit den uBlock-Standardlisten -----------------
 # Programme -> dnsmasq 127.0.0.53:53 (Sperrliste) -> systemd-resolved 127.0.0.3:53 -> Internet
 # Ausnahme (A4): die GitHub-Hosts des App-Stores -> dnsmasq 127.0.0.4:53 (onehumanity-os-dns-github.service,
@@ -325,6 +341,9 @@ systemctl restart onehumanity-os-dns.service
 systemctl start onehumanity-os-werbeblocker.timer
 # Erste Liste gleich laden (braucht Netz; schlägt es fehl, holt der Timer es nach)
 systemctl start onehumanity-os-werbeblocker.service || echo "install.sh: Filterlisten noch nicht geladen, Timer versucht es erneut" >&2
+[ -z "$ZRAM_FEHLER" ] || { echo "install.sh: zram: $ZRAM_FEHLER" >&2
+  [ -z "$SPEICHER_FEHLER" ] || echo "install.sh: Speicher für Anmeldungen: $SPEICHER_FEHLER" >&2
+  [ -z "$COG_FEHLER" ] || echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }
 [ -z "$SPEICHER_FEHLER" ] || { echo "install.sh: Speicher für Anmeldungen: $SPEICHER_FEHLER" >&2
   [ -z "$COG_FEHLER" ] || echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }
 [ -z "$COG_FEHLER" ] || { echo "install.sh: cog: $COG_FEHLER" >&2; exit 1; }

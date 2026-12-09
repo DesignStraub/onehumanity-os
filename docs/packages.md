@@ -99,6 +99,14 @@ Auf dem Mac braucht nur `make release` minisign. **Installiert am 6.12.** nach d
 
 **Sauberes Beenden: kein neues Paket.** systemd (`KillMode=mixed`, `TimeoutStopSec=22`), Sway-IPC und Signale mit der Standardbibliothek.
 
+**Stabile Kacheln (3o, 10.12.): 1 neues Paket.**
+
+| Paket | Meilenstein | Grund |
+|---|---|---|
+| `systemd-zram-generator` 1.2.1-2 (741 kB; hängt nur an `libc6`, `libgcc-s1`, `systemd`) | 3o | Auslagerung in komprimierten Arbeitsspeicher. Ohne Auslagerung beendete der Kernel bei vollem Speicher Seitenprozesse („Seite beendet“, Anzeige-VM 7.–9.12.). Legt bei jedem Start `/dev/zram0` als Swap an (zstd, höchstens so groß wie der Arbeitsspeicher: `systemd/zram-generator.conf`), nie auf der Platte; dort lägen Seiten der Kacheln unverschlüsselt (`docs/security.md`, Punkt 33 c). Debian bringt es fertig mit; eine eigene Unit mit `zramctl` wäre eigener Code für dasselbe. |
+
+Ton und Video in Kacheln bringt das nicht: Dafür fehlt weiter `gstreamer1.0-plugins-good` (Frage 5 in PLAN.md). Bis dahin startet cog ohne Medien-Elemente (`tiles.medien_argumente`), ohne neues Paket.
+
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
 ## Nur bei eingeschalteter Option: Desktop-Programme (3i)

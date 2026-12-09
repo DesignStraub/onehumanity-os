@@ -61,6 +61,16 @@ def run_gross_genug(run_bytes, ram_bytes):
     return ram_bytes > 0 and run_bytes >= RUN_ANTEIL * ram_bytes
 
 
+def swaps(proc_swaps_text):
+    """Aktive Auslagerungen aus /proc/swaps: [(Gerät oder Datei, Größe in KiB)]. Reine Funktion."""
+    out = []
+    for line in proc_swaps_text.splitlines()[1:]:
+        f = line.split()
+        if len(f) >= 3 and f[2].isdigit():
+            out.append((f[0], int(f[2])))
+    return out
+
+
 def listening_ports(proc_net_text):
     """Ports im Zustand LISTEN aus /proc/net/tcp bzw. tcp6. Reine Funktion."""
     ports = set()
@@ -195,6 +205,13 @@ def checks(p):
     groesse = sv.f_blocks * sv.f_frsize
     check("/run mindestens 40 % des RAM (Bildpuffer von cog)", run_gross_genug(groesse, ram),
           "%d MiB von %d MiB" % (groesse >> 20, ram >> 20))
+    # PLAN.md 3o: Auslagerung nur in komprimierten Arbeitsspeicher (zram, install.sh); ohne sie beendete der Kernel bei
+    # vollem Speicher Seitenprozesse. Auf die Platte nie: Dort lägen Seiten der Kacheln unverschlüsselt.
+    sw = swaps(read("/proc/swaps"))
+    zram = sum(k for n, k in sw if n.startswith("/dev/zram"))
+    check("Auslagerung in komprimierten RAM aktiv (zram)", zram > 0, "%d MiB" % (zram >> 10))
+    platte = [n for n, _k in sw if not n.startswith("/dev/zram")]
+    check("keine Auslagerung auf die Platte", not platte, platte)
     # Desktop-Programme (3i): Der Programm-Dienst ist root; nur der Daemon (one) erreicht seinen Socket.
     try:
         so = os.stat("/run/onehumanity-os-programme/dienst.sock")

@@ -30,6 +30,15 @@ class SelbsttestTest(unittest.TestCase):
         for kaputt in ("", "MemTotal: viel kB", "MemTotal: 12 MB", "MemFree: 5 kB"):
             self.assertEqual(selbsttest.mem_total(kaputt), 0, kaputt)
 
+    def test_swaps(self):
+        text = ("Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n"
+                "/dev/zram0                              partition\t4005884\t\t0\t\t100\n"
+                "/swapfile                               file\t\t1048572\t\t0\t\t-2\n")
+        self.assertEqual(selbsttest.swaps(text), [("/dev/zram0", 4005884), ("/swapfile", 1048572)])
+        self.assertEqual(selbsttest.swaps("Filename\tType\tSize\tUsed\tPriority\n"), [])   # keine Auslagerung
+        self.assertEqual(selbsttest.swaps(""), [])
+        self.assertEqual(selbsttest.swaps("Filename x\n/dev/zram0 partition kaputt 0 100\n"), [])
+
     def test_run_gross_genug(self):
         ram = 4006880 * 1024
         self.assertFalse(selbsttest.run_gross_genug(400688 * 1024, ram))     # Debian: 10 % (Befund vom 6.12.)

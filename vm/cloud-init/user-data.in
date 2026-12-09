@@ -49,6 +49,8 @@ packages:
   - minisign
   # Account-Manager H3: verschlüsselter Speicher für Anmeldungen (Einstellungs-Dienst; install.sh richtet ihn ein)
   - fscrypt
+  # PLAN.md 3o: Auslagerung in komprimierten Arbeitsspeicher (zram, nie auf die Platte; install.sh legt die Größe fest)
+  - systemd-zram-generator
 # >>> nur dev
   # Nur automatische Tests: Screenshots und Tastatur-Eingaben
   - grim
