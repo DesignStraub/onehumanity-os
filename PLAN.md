@@ -1100,7 +1100,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 ## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
 
-Stand 9.12. abends: S2 bis S4 gebaut (unten „S2 gebaut“, „S3 gebaut“, „S4 gebaut“) und auf main per Fast-Forward („Nur auf main“, `make test` 2292 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht. Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+Stand 9.12. spät: S5 gebaut (unten „S5 gebaut“; Branch `programme-s5`, noch nicht auf main). Damit ist 3i fertig; S6 entfällt, es folgt 3j. Stand 9.12. abends: S2 bis S4 gebaut (unten „S2 gebaut“, „S3 gebaut“, „S4 gebaut“) und auf main per Fast-Forward („Nur auf main“, `make test` 2292 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht. Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Pakete in trixie:**
@@ -1349,6 +1349,45 @@ Stand 9.12. abends: S2 bis S4 gebaut (unten „S2 gebaut“, „S3 gebaut“, �
   - echte Hardware und GPU, Ton (Programme bleiben stumm).
   - Ein Hinweis „schließt nicht, noch einmal schließen beendet es“ fehlt noch. Man sieht nur, dass das Fenster bleibt.
 
+**S5 gebaut (9.12.)** (Branch `programme-s5` auf main b613d85, a25bc82 … 94b8e1d)
+- **Was:**
+  - `cgroups.py`: Nach `cpu` gibt der Daemon in einem eigenen Schritt auch `memory` und `pids` an `kern`, `web` und die Kacheln weiter. `KachelGruppe.grenzen_setzen` schreibt die Grenzen eines Programms; nach dem Drosseln gilt wieder seine eigene CPU-Grenze (`cpu_frei`), nicht `max`.
+  - `programmkachel.py`: `grenzen(kerne, speicher)` (reine Funktion) und `geraet()`. `ProgrammProzess` setzt die Grenzen vor dem Start (ohne sie kein Start). `stop()` taut auf und hebt das Drosseln auf. Beim Ende steht im Journal, ob das Programm an eine Grenze stieß (`an_grenzen`: `memory.events` `oom_kill`, `pids.events` `max`).
+  - Kern: Programme frieren ein und werden gedrosselt wie Web-Kacheln. Bevor der Kern ein Programm bittet zu schließen, taut er es auf und lässt es bis zur Antwort aus. Fragt ein verdecktes Programm nach, kommt seine Kachel nach vorn. Scheitert der Start, bleibt keine Kachel (503; beim Laden eines Arbeitsraums fehlt das Programm).
+  - `__main__`: Programme gibt es nur mit allen drei Reglern und lesbarem Gerät, sonst 501 und im Journal „Desktop-Programme nicht verfügbar: keine Grenzen …“.
+  - VM-Test `tests/vm/test_programme5.py`. Doku in `CLAUDE.md`, `docs/api.md` und `docs/security.md`; damit ist die Doku zu S1–S5 auf dem Stand (Auftrag, Arbeitsweise Punkt 5).
+- **Werte** (für einen Pi 5 mit 8 GB und 4 Kernen; Begründung wie im Plan oben):
+  - `memory.max` 2 GiB, höchstens die Hälfte des Arbeitsspeichers (VM mit 3,8 GiB: 1956 MiB);
+  - `pids.max` 512, Prozesse und Threads zusammen (mpv braucht 22);
+  - `cpu.max` für alle Kerne bis auf einen, mindestens einer (Pi 5 und VM: `300000 100000`, also 3 von 4).
+- **Selbst entschieden:**
+  1. **Kein `memory.high`** (Plan: 1,5 GiB). Ohne Swap bremst es ein wachsendes Programm nur, bis es fast steht, statt es zu beenden (Befund 1). Für dich sähe das aus wie ein Programm, das hängt, und so bliebe es. Laut Kernel-Doku ist `memory.high` für Systeme mit einem Wächter gedacht (etwa systemd-oomd), der dann eingreift; den gibt es hier nicht. Mit `memory.max` allein endet ein gieriger Prozess sofort an der Grenze, und die Oberfläche bleibt frei.
+  2. **Höchstens die Hälfte des Speichers:** Auf Geräten mit weniger als 4 GiB (und in der VM) wären 2 GiB sonst ein zu großer Teil.
+  3. **Die cgroup der Kachel statt eines systemd-Scopes** (Auftrag, Abschnitt 6): Die cgroup hat das Programm seit S4 ohnehin (Netzsperre, Fenster). Ein Scope bräuchte `systemd --user`, das es für `one` nicht gibt, oder root.
+  4. **Ohne Grenzen kein Programm:** Fehlen die Regler oder lassen sich die Grenzen nicht schreiben, startet keins (fail-closed wie bei der Netzsperre).
+  5. **Einfrieren und Drosseln wie bei Web-Kacheln,** mit denselben Ausnahmen. Ton, Mikrofon und Kamera haben Programme heute nicht (Geräte nur `dri`, kein Ton-Server), die Ausnahme greift für sie also nie. Ein Video ohne Ton in einer verdeckten Kachel friert nach 30 s ein, wie bei einer Web-Kachel.
+  6. **Schließen taut auf:** Vor der Bitte zu schließen taut der Kern das Programm auf und lässt es aus, bis es antwortet (höchstens 5 s). Sonst fröre der Takt es gleich wieder ein, und die Bitte bliebe liegen.
+  7. **Fragt ein verdecktes Programm nach** (etwa über die Leiste geschlossen), kommt seine Kachel nach vorn, denn die Frage soll man sehen. Hinter der Sperre bleibt alles, wie es ist.
+  8. **Keine Meldung an dich**, wenn der Kernel ein Programm an der Speichergrenze beendet; das steht nur im Journal. Vorschlag für später unten.
+- **Befunde** (in der VM, `vm-fehler`, 9.12.; Hilfsprozesse als root in der cgroup von mpv):
+  1. **`memory.high` ohne Swap:** Ein Prozess belegte Speicher in Stücken von 32 MiB. Über `memory.high` (1467 MiB) kam er in 240 s nur bis 1504 MiB (`memory.events` high 7361) und wurde nie beendet. Ohne `memory.high` endete er nach 0,6 s bei 1824 MiB (`oom_kill` 1). mpv lief in beiden Fällen weiter.
+  2. **CPU:** Vier rechnende Prozesse bekamen zusammen 3,0 Kerne (9,1 s Rechenzeit in 3 s, dabei 29-mal gebremst).
+  3. **Prozesse:** 22 Prozesse und Threads von mpv, dazu der Hilfsprozess mit seinem Haupt-Thread und 489 weiteren, ergibt 512. Der nächste Thread scheiterte (`pids.events` max 1), mpv lief weiter.
+  4. **In der Sandbox gibt es `/sys/fs` nicht** (nur `/sys/block`, `bus`, `class`, `dev` und `devices`, je nur lesbar). Ein Programm kann seine Grenzen also weder lesen noch ändern.
+  5. **Einfrieren:** Verdeckt war mpv sofort gedrosselt und nach 30 s eingefroren. Vorn war es nach 0,1 s wieder da, mit demselben Fenster und derselben PID; Sway hat es in der Zeit nicht getrennt. Eingefroren geschlossen: aufgetaut, mpv endete auf die Bitte nach 0,3 s (mit `load-scripts=no` wie in S4, Befund 3).
+- **Geprüft:**
+  - Unit-Tests: `make test` 2321 grün mit Python 3.9.6 (29 mehr als nach S4; 3 übersprungen, die nur unter Linux gehen).
+  - VM: `tests/vm/test_programme5.py` 48 von 48 (einzeln, Stand 9f53504).
+  - **Gesamtlauf** (9.12., 16:35–17:18, `vm-fehler`, Anzeige-VM aus; Stand 9f53504, danach nur Doku; cog `0.18.5-1+onehumanity15`): **74 von 74 VM-Tests grün, 2343 von 2343 Prüfungen**; ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Darunter programme1 bis programme5 (43, 50, 73, 64, 53; programme5 schaltet die Option selbst ein, installiert mpv und räumt am Ende alles ab), das Stromsparen der Web-Kacheln (s3 bis s5: 32, 20, 16, unverändert), der echte Neustart (h3_neustart) und der Gerätestart (m7). `make test` auf 94b8e1d noch einmal: 2321 grün.
+  - Bild: `artifacts/programme5-aufgetaut.png` (mpv nach dem Auftauen, wieder im ganzen Feld).
+- **Nicht geprüft:**
+  - auf einem Pi: Die Werte sind für ihn gerechnet, geprüft nur in der VM (4 Kerne, 3,8 GiB, kein Swap);
+  - Speicher der GPU (die VM hat keine);
+  - ein Programm, das beim Schließen nachfragt (nur Unit-Tests, wie in S4), und damit auch „kommt nach vorn“;
+  - mehrere große Programme zusammen (die Grenzen gelten je Programm);
+  - ein Gerät mit Swap (dann wäre auch `memory.swap.max` zu bedenken).
+- **Vorschlag für später:** Hat der Kernel ein Programm an der Speichergrenze beendet, eine kurze Meldung in der Inbox, etwa „mpv wurde beendet: Es brauchte mehr als 2 GB Speicher.“ Heute steht das nur im Journal.
+
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
 2. **Ton:** Programme bleiben vorerst stumm. Einverstanden?
@@ -1356,7 +1395,7 @@ Stand 9.12. abends: S2 bis S4 gebaut (unten „S2 gebaut“, „S3 gebaut“, �
 
 ## 3j. Gemeinsamer App-Store für Web-Apps und Desktop-Programme (Auftrag: `docs/auftrag/gemeinsamer-store.md`)
 
-Stand 6.12. nachmittags: **Plan freigegeben am 6.12. („Ja, freigeben“), mit meinen Vorschlägen zu beiden Fragen** (Frage 1: Variante a; Frage 2: S6 wird durch G1–G5 ersetzt). Gebaut ist nichts. **Die Voraussetzung fehlt noch:** Der Sandbox-Runner (3i, S1–S6) ist erst geplant. Umgesetzt wird dieser Teil also nach ihm, in der Reihenfolge U8 → Account-Manager (3h) → Sandbox-Runner (3i) → gemeinsamer Store → Erweiterung 3 (sobald die Farben da sind). Vor dem ersten Schritt laufen `make test` und `make vm-test`, wie im Auftrag.
+Stand 9.12. spät: Die Voraussetzung steht (3i S1 bis S5 gebaut, S5 noch nicht auf main); von 3j ist noch nichts gebaut, als Nächstes käme G1. Stand 6.12. nachmittags: **Plan freigegeben am 6.12. („Ja, freigeben“), mit meinen Vorschlägen zu beiden Fragen** (Frage 1: Variante a; Frage 2: S6 wird durch G1–G5 ersetzt). Gebaut ist nichts. **Die Voraussetzung fehlt noch:** Der Sandbox-Runner (3i, S1–S6) ist erst geplant. Umgesetzt wird dieser Teil also nach ihm, in der Reihenfolge U8 → Account-Manager (3h) → Sandbox-Runner (3i) → gemeinsamer Store → Erweiterung 3 (sobald die Farben da sind). Vor dem ersten Schritt laufen `make test` und `make vm-test`, wie im Auftrag.
 
 **Geprüft (nicht geraten), 6.12.**
 - **Heute:** `store.suchen(text)` fragt GitHub nach `<Wörter> topic:onehumanity-app` (20 Treffer; die ersten 5 prüft es gleich mit Release und Manifest) und liefert `{suche, treffer, gesamt, geprueft, limit_warten?}`. Die Store-Kachel hat die Reiter „Entdecken“ (Suchfeld, Treffer, ein Dialog für die Details) und „Installiert“ (Web-Apps mit Update, Zurücksetzen und Entfernen). Angezeigt wird schon heute nur mit `textContent`; `test_a5` prüft das mit Beschreibungen voller Markup (`<img src=…>`, `<script>`) und einer Sonde, die nie aufgerufen werden darf.
