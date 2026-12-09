@@ -1235,6 +1235,32 @@ Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.1
   - Bilder: keine neuen. Programme haben bis S4 kein Fenster, und die Einstellungs-Seite zeigt nichts Neues außer den übersetzten Schritten.
 - **Nicht geprüft:** echte Hardware und GPU, ein Programm im Fenster (S4), Updates (3j G4), Programme mit „Extra Data“ oder ohne Wayland (nur Unit-Tests: abgelehnt, ohne zu laden), Abbruch mitten im Laden (Netz weg).
 
+**S3 (9.12.): Session-Bus, Portale, Dateidialog im Teilbereich** (Branch `programme-s3` auf `programme-s2`)
+- **Versuche vorher** (fünf Läufe in `vm-fehler`, Skripte und Bilder nur im Scratchpad, Ergebnisse hier):
+  1. `fusermount3` (setuid root) scheitert unter `NoNewPrivileges` („Operation not permitted“), mit der Grenze nur `CAP_SYS_ADMIN` ebenso („Permission denied“: root ohne DAC-Fähigkeit kommt nicht in den Laufzeit-Ordner von one). Mit `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH` hängt das Dokument-Portal ein. Ein späterer Mount kommt in einer schon laufenden Einheit mit den Schutzschaltern der Sitzung an (`shared,slave`).
+  2. Ohne eigene Konfiguration bietet das Portal den Programmen 18 Schnittstellen, darunter OpenURI, Email, Kamera, Standort, Drucken. Mit `default=none` und nur `FileChooser=gtk` bleiben der Dateidialog und 7 eingebaute ohne Backend (GameMode, MemoryMonitor, NetworkMonitor, PowerProfileMonitor, ProxyResolver, Realtime, Trash).
+  3. Der Dialog (GTK 3, `xdg-desktop-portal-gtk`) braucht mindestens 607 × 362 Punkte; Sway klemmt kleinere Größen darauf. Er erscheint 0,3 s nach der Anfrage, sein Prozess liegt in der cgroup der Bus-Einheit.
+  4. Bestätigen per Klick geht; Enter per `wtype` löst ihn nie aus (auch nicht mit Nachlauf). Echte Tastatur nicht geprüft.
+  5. Das Portal meldet Pfade unter **seinem** `XDG_RUNTIME_DIR` und sucht dort auch die Instanz des Programms (`.flatpak/<id>/bwrapinfo.json`). Die Sandbox sieht das Dokument-Portal immer unter `/run/user/<uid>/doc`. Erst mit `/run/user/1001` für Portale und Programm stimmte beides: Öffnen gab genau die gewählte Datei (lesen und schreiben), die andere blieb unsichtbar; Speichern legte eine neue Datei in `~/Dateien` an.
+  6. `flatpak run` scheitert unter den Schutzschaltern der Sitzung an `ReadOnlyPaths=/tmp` („open(O_TMPFILE): Read-only file system“), nicht an `/var/tmp`. Für S4.
+  7. Deutsch: Das Gerät hat nur `C.UTF-8`, dort wirkt `LANGUAGE=de` nicht (geprüft). Eine eigene Locale (`localedef` aus dem Paket `locales`, das im Image schon ist) in einem Ordner mit `LOCPATH` gibt „Abbrechen“, „Andere Orte“, „Persönlicher Ordner“; 2,9 MB.
+  8. Schließt der Compositor den Dialog (`kill`), bekommt das Programm Antwort 2 (abgebrochen).
+- **Entscheidungen** (selbst getroffen, du warst weg):
+  - **Zwei Einheiten, gestartet vom Programm-Dienst** (`systemd-run`, feste Argumente, nur mit Option an und nur für die laufende Sitzung): `onehumanity-os-portale.service` (eigener `dbus-daemon`, der nur drei Dienste kennt: Portal, Portal-GTK, Rechte-Speicher) und `onehumanity-os-dokumente.service` (Dokument-Portal). Beide enden mit der Sitzung (`BindsTo`). Units kommen sonst nur über `install.sh`; diese beiden sind ganz im Code beschrieben und kommen deshalb auch mit einem OS-Update.
+  - **Bus-Einheit enger als die Sitzung:** `/home` nur mit `~/Dateien`, kein Netz, eigene Geräte, keine Fähigkeiten, die Laufzeit-Ordner von Sitzung, Programm- und Einstellungs-Dienst unsichtbar, von `/var/lib/onehumanity-os` nur ihr eigener Ordner (lesend). Den Wayland-Socket bekommt sie einzeln. Der Dialog kann also nur Dateien aus `~/Dateien` an ein Programm geben.
+  - **Dokument-Portal ohne `NoNewPrivileges`**, Grenze `CAP_SYS_ADMIN CAP_DAC_READ_SEARCH`, ohne eigenen Mount-Namespace (sonst sähe niemand den Mount); beim Stoppen hängt es aus.
+  - **`XDG_RUNTIME_DIR=/run/user/<uid>`** für Portale und (ab S4) Programme; den Ordner legt systemd für die Bus-Einheit an. Den Socket des Busses legt sie unter `/run/onehumanity-os-portale/bus`.
+  - **Nur der Dateidialog** (`portals.conf` mit `default=none`).
+  - **Deutsch** über eine eigene Locale im Ordner der Portale (der Programm-Dienst erzeugt sie einmal); fehlen die Quellen, bleibt der Dialog englisch.
+  - **Startordner `~/Dateien`**, keine „Zuletzt verwendet“, Lesezeichen „Eingang“ (statt beider Lesezeichen aus der ersten Planung: „Persönlicher Ordner“ ist schon `~/Dateien`).
+  - **Wann:** Ist die Option an, startet der Daemon die Portale beim Start der Sitzung und nach dem Einschalten. Ohne Dialog belegen sie wenig (Bus, Rechte-Speicher, Dokument-Portal); der Dialog-Prozess startet erst bei der ersten Anfrage (zusammen 18–29 MB gemessen).
+  - **Teilbereich:** Ein Dialog gehört zur Kachel, die beim Erscheinen gewählt ist. Teilung entlang der längeren Seite: der Dialog bekommt 40 %, **mindestens aber, was er braucht** (607 × 362, gerundet 608 × 368); der Kachel bleibt mindestens ein Drittel. Passt das nicht, deckt der Dialog die Kachel (Reiter-Fallback, ohne eigene Reiterleiste: Der Dialog ist kurz offen, danach ist die Kachel wieder da). Ohne gewählte Kachel liegt er mittig. Geht die Kachel zu, schließt der Daemon ihren Dialog (das Programm bekommt „abgebrochen“). Erkannt wird ein Dialog an der cgroup seines Prozesses (die Bus-Einheit), nicht am Programmnamen.
+- **Schritte:**
+  1. `portale.py`: Konfiguration als Python-Konstanten, Argumente für `systemd-run`, Erkennung (cgroup), alles reine Funktionen mit Unit-Tests.
+  2. Programm-Dienst: Befehl `portale` (an/aus), Sitzung aus der cgroup des Aufrufers, Locale, Warten auf Bus und Mount; Ausschalten stoppt die Portale zuerst.
+  3. Daemon: Portale beim Start und nach dem Einschalten; Dialog-Fenster erkennen und im Teilbereich der Kachel zeigen (`layout.popup_teilung`).
+  4. VM-Test `test_programme3`: Portale laufen, Dialog liegt im Teilbereich, Klick wählt die Datei, das Programm liest genau diese; Speichern; Kachel zu schließt den Dialog; Option aus stoppt die Portale.
+
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
 2. **Ton:** Programme bleiben vorerst stumm. Einverstanden?
