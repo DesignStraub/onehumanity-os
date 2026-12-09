@@ -243,7 +243,7 @@ class KachelStartTest(Basis):
         self.assertEqual(args[:5], [sys.executable, "-E", "-s", "-B", tiles.CGEXEC])
         self.assertEqual(os.path.dirname(args[5]), self.web)
         self.assertRegex(os.path.basename(args[5]), r"^tile-t1\.[0-9]+$")
-        self.assertEqual(args[6:], tiles.WEBVIEW + ["https://example.org/"])
+        self.assertEqual(args[6:], tiles.WEBVIEW + tiles.medien_argumente() + ["https://example.org/"])
         self.assertEqual(p.gruppe.pfad, args[5])
         # Nach dem Ende: erst die cgroup (wartet auf alle Prozesse der Kachel), dann das Profil
         self.assertEqual(beim_entfernen, [True])
@@ -252,7 +252,7 @@ class KachelStartTest(Basis):
 
     def test_system_seite_ohne_cgroup(self):
         p, args, _profil = self.starten("shell", None)
-        self.assertEqual(args, tiles.WEBVIEW + ["https://example.org/"])
+        self.assertEqual(args, tiles.WEBVIEW + tiles.medien_argumente() + ["https://example.org/"])
         self.assertIsNone(p.gruppe)
         self.assertEqual(os.listdir(self.web), [])
 

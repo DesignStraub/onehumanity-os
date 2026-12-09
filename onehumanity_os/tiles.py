@@ -12,6 +12,7 @@ bei Web-Kacheln auch ihre cgroup (S2: erfasst auch Prozesse außerhalb der Grupp
 das Log."""
 from __future__ import annotations
 
+import glob
 import logging
 import os
 import re
@@ -51,6 +52,20 @@ VERLAUF_AB = 16
 # Seite mit „Neu laden“ in der Sprache aus ONEHUMANITY_COG_SPRACHE (unser cog ab Patch 0014; älteres zeigt „Crash!“).
 ENDET_BEI_ABSTURZ = ("suche", "sperre", "einrichtung", "hinweis")
 SPRACHEN = ("de", "en")
+
+# Ton und Video (10.12., PLAN.md 3o): Ohne GStreamer-Plugins (Debian liefert WPE ohne, Frage 5 in PLAN.md 3f) stürzt
+# der Seitenprozess ab, sobald eine Seite ein <video>- oder <audio>-Element abspielen will: WebKit sucht appsink und
+# den Tonausgang autoaudiosink, findet sie nicht und arbeitet mit dem leeren Zeiger weiter („Seite beendet“; in der
+# Test-VM nachgestellt mit yalantis.com und /medien.html). Fehlt autoaudiosink (gstreamer1.0-plugins-good, bringt base
+# mit), startet cog darum ohne Medien-Elemente: Seiten spielen nichts ab, wie bisher, stürzen aber nicht mehr ab. Web
+# Audio und Sprachausgabe bleiben an: Sie bleiben ohne Plugins nur stumm (ebenda geprüft).
+OHNE_MEDIEN = ["--enable-media=false", "--enable-mediasource=false"]
+GST_TONAUSGANG = "/usr/lib/*/gstreamer-1.0/libgstautodetect.so"
+
+
+def medien_argumente(muster=None):
+    """Argumente für cog: [] mit Tonausgang autoaudiosink, sonst OHNE_MEDIEN."""
+    return [] if glob.glob(muster or GST_TONAUSGANG) else list(OHNE_MEDIEN)
 
 
 def endet_bei_absturz(key):
@@ -334,7 +349,7 @@ class WebviewProcess:
             env["JSC_useWasm"] = "false"    # Option von JavaScriptCore: kein WebAssembly-Objekt
         if self.sprache:
             env["ONEHUMANITY_COG_SPRACHE"] = self.sprache
-        args = list(WEBVIEW)
+        args = list(WEBVIEW) + medien_argumente()
         if endet_bei_absturz(self.key):
             args.append("--webprocess-failure=exit")
         if self.bg:

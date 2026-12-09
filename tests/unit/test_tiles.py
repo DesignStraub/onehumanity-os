@@ -367,10 +367,31 @@ class AbsturzDesSeitenprozesses(unittest.TestCase):
             def wait(self, timeout=None):
                 return 0
         p = tiles.WebviewProcess(key, url, os.path.join(self.tmp, "profiles", key), {}, **kw)
-        with mock.patch.object(tiles.subprocess, "Popen", Popen):
+        with mock.patch.object(tiles.subprocess, "Popen", Popen), \
+                mock.patch.object(tiles, "medien_argumente", lambda: list(self.medien)):
             p.start()
         self.assertTrue(p.warten(5))
         return gestartet["args"], gestartet["env"]
+
+    medien = []
+
+    def test_medien_nur_mit_tonausgang(self):
+        """PLAN.md 3o: Ohne autoaudiosink (gstreamer1.0-plugins-good) stürzt WebKit bei <video> und <audio> ab."""
+        da = os.path.join(self.tmp, "libgstautodetect.so")
+        self.assertEqual(tiles.medien_argumente(da), ["--enable-media=false", "--enable-mediasource=false"])
+        open(da, "w").close()
+        self.assertEqual(tiles.medien_argumente(da), [])
+        self.assertEqual(tiles.medien_argumente(os.path.join(self.tmp, "*.so")), [])     # Muster wie im Kern
+        self.assertTrue(tiles.GST_TONAUSGANG.endswith("/gstreamer-1.0/libgstautodetect.so"))
+        self.assertIsNot(tiles.medien_argumente(os.path.join(self.tmp, "fehlt")), tiles.OHNE_MEDIEN)  # Kopie
+
+    def test_medien_aus_in_jeder_webview(self):
+        """Ohne Tonausgang bekommt jede Webview die Argumente, vor der Adresse."""
+        self.medien = tiles.OHNE_MEDIEN
+        for key in ("tile-t1", "sys-store-t2", "shell-HEADLESS-1", "suche"):
+            args, _env = self.starten(key, "https://example.org/")
+            self.assertEqual(args[:len(tiles.WEBVIEW) + 2], tiles.WEBVIEW + tiles.OHNE_MEDIEN, key)
+            self.assertEqual(args[-1], "https://example.org/", key)
 
     def test_wer_endet(self):
         for key in ("shell-HEADLESS-1", "shell-HDMI-A-1", "suche", "sperre", "einrichtung", "hinweis"):

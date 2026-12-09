@@ -160,7 +160,7 @@ class Kachel(Basis):
         p, args, env, profil = self.starten("tile-t1", "https://example.org/", webprofil=self.wp)
         ordner = os.path.join(self.speicher, "web", ordner_name("https://example.org/"))
         self.assertEqual(env["XDG_DATA_HOME"], os.path.join(ordner, "daten"))
-        self.assertEqual(args, tiles.WEBVIEW + ["--cookie-jar=sqlite:" + os.path.join(ordner, "cookies.sqlite"),
+        self.assertEqual(args, tiles.WEBVIEW + tiles.medien_argumente() + ["--cookie-jar=sqlite:" + os.path.join(ordner, "cookies.sqlite"),
                                                 "https://example.org/"])
         self.assertTrue(env["XDG_CONFIG_HOME"].startswith(profil))      # alles andere bleibt auf tmpfs
         self.assertIsNone(p.profil_dir)

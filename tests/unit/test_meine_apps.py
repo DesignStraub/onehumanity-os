@@ -541,7 +541,7 @@ class TestWebview(unittest.TestCase):
         daten = os.path.join(self.tmp, "app-daten", "max-rechner")
         args, env = self.starten("tile-t1", "oneapp://max-rechner/index.html",
                                  app_ordner="/z/apps/max-rechner/1.0.0", daten_dir=daten)
-        self.assertEqual(args, tiles.WEBVIEW + ["--dir-handler=oneapp:/z/apps/max-rechner/1.0.0",
+        self.assertEqual(args, tiles.WEBVIEW + tiles.medien_argumente() + ["--dir-handler=oneapp:/z/apps/max-rechner/1.0.0",
                                                 "oneapp://max-rechner/index.html"])
         self.assertEqual(env["XDG_DATA_HOME"], daten)
         self.assertTrue(env["XDG_CACHE_HOME"].startswith(os.path.join(self.tmp, "profiles")))
@@ -554,7 +554,7 @@ class TestWebview(unittest.TestCase):
         args, _env = self.starten("tile-t1", "oneapp://max-rechner/index.html", app_ordner="/z/a/1.0.0",
                                   daten_dir=os.path.join(self.tmp, "daten"), inhaltsfilter=regeln)
         pfad = os.path.join(profil, "inhaltsfilter.json")
-        self.assertEqual(args, tiles.WEBVIEW + ["--dir-handler=oneapp:/z/a/1.0.0", "--content-filter=" + pfad,
+        self.assertEqual(args, tiles.WEBVIEW + tiles.medien_argumente() + ["--dir-handler=oneapp:/z/a/1.0.0", "--content-filter=" + pfad,
                                                 "oneapp://max-rechner/index.html"])
         self.assertEqual(self.filter, (pfad, 0o600, regeln))   # im Profil (tmpfs), gelöscht mit ihm
         for key, url, kw in (("tile-t2", "oneapp://max-rechner/index.html", {"app_ordner": "/z/a/1.0.0"}),
