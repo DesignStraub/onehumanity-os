@@ -6,8 +6,11 @@ beendet; hier beendet ihn der Test mit SIGKILL), zeigte cog bisher seine englisc
 Geprüft:
 - Web-Kachel: Die Kachel bleibt offen. Unser cog (ab +onehumanity14, Patch 0014) zeigt eine eigene Seite „Seite
   beendet“ mit dem Knopf „Neu laden“ (dunkle Fläche im Bild, Zeile im Log); Enter auf dem Knopf lädt die Seite neu
-  wie F5 (neuer Seitenprozess, die Testseite ist wieder zu sehen). Dasselbe auf Englisch (nur Bild, zum Ansehen).
+  wie F5 (neuer Seitenprozess, die Testseite ist wieder zu sehen). Dasselbe auf Englisch mit einem Fragment in der
+  Adresse (das Neuladen muss die Seite wirklich laden, nicht nur zum Fragment springen; Bild zum Ansehen).
   Mit älterem cog nur, dass die Kachel offen bleibt.
+- System-Kachel Notizen: dieselbe Seite; nach „Neu laden“ hat die Seite wieder ihr Token (neuladen.js), kein 401
+  im Journal, eine neue Notiz wird gespeichert.
 - Leiste und Suche: cog endet (--webprocess-failure=exit), der Daemon startet sie neu (neue PID, Leiste wieder da).
 - Sperre: cog endet und startet neu; das Gerät bleibt die ganze Zeit gesperrt, kein anderes Fenster wird sichtbar.
 
@@ -18,14 +21,17 @@ import re
 import signal
 import sys
 import time
+import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, TEST, _pixels, check, cog_pids_mit_url, ctl, finish, info, leisten, restart_service,  # noqa: E402
-                 screenshot, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid, suche_window,
-                 tasten, tiles, wait_painted, wait_until, windows)
+from lib import (RT, SERVICE, TEST, _pixels, check, cog_pids_mit_url, ctl, finish, info, leisten,  # noqa: E402
+                 restart_service, screenshot, sh, shell_pids, sperre_pid, start_probe_server, state, suche_pid,
+                 suche_window, tasten, tiles, wait_painted, wait_until, windows)
 
 SEITE = (0x0c, 0x0c, 0x0d)       # Fläche der Absturz-Seite (Patch 0014, wie shell/basis.css)
 TESTSEITE = (0xf6, 0xc5, 0x60)   # A.html (probe_server.COLORS)
+NOTIZEN = "/home/one/Dateien/Notizen"
+STRG_N = ("-M", "ctrl", "-k", "n", "-m", "ctrl")
 
 
 def cog_nr():
@@ -108,7 +114,7 @@ def farbe_ist(rect, farbe):
 
 def kachel(sprache="de"):
     print("Absturz – Web-Kachel (%s)" % sprache)
-    url = TEST + "/A.html"
+    url = TEST + ("/A.html" if sprache == "de" else "/A.html#abschnitt")
     rc, t = ctl("open", url)
     check("Kachel geöffnet", rc == 0 and t, t)
     if rc != 0 or not t:
@@ -130,7 +136,6 @@ def kachel(sprache="de"):
     if fenster is None:
         return
     key = "tile-" + tid
-    vorher = log_von(key).count("Loaded successfully")
     check("Seitenprozess beendet (SIGKILL)", beenden(wp), wp)
     check("cog läuft weiter, die Kachel bleibt offen",
           not wait_until(lambda: not lebt(cog) or tid not in tiles(), 3) and lebt(cog) and tid in tiles())
@@ -145,22 +150,90 @@ def kachel(sprache="de"):
     check("Absturz-Seite gezeichnet (ihre dunkle Fläche statt der Testseite)",
           wait_until(lambda: farbe_ist(fenster["rect"], SEITE), 10))
     check("kein „Crash!“ von cog", "Crash!" not in log_von(key), log_von(key)[-600:])
+    wp2 = webprozesse(cog)
+    check("Absturz-Seite in einem neuen Seitenprozess", wp2 and not (wp2 & wp), (wp, wp2))
     time.sleep(0.5)
     screenshot("absturz-kachel" if sprache == "de" else "absturz-kachel-" + sprache)
     check("Kachel hat den Fokus", wait_until(lambda: state()["focused_tile"] == tid, 5), state()["focused_tile"])
+    vorher = log_von(key).count("Loaded successfully")
     tasten("-k", "Return")                           # der Knopf hat den Fokus
     check("Log: Neu laden (Patch 0014)",
           wait_until(lambda: "Neu laden nach Seite beendet" in log_von(key), 10), log_von(key)[-600:])
-    wp2 = wait_until(lambda: webprozesse(cog), 10)
-    check("Neu laden: neuer Seitenprozess", wp2 and not (wp2 & wp), (wp, wp2))
     check("Neu laden: Testseite wieder geladen (wie F5)", wait_until(
-        lambda: log_von(key).count("Loaded successfully") >= vorher + 2, 10), log_von(key)[-600:])
+        lambda: log_von(key).count("Loaded successfully") > vorher, 10), log_von(key)[-600:])
     check("Neu laden: Testseite wieder zu sehen", wait_until(lambda: farbe_ist(fenster["rect"], TESTSEITE), 10))
     check("Neu laden: dieselbe Adresse", tiles().get(tid, {}).get("url") == url, tiles().get(tid))
     if sprache == "de":
         screenshot("absturz-kachel-neu")
     ctl("close", tid)
     wait_until(lambda: tid not in tiles(), 10)
+
+
+def notizen_dateien():
+    try:
+        return set(os.listdir(NOTIZEN))
+    except OSError:
+        return set()
+
+
+def notiz_mit(text):
+    for n in notizen_dateien():
+        try:
+            with open(os.path.join(NOTIZEN, n), encoding="utf-8") as f:
+                if text in f.read():
+                    return True
+        except (OSError, UnicodeDecodeError):
+            continue
+    return False
+
+
+def abgelehnt_401(seit):
+    _rc, out, _e = sh(["journalctl", "-u", SERVICE, "--since", "@%d" % int(seit), "-o", "cat", "-a", "--no-pager"])
+    return [z for z in out.splitlines() if "abgelehnt" in z and " 401" in z]
+
+
+def system_kachel():
+    print("Absturz – System-Kachel Notizen")
+    vorher = set(tiles())
+    ctl("befehl", "app.oeffnen", "notizen")
+    t = wait_until(lambda: next((t for t in tiles().values() if t["id"] not in vorher), None), 15)
+    check("Notizen-Kachel offen", t is not None and t.get("art") == "notizen", t)
+    if not t:
+        return
+    _rc, out, _e = sh(["pgrep", "-u", "one", "-f", "^cog .*/notizen#token="])
+    pids = [int(p) for p in out.split()]
+    check("cog der Notizen gefunden", len(pids) == 1, pids)
+    if len(pids) != 1:
+        return
+    cog = pids[0]
+    key = "sys-notizen-" + t["id"]
+    check("Log der Notizen gefunden", wait_until(lambda: "Loaded successfully" in log_von(key), 10), key)
+    time.sleep(1.5)                                      # Seite geladen, Token aus der Adresse genommen
+    wp = wait_until(lambda: webprozesse(cog), 10)
+    check("Seitenprozess der Notizen gefunden", wp, wp)
+    if not wp:
+        return
+    beenden(wp)
+    check("Notizen: eigene Seite", wait_until(lambda: "Seite beendet (Grund" in log_von(key), 10),
+          log_von(key)[-600:])
+    check("Notizen: Kachel bleibt offen", lebt(cog) and t["id"] in tiles())
+    check("Notizen haben den Fokus", wait_until(lambda: state()["focused_tile"] == t["id"], 5))
+    time.sleep(0.5)
+    seit = time.time()
+    tasten("-k", "Return")
+    check("Notizen: Neu laden", wait_until(lambda: "Neu laden nach Seite beendet" in log_von(key), 10),
+          log_von(key)[-600:])
+    time.sleep(3.0)                                      # Seite geladen, Liste mit dem Token geholt
+    text = "absturz-" + uuid.uuid4().hex[:8]
+    tasten(*STRG_N)
+    time.sleep(0.8)
+    tasten(text)
+    check("Notizen: nach dem Neuladen wird eine neue Notiz gespeichert (Token wieder da)",
+          wait_until(lambda: notiz_mit(text), 8), sorted(notizen_dateien()))
+    check("Notizen: kein 401 seit dem Neuladen", not abgelehnt_401(seit), abgelehnt_401(seit))
+    screenshot("absturz-notizen-neu")
+    ctl("close", t["id"])
+    wait_until(lambda: t["id"] not in tiles(), 10)
 
 
 def leiste_und_suche():
@@ -224,6 +297,7 @@ def main():
     restart_service()
     start_probe_server()
     info("cog +onehumanity%d" % cog_nr())
+    alte_notizen = notizen_dateien()
     try:
         kachel()
         if cog_nr() >= 14:
@@ -232,12 +306,15 @@ def main():
             kachel("en")
             rc, r = ctl("befehl", "sprache.setzen", "sprache=de")
             check("Sprache wieder Deutsch", rc == 0, r)
+            system_kachel()
         leiste_und_suche()
         sperre()
     finally:
         for tid in list(tiles()):
             ctl("close", tid)
         ctl("befehl", "sprache.setzen", "sprache=de")
+        for n in notizen_dateien() - alte_notizen:
+            os.remove(os.path.join(NOTIZEN, n))
     finish()
 
 

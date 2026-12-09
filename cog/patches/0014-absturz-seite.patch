@@ -5,18 +5,20 @@ Description: Eigene Seite, wenn der Seitenprozess endet (One Humanity OS)
  aus ONEHUMANITY_COG_SPRACHE ("en", sonst Deutsch), mit einem Knopf „Neu laden“, der den Fokus hat. Er ist ein Link
  auf about:onehumanity-neu-laden; diese Navigation fängt cog ab und lädt neu wie F5 (webkit_web_view_reload() lädt
  bei einer Ersatzseite die Adresse, die nicht erreichbar war). Die Seite hat keine Basis-Adresse (about:blank wie bei
- cog) und enthält nur feste Texte. Andere Aktionen (exit, exit-ok, restart) bleiben, wie sie sind; Leiste, Suche
- und Sperre nutzen exit, der Daemon startet sie neu. Plan und Befund: PLAN.md 3m, Befund 3.
+ cog) und enthält nur feste Texte. cog verbindet seine Seite „Crash!“ nur, wenn noch kein Handler da ist; unserer
+ kommt vorher. Andere Aktionen (exit, exit-ok, restart) bleiben, wie sie sind; Leiste, Suche und Sperre nutzen exit,
+ der Daemon startet sie neu. Plan und Befund: PLAN.md 3m, Befund 3.
 Author: One Humanity OS
 Forwarded: not-needed
 Last-Update: 2026-12-09
 ---
 --- a/launcher/cog-launcher.c
 +++ b/launcher/cog-launcher.c
-@@ -549,7 +549,79 @@
+@@ -548,8 +548,81 @@
+ {
      webkit_web_view_load_request(web_view, webkit_navigation_action_get_request(action));
      return NULL;
- }
++}
 +
 +/*
 + * One Humanity OS (Patch 0014): eigene Seite, wenn der Seitenprozess endet. Ohne --webprocess-failure zeigte cog
@@ -25,12 +27,13 @@ Last-Update: 2026-12-09
 + * sonst Deutsch) und einen Knopf „Neu laden“, der den Fokus hat (Enter genügt). Er ist ein Link auf eine feste
 + * Adresse, die oh_entscheiden() abfängt: Sie lädt neu wie F5 (webkit_web_view_reload() lädt bei einer Ersatzseite
 + * die Adresse, die nicht erreichbar war). Die Seite ist ohne Basis-Adresse geladen (about:blank wie bei cog): Ihr
-+ * Skript sieht keine Daten der Website, und sie enthält nur feste Texte, keine Adresse. Der Handler hängt vor cogs
-+ * Standard (cog_web_view_connect_default_error_handlers) und hält die Ausgabe an, damit „Crash!“ nicht folgt.
++ * Skript sieht keine Daten der Website, und sie enthält nur feste Texte, keine Adresse. cog verbindet „Crash!“ nur,
++ * wenn für das Signal noch kein Handler da ist (cog_web_view_connect_default_error_handlers); unserer kommt vorher.
++ * Zur Sicherheit hält er die Ausgabe des Signals an.
 + * Plan und Befund: PLAN.md 3m, Befund 3.
 + */
 +#define OH_NEU_LADEN "about:onehumanity-neu-laden"
- 
++
 +static const char oh_stil[] =
 +    "html,body{margin:0;height:100%;background:#0c0c0d;color:#f5f5f7;"
 +    "font:400 13px/1.4 'Inter Variable','Inter','DejaVu Sans',sans-serif;-webkit-font-smoothing:antialiased}"
@@ -49,8 +52,8 @@ Last-Update: 2026-12-09
 +    g_message("Neu laden nach Seite beendet (Patch 0014)");
 +    webkit_web_view_reload(WEBKIT_WEB_VIEW(data));
 +    return G_SOURCE_REMOVE;
-+}
-+
+ }
+ 
 +static gboolean
 +oh_entscheiden(WebKitWebView *web_view, WebKitPolicyDecision *decision, WebKitPolicyDecisionType type,
 +               G_GNUC_UNUSED void *userdata)
@@ -93,11 +96,12 @@ Last-Update: 2026-12-09
  static WebKitWebView *
  cog_launcher_create_view(CogLauncher *self, CogShell *shell)
  {
-@@ -622,6 +694,9 @@
+@@ -622,6 +695,10 @@
      case WEBPROCESS_FAIL_ERROR_PAGE:
          // Nothing else needed, the default error handler (connected
          // below) already implements displaying an error page.
-+        /* One Humanity OS (Patch 0014): eigene Seite statt „Crash!“, vor cogs Standard (unten) verbunden. */
++        /* One Humanity OS (Patch 0014): eigene Seite statt „Crash!“; vor cogs Standard (unten) verbunden, darum
++         * verbindet cog seinen gar nicht. */
 +        g_signal_connect(web_view, "web-process-terminated", G_CALLBACK(oh_seite_beendet), NULL);
 +        g_signal_connect(web_view, "decide-policy", G_CALLBACK(oh_entscheiden), NULL);
          break;
