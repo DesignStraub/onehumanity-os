@@ -38,6 +38,12 @@ Programme (S2), nur wenn an und kein anderer Vorgang läuft:
   netz (sofort): Netz für ein Programm erlauben oder wieder nehmen (Override je Programm), nachgelesen.
   rechte (sofort): angeforderte und wirksame Rechte (zusammenfuehren: Metadaten, global, Programm).
 
+Portale (S3, portale.py): portale an startet für die laufende Sitzung einen eigenen Session-Bus mit Dateidialog und das
+Dokument-Portal (zwei Einheiten über systemd-run, beide enden mit der Sitzung); nur wenn die Option an ist, sofort und
+idempotent. Der Daemon ruft es beim Start der Sitzung und nach dem Einschalten. Die Konfiguration schreibt der Dienst
+bei jedem Start neu nach portale.ORDNER (root, nur lesbar für die Portale), die deutsche Locale einmal (localedef).
+portale aus stoppt beide; Ausschalten stoppt sie zuerst.
+
 apt läuft hier mit dem ganzen System wie apt-daily-upgrade: Die Unit hat darum keine Kernel-Schutzschalter. Mit
 ProtectKernelModules sah update-initramfs (ausgelöst von fuse3) keine Module und schrieb in der VM still eine
 initramfs ohne Module, obwohl apt 0 meldete (8.12.) – das Gerät wäre nicht mehr gestartet.
@@ -54,6 +60,7 @@ import shutil
 import signal
 import socket
 import socketserver
+import stat
 import struct
 import subprocess
 import sys
@@ -61,7 +68,7 @@ import tempfile
 import threading
 import time
 
-from . import flathub
+from . import flathub, portale
 
 log = logging.getLogger("onehumanity_os.programme_dienst")
 
@@ -81,6 +88,9 @@ FLATPAK = "/usr/bin/flatpak"
 USERDEL = "/usr/sbin/userdel"
 GROUPDEL = "/usr/sbin/groupdel"
 MAX_ZEILE = 4096
+ZEIT_SYSTEMD = 30           # systemd-run und systemctl (der Bus meldet sich nach 0,04 s bereit, Grenze in der Einheit 15 s)
+ZEIT_LOCALE = 120           # localedef de_DE.UTF-8 (in der VM 0,8 s)
+DOK_WARTEN_S = 8.0          # so lange auf den Mount des Dokument-Portals warten (in der VM 0,1 s)
 LEERLAUF_S = 300            # ohne Anfrage und ohne Vorgang: Dienst endet, der Socket startet ihn bei Bedarf neu
 # Schritte eines Vorgangs (status.schritt): feste Wörter, die Einstellungs-Kachel übersetzt sie; das Journal nennt sie so
 SCHRITTE = {"paketlisten": "Paketlisten laden", "pakete": "Pakete installieren", "flathub": "Flathub einrichten",
@@ -311,10 +321,13 @@ def rechte_aus(k):
 class System:
     """Alles, was dieser Dienst am System tut, an einer Stelle (für die Tests austauschbar)."""
 
-    def __init__(self, run=_run, flatpak_ordner=FLATPAK_ORDNER, schlafen=time.sleep):
+    def __init__(self, run=_run, flatpak_ordner=FLATPAK_ORDNER, schlafen=time.sleep, portale_ordner=portale.ORDNER,
+                 proc="/proc"):
         self.run = run
         self.flatpak_ordner = flatpak_ordner
         self.schlafen = schlafen
+        self.portale_ordner = portale_ordner
+        self.proc = proc
 
     # Pakete (apt, dpkg)
     def pakete(self):
@@ -535,10 +548,101 @@ class System:
         if code != 0:
             raise Fehler("failed", "Laufzeiten nicht aufgeräumt: %s" % kurz(aus))
 
+    # Portale (S3)
+    def sitzung(self):
+        """Einheit der laufenden Sitzung (portale.SITZUNGEN) oder None. Nur eine, die schon läuft: BindsTo= würde eine
+        stehende Sitzung sonst mitstarten."""
+        _code, aus = self.run(portale.aktiv_befehl(portale.SITZUNGEN), ZEIT_SYSTEMD)   # Code 3, wenn eine steht
+        aktiv = [e for e, a in portale.aktiv(aus, portale.SITZUNGEN).items() if a]
+        return aktiv[0] if len(aktiv) == 1 else None
+
+    def wayland_pruefen(self, name, uid):
+        """Der Wayland-Socket der Sitzung: ein Socket (kein Link) in ihrem Laufzeit-Ordner, der one gehört."""
+        try:
+            st = os.lstat(os.path.join(portale.SITZUNG_LAUFZEIT, name))
+        except OSError:
+            raise Fehler("not_found", "Wayland-Socket der Sitzung fehlt")
+        if not stat.S_ISSOCK(st.st_mode) or st.st_uid != uid:
+            raise Fehler("bad_params", "wayland: kein Socket der Sitzung")
+
+    def _aktiv(self):
+        einheiten = (portale.EINHEIT_BUS, portale.EINHEIT_DOK)
+        _code, aus = self.run(portale.aktiv_befehl(einheiten), ZEIT_SYSTEMD)
+        return portale.aktiv(aus, einheiten)
+
+    def portale_laufen(self):
+        return all(self._aktiv().values())
+
+    def portale_stoppen(self):
+        """Beide Einheiten stoppen (nicht geladene zählen als gestoppt); danach läuft keine mehr."""
+        _code, aus = self.run(portale.stopp_befehl(), ZEIT_SYSTEMD)
+        if any(self._aktiv().values()):
+            raise Fehler("failed", "Portale nicht gestoppt: %s" % kurz(aus))
+
+    def _rechte(self, ordner):
+        """Ordner 0755, Dateien 0644 (lesbar für die Portale, die als one laufen); ohne Links zu folgen."""
+        for wurzel, ordner_namen, datei_namen in os.walk(ordner):
+            os.chmod(wurzel, 0o755)
+            for n in datei_namen:
+                pfad = os.path.join(wurzel, n)
+                if not os.path.islink(pfad):
+                    os.chmod(pfad, 0o644)
+
+    def portale_konfig(self):
+        """Konfiguration neu schreiben (Code eines OS-Updates gilt beim nächsten Start), die Locale nur einmal.
+        Rückgabe: Gibt es die deutsche Locale?"""
+        ordner = self.portale_ordner
+        os.makedirs(ordner, 0o755, exist_ok=True)
+        for n in os.listdir(ordner):
+            if n == "locale":
+                continue
+            pfad = os.path.join(ordner, n)
+            if os.path.isdir(pfad) and not os.path.islink(pfad):
+                shutil.rmtree(pfad)
+            else:
+                os.unlink(pfad)
+        for rel, text in sorted(portale.dateien(ordner).items()):
+            pfad = os.path.join(ordner, rel)
+            os.makedirs(os.path.dirname(pfad), 0o755, exist_ok=True)
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(text)
+        if not all(os.path.isfile(x) for x in portale.locale_dateien(ordner)):
+            os.makedirs(portale.locale_ordner(ordner), 0o755, exist_ok=True)
+            code, aus = self.run(portale.locale_befehl(ordner), ZEIT_LOCALE)
+            if code != 0:
+                log.warning("Deutsche Locale nicht erzeugt (%s): der Dateidialog bleibt englisch", kurz(aus))
+        self._rechte(ordner)
+        return all(os.path.isfile(x) for x in portale.locale_dateien(ordner))
+
+    def _eingehaengt(self, pfad):
+        try:
+            with open(os.path.join(self.proc, "1", "mountinfo"), encoding="utf-8", errors="replace") as f:
+                return portale.eingehaengt(f.read(), pfad)
+        except OSError:
+            return False
+
+    def portale_starten(self, uid, sitzung, wayland, deutsch):
+        """Erst der Bus (systemd-run kehrt zurück, sobald er hört), dann das Dokument-Portal; warten, bis es
+        eingehängt ist."""
+        code, aus = self.run(portale.bus_befehl(uid, sitzung, wayland, self.portale_ordner, deutsch), ZEIT_SYSTEMD)
+        if code != 0:
+            raise Fehler("failed", "Portale nicht gestartet: %s" % kurz(aus))
+        code, aus = self.run(portale.dok_befehl(uid), ZEIT_SYSTEMD)
+        if code != 0:
+            raise Fehler("failed", "Dokument-Portal nicht gestartet: %s" % kurz(aus))
+        bis = time.monotonic() + DOK_WARTEN_S
+        while not self._eingehaengt(portale.dok_pfad(uid)):
+            if time.monotonic() >= bis:
+                raise Fehler("failed", "Dokument-Portal nicht eingehängt")
+            self.schlafen(0.1)
+
 
 class Dienst:
-    def __init__(self, system=None, zustand_ordner=ZUSTAND_ORDNER):
+    def __init__(self, system=None, zustand_ordner=ZUSTAND_ORDNER, uid=None):
+        """uid: der Oberflächen-Benutzer (one); die Portale laufen als er (S3)."""
         self.system = system or System()
+        self.uid = uid
+        self._portale_lock = threading.Lock()   # Portale starten und stoppen nacheinander (auch beim Ausschalten)
         self.zustand_pfad = os.path.join(zustand_ordner, ZUSTAND)
         self.ordner_marke = os.path.join(zustand_ordner, ORDNER_MARKE)
         self._lock = threading.Lock()          # schützt _vorgang, _schritt, _fehler
@@ -556,6 +660,7 @@ class Dienst:
             "entfernen": (("kennung",), lambda d: self.entfernen(d.get("kennung"))),
             "netz": (("kennung", "an"), lambda d: self.netz(d.get("kennung"), d.get("an"))),
             "rechte": (("kennung",), lambda d: self.rechte(d.get("kennung"))),
+            "portale": (("an", "wayland"), lambda d: self.portale(d.get("an"), d.get("wayland"))),
         }
 
     # Zustand auf der Platte: {"an", "vorher", "pakete", "nutzer_neu"}; keine Datei = aus
@@ -699,6 +804,11 @@ class Dienst:
         if z.get("an"):
             z["an"] = False
             self._schreiben(z)                  # ab jetzt aus, auch wenn das Aufräumen unten scheitert
+        with self._portale_lock:                # nach "aus": Ein Start danach lehnt ab, einer davor ist fertig
+            try:
+                s.portale_stoppen()
+            except (Fehler, OSError, subprocess.SubprocessError) as e:
+                log.warning("Portale nicht gestoppt (%s): sie enden mit der Sitzung", getattr(e, "meldung", e))
         if auch_programme:
             self._schritt_setzen("programme_entfernen")
             s.alle_programme_entfernen()
@@ -812,6 +922,42 @@ class Dienst:
         wirksam = zusammenfuehren(meta, keyfile_lesen(s.override_text()), keyfile_lesen(s.override_text(kennung)))
         return {"kennung": kennung, "angefordert": rechte_aus(zusammenfuehren(meta)), "wirksam": rechte_aus(wirksam)}
 
+    # Portale (S3)
+    def portale(self, an, wayland=None):
+        """an: Portale für die laufende Sitzung starten (schon da: nichts tun); sonst stoppen. wayland: Name des
+        Wayland-Sockets der Sitzung (nur mit an)."""
+        if not isinstance(an, bool):
+            raise Fehler("bad_params", "an: true oder false")
+        s = self.system
+        with self._portale_lock:
+            if not an:
+                s.portale_stoppen()
+                return {"laeuft": False}
+            if not self.an():
+                raise Fehler("disabled", "Desktop-Programme sind ausgeschaltet")
+            if not portale.gueltiger_wayland_name(wayland):
+                raise Fehler("bad_params", "wayland: Name des Wayland-Sockets der Sitzung (wayland-N)")
+            if self.uid is None:
+                raise Fehler("failed", "Benutzer der Oberfläche unbekannt")
+            sitzung = s.sitzung()
+            if sitzung is None:
+                raise Fehler("not_possible", "Keine laufende Sitzung")
+            s.wayland_pruefen(wayland, self.uid)
+            if s.portale_laufen():
+                return {"laeuft": True, "gestartet": False}
+            s.portale_stoppen()                 # Reste eines halben Starts
+            deutsch = s.portale_konfig()
+            try:
+                s.portale_starten(self.uid, sitzung, wayland, deutsch)
+            except (Fehler, OSError, subprocess.SubprocessError):
+                try:
+                    s.portale_stoppen()
+                except (Fehler, OSError, subprocess.SubprocessError) as e:
+                    log.error("Portale nach dem Fehlstart nicht gestoppt: %s", getattr(e, "meldung", e))
+                raise
+            log.info("Portale gestartet (%s, Dialog %s)", sitzung, "deutsch" if deutsch else "englisch")
+            return {"laeuft": True, "gestartet": True}
+
     def ausfuehren(self, anfrage):
         """Anfrage (dict) -> Antwort (dict). Wirft nie."""
         self.letzte_anfrage = time.monotonic()
@@ -905,7 +1051,7 @@ def main(argv=None):
         return 2
     pw = pwd.getpwnam(benutzer)
     sock = geerbter_socket() or eigener_socket(SOCKET, pw.pw_gid)
-    dienst = Dienst()
+    dienst = Dienst(uid=pw.pw_uid)
     srv = Server(sock, dienst, pw.pw_uid)
     srv.timeout = 2
     beenden = []

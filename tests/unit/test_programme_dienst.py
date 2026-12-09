@@ -1,5 +1,5 @@
-"""3i S1, S2: Programm-Dienst (root) – Einschalten, Ausschalten, Kennungen, globale Sperren, Flathub fest im Code;
-Programme installieren, entfernen, Netz und Rechte je Programm (S2).
+"""3i S1, S2, S3: Programm-Dienst (root) – Einschalten, Ausschalten, Kennungen, globale Sperren, Flathub fest im Code;
+Programme installieren, entfernen, Netz und Rechte je Programm (S2); Portale für die Sitzung (S3).
 
 Die Ausgaben von dpkg-query, apt-get -s und overrides/global hier sind die aus der Test-VM vom 8.12. (flatpak 1.16.6,
 apt 3.0), gekürzt."""
@@ -11,8 +11,9 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
-from onehumanity_os import flathub
+from onehumanity_os import flathub, portale
 from onehumanity_os import programme_dienst as P
 
 # overrides/global nach "flatpak override --system" mit GLOBAL (8.12. in der VM gelesen)
@@ -237,6 +238,10 @@ class FalschesSystem:
         self.flathub = {"io.mpv.Mpv": MPV}          # Metadaten auf Flathub
         self.meta = {}                   # Metadaten der installierten Programme
         self.overrides = {"global": GLOBAL_AUS_DER_VM}
+        self.portale_an = False          # S3: laufen Bus und Dokument-Portal?
+        self.sitzung_name = "onehumanity-os-session.service"
+        self.wayland = {"wayland-1"}     # Sockets der Sitzung
+        self.deutsch = True
 
     def _auf(self, name, *args):
         self.aufrufe.append((name,) + args)
@@ -372,6 +377,32 @@ class FalschesSystem:
     def unbenutzte_entfernen(self):
         self._auf("unbenutzte_entfernen")
 
+    # Portale (S3)
+    def sitzung(self):
+        self._auf("sitzung")
+        return self.sitzung_name
+
+    def wayland_pruefen(self, name, uid):
+        self._auf("wayland_pruefen", name, uid)
+        if name not in self.wayland:
+            raise P.Fehler("not_found", "Wayland-Socket der Sitzung fehlt")
+
+    def portale_laufen(self):
+        self._auf("portale_laufen")
+        return self.portale_an
+
+    def portale_stoppen(self):
+        self._auf("portale_stoppen")
+        self.portale_an = False
+
+    def portale_konfig(self):
+        self._auf("portale_konfig")
+        return self.deutsch
+
+    def portale_starten(self, uid, sitzung, wayland, deutsch):
+        self._auf("portale_starten", uid, sitzung, wayland, deutsch)
+        self.portale_an = True
+
 
 class MitDienst(unittest.TestCase):
     def setUp(self):
@@ -380,7 +411,7 @@ class MitDienst(unittest.TestCase):
         self.ordner = os.path.join(self.tmp.name, "programme")
         os.mkdir(self.ordner)
         self.sys = FalschesSystem(self.tmp.name)
-        self.d = P.Dienst(system=self.sys, zustand_ordner=self.ordner)
+        self.d = P.Dienst(system=self.sys, zustand_ordner=self.ordner, uid=1001)
 
     def befehl(self, name, **args):
         return self.d.ausfuehren({"befehl": name, "args": args})
@@ -761,6 +792,99 @@ class Installieren(MitDienst):
                                         "session_bus": ["org.freedesktop.portal.Desktop"], "system_bus": []})
 
 
+class Portale(MitDienst):
+    """S3: Session-Bus mit Dateidialog und Dokument-Portal für die laufende Sitzung."""
+
+    def portale(self, **args):
+        return self.befehl("portale", **args)
+
+    def namen(self):
+        return [a[0] for a in self.sys.aufrufe]
+
+    def test_aus_lehnt_ab(self):
+        a = self.portale(an=True, wayland="wayland-1")
+        self.assertEqual((a["ok"], a["code"]), (False, "disabled"))
+        self.assertNotIn("portale_starten", self.namen())
+        self.assertEqual(self.portale(an=False), {"ok": True, "ergebnis": {"laeuft": False}})   # Stoppen geht immer
+
+    def test_starten(self):
+        self.einschalten()
+        self.sys.aufrufe = []
+        a = self.portale(an=True, wayland="wayland-1")
+        self.assertEqual(a, {"ok": True, "ergebnis": {"laeuft": True, "gestartet": True}})
+        self.assertEqual(self.namen(), ["sitzung", "wayland_pruefen", "portale_laufen", "portale_stoppen",
+                                        "portale_konfig", "portale_starten"])
+        self.assertIn(("wayland_pruefen", "wayland-1", 1001), self.sys.aufrufe)
+        self.assertIn(("portale_starten", 1001, "onehumanity-os-session.service", "wayland-1", True),
+                      self.sys.aufrufe)
+        # schon da: nichts neu starten
+        self.sys.aufrufe = []
+        self.assertEqual(self.portale(an=True, wayland="wayland-1")["ergebnis"], {"laeuft": True, "gestartet": False})
+        self.assertNotIn("portale_starten", self.namen())
+        self.assertEqual(self.portale(an=False)["ergebnis"], {"laeuft": False})
+        self.assertFalse(self.sys.portale_an)
+
+    def test_englisch_ohne_locale(self):
+        self.einschalten()
+        self.sys.deutsch = False
+        self.assertTrue(self.portale(an=True, wayland="wayland-1")["ok"])
+        self.assertIn(("portale_starten", 1001, "onehumanity-os-session.service", "wayland-1", False),
+                      self.sys.aufrufe)
+
+    def test_werte_geprueft(self):
+        self.einschalten()
+        for args, code in (({"an": True, "wayland": "../wayland-1"}, "bad_params"),
+                           ({"an": True, "wayland": "wayland-1 /etc:/x"}, "bad_params"),
+                           ({"an": True}, "bad_params"),
+                           ({"an": True, "wayland": "wayland-2"}, "not_found"),          # nicht der Sitzung
+                           ({"an": "ja", "wayland": "wayland-1"}, "bad_params"),
+                           ({"an": True, "wayland": "wayland-1", "sitzung": "sshd.service"}, "bad_params")):
+            a = self.portale(**args)
+            self.assertEqual((a["ok"], a["code"]), (False, code), args)
+        self.assertNotIn("portale_starten", self.namen())
+
+    def test_ohne_sitzung(self):
+        self.einschalten()
+        self.sys.sitzung_name = None
+        a = self.portale(an=True, wayland="wayland-1")
+        self.assertEqual((a["ok"], a["code"]), (False, "not_possible"))
+        self.assertNotIn("portale_starten", self.namen())
+
+    def test_ohne_benutzer(self):
+        d = P.Dienst(system=self.sys, zustand_ordner=self.ordner)
+        self.einschalten()
+        a = d.ausfuehren({"befehl": "portale", "args": {"an": True, "wayland": "wayland-1"}})
+        self.assertEqual((a["ok"], a["code"]), (False, "failed"))
+
+    def test_fehlstart_raeumt_auf(self):
+        self.einschalten()
+        self.sys.fehler["portale_starten"] = P.Fehler("failed", "Dokument-Portal nicht eingehängt")
+        self.sys.aufrufe = []
+        a = self.portale(an=True, wayland="wayland-1")
+        self.assertEqual((a["ok"], a["code"], a["meldung"]), (False, "failed", "Dokument-Portal nicht eingehängt"))
+        self.assertEqual(self.namen()[-2:], ["portale_starten", "portale_stoppen"])
+
+    def test_ausschalten_stoppt_zuerst(self):
+        self.einschalten()
+        self.assertTrue(self.portale(an=True, wayland="wayland-1")["ok"])
+        self.sys.programme_liste = ["org.gimp.GIMP"]
+        self.assertTrue(self.befehl("ausschalten", auch_programme=True)["ok"])
+        self.assertEqual(self.fertig()["zustand"], "aus")
+        self.assertFalse(self.sys.portale_an)
+        n = self.namen()
+        stopp = len(n) - 1 - n[::-1].index("portale_stoppen")
+        self.assertLess(stopp, n.index("alle_programme_entfernen"))
+        self.assertLess(stopp, n.index("apt_entfernen"))
+        # danach lehnt der Dienst ab
+        self.assertEqual(self.portale(an=True, wayland="wayland-1")["code"], "disabled")
+
+    def test_ausschalten_auch_wenn_stoppen_scheitert(self):
+        self.einschalten()
+        self.sys.fehler["portale_stoppen"] = P.Fehler("failed", "Portale nicht gestoppt")
+        self.assertTrue(self.befehl("ausschalten", auch_programme=False)["ok"])
+        self.assertEqual(self.fertig()["zustand"], "aus")
+
+
 class Protokoll(MitDienst):
     def test_anfragen(self):
         for anfrage, code in ((None, "bad_request"), ([], "bad_request"), ({"befehl": "status", "x": 1}, "bad_request"),
@@ -991,6 +1115,133 @@ class SystemKlasse(unittest.TestCase):
         self.system(Lauf()).flatpak_ordner_loeschen()
         self.assertFalse(os.path.exists(self.fp))
         self.assertTrue(os.path.exists(os.path.join(ziel, "datei")))
+
+
+class SystemPortale(unittest.TestCase):
+    """S3: was System für die Portale am echten System tut (systemctl, systemd-run, localedef nachgebaut)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(dir="/tmp")             # kurz: Unix-Sockets haben eine Längengrenze
+        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+        self.ordner = os.path.join(self.tmp, "portale")
+        self.proc = os.path.join(self.tmp, "proc")
+        os.makedirs(os.path.join(self.proc, "1"))
+        self.schlaf = []
+
+    def system(self, lauf):
+        return P.System(run=lauf, flatpak_ordner=os.path.join(self.tmp, "fp"), schlafen=self.schlaf.append,
+                        portale_ordner=self.ordner, proc=self.proc)
+
+    def mountinfo(self, text):
+        with open(os.path.join(self.proc, "1", "mountinfo"), "w") as f:
+            f.write(text)
+
+    def test_sitzung(self):
+        e = (P.portale.SYSTEMCTL, "is-active")
+        for antwort, sitzung in (((3, "active\ninactive\n"), "onehumanity-os-session.service"),
+                                 ((3, "inactive\nactive\n"), "onehumanity-os-headless.service"),
+                                 ((3, "inactive\ninactive\n"), None),
+                                 ((3, "deactivating\ninactive\n"), None),
+                                 ((0, "active\nactive\n"), None)):
+            lauf = Lauf({e: [antwort]})
+            self.assertEqual(self.system(lauf).sitzung(), sitzung, antwort)
+            self.assertEqual(lauf.aufrufe, [list(e) + list(portale.SITZUNGEN)])
+
+    def test_laufen_und_stoppen(self):
+        e = (P.portale.SYSTEMCTL, "is-active")
+        self.assertTrue(self.system(Lauf({e: [(0, "active\nactive\n")]})).portale_laufen())
+        self.assertFalse(self.system(Lauf({e: [(3, "active\ninactive\n")]})).portale_laufen())
+        lauf = Lauf({e: [(3, "inactive\ninactive\n")],
+                     (P.portale.SYSTEMCTL, "stop"): [(5, "Unit onehumanity-os-dokumente.service not loaded.")]})
+        self.system(lauf).portale_stoppen()                  # nicht geladen zählt als gestoppt
+        self.assertEqual(lauf.aufrufe[0], portale.stopp_befehl())
+        lauf = Lauf({e: [(0, "active\ninactive\n")]})
+        with self.assertRaises(P.Fehler):
+            self.system(lauf).portale_stoppen()
+
+    def test_konfig_mit_locale(self):
+        def localedef(args):
+            basis = args[-1]
+            os.makedirs(os.path.join(basis, "LC_MESSAGES"))
+            for n in ("LC_CTYPE", "LC_MESSAGES/SYS_LC_MESSAGES"):
+                with open(os.path.join(basis, n), "w") as f:
+                    f.write("x")
+            os.chmod(os.path.join(basis, "LC_CTYPE"), 0o600)
+            return 0, ""
+        lauf = Lauf({(portale.LOCALEDEF,): [localedef]})
+        os.makedirs(os.path.join(self.ordner, "alt"))
+        with open(os.path.join(self.ordner, "alt", "x"), "w"):
+            pass
+        alt = os.umask(0o077)                                # wie eine Unit mit UMask=0077: trotzdem lesbar
+        try:
+            self.assertTrue(self.system(lauf).portale_konfig())
+        finally:
+            os.umask(alt)
+        self.assertEqual(lauf.aufrufe, [portale.locale_befehl(self.ordner)])
+        self.assertFalse(os.path.exists(os.path.join(self.ordner, "alt")))
+        for rel, text in portale.dateien(self.ordner).items():
+            with open(os.path.join(self.ordner, rel)) as f:
+                self.assertEqual(f.read(), text)
+        for wurzel, ordner, dateien in os.walk(self.ordner):
+            self.assertEqual(os.stat(wurzel).st_mode & 0o777, 0o755, wurzel)
+            for n in dateien:
+                self.assertEqual(os.stat(os.path.join(wurzel, n)).st_mode & 0o777, 0o644, n)
+        # beim nächsten Start: Konfiguration neu, Locale bleibt
+        lauf = Lauf()
+        self.assertTrue(self.system(lauf).portale_konfig())
+        self.assertEqual(lauf.aufrufe, [])
+
+    def test_konfig_ohne_locale(self):
+        lauf = Lauf({(portale.LOCALEDEF,): [(4, "cannot open locale definition file `de_DE'")]})
+        self.assertFalse(self.system(lauf).portale_konfig())
+        self.assertTrue(os.path.isfile(os.path.join(self.ordner, "bus.conf")))
+
+    def test_starten(self):
+        self.mountinfo(Mount_DOC)
+        lauf = Lauf()
+        self.system(lauf).portale_starten(1001, "onehumanity-os-session.service", "wayland-1", True)
+        self.assertEqual(lauf.aufrufe, [portale.bus_befehl(1001, "onehumanity-os-session.service", "wayland-1",
+                                                           self.ordner, True), portale.dok_befehl(1001)])
+
+    def test_starten_ohne_mount(self):
+        self.mountinfo("")
+        with mock.patch.object(P, "DOK_WARTEN_S", 0.05):
+            with self.assertRaises(P.Fehler) as f:
+                self.system(Lauf()).portale_starten(1001, "onehumanity-os-session.service", "wayland-1", True)
+        self.assertEqual(f.exception.meldung, "Dokument-Portal nicht eingehängt")
+        self.assertTrue(self.schlaf)
+
+    def test_starten_scheitert(self):
+        lauf = Lauf({(portale.SYSTEMD_RUN,): [(1, "Job for onehumanity-os-portale.service failed.")]})
+        with self.assertRaises(P.Fehler) as f:
+            self.system(lauf).portale_starten(1001, "onehumanity-os-session.service", "wayland-1", True)
+        self.assertIn("Portale nicht gestartet", f.exception.meldung)
+        self.assertEqual(len(lauf.aufrufe), 1)               # ohne Bus kein Dokument-Portal
+
+    @unittest.skipUnless(hasattr(socket, "AF_UNIX"), "Unix-Sockets")
+    def test_wayland_pruefen(self):
+        rt = os.path.join(self.tmp, "rt")
+        os.mkdir(rt)
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(s.close)
+        s.bind(os.path.join(rt, "wayland-1"))
+        with open(os.path.join(rt, "wayland-2"), "w"):
+            pass
+        os.symlink(os.path.join(rt, "wayland-1"), os.path.join(rt, "wayland-3"))
+        sys_ = self.system(Lauf())
+        with mock.patch.object(P.portale, "SITZUNG_LAUFZEIT", rt):
+            sys_.wayland_pruefen("wayland-1", os.getuid())
+            for name, uid, code in (("wayland-1", os.getuid() + 1, "bad_params"),     # gehört nicht one
+                                    ("wayland-2", os.getuid(), "bad_params"),         # kein Socket
+                                    ("wayland-3", os.getuid(), "bad_params"),         # Link
+                                    ("wayland-4", os.getuid(), "not_found")):
+                with self.assertRaises(P.Fehler) as f:
+                    sys_.wayland_pruefen(name, uid)
+                self.assertEqual(f.exception.code, code, name)
+
+
+Mount_DOC = ("412 30 0:71 / /run/user/1001/doc rw,nosuid,nodev,relatime shared:225 - fuse.portal portal "
+             "rw,user_id=1001,group_id=1001\n")
 
 
 class Leerlauf(unittest.TestCase):
