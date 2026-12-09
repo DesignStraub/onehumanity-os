@@ -399,6 +399,9 @@ class FalschesSystem:
         self._auf("portale_konfig")
         return self.deutsch
 
+    def portale_konfig_loeschen(self):
+        self._auf("portale_konfig_loeschen")
+
     def portale_starten(self, uid, sitzung, wayland, deutsch):
         self._auf("portale_starten", uid, sitzung, wayland, deutsch)
         self.portale_an = True
@@ -875,6 +878,7 @@ class Portale(MitDienst):
         stopp = len(n) - 1 - n[::-1].index("portale_stoppen")
         self.assertLess(stopp, n.index("alle_programme_entfernen"))
         self.assertLess(stopp, n.index("apt_entfernen"))
+        self.assertEqual(n[stopp + 1], "portale_konfig_loeschen")      # danach ihr Ordner (Gesamtlauf 9.12.)
         # danach lehnt der Dienst ab
         self.assertEqual(self.portale(an=True, wayland="wayland-1")["code"], "disabled")
 
@@ -883,6 +887,7 @@ class Portale(MitDienst):
         self.sys.fehler["portale_stoppen"] = P.Fehler("failed", "Portale nicht gestoppt")
         self.assertTrue(self.befehl("ausschalten", auch_programme=False)["ok"])
         self.assertEqual(self.fertig()["zustand"], "aus")
+        self.assertNotIn("portale_konfig_loeschen", self.namen())      # laufen sie noch, bleibt ihr Ordner
 
 
 class Protokoll(MitDienst):
@@ -1190,6 +1195,10 @@ class SystemPortale(unittest.TestCase):
         lauf = Lauf()
         self.assertTrue(self.system(lauf).portale_konfig())
         self.assertEqual(lauf.aufrufe, [])
+        # Ausschalten: alles weg, auch die Locale; ohne Ordner kein Fehler
+        self.system(lauf).portale_konfig_loeschen()
+        self.assertFalse(os.path.exists(self.ordner))
+        self.system(lauf).portale_konfig_loeschen()
 
     def test_konfig_ohne_locale(self):
         lauf = Lauf({(portale.LOCALEDEF,): [(4, "cannot open locale definition file `de_DE'")]})

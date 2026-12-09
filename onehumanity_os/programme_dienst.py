@@ -579,6 +579,15 @@ class System:
         if any(self._aktiv().values()):
             raise Fehler("failed", "Portale nicht gestoppt: %s" % kurz(aus))
 
+    def portale_konfig_loeschen(self):
+        """Ordner der Portale samt Locale weg: Ausschalten räumt alles weg, was das Einschalten brachte (gefunden im
+        Gesamtlauf vom 9.12.: programme1 fand ihn danach noch)."""
+        ordner = self.portale_ordner
+        if os.path.islink(ordner):
+            os.unlink(ordner)
+        elif os.path.isdir(ordner):
+            shutil.rmtree(ordner)               # folgt keinem Link
+
     def _rechte(self, ordner):
         """Ordner 0755, Dateien 0644 (lesbar für die Portale, die als one laufen); ohne Links zu folgen."""
         for wurzel, ordner_namen, datei_namen in os.walk(ordner):
@@ -807,6 +816,7 @@ class Dienst:
         with self._portale_lock:                # nach "aus": Ein Start danach lehnt ab, einer davor ist fertig
             try:
                 s.portale_stoppen()
+                s.portale_konfig_loeschen()     # erst, wenn sie nicht mehr laufen (sie lesen ihn)
             except (Fehler, OSError, subprocess.SubprocessError) as e:
                 log.warning("Portale nicht gestoppt (%s): sie enden mit der Sitzung", getattr(e, "meldung", e))
         if auch_programme:
