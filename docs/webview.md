@@ -387,3 +387,16 @@ Gesamtlauf aller VM-Tests mit `+onehumanity15` (9.12.): 70 von 70 grün, 2096 Pr
 **Geprüft am 9.12. (Test-VM, `+onehumanity16`):** `tests/vm/test_verlauf.py`, 37 von 37: Die Suche ersetzt A durch B, Alt+← am Anfang der Seite bringt A ins selbe Feld (cog meldet „Anfang des Verlaufs“), Alt+→ wieder B; eine Seite mit Link ersetzt B (über die Suche), ein Klick führt in derselben Kachel weiter, Alt+← bleibt dann in der Seite (cog meldet „Verlauf zurueck=0 vor=1“), erst das nächste geht ins Feld zu B; Maustasten Zurück und Vor (`BTN_SIDE`, `BTN_EXTRA` über den virtuellen Zeiger der Tests); `kachel.zurueck`/`kachel.vor` über `onectl`; Sways Konfiguration hat beide Gesten, ohne Fehler im Log. Dazu `test_a5.py` 36 von 36 (Store) und der Gesamtlauf mit `+onehumanity16`: 75 von 75 VM-Tests grün, 2390 Prüfungen. Bilder: `artifacts/verlauf-1-b-kann-zurueck.png`, `verlauf-2-a-wieder-da.png`.
 
 **Grenzen:** Zurück zu einer Web-Kachel lädt ihre letzte Adresse neu: Formulare, Scrollstand und der Verlauf in der Seite davor sind weg (die ersetzte Kachel läuft nicht weiter, das spart Speicher). Der Store kommt mit seinem Suchtext wieder, nicht mit dem Reiter „Installiert“ oder einer offenen Detailansicht. Echtes Wischen ist nicht geprüft (die Test-VM hat kein Touchpad), nur die Bindung in Sways Konfiguration.
+
+## Seltener „Seite beendet“: Speicher und Medien (10.12.2026, ohne Patch)
+
+**Befund (PLAN.md 3o):** Die eigene Seite „Seite beendet“ (Patch 0014) kam in der Anzeige-VM oft, aus zwei Gründen:
+- **Speicher voll:** Ohne Auslagerung beendete der Kernel Seitenprozesse (4 GB, 4K mit 150 %, sieben bis acht Fenster; WebKit rendert dort in Software).
+- **Video oder Ton:** Debian liefert WPE ohne GStreamer-Plugins. Wollte eine Seite ein `<video>`- oder `<audio>`-Element abspielen, fand WebKit `appsink` und den Tonausgang `autoaudiosink` nicht und stürzte ab (im Log der Kachel: „GStreamer element autoaudiosink not found“, danach `GLib-GObject-CRITICAL`).
+
+**Behoben:**
+- Auslagerung in komprimierten Arbeitsspeicher (zram, `systemd-zram-generator`, nie auf die Platte; `docs/security.md`, Punkt 36).
+- Fehlt `libgstautodetect.so` (`gstreamer1.0-plugins-good`), startet jede Webview mit `--enable-media=false` und `--enable-mediasource=false` (`tiles.medien_argumente`). `<video>` und `<audio>` sind für Seiten dann unbekannte Elemente: Sie zeigen nichts, `play()` fehlt. Web Audio und Sprachausgabe bleiben an, ohne Plugins stumm. Kommen die Plugins dazu, gelten wieder die Medien von WebKit.
+
+**Geprüft am 10.12. (Test-VM):** `tests/vm/test_medien.py` 17 von 17 (Video, Audio, Web Audio, Sprache: Die Seite läuft nach 8 s noch, kein „Seite beendet“); yalantis.com, das vorher jedes Mal abstürzte, läuft. `tests/vm/test_speicher.py` 14 von 14 (sechs Kacheln mit je 450 MiB, 945 MiB in zram, kein Seitenprozess beendet); Gegenprobe ohne zram: Der Kernel beendete einen Seitenprozess.
+
