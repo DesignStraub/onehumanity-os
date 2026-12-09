@@ -1496,8 +1496,10 @@ class Core(EventHandler):
                     continue                # passt (oder Fenster gerade weg)
                 if isinstance(obj, Dialog) and geo[win] is not None and (geo[win][2] > ziel[2]
                                                                          or geo[win][3] > ziel[3]):
-                    # GTK zeichnet einen Dialog nie kleiner als seine kleinste Größe, und Sway übernimmt bei einem
-                    # schwebenden Fenster die Größe des Clients: Das ist sein Mindestmaß (sonst schnitte Sway ab).
+                    # GTK zeichnet einen Dialog nie kleiner als seine kleinste Größe. Übernimmt Sway eine größere Größe
+                    # des Clients (bei einem schwebenden Fenster, wenn er seine Geometrie ändert), ist das sein
+                    # Mindestmaß. Schneidet Sway stattdessen ab, sieht man das hier nicht: Dafür hat layout.POPUP_MIN
+                    # Reserve (3i S3, Befund 1).
                     neu = (max(obj.mindest[0], geo[win][2]), max(obj.mindest[1], geo[win][3]))
                     if neu != obj.mindest:
                         log.info("Dateidialog %s braucht mindestens %d x %d", win, neu[0], neu[1])
