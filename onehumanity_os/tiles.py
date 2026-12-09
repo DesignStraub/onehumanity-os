@@ -114,6 +114,27 @@ def parse_load_line(line):
     return m.group(1) if m else None
 
 
+# Unser cog ab Patch 0016 (PLAN.md 3n): Verlauf der Seite. "Verlauf zurueck=<0|1> vor=<0|1>" bei jeder Änderung (und
+# einmal beim Start: daran erkennt der Daemon, dass dieser cog Befehle über ONEHUMANITY_COG_NAV_FD annimmt);
+# "Anfang des Verlaufs" / "Ende des Verlaufs": Zurück bzw. Vor (Alt+Pfeil, Maustaste, Befehl) ging in der Seite nicht
+# weiter, jetzt ist das Feld dran. Nur Kacheln werten das aus (on_nav); die Leiste und die Suche nicht.
+_NAV_RE = re.compile(r"^Cog-Message: (?:[0-9:.]+: )?(?:Verlauf zurueck=([01]) vor=([01])|(Anfang|Ende) des Verlaufs) "
+                     r"\(Patch 0016\)$")
+
+
+def parse_nav_line(line):
+    """("verlauf", kann_zurück, kann_vor), ("anfang",) oder ("ende",) aus einer Zeile von cog (Patch 0016), sonst
+    None."""
+    if len(line) > MAX_LINE:
+        return None
+    m = _NAV_RE.match(line.rstrip("\r\n"))
+    if m is None:
+        return None
+    if m.group(3):
+        return (m.group(3).lower(),)
+    return ("verlauf", m.group(1) == "1", m.group(2) == "1")
+
+
 def parse_bleibt_line(line):
     """Ziel einer Navigation, die cog nicht gezeigt hat (die Seite blieb stehen, Patch 0015), sonst None."""
     if len(line) > MAX_LINE:
@@ -234,6 +255,14 @@ class WebviewProcess:
         self.leiste_eingabe = None      # "<Leiste>,<Streifen>" (px, Patch 0009): nur dieser Teil unten nimmt Eingaben
         self._leiste_w = None           # Schreib-Ende der Pipe zu cog
         self._leiste_lock = threading.Lock()
+        # Verlauf (PLAN.md 3n, cog ab Patch 0016): on_nav(proc, "verlauf" | "anfang" | "ende") setzt der Kern vor
+        # start() (nur Kacheln). Dann bekommt cog eine Pipe für Befehle (navigieren) und meldet seinen Verlauf auf
+        # stderr: steuerbar, sobald er das einmal getan hat (Debians cog nie), kann_zurueck/kann_vor zuletzt gemeldet.
+        self.on_nav = None
+        self.steuerbar = False
+        self.kann_zurueck = False
+        self.kann_vor = False
+        self._nav_w = None
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -320,8 +349,16 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
-        leiste_r = None
+        leiste_r = nav_r = None
+        self.steuerbar = self.kann_zurueck = self.kann_vor = False     # neuer Prozess: meldet sich neu
         try:
+            if self.on_nav is not None:
+                # Befehle für Zurück und Vor (Patch 0016): Lese-Ende für cog, Schreib-Ende hier, nicht blockierend
+                nav_r, nav_w = os.pipe()
+                with self._leiste_lock:
+                    self._nav_w = nav_w
+                os.set_blocking(nav_w, False)
+                env["ONEHUMANITY_COG_NAV_FD"] = str(nav_r)
             if self.leiste:
                 # Lese-Ende für cog (nur dieses fd erbt es, gleiche Nummer), Schreib-Ende bleibt hier, nicht blockierend
                 leiste_r, leiste_w = os.pipe()
@@ -340,7 +377,7 @@ class WebviewProcess:
             self.proc = subprocess.Popen(
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
-                pass_fds=(leiste_r,) if leiste_r is not None else (),
+                pass_fds=tuple(fd for fd in (leiste_r, nav_r) if fd is not None),
             )
         except BaseException:
             log.close()
@@ -350,8 +387,9 @@ class WebviewProcess:
                 self.gruppe.entfernen(warten=0.0)
             raise
         finally:
-            if leiste_r is not None:
-                os.close(leiste_r)
+            for fd in (leiste_r, nav_r):
+                if fd is not None:
+                    os.close(fd)
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
@@ -372,14 +410,28 @@ class WebviewProcess:
                 return False
             return True
 
+    def navigieren(self, richtung):
+        """Zurück ("zurueck") oder Vor ("vor") an cog (Patch 0016, je ein Byte): Er geht in der Seite oder meldet sich
+        am Anfang bzw. Ende (on_nav). False, wenn das nicht geht (Debians cog, beendet, Pipe voll)."""
+        with self._leiste_lock:
+            if self._nav_w is None or not self.steuerbar or self.stopping:
+                return False
+            try:
+                os.write(self._nav_w, b"z" if richtung == "zurueck" else b"v")
+            except OSError:         # BlockingIOError: Pipe voll (cog hängt), BrokenPipeError: cog beendet
+                return False
+            return True
+
     def _leiste_schliessen(self):
         with self._leiste_lock:
-            if self._leiste_w is not None:
-                try:
-                    os.close(self._leiste_w)
-                except OSError:
-                    pass
-                self._leiste_w = None
+            for name in ("_leiste_w", "_nav_w"):
+                fd = getattr(self, name)
+                if fd is not None:
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    setattr(self, name, None)
 
     def _read_stderr(self, log_datei):
         """stderr ins Log schreiben und Navigationen melden (aktuelle URL)."""
@@ -394,6 +446,8 @@ class WebviewProcess:
                     self.stop()
                 whole = fresh and raw.endswith(b"\n")
                 fresh = raw.endswith(b"\n")
+                if self.on_nav is not None and whole and b"(Patch 0016)" in raw:
+                    self._nav_melden(raw.decode("utf-8", "replace"))
                 if self.on_url and whole:
                     text = raw.decode("utf-8", "replace")
                     url = parse_load_line(text)
@@ -405,6 +459,23 @@ class WebviewProcess:
                         except Exception:  # Meldung darf den Leser nie beenden
                             pass
             self.proc.stderr.close()
+
+    def _nav_melden(self, text):
+        """Zeile von cog ab Patch 0016 auswerten (Thread des Lesers) und dem Kern melden."""
+        nav = parse_nav_line(text)
+        if nav is None:
+            return
+        if nav[0] == "verlauf":
+            neu = (nav[1], nav[2])
+            war = (self.steuerbar, self.kann_zurueck, self.kann_vor)
+            self.kann_zurueck, self.kann_vor = neu
+            self.steuerbar = self._nav_w is not None
+            if war == (self.steuerbar,) + neu:
+                return
+        try:
+            self.on_nav(self, nav[0])
+        except Exception:  # Meldung darf den Leser nie beenden
+            log.exception("Kachel %s: Verlauf", self.key)
 
     def _reap(self):
         # Gleich nach dem Start (eigener Thread): das eigene Profil merken – ein neuerer Prozess mit demselben

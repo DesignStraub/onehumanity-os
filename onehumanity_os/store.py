@@ -198,6 +198,7 @@ class Store:
         self.gh = github
         self.apps = apps
         self.core = core
+        self.letzte_suche = None       # Suchwörter der letzten Suche (Verlauf, PLAN.md 3n); None: Startseite
         self.grenzen = grenzen or apppaket.Grenzen()
         self.uhr = uhr
         self.mono = mono
@@ -326,6 +327,8 @@ class Store:
         archiviert). Apps zuerst, sonst in der Reihenfolge von GitHub. Release und Manifest prüft die Suche nur bei
         Apps, bei den ersten PRUEFEN: Das spart das Limit (60 Abfragen je Stunde)."""
         woerter = suchtext(eingabe)
+        # Verlauf (PLAN.md 3n): Zurück zum Store sucht wieder danach, mit dem Text, wie ihn der Nutzer schrieb
+        self.letzte_suche = " ".join((eingabe or "").split())[:MAX_SUCHTEXT] or None
         daten = self.gh.suche("%s archived:false" % woerter if woerter else "topic:%s" % THEMA, TREFFER)
         if not isinstance(daten, dict) or not isinstance(daten.get("items"), list):
             raise github_fehler("Suche ohne Trefferliste")

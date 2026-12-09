@@ -234,19 +234,20 @@ def mitgeliefert(text=None):
     return [e for _p, _i, e in sorted(gefunden, key=lambda g: g[:2])]
 
 
-def oeffnen(core, name, ausgabe=None):
-    """Öffnet eine App. System-Apps und installierte Apps gibt es nur einmal (eine offene kommt nach vorn)."""
+def oeffnen(core, name, ausgabe=None, ersetze=None):
+    """Öffnet eine App. System-Apps und installierte Apps gibt es nur einmal (eine offene kommt nach vorn).
+    ersetze: Kachel, an deren Stelle sie kommt (aus dem Store, PLAN.md 3n: wie ein Link im selben Tab)."""
     a = _NACH_NAME.get(name)
     if a is None:
         if core.apps is not None and core.apps.installiert(name):
-            return core.open_app(name, ausgabe)
+            return core.open_app(name, ausgabe, ersetze=ersetze)
         raise ApiError(404, "unknown_app", "App %r gibt es nicht" % (name,))
     if "art" in a:
         offen = [t for t in core.tile_list() if t.get("art") == a["art"]]
         if offen:
             return core.focus_tile(offen[0]["id"])
-        return core.open_tile(None, ausgabe, art=a["art"])
-    return core.open_tile(a["url"], ausgabe)
+        return core.open_tile(None, ausgabe, art=a["art"], ersetze=ersetze)
+    return core.open_tile(a["url"], ausgabe, ersetze=ersetze)
 
 
 def stichwoerter(name):

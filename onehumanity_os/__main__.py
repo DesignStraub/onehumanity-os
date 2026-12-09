@@ -474,6 +474,9 @@ def main():
     store = Store(gh, core.apps, os.path.join(state_dir, "laden"), core=core,
                   stand_pfad=os.path.join(state_dir, "store.json"))
     store.waechter_starten()                   # Updates: einmal täglich nachsehen (A6)
+    # Verlauf (PLAN.md 3n): Wer den Store ersetzt, merkt sich dessen Suche; Zurück öffnet ihn wieder damit
+    core.store_suche = lambda: getattr(store, "letzte_suche", None)
+    core.store_anfrage = lambda text: store.anfrage_zeigen(text=text)
 
     # Sperrbildschirm: mit gesetztem Passwort beginnt die Sitzung gesperrt (vor dem ersten Fenster). Das Passwort prüft
     # seit H2 der Einstellungs-Dienst (root); er startet kurz vor der Sitzung, darum bis zu 5 s auf ihn warten. Antwortet

@@ -283,6 +283,13 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("kachel.zeigen", "Holt eine offene Kachel nach vorn und gibt ihr den Fokus.",
                  [Param("id", "text", "Kennung der Kachel (z. B. t3)", max_len=64)],
                  lambda id: core.focus_tile(id))
+    # Verlauf wie in einem Browser-Tab (PLAN.md 3n): erst in der Seite, an ihrem Anfang das, was das Feld vorher zeigte
+    kachel_id = Param("id", "text", "Kennung der Kachel (z. B. t3); ohne Angabe die aktive", pflicht=False, max_len=64)
+    reg.register("kachel.zurueck", "Geht in der Kachel zurück: erst in der Seite, an ihrem Anfang zu dem, was das Feld "
+                 "vorher zeigte (etwa der Store, aus dem man eine App geöffnet hat).", [kachel_id],
+                 lambda id=None: core.kachel_navigieren("zurueck", id))
+    reg.register("kachel.vor", "Geht in der Kachel wieder vor (nach einem Zurück), erst in der Seite, dann im Feld.",
+                 [kachel_id], lambda id=None: core.kachel_navigieren("vor", id))
 
     # Desktops: mehr Kacheln als Felder im Layout -> weitere Desktops (Rest je ein Einzel-Desktop)
     reg.register("seite.weiter", "Zeigt den nächsten Desktop des Bildschirms (nach dem letzten kommt der erste).",
@@ -833,9 +840,16 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     from . import apps
     def app_namen():
         return list(apps.NAMEN) + list(core.apps.kennungen() if core.apps is not None else ())
+    # Öffnen aus dem Store (PLAN.md 3n): feld=store ersetzt die Store-Kachel wie ein Link im selben Tab (Zurück holt
+    # den Store mit derselben Suche); ohne: daneben bzw. wie bisher
+    feld = Param("feld", "wahl", "store: im Feld der Store-Kachel (sie geht, Zurück holt sie wieder); daneben "
+                 "(Standard): im nächsten freien Feld", pflicht=False, werte=["store", "daneben"])
+
+    def im_feld(feld):
+        return core.system_kachel("store") if feld == "store" else None
     reg.register("app.oeffnen", "Öffnet eine mitgelieferte oder installierte App (eine offene kommt nach vorn).",
-                 [Param("name", "wahl", "Name der App", werte=app_namen), ausgabe],
-                 lambda name, ausgabe=None: apps.oeffnen(core, name, ausgabe))
+                 [Param("name", "wahl", "Name der App", werte=app_namen), ausgabe, feld],
+                 lambda name, ausgabe=None, feld=None: apps.oeffnen(core, name, ausgabe, ersetze=im_feld(feld)))
     # App-Store (PLAN.md 3c): installierte Apps (meine_apps), Suchen und Installieren über GitHub (store)
     kennung = Param("name", "text", "Kennung der installierten App (onectl apps)", max_len=63)
     reg.register("app.entfernen", "Entfernt eine installierte App samt ihren Daten (localStorage usw.).",
@@ -864,8 +878,9 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("store.web_oeffnen", "Öffnet die Webseite eines gezeigten Treffers (Homepage oder GitHub Pages, wie "
                  "Suche oder Details sie zeigten) oder die Seite des Repos auf GitHub als Web-Kachel.",
                  [repo, Param("ziel", "wahl", "webseite (Standard) oder github", pflicht=False,
-                              werte=["webseite", "github"]), ausgabe],
-                 lambda repo, ziel="webseite", ausgabe=None: core.open_tile(laden().web_adresse(repo, ziel), ausgabe))
+                              werte=["webseite", "github"]), ausgabe, feld],
+                 lambda repo, ziel="webseite", ausgabe=None, feld=None:
+                 core.open_tile(laden().web_adresse(repo, ziel), ausgabe, ersetze=im_feld(feld)))
     reg.register("store.details", "Zeigt ein Repo mit neuestem Release, Prüfsumme und Manifest (auch ohne Topic: "
                  "dann unbekannte Quelle).", [repo], lambda repo: laden().details(repo))
     reg.register("app.installieren", "Installiert ein angezeigtes Release (store.details) mit der angezeigten "

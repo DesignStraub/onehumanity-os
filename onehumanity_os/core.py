@@ -14,6 +14,7 @@ from . import ablegen as AB
 from . import anzeige
 from . import layout as L
 from . import leiste as LEISTE
+from . import verlauf as V
 from .ansicht import inhaltsfilter as ansicht_filter
 from .compositor import EventHandler
 from .einfrieren import auftauen, entdrosseln
@@ -129,6 +130,10 @@ class Tile:
         self.programm = None        # art "programm": Kennung des Programms (Flatpak-ID), 3i S4
         self.programm_start = None  # dazu {"kennung", "kommando", "args"} aus programme.start (Desktop-Datei)
         self.schliesst = None       # Programm: Zeit (monotonic) der Bitte zu schließen, bis es nachfragt oder endet
+        # Verlauf wie in einem Browser-Tab (PLAN.md 3n, verlauf.py): Schritte zum Wieder-Öffnen dessen, was das Feld
+        # vorher zeigte (ältester zuerst), und nach einem Zurück die Schritte nach vorn
+        self.zurueck = []
+        self.vor = []
 
 
 class Shell:
@@ -251,6 +256,10 @@ class Core(EventHandler):
         # __main__ nur mit Netzsperre (web-cgroup), sonst gibt es keine.
         self.programme = None
         self.make_programm = None
+        # Verlauf (PLAN.md 3n): letzter Suchtext des Stores (store_suche() -> Text oder None) und der Auftrag an eine
+        # frisch geöffnete Store-Kachel, so zu suchen (store_anfrage(text)); setzt __main__, wenn es den Store gibt.
+        self.store_suche = None
+        self.store_anfrage = None
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -1104,8 +1113,11 @@ class Core(EventHandler):
         return self.comp.inhalt(r, frame=self.rahmen)
 
     def _proc_starten(self, t):
-        """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog)."""
+        """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog). Eine
+        Webview meldet dazu ihren Verlauf (cog ab Patch 0016, _on_nav); Programme nicht."""
         t.proc.startgroesse = self._startgroesse(t)
+        if hasattr(t.proc, "on_nav"):
+            t.proc.on_nav = self._on_nav
         t.proc.start()
 
     def _start_shell(self, name):
@@ -1350,6 +1362,151 @@ class Core(EventHandler):
             if t.current_url != url:
                 t.current_url = url
                 self._bump()
+
+    # --- Verlauf wie in einem Browser-Tab (PLAN.md 3n, verlauf.py) -----------------------------------------------
+    # Was eine Kachel ersetzt, merkt sich ihren Schritt (open_tile). Zurück und Vor gehen erst in der Seite (cog ab
+    # Patch 0016 entscheidet und meldet sich am Anfang bzw. Ende, _on_nav), dann im Feld (_feld_navigieren).
+    # Ohne unseren cog (Debians cog, Tests) geht ein Zurück von außen gleich ins Feld; Alt+Pfeil bleibt dann bei cog.
+    VERLAUF_LOESCHT = (400, 403, 404, 410, 415)   # Schritt lässt sich nicht mehr öffnen: weglassen, nächster
+
+    def _steuerbar(self, t):
+        """Läuft die Kachel in unserem cog ab Patch 0016 (er hat seinen Verlauf gemeldet und hört auf Befehle)?"""
+        return bool(getattr(t.proc, "steuerbar", False)) and not getattr(t.proc, "stopping", False)
+
+    def _kann(self, t, richtung):
+        """Zeigt die Leiste Zurück bzw. Vor für diese Kachel? Ja, wenn die Seite es kann oder das Feld einen Schritt
+        in diese Richtung hat (verlauf.moeglich)."""
+        feld = t.zurueck if richtung == V.ZURUECK else t.vor
+        seite = self._steuerbar(t) and bool(getattr(t.proc, "kann_" + richtung, False))
+        return V.moeglich(seite, bool(feld))
+
+    def _schritt(self, t):
+        """Was es braucht, um diese Kachel wieder zu öffnen (ein Schritt im Verlauf): Art und Adresse, App, Datei
+        einer Ansicht, beim Store sein letzter Suchtext. Programme nie (sie ersetzen nie und werden nie ersetzt)."""
+        if t.art == PROGRAMM:
+            return None
+        s = {"art": t.art}
+        if t.art == "web":
+            s["url"] = t.current_url or t.url
+        elif t.art == "app":
+            s["app"] = t.app
+        elif t.art == ANSICHT:
+            s["ansicht"] = {k: t.ansicht.get(k) for k in ("ordner", "name", "typ")}
+        elif t.art == "store" and self.store_suche is not None:
+            text = self.store_suche()
+            if text:
+                s["text"] = text
+        return s
+
+    def _schon_offen(self, s, ausser):
+        """Gibt es das Ziel eines Schritts nur einmal (App, System-Kachel, Datei einer Ansicht) und ist es woanders
+        schon offen? -> jene Kachel (sie kommt dann nach vorn, wie bei app.oeffnen) oder None."""
+        art = s.get("art")
+        datei = s.get("ansicht") or {}
+        for u in self.tiles.values():
+            if u is ausser or u.art != art:
+                continue
+            if art in SYSTEM_ARTEN:
+                return u
+            if art == "app" and u.app == s.get("app"):
+                return u
+            if art == ANSICHT and (u.ansicht["ordner"], u.ansicht["name"]) == (datei.get("ordner"), datei.get("name")):
+                return u
+        return None
+
+    def _schritt_oeffnen(self, s, t, verlauf):
+        """Öffnet Schritt s an der Stelle der Kachel t (sie geht) mit dem Verlauf (zurück, vor) für die neue. Geprüft
+        wird wie beim ersten Öffnen (open_tile: Adresse, App installiert, System-Kachel verfügbar). Eine Ansicht
+        bekommt eine neue Kennung; den Inhalt prüft der Daemon wie immer erst beim Lesen (die Datei kann weg sein).
+        -> Ergebnis von open_tile."""
+        art = s.get("art")
+        if art == "web":
+            return self.open_tile(s.get("url"), ersetze=t, verlauf=verlauf)
+        if art == "app":
+            return self.open_tile(None, art="app", app=s.get("app"), ersetze=t, verlauf=verlauf)
+        if art == ANSICHT:
+            datei = s.get("ansicht") or {}
+            info = {"id": secrets.token_urlsafe(16), "ordner": datei.get("ordner"), "name": datei.get("name"),
+                    "typ": datei.get("typ")}
+            return self.open_tile(None, art=ANSICHT, ansicht=info, ersetze=t, verlauf=verlauf)
+        if art in SYSTEM_ARTEN:
+            if art == "store" and s.get("text") and self.store_anfrage is not None:
+                self.store_anfrage(s["text"])          # die neue Store-Kachel sucht gleich danach
+            return self.open_tile(None, art=art, ersetze=t, verlauf=verlauf)
+        raise bad_request("bad_art", "unbekannte Kachel-Art")
+
+    def _feld_navigieren(self, t, richtung):
+        """Den vorigen (Zurück) bzw. nächsten Schritt (Vor) des Feldes an der Stelle von t öffnen; t geht. Lässt sich ein
+        Schritt nicht mehr öffnen (Adresse gesperrt, App entfernt …), fällt er weg, und der nächste kommt dran. Ist
+        das Ziel schon woanders offen (App, System-Kachel, Datei), kommt jene Kachel nach vorn, und der Verlauf bleibt.
+        -> Ergebnis von open_tile, {"id", "schon_offen": True} oder None (kein Schritt in diese Richtung)."""
+        with self.lock:
+            if t.art == PROGRAMM or t.id not in self.tiles:
+                return None                         # Programme haben keinen Verlauf; t eben geschlossen
+            while True:
+                ziel = V.im_feld(richtung, t.zurueck, t.vor, self._schritt(t))
+                if ziel is None:
+                    return None
+                s, verlauf = ziel
+                offen = self._schon_offen(s, t)
+                if offen is not None:
+                    self._focus(offen)
+                    self._bump()
+                    return {"id": offen.id, "schon_offen": True}
+                try:
+                    res = self._schritt_oeffnen(s, t, verlauf)
+                except ApiError as e:
+                    if e.status not in self.VERLAUF_LOESCHT:
+                        raise
+                    log.info("Verlauf von Kachel %s: Schritt (%s) lässt sich nicht mehr öffnen, fällt weg: %s",
+                             t.id, s.get("art"), e.message)
+                    t.zurueck, t.vor = V.ohne(richtung, t.zurueck, t.vor)
+                    self._bump()
+                    continue
+                log.info("Verlauf: Kachel %s ersetzt %s (%s, %s)", res["id"], t.id, richtung, s.get("art"))
+                return res
+
+    def _on_nav(self, proc, ereignis):
+        """Meldung von cog ab Patch 0016 (Thread des Lesers): "verlauf" (die Seite kann jetzt anders zurück oder vor;
+        steht an proc), "anfang" bzw. "ende" (Zurück bzw. Vor ging in der Seite nicht weiter: jetzt das Feld)."""
+        with self.lock:
+            t = next((t for t in self.tiles.values() if t.proc is proc), None)
+            if t is None or getattr(proc, "stopping", False):
+                return
+            if ereignis == "verlauf":
+                self._bump()                       # Leiste: Knöpfe Zurück und Vor
+                return
+            richtung = V.ZURUECK if ereignis == "anfang" else V.VOR if ereignis == "ende" else None
+            if richtung is None:
+                return
+            try:
+                self._feld_navigieren(t, richtung)
+            except ApiError as e:
+                log.info("Verlauf von Kachel %s: %s nicht möglich: %s", t.id, richtung, e.message)
+
+    def kachel_navigieren(self, richtung, tid=None):
+        """Zurück (richtung verlauf.ZURUECK) oder Vor in einer Kachel, ohne tid in der aktiven (Leiste, Wischen, API).
+        Mit unserem cog entscheidet er (Seite, am Anfang meldet er sich: _on_nav); sonst gleich das Feld.
+        -> {"id", "wie": "seite" | "feld" | None (nichts zu tun)}; bei "feld" die ID der neuen Kachel."""
+        if richtung not in (V.ZURUECK, V.VOR):
+            raise bad_request("bad_direction", "Richtung muss zurueck oder vor sein")
+        with self.lock:
+            t = self.tiles.get(tid if tid is not None else self.focused_tile)
+            if t is None:
+                raise ApiError(404, "unknown_tile", "Kachel nicht gefunden" if tid is not None else "keine Kachel aktiv")
+            if t.art == PROGRAMM:
+                return {"id": t.id, "wie": None}     # Programme: Zurück gehört dem Programm (Alt+Pfeil)
+            feld = t.zurueck if richtung == V.ZURUECK else t.vor
+            wie = V.wohin(self._steuerbar(t), bool(feld))
+            if wie == V.SEITE:
+                if t.proc.navigieren(richtung):
+                    return {"id": t.id, "wie": V.SEITE}
+                wie = V.FELD if feld else None      # cog hört nicht (eben beendet): dann das Feld
+            if wie == V.FELD:
+                res = self._feld_navigieren(t, richtung)
+                if res is not None:
+                    return {"id": res["id"], "wie": V.FELD}
+            return {"id": t.id, "wie": None}
 
     def _on_ansicht_url(self, proc, url):
         """Navigation in einer Ansicht (7.12.). Ein Link in einer PDF führt nie hinaus (Inhaltsfilter); cog zeigte
@@ -2107,6 +2264,9 @@ class Core(EventHandler):
                         "home_output": t.home_output,
                         "ready": t.win is not None,
                         "rect": dict(zip("xywh", place[t.id].rect)),
+                        # Verlauf (PLAN.md 3n): Zurück bzw. Vor ginge (in der Seite oder im Feld)
+                        "zurueck": self._kann(t, V.ZURUECK),
+                        "vor": self._kann(t, V.VOR),
                         **self._app_felder(t),
                         **self._app_farbe(t),
                     } for t in tiles],
@@ -2203,7 +2363,9 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None, daneben=False, ersetze=None, mit_datei=False, programm=None):
+                  ansicht=None, daneben=False, ersetze=None, mit_datei=False, programm=None, verlauf=None):
+        """verlauf: (zurück, vor) für die neue Kachel (Zurück und Vor im Feld, _feld_navigieren). Ohne: Ersetzt sie
+        eine Kachel (Suche, ersetze), erbt sie deren Verlauf und dazu deren Schritt (verlauf.ersetzt)."""
         with self.lock:
             info = None
             if art == PROGRAMM:
@@ -2233,7 +2395,8 @@ class Core(EventHandler):
                     url = check_url(url, blocked_ports=(self.api_port,))
                 except UrlError as e:
                     raise bad_request("bad_url", str(e))
-            if len(self.tiles) >= MAX_TILES:
+            # Wer eine Kachel ersetzt, bringt keine dazu (sie geht gleich)
+            if len(self.tiles) - (1 if ersetze is not None and ersetze.id in self.tiles else 0) >= MAX_TILES:
                 raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
             if ersetze is not None:
                 output = ersetze.output
@@ -2271,6 +2434,12 @@ class Core(EventHandler):
             u = self._setze(t, name, pos)   # eine Kachel im gewählten Feld rückt dabei ans Ende
             if u is not weg:
                 weg = None                  # die aktive Kachel lag nicht im Feld: sie bleibt
+            if art == PROGRAMM:
+                pass                        # kein Verlauf: Zurück schlösse das Programm (ungespeicherte Arbeit)
+            elif verlauf is not None:
+                t.zurueck, t.vor = list(verlauf[0]), list(verlauf[1])
+            elif weg is not None:
+                t.zurueck, t.vor = V.ersetzt(weg.zurueck, self._schritt(weg))   # wie ein Link im selben Tab
             if home_output:
                 t.home_output = home_output
             self._ordnen(name)
@@ -2303,15 +2472,21 @@ class Core(EventHandler):
                 res["ersetzt"] = weg.id
             return res
 
-    def open_app(self, kennung, output=None):
-        """Öffnet eine installierte App. Je App eine Kachel: Ist sie offen, kommt sie nach vorn."""
+    def open_app(self, kennung, output=None, ersetze=None):
+        """Öffnet eine installierte App. Je App eine Kachel: Ist sie offen, kommt sie nach vorn. ersetze: Kachel, an
+        deren Stelle sie kommt (aus dem Store, PLAN.md 3n)."""
         with self.lock:
             for t in self.tiles.values():
                 if t.art == "app" and t.app == kennung:
                     self._focus(t)
                     self._bump()
                     return {"id": t.id, "output": t.output, "slot": self._eff(t), "url": t.url, "schon_offen": True}
-            return self.open_tile(None, output, art="app", app=kennung)
+            return self.open_tile(None, output, art="app", app=kennung, ersetze=ersetze)
+
+    def system_kachel(self, art):
+        """Die offene Kachel dieser Art (System-Kacheln gibt es nur einmal, etwa den Store) oder None."""
+        with self.lock:
+            return next((t for t in self.tiles.values() if t.art == art), None)
 
     def open_programm(self, kennung, output=None):
         """Öffnet ein installiertes Programm als Kachel (3i S4). Je Programm eine Kachel: Ist es offen, kommt sie nach
