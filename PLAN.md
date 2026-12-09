@@ -1100,7 +1100,7 @@ Stand 5.12. abends: **H1 erreicht – Halt, wie der Auftrag es verlangt.** Das S
 
 ## 3i. Sandbox-Runner für Desktop-Programme (Flatpak) (Auftrag: `docs/auftrag/sandbox-runner.md`)
 
-Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
+Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf main seit 8.12. per Fast-Forward, `make test` 2063 grün; in deiner Anzeige-VM noch nicht). Stand 5.12. abends: Plan, gebaut war nichts. Die Voraussetzung laut Auftrag (Updater, 3g) fehlte noch, umgesetzt wurde also danach (Reihenfolge: 3h Frage 2). Du hast mich die offenen Punkte selbst entscheiden lassen. Meine Entscheidungen stehen unten und gelten, wenn du nichts anderes sagst. Die Prüfungen habe ich in der VM gemacht; Flatpak und die Portals sind danach wieder entfernt.
 
 **Geprüft (nicht geraten), 5.12.**
 - **Pakete in trixie:**
@@ -1192,6 +1192,47 @@ Stand 8.12. abends: S1 gebaut und in der VM geprüft (unten „S1 gebaut“; auf
   - Endstand (183df10 und der Test-Fix) noch einmal in `vm-fehler`: `test_hinweis` 3 von 3 grün (Karte jeweils 0,1 s nach dem Fenster da), `test_programme1` wieder 42 von 42.
   - Von Hand: Ausschalten mit „Programme behalten“, wieder ein, dann mit Löschen (Marke für `/var/lib/flatpak` hält).
 - **Nicht geprüft:** echte Hardware, ein Abbruch mitten in dpkg (nur Unit-Test), was flatpak bei abgelaufenem Flathub-Schlüssel tut (gültig bis 2027-06-14).
+
+**S2 gebaut (9.12.)** (Branch `programme-s2` auf `ladefehler`)
+- **Was:**
+  - Programm-Dienst: `installieren`, `entfernen`, `rechte`, `netz` je Programm (Flatpak-ID), im Hintergrund mit Schritten wie beim Einschalten. Im Daemon `programm.installieren`, `programm.entfernen`, `programm.rechte`, `programm.netz_erlauben`; `programm.oeffnen` bleibt 409 bis S4.
+  - Netz: Der Programm-Dienst erreicht jetzt auch `dl.flathub.org` (Port 443), nur er: eigene Regeln in seiner Kette, Sets `flathub4`/`flathub6`, gefüllt von der dnsmasq-Instanz der Hosts (wie `deb.debian.org`).
+  - Einstellungen › Desktop-Programme: übersetzte Schritte für Installieren und Entfernen.
+  - VM-Test `tests/vm/test_programme2.py` mit einem echten Programm von Flathub (mpv), `test_programme1.py` angepasst.
+- **Selbst entschieden:**
+  - **Auf `ladefehler` gestapelt:** Beides ist noch nicht auf main; so prüft der Gesamtlauf den Stand, der zusammen kommt.
+  - **Prüfling mpv (`io.mpv.Mpv`):** fordert fast alles an, was gesperrt wird (ganzes Dateisystem lesend, `/tmp`, Bilder, Videos, Netz, X11, Ton, alle Geräte, Namen auf dem Session-Bus), läuft mit der kleinsten Laufzeit (Freedesktop) und hat ein Wayland-Fenster. Ein „kleines“ Programm gibt es nicht: Jedes braucht eine Laufzeit.
+  - **Nur der Programm-Dienst lädt von Flathub.** Der Daemon bekommt `flathub.org` erst mit der Suche im Store (3j G2). Vor dem Laden sieht der Dienst die Metadaten an (`flatpak remote-info`, ohne zu laden).
+  - **Nicht unterstützt** (Fehler, nichts geladen): Programme ohne Wayland-Fenster (nur X11 oder gar keins; Xwayland ist nicht da), mit „Extra Data“ (lädt Teile von anderen Servern, die Netzsperre lässt nur Flathub zu) und mit ungültigen Bus-Namen.
+  - **Bus-Namen je Programm auf `none`:** Jeder Name, den ein Programm auf Session- oder System-Bus anfordert, kommt ins Override des Programms auf `none` (global geht das nicht, siehe „Override-Syntax“). Nur `org.freedesktop.portal.*` bleibt; die Portale erlaubt flatpak ohnehin immer.
+  - **Installiert heißt immer gesperrt:** Vor jedem Installieren setzt der Dienst die globalen Sperren neu und liest sie nach. Gehen die Sperren des Programms nicht (oder liest er etwas anderes nach), kommt das Programm wieder weg, samt Override und unbenutzter Laufzeit.
+  - **Daten beim Entfernen:** Der Daemon löscht `~/.var/app/<kennung>`, sobald der Dienst das Entfernen annimmt (der Dienst arbeitet nie in den Dateien von `one`). Scheitert danach das Deinstallieren, bleibt das Programm ohne seine Daten. Die Wahl „Programme behalten oder löschen“ beim Ausschalten kommt mit dem gemeinsamen Store (3j G4); bis dahin löscht die Seite nur, wenn keine Programme da sind.
+  - **`programm.rechte` zeigt angefordert und wirksam:** wirksam so zusammengeführt wie `flatpak run` (Metadaten, globale Sperren, Override des Programms); der VM-Test vergleicht das mit `/.flatpak-info` des laufenden Programms.
+  - **`~/.var` als vierter beschreibbarer Bereich** (gefunden im ersten VM-Lauf: `flatpak run` als `one` scheiterte mit `mkdirat(.var): Permission denied`, das Home gehört root): eigener Mount mit `noexec,nosuid,nodev` wie die anderen drei, `one:one 0700`, für den Daemon beschreibbar (er löscht dort, S4 startet flatpak aus ihm). Das weicht von „nur drei Bereiche“ aus Erweiterung 2 ab; der Auftrag 3i verlangt aber den „vorgesehenen Flatpak-Datenordner“, und flatpak legt ihn fest unter `~/.var/app/<id>` an. Ein Link in einen der drei Bereiche wäre möglich gewesen, hätte die Daten der Programme aber mit dem Zustand des Daemons oder dem Cache vermischt. Programme, die aus ihrem Datenordner etwas starten wollen (selten, z. B. Spiele-Launcher), gehen damit nicht.
+  - **Übersetzungen nur deutsch und englisch** (`flatpak config --system languages de;en`, nachgelesen, beim Einschalten und vor jedem Installieren): Ohne Einstellung lud flatpak alle Sprachen, in der VM 819 MB nur für die Übersetzungen der Laufzeit; jetzt 91 MB.
+  - **Netz je Programm** (`programm.netz_erlauben`): Override `--share=network`/`--unshare=network`, nachgelesen. Wohin ein Programm mit Netz dann darf, regelt S4: Es braucht eine eigene cgroup und Kette, sonst gälten die Regeln der cgroup, aus der es startet.
+- **Für spätere Schritte notiert:**
+  - S4 prüft vor jedem Öffnen die Sperren (global und je Programm) und startet mit festem `FLATPAK_USER_DIR` (leer, root): Overrides der Nutzer-Installation (`~/.local/share/flatpak/overrides`) gelten sonst zusätzlich. Heute kann `one` sie nicht anlegen (`~/.local` gehört root), Programme kommen ohnehin nicht hin (kein Home); so hängt es aber nicht am Home.
+  - Updates (3j G4) müssen nach jedem Update die Bus-Namen neu sperren: Ein Update kann neue Namen anfordern.
+  - Die Units (dnsmasq mit `dl.flathub.org`, `~/.var` beschreibbar für den Daemon) und der Mount `~/.var` kommen nur mit `install.sh`, nicht mit einem OS-Update. Ein Gerät, das S2 nur per OS-Update bekommt, kann nicht laden (der Dienst meldet „Flathub nicht erreichbar“), und Programme könnten dort ohne `~/.var` nicht laufen.
+- **Befunde** (in der VM, `vm-fehler`, 9.12.):
+  1. `flatpak run` als `one` scheiterte: `mkdirat(.var): Permission denied`. Das Home gehört root, flatpak legt die Daten fest unter `~/.var/app/<id>` an. Jetzt `~/.var` als vierter Bereich (siehe oben).
+  2. Ohne Einstellung lud flatpak die Übersetzungen aller Sprachen: 819 MB allein für die Laufzeit, `/var/lib/flatpak` 2,3 GB. Mit `de;en` 91 MB und 1,55 GB.
+  3. Unbekannte Programme meldet flatpak 1.16.6 mit „No such ref … in remote flathub“; der Dienst hätte das als „Flathub nicht erreichbar“ gemeldet. Behoben, Wortlaut im Unit-Test.
+  4. **Fehler aus S1:** `flatpak list --columns=ref` schreibt Refs ohne Art (`io.mpv.Mpv/aarch64/stable`); der Dienst erwartete `app/…` und fand nie etwas. Folge: Beim Ausschalten mit „auch Programme“ lief `flatpak uninstall --all` nie; `/var/lib/flatpak` wurde trotzdem gelöscht, weggekommen ist also alles. Behoben, Unit-Test mit dem echten Format.
+  5. Der Test sprach im ersten Lauf mit dem alten Daemon (kein Neustart nach dem Einspielen) und brach nach dem Installieren ab. Jetzt startet er ihn neu wie `test_programme1`.
+  6. Mit dem Gerät `dri` gibt flatpak 1.16 auch `/dev/udmabuf` frei (Puffer für die GPU), in der Sandbox gesehen. Hinzunehmen, solange `dri` erlaubt ist.
+  7. `flatpak update --system --appstream` als `one` endet mit 0, obwohl polkit ablehnt („DeployAppstream not allowed for user“). Der Test prüft darum den Grund, nicht den Rückgabewert.
+  8. Kein Laden an der Netzsperre vorbei: Die Laufzeit 26.08 bringt `codecs-extra` (von Flathub gebaut) statt `openh264` (lädt bei Cisco nach); der Zähler der Sperre blieb beim Installieren auf 0.
+- **Geprüft:**
+  - Unit-Tests: `make test` 2148 grün mit Python 3.9.6 (35 neu für S2; 3 übersprungen, die nur unter Linux gehen).
+  - VM (`vm-fehler`): `tests/vm/test_programme2.py` 50 von 50 mit mpv (`io.mpv.Mpv`, aarch64) von Flathub. Einschalten, Installieren 49 s (geladen laut Journal: Laufzeit 211 MB, GL-Treiber 138 und 20 MB, Codecs 16 MB, mpv 88 MB, dazu die Übersetzungen; mit allen Sprachen waren das 181 MB), keine Abweisung an der Netzsperre, Sprachen `de;en`. Angefordert: Netz, IPC, X11, Wayland, Ton, alle Geräte, `host:ro`, `/tmp`, Bilder, Videos, zwei Namen auf dem Session-Bus. Wirksam und in `/.flatpak-info` des laufenden Programms gleich: nur Wayland, nur `dri`, keine Ordner, kein Netz, beide Namen auf `none`.
+  - In der Sandbox, jeweils mit Gegenprobe über die Befehlszeile: keine Probe-Datei aus `~/Dateien`, dem Home oder `/tmp` zu finden (mit `--filesystem=home` bzw. `/tmp` schon); nur `lo`, keine Verbindung nach außen (mit `programm.netz_erlauben an`: Karte der VM und Verbindung; danach wieder nur `lo`); kein `DISPLAY` und kein X11-Socket trotz `DISPLAY=:99` und Socket beim Start (mit `--socket=x11` beide da); kein `vda`, `kvm`, `input`, `snd` (mit `--device=all` schon).
+  - polkit (Befund 4 aus S1): Als `one` allein scheitern systemweites Installieren, Entfernen, Quelle hinzufügen und Appstream aktualisieren mit „not allowed for user“, Overrides schreiben mit „Permission denied“; danach ist alles wie vorher.
+  - Entfernen: Programm, Laufzeiten, Override des Programms und `~/.var/app/io.mpv.Mpv` weg, globale Sperren bleiben; Ausschalten danach räumt flatpak ganz weg.
+  - `test_programme1` 43 von 43 (angepasst: Installieren gibt es jetzt), `test_e2` 67 von 67 (mit `~/.var`).
+  - Bilder: keine neuen. Programme haben bis S4 kein Fenster, und die Einstellungs-Seite zeigt nichts Neues außer den übersetzten Schritten.
+- **Nicht geprüft:** echte Hardware und GPU, ein Programm im Fenster (S4), Updates (3j G4), Programme mit „Extra Data“ oder ohne Wayland (nur Unit-Tests: abgelehnt, ohne zu laden), Abbruch mitten im Laden (Netz weg).
 
 **Offene Fragen an dich** (meine Entscheidungen stehen oben; nur wenn du etwas anders willst)
 1. **Session-Bus und GTK:** Für Dateidialoge kommen ein Session-Bus und GTK 3 dazu (mit `flatpak` zusammen 92 Pakete). Beides gibt es nur bei eingeschalteter Option, installiert erst beim Einschalten. Einverstanden?
