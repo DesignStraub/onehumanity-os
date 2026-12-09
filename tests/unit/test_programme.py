@@ -145,18 +145,11 @@ class ProgrammBefehle(unittest.TestCase):
         self.p = PR.Programme(dienst=self.dienst)
 
     def test_option_aus_lehnt_alles_ab(self):
-        for f in (self.p.installieren, self.p.entfernen, self.p.oeffnen, self.p.rechte,
+        for f in (self.p.installieren, self.p.entfernen, self.p.start, self.p.rechte,
                   lambda k: self.p.netz_erlauben(k, True)):
             with self.assertRaises(ApiError) as e:
                 f("org.gnome.Calculator")
             self.assertEqual((e.exception.status, e.exception.code), (409, "disabled"))
-
-    def test_oeffnen_kommt_mit_s4(self):
-        self.dienst.stand = dict(AN)
-        with self.assertRaises(ApiError) as e:
-            self.p.oeffnen(K)
-        self.assertEqual((e.exception.status, e.exception.code), (409, "not_available"))
-        self.assertIn("S4", e.exception.message)
 
     def test_nicht_installiert(self):
         self.dienst.stand = dict(AN)
@@ -166,7 +159,7 @@ class ProgrammBefehle(unittest.TestCase):
             self.assertEqual((e.exception.status, e.exception.code), (404, "not_found"))
 
     def test_kennung_vor_dem_dienst(self):
-        for f in (self.p.installieren, self.p.entfernen, self.p.oeffnen, self.p.rechte,
+        for f in (self.p.installieren, self.p.entfernen, self.p.start, self.p.rechte,
                   lambda k: self.p.netz_erlauben(k, True)):
             for kennung in ("gimp", "../org.x.Y", "org.gnome.Calculator --system", "org..x", "org.x.Y\n"):
                 with self.assertRaises(ApiError) as e:
@@ -443,6 +436,244 @@ class Portale(unittest.TestCase):
 
     def test_zeitgrenze_des_dienstes(self):
         self.assertGreaterEqual(PR.TIMEOUT_PORTALE_S, 30)     # Locale beim ersten Mal, Bus, Mount
+
+
+MPV = """[Desktop Entry]
+Type=Application
+Name=mpv Media Player
+Name[de]=mpv-Medienwiedergabe
+Exec=mpv --player-operation-mode=pseudo-gui -- %U
+
+[Desktop Action neu]
+Name[de_DE]=Falsche Gruppe
+"""
+
+
+FLATPAK_EXEC = ("Exec=/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=mpv --file-forwarding io.mpv.Mpv "
+                "--player-operation-mode=pseudo-gui -- @@u %U @@")
+
+
+class DesktopStart(unittest.TestCase):
+    """S4: aus der Exec-Zeile, die flatpak beim Installieren schreibt, nur Befehl und Argumente für das Programm."""
+
+    def start(self, exec_zeile, kennung="io.mpv.Mpv"):
+        return PR.desktop_start("[Desktop Entry]\nName=x\n" + exec_zeile + "\n", kennung)
+
+    def test_mpv(self):
+        self.assertEqual(self.start(FLATPAK_EXEC), {"kommando": "mpv",
+                                                    "args": ["--player-operation-mode=pseudo-gui", "--"]})
+
+    def test_standard(self):
+        standard = {"kommando": None, "args": []}
+        for z in ("Exec=mpv --player-operation-mode=pseudo-gui -- %U",           # nicht umgeschrieben
+                  "Exec=/usr/bin/flatpak run io.mpv.Mpv.Andere --x",                # andere Kennung
+                  "Exec=/usr/bin/flatpak run --filesystem=host io.mpv.Mpv",         # fremde Option
+                  "Exec=/usr/bin/flatpak run --command=sh --socket=x11 io.mpv.Mpv",
+                  "Exec=/usr/bin/flatpak info io.mpv.Mpv",
+                  "Exec=/usr/bin/flatpak run --command=../../bin/sh io.mpv.Mpv",    # Befehl
+                  "Exec=/usr/bin/flatpak run --command=a;b io.mpv.Mpv",
+                  'Exec=/usr/bin/flatpak run io.mpv.Mpv "offen',                    # Anführungszeichen offen
+                  "Exec=/usr/bin/flatpak run io.mpv.Mpv a\\nb",                     # Steuerzeichen
+                  "Exec=/usr/bin/flatpak run io.mpv.Mpv --x=%z",                     # unbekannter Feldcode
+                  "Exec=/usr/bin/flatpak run io.mpv.Mpv " + "x" * 257,
+                  "Exec=/usr/bin/flatpak run io.mpv.Mpv " + " ".join(["a"] * 17),
+                  "Exec=", "Name=ohne"):
+            self.assertEqual(self.start(z), standard, z)
+        self.assertEqual(PR.desktop_start(None, "io.mpv.Mpv"), standard)
+
+    def test_ohne_feldcodes_und_weiterleitung(self):
+        self.assertEqual(self.start("Exec=/usr/bin/flatpak run --file-forwarding io.mpv.Mpv %F a @@f %f @@ b %i %%x"),
+                         {"kommando": None, "args": ["a", "b", "%x"]})
+
+    def test_anfuehrungszeichen(self):
+        self.assertEqual(self.start('Exec=flatpak run --command=/app/bin/mpv io.mpv.Mpv "a b" "c\\\\\\\\d" x\\sy'),
+                         {"kommando": "/app/bin/mpv", "args": ["a b", "c\\d", "x", "y"]})
+
+    def test_erste_exec_der_gruppe(self):
+        text = ("[Desktop Action neu]\nExec=/usr/bin/flatpak run io.mpv.Mpv --falsch\n[Desktop Entry]\n"
+                + FLATPAK_EXEC + "\nExec=/usr/bin/flatpak run io.mpv.Mpv --zweite\n")
+        self.assertEqual(PR.desktop_start(text, "io.mpv.Mpv")["args"], ["--player-operation-mode=pseudo-gui", "--"])
+
+
+class SperrenVerletzt(unittest.TestCase):
+    def test_gesperrt(self):
+        self.assertEqual(PR.sperren_verletzt(RECHTE["wirksam"]), [])
+        self.assertEqual(PR.sperren_verletzt(LEER), [])
+
+    def test_verstoesse(self):
+        alles = dict(LEER, netz=True, geteilt=["ipc", "network"], sockets=["wayland", "x11"], geraete=["dri", "kvm"],
+                     features=["bluetooth"], dateien=["xdg-download"], session_bus=["org.freedesktop.portal.X", "a.b"],
+                     system_bus=["org.freedesktop.login1"])
+        self.assertEqual(PR.sperren_verletzt(alles), ["dateien", "sockets", "geraete", "geteilt", "features",
+                                                       "session_bus", "system_bus"])
+
+
+class DesktopName(unittest.TestCase):
+    """S4: Name eines Programms aus seiner Desktop-Datei (von Flathub, nicht vertrauenswürdig)."""
+
+    def test_deutsch_zuerst(self):
+        self.assertEqual(PR.desktop_name(MPV), "mpv-Medienwiedergabe")
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName=A\nName[de]=B\nName[de_DE]=C\n"), "C")
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName[fr]=Lecteur\nName=Player\n"), "Player")
+
+    def test_nur_die_gruppe_desktop_entry(self):
+        self.assertEqual(PR.desktop_name("Name=Davor\n[Desktop Entry]\nName=Drin\n[Andere]\nName[de]=Danach\n"),
+                         "Drin")
+        self.assertIsNone(PR.desktop_name("[Desktop Action x]\nName=Aktion\n"))
+        self.assertIsNone(PR.desktop_name("Name=ohne Gruppe\n"))
+
+    def test_der_erste_gilt(self):
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName=Erst\nName=Zweit\n"), "Erst")
+
+    def test_escapes_und_steuerzeichen(self):
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName=a\\sb\\nc\\td\\\\se\n"), "a b c d\\se")
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName=Bild‮betrachter\u0007   neu\n"),
+                         "Bild betrachter neu")
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName=x\\"), "x\\")   # Escape am Ende bleibt
+
+    def test_laenge_und_leer(self):
+        self.assertEqual(len(PR.desktop_name("[Desktop Entry]\nName=" + "w" * 500 + "\n")), PR.MAX_NAME)
+        self.assertIsNone(PR.desktop_name("[Desktop Entry]\nName=  ​ \n"))
+        self.assertEqual(PR.desktop_name("[Desktop Entry]\nName[de]=\nName=Ersatz\n"), "Ersatz")
+        for kaputt in (None, b"[Desktop Entry]\nName=x", 5, ""):
+            self.assertIsNone(PR.desktop_name(kaputt))
+
+
+class DesktopLesen(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+
+    def pfad(self, name, inhalt=None):
+        p = os.path.join(self.tmp, name)
+        if inhalt is not None:
+            with open(p, "wb") as f:
+                f.write(inhalt)
+        return p
+
+    def test_datei(self):
+        self.assertEqual(PR.desktop_lesen(self.pfad("a.desktop", MPV.encode())), MPV)
+        self.assertEqual(PR.desktop_lesen(self.pfad("b.desktop", b"Name=\xff\n")), "Name=�\n")
+
+    def test_zu_gross(self):
+        self.assertIsNotNone(PR.desktop_lesen(self.pfad("genau", b"x" * PR.MAX_DESKTOP)))
+        self.assertIsNone(PR.desktop_lesen(self.pfad("gross", b"x" * (PR.MAX_DESKTOP + 1))))
+
+    def test_nur_regulaere_dateien(self):
+        self.assertIsNone(PR.desktop_lesen(self.pfad("fehlt")))
+        self.assertIsNone(PR.desktop_lesen(self.tmp))                          # Ordner
+        fifo = self.pfad("pipe")
+        os.mkfifo(fifo)
+        self.assertIsNone(PR.desktop_lesen(fifo))                              # hält nicht fest
+        os.symlink(fifo, self.pfad("link-auf-pipe"))
+        self.assertIsNone(PR.desktop_lesen(self.pfad("link-auf-pipe")))
+        os.symlink(self.pfad("echt", b"Name=x\n"), self.pfad("link"))
+        self.assertEqual(PR.desktop_lesen(self.pfad("link")), "Name=x\n")     # flatpak verlinkt current/active
+
+
+class ProgrammListe(unittest.TestCase):
+    """S4: installierte Programme mit Namen (Suche, Leiste) und die Prüfung vor dem Öffnen."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+        self.apps = os.path.join(self.tmp, "app")
+        self.zustand = os.path.join(self.tmp, "zustand.json")
+        self.d = FalscherDienst()
+        self.neu()
+
+    def neu(self):
+        """Neuer Daemon (vergisst den Stand; im Betrieb ändert ihn nur ein Befehl über den Daemon)."""
+        self.p = PR.Programme(dienst=self.d, daten_ordner=self.tmp, zustand_datei=self.zustand, apps_ordner=self.apps,
+                              wayland=lambda: "wayland-1", hintergrund=lambda fn, name: None)
+
+    def an(self, *installiert):
+        with open(self.zustand, "w") as f:
+            json.dump({"an": True}, f)
+        self.d.stand = dict(AN, programme=len(installiert), liste=sorted(installiert))
+        self.d.installiert = set(installiert)
+        self.neu()
+
+    def desktop(self, kennung, inhalt):
+        ordner = os.path.join(self.apps, kennung, "current", "active", "export", "share", "applications")
+        os.makedirs(ordner)
+        with open(os.path.join(ordner, kennung + ".desktop"), "w") as f:
+            f.write(inhalt)
+
+    def test_option_aus_weckt_den_dienst_nicht(self):
+        self.assertEqual(self.p.liste(), [])
+        self.assertEqual(self.d.aufrufe, [])
+
+    def test_liste_mit_namen(self):
+        self.an("io.mpv.Mpv", K)
+        self.desktop("io.mpv.Mpv", MPV)
+        self.assertEqual(self.p.liste(), [{"kennung": "io.mpv.Mpv", "titel": "mpv-Medienwiedergabe"},
+                                          {"kennung": K, "titel": K}])                 # ohne Desktop-Datei
+        self.p.liste()
+        self.assertEqual(self.d.anzahl("status"), 1)                                   # Stand und Namen gemerkt
+
+    def test_name_bis_zum_naechsten_befehl_gemerkt(self):
+        self.an("io.mpv.Mpv")
+        self.assertIsNone(self.p.titel("io.mpv.Mpv"))
+        self.desktop("io.mpv.Mpv", MPV)
+        self.assertIsNone(self.p.titel("io.mpv.Mpv"))                                  # gemerkt
+        self.p.netz_erlauben("io.mpv.Mpv", True)                                       # ein Befehl vergisst
+        self.assertEqual(self.p.titel("io.mpv.Mpv"), "mpv-Medienwiedergabe")
+
+    def test_ungueltige_kennung_liest_nichts(self):
+        self.an()
+        for k in ("../etc", "io.mpv.Mpv/../../x", "", None, "a" * 300):
+            self.assertIsNone(self.p.titel(k))
+
+    def test_start(self):
+        with self.assertRaises(ApiError) as e:
+            self.p.start("io.mpv.Mpv")
+        self.assertEqual((e.exception.status, e.exception.code), (409, "disabled"))
+        self.an(K)
+        with self.assertRaises(ApiError) as e:
+            self.p.start("io.mpv.Mpv")
+        self.assertEqual((e.exception.status, e.exception.code), (404, "not_found"))
+        with self.assertRaises(ApiError) as e:
+            self.p.start("kein programm")
+        self.assertEqual((e.exception.status, e.exception.code), (400, "bad_params"))
+        self.assertEqual(self.p.start(K), {"kennung": K, "titel": K, "kommando": None, "args": []})
+        self.assertEqual((self.d.anzahl("rechte"), self.d.anzahl("portale")), (1, 1))      # vor jedem Öffnen
+
+    def test_start_ohne_portale(self):
+        self.an(K)
+        self.p.wayland = lambda: None
+        with self.assertRaises(ApiError) as e:
+            self.p.start(K)
+        self.assertEqual((e.exception.status, e.exception.code), (503, "service_unavailable"))
+
+    def test_start_wie_aus_dem_menue(self):
+        self.an(K)
+        self.desktop(K, "[Desktop Entry]\nName=Rechner\nExec=/usr/bin/flatpak run --branch=stable --arch=x86_64 "
+                        "--command=gnome-calculator --file-forwarding %s --neu @@u %%U @@\n" % K)
+        self.assertEqual(self.p.start(K), {"kennung": K, "titel": "Rechner", "kommando": "gnome-calculator",
+                                           "args": ["--neu"]})
+
+    def test_start_nur_mit_wirksamen_sperren(self):
+        self.an(K)
+        for feld, wert in (("sockets", ["wayland", "x11"]), ("dateien", ["home"]), ("geraete", ["all", "dri"]),
+                           ("geteilt", ["ipc"]), ("features", ["devel"]), ("session_bus", ["org.example.Foo"]),
+                           ("system_bus", ["org.freedesktop.NetworkManager"])):
+            self.d.rechte = dict(RECHTE, wirksam=dict(RECHTE["wirksam"], **{feld: wert}))
+            with self.assertRaises(ApiError) as e:
+                self.p.start(K)
+            self.assertEqual((e.exception.status, e.exception.code), (409, "not_sandboxed"), feld)
+            self.assertIn(feld, e.exception.message)
+        self.d.rechte = dict(RECHTE, wirksam=dict(RECHTE["wirksam"], netz=True, geteilt=["network"],
+                                                  session_bus=["org.freedesktop.portal.Desktop"]))
+        self.assertEqual(self.p.start(K)["kennung"], K)                # Netz erlaubt, Portale: erlaubt
+
+    def test_dienst_antwortet_nicht(self):
+        self.an("io.mpv.Mpv")
+
+        def kaputt(befehl, args=None):
+            raise ApiError(503, "service_unavailable", "Programm-Dienst antwortet nicht")
+        self.p = PR.Programme(dienst=kaputt, zustand_datei=self.zustand, apps_ordner=self.apps)
+        self.assertEqual(self.p.liste(), [])
 
 
 class Socket(unittest.TestCase):
