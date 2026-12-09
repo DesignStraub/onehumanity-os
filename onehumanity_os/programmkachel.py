@@ -86,6 +86,8 @@ def grenzen(kerne, speicher):
     - memory.max: 2 GiB, höchstens die Hälfte des Speichers. Daran holt der Kernel erst Speicher zurück (Cache) und
       beendet dann einen Prozess des Programms. Kein memory.high: Ohne Swap bremst es ein wachsendes Programm nur, bis
       es praktisch steht, statt es zu beenden (VM 9.12., PLAN.md 3i S5).
+    - memory.swap.max: 0. Seit das Gerät in komprimierten Arbeitsspeicher auslagert (zram, PLAN.md 3o), lagerte ein
+      Programm an memory.max sonst aus, statt zu enden, und belegte mehr als seine 2 GiB.
     - pids.max: 512 Prozesse und Threads zusammen.
     - cpu.max: alle Kerne bis auf einen, mindestens einer: Einer bleibt immer für die Oberfläche frei.
     Speicher in ganzen MiB (ein Vielfaches jeder Seitengröße: der Kernel liest ihn so zurück, wie geschrieben)."""
@@ -93,6 +95,7 @@ def grenzen(kerne, speicher):
     if kerne < 1 or speicher < 2 * MIB:
         raise ValueError("Gerät unbekannt: %r Kerne, %r Byte" % (kerne, speicher))
     return [("memory.max", str(min(SPEICHER_MAX, speicher // SPEICHER_ANTEIL) // MIB * MIB)),
+            ("memory.swap.max", "0"),
             ("pids.max", str(PROZESSE_MAX)),
             ("cpu.max", "%d %d" % (max(1, kerne - 1) * CPU_PERIODE, CPU_PERIODE))]
 

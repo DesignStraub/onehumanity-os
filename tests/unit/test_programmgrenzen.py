@@ -27,13 +27,18 @@ GIB = 1024 * MIB
 
 class Grenzen(unittest.TestCase):
     def test_pi5(self):
-        self.assertEqual(PK.grenzen(4, 8 * GIB), [("memory.max", str(2048 * MIB)), ("pids.max", "512"),
-                                                  ("cpu.max", "300000 100000")])
+        self.assertEqual(PK.grenzen(4, 8 * GIB), [("memory.max", str(2048 * MIB)), ("memory.swap.max", "0"),
+                                                  ("pids.max", "512"), ("cpu.max", "300000 100000")])
         self.assertEqual(GRENZEN, PK.grenzen(4, 8 * GIB))
 
     def test_kein_memory_high(self):
         # VM 9.12.: Ohne Swap bremst memory.high ein wachsendes Programm, bis es steht, statt es zu beenden
         self.assertNotIn("memory.high", dict(PK.grenzen(4, 8 * GIB)))
+
+    def test_keine_auslagerung(self):
+        # PLAN.md 3o: Mit zram lagerte ein Programm an memory.max sonst aus, statt zu enden
+        for speicher in (GIB, 4006884 * 1024, 8 * GIB, 64 * GIB):
+            self.assertEqual(dict(PK.grenzen(4, speicher))["memory.swap.max"], "0", speicher)
 
     def test_hoechstens_der_halbe_speicher(self):
         # die VM: 4 Kerne, MemTotal 4006884 kB -> 1956 MiB
