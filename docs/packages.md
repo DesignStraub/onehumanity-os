@@ -113,6 +113,8 @@ Nicht im Image und nicht von `install.sh`: Diese drei Pakete installiert der Pro
 
 Zusammen 92 Pakete, auf der Platte 134 MiB mehr (8.12. in der VM, `df`): vor allem GTK 3, GnuPG, FUSE 3, OSTree, AppStream, Avahi- und GStreamer-Bibliotheken. Dazu kommt der Systemnutzer `_flatpak`. Nach dem Ausschalten ist die Paketliste in der VM genau wie vorher (`tests/vm/test_programme1.py`); `apt autoremove` zählt dabei nur harte Abhängigkeiten, sonst blieben 22 Pakete stehen, die ein anderes nur empfiehlt (gnupg, fuse3, GStreamer-Plugins …).
 
+Der Dateidialog (S3) braucht kein weiteres Paket. Die deutsche Locale dafür erzeugt der Programm-Dienst einmal mit `localedef` aus `locales` (im Image schon da); fehlt es, bleibt der Dialog englisch.
+
 ## Abgeschaltet
 
 | Was | Grund |
