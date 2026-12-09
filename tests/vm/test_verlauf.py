@@ -72,9 +72,9 @@ def maus(art, tid):
        check_rc=True)
 
 
-def wechsel(vorher_id, url_ende, schritt):
-    """Nach Zurück oder Vor im Feld: die neue Kachel mit dieser Adresse im Feld der alten, die alte zu."""
-    f = feld(vorher_id)
+def wechsel(vorher_id, url_ende, schritt, f):
+    """Nach Zurück oder Vor im Feld: die neue Kachel mit dieser Adresse im Feld f der alten (vorher gemerkt: die alte
+    ist dann womöglich schon zu), die alte zu."""
     neu = wait_until(lambda: kachel_mit(url_ende, ausser={vorher_id}), 10)
     check("%s: %s kommt im selben Feld" % (schritt, url_ende.lstrip("/")), neu and feld(neu["id"]) == f,
           (neu, f, tiles()))
@@ -124,14 +124,14 @@ def main():
     alt("Left")
     check("Alt+← am Anfang der Seite: cog meldet „Anfang des Verlaufs“",
           gemeldet(b["id"], "Anfang des Verlaufs (Patch 0016)"), log_von("tile-" + b["id"])[-400:])
-    a2 = wechsel(b["id"], "/A.html", "Alt+←")
+    a2 = wechsel(b["id"], "/A.html", "Alt+←", a_feld)
     if not a2:
         return finish()
     check("  A kann jetzt vor, nicht zurück", (tiles()[a2["id"]].get("zurueck"), tiles()[a2["id"]].get("vor"))
           == (False, True), tiles()[a2["id"]])
     screenshot("verlauf-2-a-wieder-da")
     alt("Right")
-    b2 = wechsel(a2["id"], "/B.html", "Alt+→")
+    b2 = wechsel(a2["id"], "/B.html", "Alt+→", a_feld)
     if not b2:
         return finish()
 
@@ -160,17 +160,17 @@ def main():
     check("  keine andere Kachel", sorted(tiles()) == sorted([lk["id"], d["id"]]), tiles())
     time.sleep(0.5)
     alt("Left")
-    b3 = wechsel(lk["id"], "/B.html", "Alt+← am Anfang der Seite")
+    b3 = wechsel(lk["id"], "/B.html", "Alt+← am Anfang der Seite", a_feld)
     if not b3:
         return finish()
 
     # --- Maustasten Zurück und Vor --------------------------------------------------------------------------------
     maus("zurueck", b3["id"])
-    a3 = wechsel(b3["id"], "/A.html", "Maustaste Zurück")
+    a3 = wechsel(b3["id"], "/A.html", "Maustaste Zurück", a_feld)
     if not a3:
         return finish()
     maus("vor", a3["id"])
-    b4 = wechsel(a3["id"], "/B.html", "Maustaste Vor")
+    b4 = wechsel(a3["id"], "/B.html", "Maustaste Vor", a_feld)
     if not b4:
         return finish()
     check("  danach wieder vor möglich (link.html steht noch vorn im Verlauf)", tiles()[b4["id"]].get("vor") is True,
@@ -180,13 +180,13 @@ def main():
     rc, out = ctl("befehl", "kachel.zurueck")
     erg = (out or {}).get("ergebnis") or {}
     check("kachel.zurueck: erst an cog (wie: seite)", rc == 0 and erg == {"id": b4["id"], "wie": "seite"}, out)
-    a4 = wechsel(b4["id"], "/A.html", "kachel.zurueck")
+    a4 = wechsel(b4["id"], "/A.html", "kachel.zurueck", a_feld)
     if not a4:
         return finish()
     rc, out = ctl("befehl", "kachel.vor")
     check("kachel.vor: erst an cog (wie: seite)", rc == 0 and ((out or {}).get("ergebnis") or {}).get("wie") == "seite",
           out)
-    b5 = wechsel(a4["id"], "/B.html", "kachel.vor")
+    b5 = wechsel(a4["id"], "/B.html", "kachel.vor", a_feld)
     if not b5:
         return finish()
     vorher = set(tiles())
