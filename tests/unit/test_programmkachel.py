@@ -331,6 +331,28 @@ class Schutz(ProgrammBasis):
         self.assertNotIn(a, [k[0] for k in self.core.einfrier_kandidaten()])
 
 
+class Sitzung(unittest.TestCase):
+    """Die Sitzung lässt flatpak run arbeiten (3i S4): /tmp und /run/user beschreibbar, beide nicht ausführbar."""
+
+    def test_units(self):
+        basis = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "systemd")
+        for name in ("onehumanity-os-session.service", "onehumanity-os-headless.service"):
+            with open(os.path.join(basis, name)) as f:
+                zeilen = [z for z in f.read().splitlines() if not z.startswith("#")]
+
+            def werte(schluessel):
+                return [w for z in zeilen if z.startswith(schluessel + "=") for w in z.split("=", 1)[1].split()]
+            self.assertIn("-/run/user", werte("ReadWritePaths"), name)
+            # ProtectHome=read-only machte /run/user trotz ReadWritePaths nur lesbar (VM, 9.12.)
+            self.assertEqual(werte("ProtectHome"), [], name)
+            self.assertEqual(werte("ReadOnlyPaths"), ["/home", "-/root", "/var/tmp"], name)
+            self.assertEqual(werte("ProtectSystem"), ["strict"], name)
+            self.assertEqual(werte("PrivateTmp"), ["yes"], name)
+            noexec = werte("NoExecPaths")
+            for pfad in ("/home", "/tmp", "/var/tmp", "/dev/shm", "-/run/user"):
+                self.assertIn(pfad, noexec, (name, pfad))
+
+
 if __name__ == "__main__":
     unittest.main()
 

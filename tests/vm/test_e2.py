@@ -103,14 +103,18 @@ def im_dienst(cmd):
 def sicherheits_basis():
     print("E2 – Sicherheits-Basis (Schreiben, Ausführen, sudo, Terminal)")
     H = "/home/one"
-    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT):
+    # /tmp: privat und seit 3i S4 beschreibbar (flatpak run legt dort Dateien für die Sandbox an), nicht ausführbar
+    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT, "/tmp"):
         rc, _, err = im_dienst("touch %s/e2-probe && rm %s/e2-probe" % (d, d))
         check("Dienst darf schreiben: %s" % d, rc == 0, err)
-    for d in (H, H + "/.local", H + "/.local/state", "/tmp", "/var/tmp", "/etc", "/usr/local/lib/onehumanity-os",
-              "/var/lib"):
+    rc, _, err = im_dienst("touch /tmp/e2-privat")
+    check("/tmp des Dienstes ist privat", rc == 0 and not os.path.exists("/tmp/e2-privat"), err)
+    im_dienst("rm -f /tmp/e2-privat")
+    for d in (H, H + "/.local", H + "/.local/state", "/var/tmp", "/etc", "/usr/local/lib/onehumanity-os",
+              "/var/lib", "/run/user"):
         rc, _, err = im_dienst("touch %s/e2-probe" % d)
         check("Dienst darf nicht schreiben: %s" % d, rc != 0, err)
-    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT, "/dev/shm"):
+    for d in (H + "/Dateien", H + "/.local/state/onehumanity-os", H + "/.cache", H + "/.var", RT, "/dev/shm", "/tmp"):
         rc, out, err = im_dienst("printf '#!/bin/sh\\necho LAEUFT\\n' > %s/e2.sh && chmod +x %s/e2.sh && %s/e2.sh; "
                                  "r=$?; rm -f %s/e2.sh; exit $r" % (d, d, d, d))
         check("Skript in %s nicht ausführbar" % d, rc != 0 and "LAEUFT" not in out, (rc, out, err))

@@ -79,20 +79,26 @@ Environment=LANG=C.UTF-8
 # delegierte cgroup "web" (Netzsperre, E2).
 NoNewPrivileges=yes
 ProtectSystem=strict
-# Home nur lesbar; beschreibbar sind nur die drei Bereiche des Nutzers.
-ProtectHome=read-only
+# Home und /root nur lesbar; beschreibbar sind nur die Bereiche des Nutzers. Wie ProtectHome=read-only, aber ohne
+# /run/user (3i S4, unten): systemd verschmilzt ReadWritePaths= auf demselben Pfad mit dem Eintrag von ProtectHome,
+# und nur lesbar gewinnt (in der VM nachgestellt, 9.12.).
+ReadOnlyPaths=/home -/root
 ReadWritePaths=/home/one/.local/state/onehumanity-os -/home/one/Dateien -/home/one/.cache -/home/one/.var -/var/lib/raster
 # OS-Updates (U5): Paket und Signatur für den Einstellungs-Dienst (0644, sonst darf er sie nicht lesen)
 ReadWritePaths=-/var/lib/onehumanity-os/download
 # Verschlüsselter Speicher für Anmeldungen (H3): der Daemon legt darin je Website einen Ordner an (speicher/profil,
 # root:one 0770; offen erst nach dem ersten Entsperren). Eigener Mount mit noexec,nosuid,nodev (install.sh).
 ReadWritePaths=-/var/lib/onehumanity-os/speicher
-# /tmp und /var/tmp: privat und nur lesbar. Beschreibbar bleiben außerdem nur das
-# Laufzeitverzeichnis (tmpfs, Kachel-Profile, Sockets) und /dev/shm (Wayland-Puffer).
+# /tmp und /var/tmp: privat; /var/tmp nur lesbar. /tmp ist seit 3i S4 beschreibbar (nicht ausführbar): flatpak run
+# legt dort Dateien für die Sandbox an (open mit O_TMPFILE, scheitert sonst; S3, Versuch 6). Beschreibbar bleiben außerdem
+# das Laufzeitverzeichnis (tmpfs, Kachel-Profile, Sockets), /dev/shm (Wayland-Puffer) und /run/user (3i S4: dort
+# legt flatpak die Instanz eines Programms ab, unter /run/user/<uid>, das die Portale anlegen; /run/user selbst gehört
+# root).
 PrivateTmp=yes
-ReadOnlyPaths=/tmp /var/tmp
+ReadOnlyPaths=/var/tmp
+ReadWritePaths=-/run/user
 # Nirgends, wo der Nutzer schreiben kann, darf etwas ausgeführt werden.
-NoExecPaths=/home /tmp /var/tmp /dev/shm /run/onehumanity-os -/var/lib/onehumanity-os/speicher
+NoExecPaths=/home /tmp /var/tmp /dev/shm /run/onehumanity-os -/var/lib/onehumanity-os/speicher -/run/user
 ProtectKernelModules=yes
 ProtectClock=yes
 LockPersonality=yes
