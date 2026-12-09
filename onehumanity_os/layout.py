@@ -330,6 +330,28 @@ def popup_teilung(rect, gap=0, mindest=POPUP_MIN):
     return Rect(x, y, w, il), Rect(x, y + il + gap, w, pl)
 
 
+def popup_reiter(rect, bereich, mindest=POPUP_MIN):
+    """Reiter-Fallback: das Popup liegt auf der Fläche der Kachel. Ist sie kleiner als mindest, wächst es um ihre Mitte
+    (sonst klemmte Sway den Dialog auf seine kleinste Größe und er ragte nur auf einer Seite hinaus) und bleibt in
+    bereich (Fläche der Ausgabe ohne Leiste)."""
+    x, y, w, h = rect
+    bx, by, bw, bh = bereich
+    nw, nh = min(max(w, mindest[0]), bw), min(max(h, mindest[1]), bh)
+    nx = min(max(x - (nw - w) // 2, bx), bx + bw - nw)
+    ny = min(max(y - (nh - h) // 2, by), by + bh - nh)
+    return Rect(nx, ny, nw, nh)
+
+
+POPUP_MITTE = (1000, 700)   # Popup ohne Kachel (keine gewählt): so groß, mittig
+
+
+def popup_mitte(bereich, groesse=POPUP_MITTE):
+    """Popup ohne eigene Kachel: mittig in bereich, höchstens groesse."""
+    bx, by, bw, bh = bereich
+    w, h = min(groesse[0], bw), min(groesse[1], bh)
+    return Rect(bx + (bw - w) // 2, by + (bh - h) // 2, w, h)
+
+
 # ---------------------------------------------------------------------------
 # Teilungen: Grenzen zwischen Feldern verschieben (Aufteilung anpassen, Schritt 9)
 # ---------------------------------------------------------------------------

@@ -152,6 +152,18 @@ class SystemView:
         self.neustart = False        # nach dem Ende sofort neu starten (Größe wechselt die ganze Stufe, skalen_neu)
 
 
+class Dialog:
+    """Fenster eines Dateidialogs (3i S3, portale.py). Es gehört zur Kachel, die beim Erscheinen gewählt war, und liegt
+    in deren Teilbereich (layout.popup_teilung); ohne Kachel mittig auf einer Ausgabe."""
+
+    def __init__(self, win, pid, kachel):
+        self.win = win
+        self.pid = pid
+        self.kachel = kachel         # Kachel-ID oder None
+        self.ausgabe = None          # ohne Kachel: die Ausgabe, auf der er liegt
+        self.applied = None          # zuletzt an den Compositor gegebenes Rechteck; None = versteckt
+
+
 class Core(EventHandler):
     def __init__(self, comp, make_process, api_port, shell_url, default_layout="halves", gap=0, suche_url=None,
                  vorlage_url=None, dateien_url=None, einstellungen_url=None, system_urls=None, sperre_url=None,
@@ -216,6 +228,10 @@ class Core(EventHandler):
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
         self.ebene = None
         self._neue_fenster = {}      # Fenster -> Zeit des Erscheinens (Sways eigener Fokus auf neue Fenster)
+        # Dateidialoge der Desktop-Programme (3i S3): ist_dialog(pid) -> bool (portale.ist_dialog, setzt __main__);
+        # ohne bleibt jedes fremde Fenster unbekannt und wird geschlossen. dialoge: Fenster -> Dialog
+        self.ist_dialog = None
+        self.dialoge = {}
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -297,12 +313,16 @@ class Core(EventHandler):
                 loecher.append(lokal(s))
             # Fokusrahmen nur, wenn es mehr als eine sichtbare Kachel gibt (sonst ist klar, wo der Fokus ist). Nicht, solange
             # eine Datei aus Dateien über einem Ziel hängt: Dann trägt das Ziel den Ring (Vorschlag 5).
-            if len(sichtbar) > 1 and not suche_hier and self._ablage is None:
+            dlg = [d for d in self.dialoge.values() if d.applied is not None and self._dialog_ausgabe(d) == o.name]
+            if (len(sichtbar) > 1 or dlg) and not suche_hier and self._ablage is None:
                 for t in mine:
                     if t.id == self.focused_tile:
                         fokus = lokal(t.applied[0])
+                for d in dlg:                    # der Dialog der aktiven Kachel hat die Tastatur
+                    if d.kachel is not None and d.kachel == self.focused_tile:
+                        fokus = lokal(d.applied)
             ausgaben[o.name] = {
-                "kacheln": [lokal(t.applied[0]) for t in mine],
+                "kacheln": [lokal(t.applied[0]) for t in mine] + [lokal(d.applied) for d in dlg],
                 "fokus": fokus,
                 "felder": [lokal(r) for r in L.slot_rects(self._seiten_layout(o.name), self._area(o), self.gap)],
                 "plus": [lokal(r) for _feld, r in self._plus_felder(o.name)],
@@ -565,22 +585,41 @@ class Core(EventHandler):
         # rund 0,15 s beim Wechsel auf den Desktop einer neuen Kachel). So verschwinden die alten erst, wenn die neuen
         # da sind. Danach liegen nie zwei sichtbare Fenster übereinander.
         # Vorhang (gesperrt, Einrichtung): alle verstecken (danach legt _apply sie wieder an).
+        # Dateidialog einer sichtbaren Kachel (3i S3): Er bekommt einen Teil ihres Feldes, die Kachel den Rest
+        # (layout.popup_teilung). Reicht das Feld nicht, liegt er auf dem ganzen Feld und ihr Fenster ist so lange
+        # versteckt (Reiter-Fallback). Er kommt nach ihr: scratchpad show gibt ihm den Fokus.
+        gezeigt = set()
         if not self._vorhang_zu():
             for t in tiles:
                 p = place[t.id]
                 if not (p.visible or t is wartend):
                     continue
                 sichtbar = t is not wartend and self._bereit(t)
-                want = (tuple(p.rect), True if sichtbar else UNSICHTBAR)
-                if t.win is None or t.applied != want:
-                    # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort des Fensters
-                    auftauen(t.proc, "sichtbar")
-                if t.win is not None and t.applied != want:
-                    self.comp.show(t.win, p.rect, frame=self.rahmen, unsichtbar=not sichtbar)
-                    t.applied = want
-                    self._umgelegt()
-                if t.win is not None and not sichtbar:
-                    self._desktop_spaeter(t)    # spätestens zu desktop_bis sichtbar, auch ohne "bereit"
+                rect, d, d_rect = p.rect, None, None
+                if sichtbar:
+                    d = self._dialog_der_kachel(t.id)
+                if d is not None:
+                    rect, d_rect = L.popup_teilung(p.rect, self.gap)
+                    if rect is None:
+                        d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)))
+                if rect is None:
+                    if t.win is not None and t.applied != (None, False):
+                        self.comp.hide(t.win)
+                        t.applied = (None, False)
+                else:
+                    want = (tuple(rect), True if sichtbar else UNSICHTBAR)
+                    if t.win is None or t.applied != want:
+                        # Stromsparen S3: erst auftauen, dann zeigen – Sway wartet beim Umlegen auf die Antwort
+                        auftauen(t.proc, "sichtbar")
+                    if t.win is not None and t.applied != want:
+                        self.comp.show(t.win, rect, frame=self.rahmen, unsichtbar=not sichtbar)
+                        t.applied = want
+                        self._umgelegt()
+                    if t.win is not None and not sichtbar:
+                        self._desktop_spaeter(t)    # spätestens zu desktop_bis sichtbar, auch ohne "bereit"
+                if d is not None:
+                    self._dialog_zeigen(d, d_rect)
+                    gezeigt.add(d.win)
         for t in tiles:
             p = place[t.id]
             if t.win is not None and (self._vorhang_zu() or not (p.visible or t is wartend)) \
@@ -589,10 +628,82 @@ class Core(EventHandler):
                     t.zuletzt_sichtbar = time.monotonic()   # Stromsparen S3: ab jetzt zählt die Wartezeit
                 self.comp.hide(t.win)
                 t.applied = (None, False)
+        # Dialoge der Kacheln dieser Ausgabe, die gerade nicht zu sehen sind (Kachel verdeckt oder Vorhang; ein älterer
+        # Dialog derselben Kachel wartet hinter dem neuesten)
+        for d in self.dialoge.values():
+            t = self.tiles.get(d.kachel)
+            if t is not None and t.output == name and d.win not in gezeigt and d.applied is not None:
+                self.comp.hide(d.win)
+                d.applied = None
 
     def _apply_all(self):
         for name in self._output_names():
             self._apply(name)
+        for d in list(self.dialoge.values()):
+            if d.kachel is None:
+                self._dialog_mitte(d)
+
+    # ------------------------------------------------------------------
+    # Dateidialoge der Desktop-Programme (3i S3)
+    # ------------------------------------------------------------------
+    def _dialog_der_kachel(self, tid):
+        """Der neueste Dialog der Kachel (oder None); ältere warten versteckt dahinter."""
+        d = None
+        for x in self.dialoge.values():
+            if x.kachel == tid:
+                d = x
+        return d
+
+    def _dialog_zeigen(self, d, rect):
+        want = tuple(int(v) for v in rect)
+        if d.applied != want:
+            self.comp.show(d.win, Rect(*want), frame=self.rahmen)
+            d.applied = want
+            self._umgelegt()
+
+    def _dialog_mitte(self, d):
+        """Dialog ohne Kachel: mittig auf seiner Ausgabe (beim Erscheinen die aktive), hinter dem Vorhang versteckt."""
+        if self._vorhang_zu():
+            if d.applied is not None:
+                self.comp.hide(d.win)
+                d.applied = None
+            return
+        try:
+            d.ausgabe = self._resolve_output(d.ausgabe if d.ausgabe in self._output_names() else None)
+            o = self._get_output(d.ausgabe)
+        except ApiError:
+            return
+        self._dialog_zeigen(d, L.popup_mitte(self._area(o)))
+
+    def _dialog_neu(self, win, pid):
+        t = self.tiles.get(self.focused_tile)
+        d = Dialog(win, pid, t.id if t is not None else None)
+        self.dialoge[win] = d
+        log.info("Dateidialog %s (PID %s) für Kachel %s", win, pid, d.kachel)
+        # Die Tastatur in den Dialog (Sways scratchpad show gibt sie ihm schon; die offene Suche behält sie)
+        if t is not None:
+            self._apply(t.output)
+            if d.applied is not None and t.win is not None:
+                self._fenster_fokus(t.win)
+        else:
+            self._dialog_mitte(d)
+            if d.applied is not None and not self._suche_offen():
+                self._comp_fokus(win)
+        self._bump()
+
+    def _dialoge_schliessen(self, tid):
+        """Die Kachel geht zu: ihre Dialoge auch (das Programm bekommt "abgebrochen"). Sofort aus dem Bild, das Fenster
+        endet gleich danach (on_window_close findet es dann nicht mehr)."""
+        for d in [x for x in self.dialoge.values() if x.kachel == tid]:
+            del self.dialoge[d.win]
+            log.info("Dateidialog %s geht mit Kachel %s zu", d.win, tid)
+            if d.applied is not None:
+                self.comp.hide(d.win)
+            self.comp.close(d.win)
+
+    def _dialog_ausgabe(self, d):
+        t = self.tiles.get(d.kachel)
+        return t.output if t is not None else d.ausgabe
 
     def _place_shell(self, s):
         self._leiste_lage(s)          # als Ebene (Patch 0009): über oder unter die Fenster, je nach Lage
@@ -748,6 +859,12 @@ class Core(EventHandler):
             if v is not None and v.win is not None:
                 self._comp_fokus(v.win)
             return
+        # Kachel mit offenem Dateidialog (3i S3): Die Tastatur gehört dem Dialog (im Reiter-Fallback ist ihr Fenster
+        # ohnehin versteckt). Ein Klick in ihren Teil gibt sie ihr direkt (Sway).
+        t = next((x for x in self.tiles.values() if x.win == win), None) if self.dialoge else None
+        d = self._dialog_der_kachel(t.id) if t is not None else None
+        if d is not None and d.applied is not None:
+            win = d.win
         self._comp_fokus(self.suche.win if self._suche_offen() else win)
 
     def _focus(self, t):
@@ -1298,6 +1415,7 @@ class Core(EventHandler):
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
+        self._dialoge_schliessen(t.id)
         if t.art == "app" and self.eingang is not None and not any(o.art == "app" and o.app == t.app
                                                                    for o in self.tiles.values()):
             try:
@@ -1363,6 +1481,7 @@ class Core(EventHandler):
             v = self._vorhang()
             if v is not None and v.win is not None and v.applied is not None:
                 soll.append((v.win, v))
+            soll += [(d.win, d) for d in self.dialoge.values() if d.applied is not None]
             for win, obj in soll:
                 ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
                 if win not in geo or geo[win] == ziel:
@@ -1377,6 +1496,11 @@ class Core(EventHandler):
                 obj.applied = None
                 if isinstance(obj, Tile):
                     self._apply(obj.output)
+                elif isinstance(obj, Dialog):
+                    if obj.kachel in self.tiles:
+                        self._apply(self.tiles[obj.kachel].output)
+                    else:
+                        self._dialog_mitte(obj)
                 elif isinstance(obj, SystemView):
                     self._vorhang_zeigen()
                 else:
@@ -1485,6 +1609,9 @@ class Core(EventHandler):
                 log.info("Hinweis „Was ist neu?“ gezeigt (%s)", platz[0])
                 self._bump()
                 return
+            if self.ist_dialog is not None and self.ist_dialog(pid):
+                self._dialog_neu(win, pid)
+                return
         log.warning("Unbekanntes Fenster %s (PID %s) wird geschlossen", win, pid)
         self.comp.close(win)
 
@@ -1511,6 +1638,17 @@ class Core(EventHandler):
                 self.einrichtung_view.applied = None
             if self.hinweis_view is not None and self.hinweis_view.win == win:
                 self._hinweis_weg()
+            d = self.dialoge.pop(win, None)
+            if d is not None:
+                log.info("Dateidialog %s ist zu", win)
+                t = self.tiles.get(d.kachel)
+                if t is not None:
+                    t.applied = None             # wieder das ganze Feld (oder der nächste Dialog)
+                    self._apply(t.output)
+                ft = self.tiles.get(self.focused_tile)
+                if ft is not None and ft.win is not None and not self.shutting_down:
+                    self._fenster_fokus(ft.win)
+                self._bump()
 
     def _verdeckt(self, t):
         """Liegt die Kachel auf einem nicht sichtbaren Desktop (ihr Fenster ist dann im Scratchpad)?"""
@@ -1567,6 +1705,21 @@ class Core(EventHandler):
                 if win == hv.win:
                     return
                 self._hinweis_weg()
+            # Klick in einen Dateidialog (3i S3): seine Kachel ist die gewählte
+            d = self.dialoge.get(win)
+            if d is not None:
+                if self._suche_offen():
+                    now = time.monotonic()
+                    if now - self._neue_fenster.get(win, -1e9) < 2.0 or now < self._auto_fokus_bis:
+                        self._comp_fokus(self.suche.win)
+                        return
+                    self._close_suche(refocus=False)
+                if d.kachel in self.tiles and self.focused_tile != d.kachel:
+                    self.focused_tile = d.kachel
+                    entdrosseln(self.tiles[d.kachel].proc, "Fokus")
+                    self.focus_pending = None
+                    self._bump()
+                return
             # Fokus auf einer verdeckten Kachel kommt nie vom Nutzer (er kann sie nicht anklicken): Sway fokussiert
             # selbst, z. B. nach dem Trennen einer Ausgabe oder wenn ein fokussiertes Fenster in den Scratchpad
             # geht. Die Wahl bleibt, der Tastaturfokus geht zurück an die gewählte Kachel (VM-Befund M5).
