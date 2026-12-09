@@ -274,9 +274,20 @@ class Tastenkuerzel(unittest.TestCase):
         self.assertIn("bindsym Mod4+Shift+3 nop onehumanity-befehl befehl favorit.oeffnen 3", zeilen)
         self.assertEqual([z for z in zeilen if "exec" in z.split()], [])          # kein Prozess, keine Shell
 
+    def test_gesten(self):
+        # Wischen mit drei Fingern (PLAN.md 3n): bindgesture, gemeldet wie ein Tastenkürzel
+        c = SwayCompositor("/nirgends", [("swipe:3:right", ["befehl", "kachel.zurueck"]),
+                                         ("swipe:3:left", ["befehl", "kachel.vor"])])
+        zeilen = c.config_text().splitlines()
+        self.assertIn("bindgesture swipe:3:right nop onehumanity-befehl befehl kachel.zurueck", zeilen)
+        self.assertIn("bindgesture swipe:3:left nop onehumanity-befehl befehl kachel.vor", zeilen)
+        self.assertEqual([z for z in zeilen if z.startswith("bindsym swipe")], [])
+
     def test_ungueltige_kuerzel_abgelehnt(self):
         for keys, args in (("Mod4+Tab; exec foot", ["befehl", "x.y"]), ("Mod4+a", ["befehl", "x.y; exec foot"]),
-                           ("Mod4+a", ["befehl", "a b"])):
+                           ("Mod4+a", ["befehl", "a b"]), ("swipe:3:right; exec foot", ["befehl", "x.y"]),
+                           ("swipe:2:right", ["befehl", "x.y"]), ("pinch:3:inward", ["befehl", "x.y"]),
+                           ("swipe:3:right", ["befehl", "x.y; exec foot"])):
             with self.assertRaises(ValueError, msg=(keys, args)):
                 SwayCompositor("/nirgends", [(keys, args)]).config_text()
 

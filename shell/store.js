@@ -11,6 +11,8 @@
 // Suche (8.12.): ohne Suchwörter die Apps für One Humanity, mit Suchwörtern ganz GitHub. Treffer haben eine Art: "app"
 // (installieren), "web" (Webseite als Kachel öffnen: store.web_oeffnen; die Adresse kennt nur der Daemon) oder
 // "projekt" (nur „Auf GitHub“).
+// Öffnen (9.12., PLAN.md 3n): wie ein Link im selben Tab, im Feld des Stores (feld=store); Zurück (Alt+←, ← in der
+// Leiste) holt den Store mit derselben Suche wieder. Mit Shift daneben, der Store bleibt.
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   history.replaceState(null, "", "/store");
@@ -275,7 +277,7 @@
       const u = updates[a.name], neu = !!(u && u.installierbar);
       const knoepfe = [];
       if (neu) knoepfe.push(knopf("aktualisieren", "klein haupt", T("store.aktualisieren", { v: u.manifest.version }), (ev) => updateFragen(u, ev.currentTarget)));
-      knoepfe.push(knopf("oeffnen", neu ? "klein" : "klein haupt", T("meine.oeffnen"), () => oeffnen(a.name)));
+      knoepfe.push(knopf("oeffnen", neu ? "klein" : "klein haupt", T("meine.oeffnen"), (ev) => oeffnen(a.name, ev)));
       // „Zurück auf X“ entfällt, wenn X das angebotene Update ist (dasselbe Paket, nur getauscht)
       if (a.vorher && !(neu && a.vorher === u.manifest.version)) {
         knoepfe.push(knopf("zurueck", "klein", T("meine.zurueck", { v: a.vorher }), (ev) => zurueckFragen(a, ev.currentTarget)));
@@ -354,8 +356,10 @@
       installiert: u.installiert, bekannt: null, archiviert: false }, knopf, () => meineKnopf(u.name, "oeffnen"));
   }
 
-  async function oeffnen(name) {
-    try { await befehl("app.oeffnen", { name: name }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
+  // Im Feld des Stores (er geht, Zurück holt ihn wieder); mit Shift daneben
+  const feld = (ev) => (ev && ev.shiftKey ? "daneben" : "store");
+  async function oeffnen(name, ev) {
+    try { await befehl("app.oeffnen", { name: name, feld: feld(ev) }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
   }
 
   // --- Reiter ---------------------------------------------------------------------------------------------------
@@ -405,8 +409,8 @@
       return s.length > 60 ? s.slice(0, 59) + "…" : s;
     } catch (e) { return ""; }
   }
-  async function webOeffnen(repo, ziel) {
-    try { await befehl("store.web_oeffnen", { repo: repo, ziel: ziel }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
+  async function webOeffnen(repo, ziel, ev) {
+    try { await befehl("store.web_oeffnen", { repo: repo, ziel: ziel, feld: feld(ev) }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
   }
 
   function karte(t) {
@@ -440,7 +444,7 @@
       b.dataset.aktion = name;
     };
     if (t.installiert) {
-      knopf("oeffnen", "haupt", T("store.oeffnen"), () => oeffnen(t.kennung));
+      knopf("oeffnen", "haupt", T("store.oeffnen"), (ev) => oeffnen(t.kennung, ev));
       if (t.update && t.installierbar && t.release) {
         knopf("aktualisieren", "", T("store.aktualisieren", { v: t.manifest.version }), (ev) => installierenFragen(t, ev.currentTarget));
       }
@@ -449,9 +453,9 @@
     } else if (app && (t.installierbar === null || t.installierbar === undefined)) {
       knopf("pruefen", "", T("store.pruefen"), () => pruefen(t.repo));
     } else if (!app && t.webseite) {
-      knopf("web", "haupt", T("store.web_oeffnen"), () => webOeffnen(t.repo, "webseite"));
+      knopf("web", "haupt", T("store.web_oeffnen"), (ev) => webOeffnen(t.repo, "webseite", ev));
     }
-    knopf("github", "", T("store.github"), () => webOeffnen(t.repo, "github"));
+    knopf("github", "", T("store.github"), (ev) => webOeffnen(t.repo, "github", ev));
     return li;
   }
   const hauptknopf = (li) => li && li.querySelector(".aktion button");
@@ -482,7 +486,7 @@
       el("p", { className: "beschr" }, [a.beschreibung]),
       el("div", { className: "fakten" }, [el("span", {}, [a.offline ? T("store.offline") : T("store.web_app", { host: a.host })])])]);
     if (a.hinweis) inhalt.appendChild(el("p", { className: "grund" }, [a.hinweis]));
-    const b = el("button", { type: "button", className: "haupt", onclick: () => oeffnen(a.name) }, [T("store.oeffnen")]);
+    const b = el("button", { type: "button", className: "haupt", onclick: (ev) => oeffnen(a.name, ev) }, [T("store.oeffnen")]);
     b.dataset.aktion = "oeffnen";
     inhalt.appendChild(el("div", { className: "aktion" }, [b]));
     const li = el("li", { className: "karte" }, [sym, inhalt]);

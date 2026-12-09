@@ -24,6 +24,8 @@ from .sway_ipc import IpcError, SwayIPC, walk
 log = logging.getLogger("onehumanity_os.compositor_sway")
 
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
+# Gesten auf dem Touchpad (bindgesture, Sway ab 1.8; Debian 13: 1.10.1): Wischen mit 3 oder 4 Fingern
+_GESTE_RE = re.compile(r"^swipe:[34]:(left|right|up|down)$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
 _FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 _XKB_RE = re.compile(r"^[a-z]{2,3}$")
@@ -98,9 +100,11 @@ class SwayCompositor(Compositor):
             for name, w, h, x, y in HEADLESS_OUTPUTS:
                 lines.append("output %s resolution %dx%d position %d %d" % (name, w, h, x, y))
         for keys, args in self.bindings:
-            if not _KEYS_RE.match(keys) or not all(_ARG_RE.match(a) for a in args):
+            geste = bool(_GESTE_RE.match(keys))
+            if not (geste or _KEYS_RE.match(keys)) or not all(_ARG_RE.match(a) for a in args):
                 raise ValueError("ungültiges Tastenkürzel: %r %r" % (keys, args))
-            lines.append("bindsym %s nop %s %s" % (keys, KUERZEL_NOP, " ".join(args)))
+            # Eine Geste meldet Sway wie ein Tastenkürzel (IPC-Ereignis "binding" mit dem nop-Befehl)
+            lines.append("%s %s nop %s %s" % ("bindgesture" if geste else "bindsym", keys, KUERZEL_NOP, " ".join(args)))
         return "\n".join(lines) + "\n"
 
     # --- Lebenszyklus --------------------------------------------------

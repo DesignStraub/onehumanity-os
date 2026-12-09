@@ -1435,6 +1435,7 @@ class Core(EventHandler):
         if art in SYSTEM_ARTEN:
             if art == "store" and s.get("text") and self.store_anfrage is not None:
                 self.store_anfrage(s["text"])          # die neue Store-Kachel sucht gleich danach
+                log.info("Verlauf: Store kommt wieder, mit seiner Suche")
             return self.open_tile(None, art=art, ersetze=t, verlauf=verlauf)
         raise bad_request("bad_art", "unbekannte Kachel-Art")
 

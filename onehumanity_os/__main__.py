@@ -97,6 +97,10 @@ def bindings():
     # (ob Alt+Tab im QEMU-Fenster auf macOS ankommt, ist nicht eigens geprüft; docs/shortcuts.md)
     b("Mod1+Tab", "kachel.fokus", "weiter")
     b("Mod1+Shift+Tab", "kachel.fokus", "zurueck")
+    # Zurück und Vor wie in einem Browser-Tab (PLAN.md 3n): drei Finger auf dem Touchpad nach rechts bzw. links (zwei
+    # Finger scrollen die Seite). Alt+Pfeil und die Maustasten Zurück und Vor fängt cog selbst (Patch 0016).
+    b("swipe:3:right", "kachel.zurueck")
+    b("swipe:3:left", "kachel.vor")
     return out
 
 

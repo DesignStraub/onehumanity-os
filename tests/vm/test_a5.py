@@ -5,8 +5,10 @@ Bedient wird die echte Seite in ihrer Kachel – mit der Tastatur (wtype), gepr�
 (welche Anfragen kamen an), das Journal und Screenshots:
 - store.oeffnen öffnet die Store-Kachel (System-Kachel, eigene Seite, nicht in der Web-cgroup) und sucht
 - ganz GitHub (8.12.): Webseiten und Projekte als Karten; „Öffnen“ (mit der Tastatur) öffnet die Webseite als
-  Web-Kachel daneben, die Store-Kachel bleibt
-- Mitgeliefert (8.12.): passende mitgelieferte Apps stehen über den Treffern; „Öffnen“ startet sie (hier Notizen)
+  Web-Kachel im Feld des Stores (9.12., PLAN.md 3n: wie ein Link im selben Tab), kachel.zurueck holt den Store wieder;
+  mit Shift daneben, der Store bleibt
+- Mitgeliefert (8.12.): passende mitgelieferte Apps stehen über den Treffern; „Öffnen“ startet sie (hier Notizen) im
+  Feld des Stores; „←“ in der Leiste holt den Store mit derselben Suche wieder
 - Repo direkt (ohne Topic): unbekannte Quelle; HTML in der Beschreibung bleibt Text (kein Bild nachgeladen)
 - Installieren: Enter öffnet die Bestätigung, deren Standard „Abbrechen“ ist; erst Tab + Enter installiert;
   danach öffnet Enter auf „Öffnen“ die App
@@ -20,10 +22,11 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (PORT, SERVICE, STATE_DIR, check, ctl, finish, http, info, restart_service, screenshot,  # noqa: E402
-                 sh, stop_service, suche_token, tasten, tiles, wait_until)
+from lib import (PORT, SERVICE, STATE_DIR, check, ctl, finish, http, info, log_von, restart_service,  # noqa: E402
+                 screenshot, sh, stop_service, suche_token, tasten, tiles, wait_until)
 from test_a3 import (RECHNER, TESTSERVER, UNIT, aufraeumen, dropin, gemeldet, kachel, server_starten,  # noqa: E402
                      steuer)
+from test_leiste_fenster import DOCK_Y, symbole, zeiger  # noqa: E402
 
 SHIFT_TAB = ["-M", "shift", "-k", "Tab", "-m", "shift"]
 
@@ -36,6 +39,17 @@ def store_pid():
 
 def store_kachel():
     return next((dict(t, id=i) for i, t in tiles().items() if t.get("art") == "store"), None)
+
+
+def feld(tid):
+    """Rechteck des Feldes einer Kachel (Plan des Daemons)."""
+    t = tiles().get(tid)
+    return t and (t["rect"]["x"], t["rect"]["y"], t["rect"]["w"], t["rect"]["h"])
+
+
+def cog_hoert(tid, timeout=10):
+    """Hat das cog der Kachel seinen Verlauf gemeldet (Patch 0016)? Erst dann nimmt es Zurück an."""
+    return wait_until(lambda: "Verlauf zurueck=" in (log_von("tile-" + tid) + log_von("sys-store-" + tid)), timeout)
 
 
 def abfragen(teil):
@@ -92,23 +106,69 @@ def pruefen():
     time.sleep(1.0)
     screenshot("a5-1b-ganz-github")
     # Mitgeliefert (8.12.): Über den Treffern von GitHub steht die passende mitgelieferte App „Notizen“.
+    # Öffnen (9.12., PLAN.md 3n): im Feld des Stores wie ein Link im selben Tab; Zurück holt ihn mit derselben Suche.
     # Suchfeld, „Repo-Adresse“, Notizen „Öffnen“
     such_vorher = len(abfragen("/api/search/"))
+    s_feld = feld(store_kachel()["id"])
     tasten("-k", "Tab", "-k", "Tab", "-k", "Return")
-    neu = wait_until(lambda: [t for i, t in tiles().items() if i not in vorher], 10) or []
+    neu = wait_until(lambda: [dict(t, id=i) for i, t in tiles().items() if i not in vorher], 10) or []
     check("Mitgeliefert: „Öffnen“ auf „Notizen“ öffnet die eigene App (System-Kachel), ohne neue Suche bei GitHub",
           [t.get("art") for t in neu] == ["notizen"] and len(abfragen("/api/search/")) == such_vorher, neu)
-    for t in neu:
-        ctl("close", t["id"])
-    oeffnen(text="notiz")                              # Store wieder vorn, Fokus im Suchfeld
+    if not neu:
+        return
+    n_id = neu[0]["id"]
+    check("  im Feld des Stores: Notizen ersetzt ihn (wie ein Link im selben Tab)", wait_until(
+        lambda: store_kachel() is None, 5) and feld(n_id) == s_feld, tiles())
+    check("  Notizen kann zurück (state: zurueck)", (tiles().get(n_id) or {}).get("zurueck") is True, tiles().get(n_id))
+    time.sleep(1.5)
+    screenshot("a5-1b2-notizen-im-feld-des-stores")
+    # „←“ in der Leiste: am aktiven Eintrag links vom Symbol der Notizen (gelb). Mitte des Pfeils 22 px links der Mitte
+    # des Symbols (Pfeil 20 px, Rand -4 px, Abstand 7 px, Symbol 18 px; shell.css)
+    x = symbole().get("notizen")
+    check("Leiste: Symbol der Notizen gefunden", x is not None, symbole())
+    if x is not None:
+        zeiger("klick", x - 22, DOCK_Y)
+    s2 = wait_until(store_kachel, 10)
+    check("„←“ in der Leiste: der Store kommt im selben Feld wieder, Notizen ist zu", s2 and feld(s2["id"]) == s_feld
+          and wait_until(lambda: n_id not in tiles(), 5), tiles())
+    check("  … mit seiner Suche („notiz“)", wait_until(
+        lambda: "Store kommt wieder, mit seiner Suche" in journal_seit(start), 5))
+    time.sleep(1.5)
+    screenshot("a5-1b3-store-wieder-da")
+
+    # Webseite: im Feld des Stores; kachel.zurueck (wie Alt+←, die Maustaste Zurück oder Wischen) holt ihn wieder
+    oeffnen(text="notiz")                              # Store vorn, Fokus im Suchfeld
+    s_id = (store_kachel() or {}).get("id")
+    vorher = set(tiles())
     # Suchfeld, „Repo-Adresse“, Notizen „Öffnen“, notiz-boese „Auf GitHub“, notiz-lib „Auf GitHub“, notizseite „Öffnen“
     tasten("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Return")
-    neu = wait_until(lambda: [t for i, t in tiles().items() if i not in vorher], 10) or []
+    neu = wait_until(lambda: [dict(t, id=i) for i, t in tiles().items() if i not in vorher], 10) or []
     check("„Öffnen“ auf der Karte einer Webseite: Web-Kachel mit der Adresse aus GitHub",
           [(t.get("art"), t.get("url")) for t in neu] == [("web", "https://notizen.web-test.invalid/start")], neu)
-    check("Die Store-Kachel bleibt offen", store_kachel() is not None and store_pid() == pid, store_kachel())
+    if not neu:
+        return
+    w_id = neu[0]["id"]
+    check("  im Feld des Stores, er ist zu", wait_until(lambda: store_kachel() is None, 5) and feld(w_id) == s_feld,
+          tiles())
     time.sleep(1.0)
     screenshot("a5-1c-webseite-offen")
+    cog_hoert(w_id)
+    rc, out = ctl("befehl", "kachel.zurueck")
+    s3 = wait_until(store_kachel, 10)
+    check("kachel.zurueck: der Store kommt im selben Feld wieder, die Webseite ist zu", rc == 0 and s3 and s3["id"]
+          != s_id and feld(s3["id"]) == s_feld and wait_until(lambda: w_id not in tiles(), 5), (out, tiles()))
+
+    # Mit Shift: daneben, der Store bleibt
+    oeffnen(text="notiz")
+    pid = store_pid()
+    vorher = set(tiles())
+    tasten("-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-k", "Tab", "-M", "shift", "-k", "Return", "-m", "shift")
+    neu = wait_until(lambda: [dict(t, id=i) for i, t in tiles().items() if i not in vorher], 10) or []
+    check("Shift+Enter auf „Öffnen“: die Webseite kommt daneben",
+          [(t.get("art"), t.get("url")) for t in neu] == [("web", "https://notizen.web-test.invalid/start")], neu)
+    check("  die Store-Kachel bleibt offen", store_kachel() is not None and store_pid() == pid, store_kachel())
+    time.sleep(1.0)
+    screenshot("a5-1d-webseite-daneben")
     for t in neu:
         ctl("close", t["id"])
 
@@ -145,6 +205,8 @@ def pruefen():
     screenshot("a5-4-installiert")
     tasten("-k", "Return")                             # Fokus auf „Öffnen“
     check("Enter auf „Öffnen“ startet die App in ihrer Kachel", gemeldet(RECHNER, "1.0.0"), kachel(RECHNER))
+    check("  im Feld des Stores (er ist zu, Zurück holt ihn wieder)", wait_until(lambda: store_kachel() is None, 5),
+          tiles())
 
     # --- Zentrale Suche ------------------------------------------------------------------------------------------------
     tok = suche_token()

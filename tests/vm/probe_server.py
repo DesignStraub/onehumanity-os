@@ -38,6 +38,8 @@
                     und legt X im localStorage ab (Website-Daten)
 /konto.html         H3: meldet, welches Cookie beim Server ankam (seite=konto-kopf) und was die Seite im localStorage
                     findet (seite=konto, daten=…)
+/link.html          Verlauf (PLAN.md 3n): die ganze Seite ist ein Link auf /C.html?von=link (Farbe E); ein Klick
+                    irgendwo navigiert in derselben Kachel
 
 Aufruf: probe_server.py PORT [API-PORT] [ADRESSE]
 """
@@ -512,6 +514,11 @@ class H(BaseHTTPRequestHandler):
             time.sleep(3.0)
             self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
                             '<h1 style="margin:20px">langsam</h1></body></html>' % COLORS["D"], "text/html")
+        elif u.path == "/link.html":
+            self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
+                            '<a href="/C.html?von=link" style="display:block;height:100vh;color:#000;'
+                            'text-decoration:none"><h1 style="margin:0;padding:20px">Link</h1></a></body></html>'
+                            % COLORS["E"], "text/html")
         elif u.path == "/nav.html":
             # Navigiert nach dem Laden selbst weiter (für den Test "aktuelle URL").
             self._send(200, '<!DOCTYPE html><html><head><script src="/nav.js"></script></head>'

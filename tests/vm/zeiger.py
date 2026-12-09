@@ -7,6 +7,9 @@
   zeiger.py doppelklick X Y BREITE HOEHE
                                   zwei Klicks an derselben Stelle, 150 ms auseinander
   zeiger.py rechtsklick X Y BREITE HOEHE
+  zeiger.py zurueck X Y BREITE HOEHE
+  zeiger.py vor X Y BREITE HOEHE
+                                  Maustaste Zurück (BTN_SIDE) bzw. Vor (BTN_EXTRA), wie die Daumentasten einer Maus
   zeiger.py bewegen X Y BREITE HOEHE [HALTEN_MS]
                                   nur hinbewegen (z. B. damit kein Element mehr "hover" hat); mit HALTEN_MS
                                   bleibt das Gerät so lange da – ohne Zeigegerät gilt der Zeiger als weg
@@ -29,6 +32,8 @@ sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity
 from onehumanity_os import wayland as W  # noqa: E402
 
 BTN_RIGHT = 0x111               # linux/input-event-codes.h
+BTN_SIDE = 0x113                # Daumentasten einer Maus (libinput): Zurück
+BTN_EXTRA = 0x114               # und Vor
 
 
 def main(argv):
@@ -45,7 +50,7 @@ def main(argv):
         c.send(vp, W.VP_MOTION_ABSOLUTE, W.enc_uint(ms()) + W.enc_uint(x) + W.enc_uint(y) + W.enc_uint(w) + W.enc_uint(h))
         c.send(vp, W.VP_FRAME)
 
-    taste = BTN_RIGHT if argv and argv[0] == "rechtsklick" else W.BTN_LEFT
+    taste = {"rechtsklick": BTN_RIGHT, "zurueck": BTN_SIDE, "vor": BTN_EXTRA}.get(argv[0] if argv else "", W.BTN_LEFT)
 
     def button(pressed):
         c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(taste) + W.enc_uint(1 if pressed else 0))
@@ -72,7 +77,7 @@ def main(argv):
         time.sleep(0.1 + (int(argv[7]) / 1000.0 if len(argv) > 7 else 0))
         button(False)
         c.roundtrip()
-    elif cmd in ("klick", "rechtsklick", "doppelklick"):
+    elif cmd in ("klick", "rechtsklick", "doppelklick", "zurueck", "vor"):
         x, y, w, h = map(int, argv[1:5])
         move(x - 4, y - 4, w, h)      # Bewegung über der Fläche vor dem Druck (siehe "ziehen")
         c.roundtrip()

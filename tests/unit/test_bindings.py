@@ -33,6 +33,12 @@ class BindingsTest(Base):
         for n in range(1, 10):
             self.assertEqual(b["Mod4+Shift+%d" % n], ["befehl", "favorit.oeffnen", str(n)])
 
+    def test_wischen_zurueck_und_vor(self):
+        # Drei Finger nach rechts: zurück, nach links: vor (wie im Browser; zwei Finger scrollen die Seite)
+        b = dict(bindings())
+        self.assertEqual(b["swipe:3:right"], ["befehl", "kachel.zurueck"])
+        self.assertEqual(b["swipe:3:left"], ["befehl", "kachel.vor"])
+
     def test_nur_gueltige_befehle(self):
         # So ordnet der Daemon die Werte eines gedrückten Kürzels zu (commands.Tastenkuerzel)
         reg = commands.build(self.core, None, None)

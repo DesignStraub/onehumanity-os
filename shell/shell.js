@@ -61,6 +61,7 @@
     "leiste.kacheln_gruppe": "Offene Fenster",
     "leiste.kachel_desktop": "{name} (Desktop {nr})",
     "leiste.kachel_schliessen": "{name} schließen",
+    "leiste.zurueck": "Zurück (Alt+←)",
     "leiste.unsicher": "unverschlüsselt",
     "leiste.anpassen_menue": "Anpassen",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
@@ -120,6 +121,7 @@
     "leiste.kacheln_gruppe": "Open windows",
     "leiste.kachel_desktop": "{name} (desktop {nr})",
     "leiste.kachel_schliessen": "Close {name}",
+    "leiste.zurueck": "Back (Alt+←)",
     "leiste.unsicher": "not encrypted",
     "leiste.anpassen_menue": "Adjust",
     "leiste.desktop": "Desktop {nr} of {n}: {layout}, {kacheln} (Super+Tab / Super+Shift+Tab)",
@@ -499,7 +501,8 @@
   // früher die Adresse: nur als Text, Punycode (URL.hostname), zu lang vorne gekürzt (bei „bank.de.anmelden.example“
   // bleibt „…anmelden.example“), über http warnfarben. Klick: nach vorn (kachel.zeigen; ihr Desktop wird sichtbar).
   // Ziehen (ab ZUG_AB px) auf ein anderes Fenster: beide tauschen die Plätze (kachel.tauschen), auch über Desktops;
-  // Esc bricht ab. × am aktiven Fenster, die mittlere Maustaste oder Entf: schließen. Die Knöpfe bleiben je Kachel
+  // Esc bricht ab. × am aktiven Fenster, die mittlere Maustaste oder Entf: schließen. ← am aktiven Fenster, wenn es
+  // zurück kann (in der Seite oder im Feld, PLAN.md 3n): kachel.zurueck. Die Knöpfe bleiben je Kachel
   // dieselben Elemente: Hover und Tastaturfokus gehen beim Neuzeichnen nicht verloren (siehe kinderSetzen).
   const ZUG_AB = 6;
   let kachelKey = "";
@@ -546,8 +549,9 @@
     let b = kachelKnoepfe.get(id);
     if (b) return b;
     const x = el("span", { className: "k-x" }, [el("span", { className: "k-x-z" }, ["×"])]);
+    const zurueck = el("span", { className: "k-zurueck" }, ["←"]);
     b = el("button", { type: "button", className: "kachel" },
-      [el("span", { className: "k-z" }), el("span", { className: "k-t" }), x]);
+      [zurueck, el("span", { className: "k-z" }), el("span", { className: "k-t" }), x]);
     b.dataset.kachel = id;
     b.addEventListener("pointerdown", zugStart);
     b.addEventListener("click", (e) => {
@@ -560,6 +564,10 @@
         return;
       }
       fokusWeg();
+      if (e.target.closest(".k-zurueck") && b.classList.contains("aktiv")) {
+        act(() => befehl("kachel.zurueck", { id: id }));
+        return;
+      }
       act(() => befehl("kachel.zeigen", { id: id }));
     });
     b.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
@@ -603,12 +611,17 @@
     const zu = T("leiste.kachel_schliessen", { name: info.name });
     x.title = zu;
     x.setAttribute("aria-label", zu);
+    // Platz für ← hat jede Kachel, die zurück kann; zu sehen ist es am aktiven Fenster (kein Rücken beim Fokuswechsel)
+    b.classList.toggle("hat-zurueck", !!t.zurueck);
+    const zr = b.querySelector(".k-zurueck");
+    zr.title = T("leiste.zurueck");
+    zr.setAttribute("aria-label", T("leiste.zurueck"));
   }
   function renderKacheln(o) {
     const box = $("kacheln");
     const seiten = o ? o.seiten : [];
     const k = JSON.stringify([o ? o.tiles.map((t) => [t.id, t.art, t.url, t.current_url, t.titel || "", t.app || "",
-      appFarbe(t)]) : [], seiten.map((s) => s.kacheln), o ? o.seite : 0, state.focused_tile]);
+      appFarbe(t), t.zurueck ? 1 : 0]) : [], seiten.map((s) => s.kacheln), o ? o.seite : 0, state.focused_tile]);
     if (k === kachelKey) return;
     kachelKey = k;
     const mehrere = seiten.length > 1;
