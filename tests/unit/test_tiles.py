@@ -298,5 +298,56 @@ class Ersatzprozess(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(tmp, "p")))
 
 
+class AbsturzDesSeitenprozesses(unittest.TestCase):
+    """9.12. (PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite, endet cog bei den Seiten ohne Kachel
+    (der Kern startet sie neu); Kacheln zeigen die Absturz-Seite unseres cog in der Sprache der Oberfläche."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def starten(self, key, url, **kw):
+        gestartet = {}
+
+        class Popen:
+            def __init__(self, args, env, **_kw):
+                gestartet.update(args=args, env=env)
+                self.pid, self.returncode = 4242, 0
+                self.stderr = io.BytesIO(b"")
+
+            def wait(self, timeout=None):
+                return 0
+        p = tiles.WebviewProcess(key, url, os.path.join(self.tmp, "profiles", key), {}, **kw)
+        with mock.patch.object(tiles.subprocess, "Popen", Popen):
+            p.start()
+        self.assertTrue(p.warten(5))
+        return gestartet["args"], gestartet["env"]
+
+    def test_wer_endet(self):
+        for key in ("shell-HEADLESS-1", "shell-HDMI-A-1", "suche", "sperre", "einrichtung", "hinweis"):
+            self.assertTrue(tiles.endet_bei_absturz(key), key)
+        for key in ("tile-t1", "tile-t3-2", "sys-einstellungen-t4", "sys-ansicht-t2-3", "shell", "suchen",
+                    "tile-suche", "sys-sperre"):
+            self.assertFalse(tiles.endet_bei_absturz(key), key)
+
+    def test_argumente(self):
+        url = "http://127.0.0.1:1/sperre#token=x"
+        args, _env = self.starten("sperre", url)
+        self.assertEqual(args, tiles.WEBVIEW + ["--webprocess-failure=exit", url])
+        args, _env = self.starten("shell-HEADLESS-1", "http://127.0.0.1:1/#token=x")
+        self.assertIn("--webprocess-failure=exit", args)
+        for key in ("tile-t1", "sys-einstellungen-t2"):
+            args, _env = self.starten(key, "https://example.org/")
+            self.assertEqual(args, tiles.WEBVIEW + ["https://example.org/"], key)   # Standard: Seite statt Ende
+
+    def test_sprache_nur_bekannte_werte(self):
+        for sprache in ("de", "en"):
+            _a, env = self.starten("tile-t1", "https://example.org/", sprache=sprache)
+            self.assertEqual(env["ONEHUMANITY_COG_SPRACHE"], sprache)
+        for falsch in (None, "", "fr", "DE", "de;x", "de\n", 1, ["de"]):
+            _a, env = self.starten("tile-t1", "https://example.org/", sprache=falsch)
+            self.assertNotIn("ONEHUMANITY_COG_SPRACHE", env, falsch)
+
+
 if __name__ == "__main__":
     unittest.main()

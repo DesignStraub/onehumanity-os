@@ -41,6 +41,20 @@ LEISTE_EBENE_AB = 8
 # Raum für Tipps über der Leiste und Ausblenden (Patch 0009: Eingabe nur unten, Befehle o/u und z/v): ab +onehumanity9.
 LEISTE_PLUS_AB = 9
 
+# Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
+# der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
+# Suche, Sperre, Einrichtung und Hinweis hilft keine Seite: Dort endet cog (--webprocess-failure=exit, kann jedes cog
+# 0.18), und der Kern startet sie neu (core._on_process_exit; die Sperre bleibt dabei zu). Kacheln zeigen eine eigene
+# Seite mit „Neu laden“ in der Sprache aus ONEHUMANITY_COG_SPRACHE (unser cog ab Patch 0014; älteres zeigt „Crash!“).
+ENDET_BEI_ABSTURZ = ("suche", "sperre", "einrichtung", "hinweis")
+SPRACHEN = ("de", "en")
+
+
+def endet_bei_absturz(key):
+    """Soll cog enden, wenn der Seitenprozess stirbt? Ja für die Seiten ohne Kachel (Leiste je Ausgabe "shell-…",
+    Suche, Sperre, Einrichtung, Hinweis), die der Kern neu startet; nein für Kacheln ("tile-…", "sys-…")."""
+    return key.startswith("shell-") or key in ENDET_BEI_ABSTURZ
+
 
 def cog_version():
     """Version des installierten cog-Pakets, "" wenn unbekannt (feste Argumente, kein Shell)."""
@@ -166,8 +180,10 @@ class WebviewProcess:
 
     def __init__(self, key, url, profile_dir, client_env, bg=None, on_exit=None, on_url=None, cgroup_dir=None,
                  cache=None, app_ordner=None, daten_dir=None, wasm_aus=False, inhaltsfilter=None, eingang=None,
-                 webprofil=None):
+                 webprofil=None, sprache=None):
         self.key = key
+        # Sprache der Oberfläche ("de", "en"): für die Absturz-Seite unseres cog (Patch 0014); andere Werte: keine
+        self.sprache = sprache if sprache in SPRACHEN else None
         # Web-Kachel (H3): Ordner der Website im verschlüsselten Speicher für Cookies und Website-Daten, wenn er offen
         # und für diese Website frei ist (webprofil.WebProfil); sonst bleibt beides im Profil auf tmpfs.
         self.webprofil = webprofil
@@ -262,7 +278,11 @@ class WebviewProcess:
         env.update(groesse)
         if self.wasm_aus:
             env["JSC_useWasm"] = "false"    # Option von JavaScriptCore: kein WebAssembly-Objekt
+        if self.sprache:
+            env["ONEHUMANITY_COG_SPRACHE"] = self.sprache
         args = list(WEBVIEW)
+        if endet_bei_absturz(self.key):
+            args.append("--webprocess-failure=exit")
         if self.bg:
             args += ["--bg-color=" + self.bg]
         if self.app_ordner:

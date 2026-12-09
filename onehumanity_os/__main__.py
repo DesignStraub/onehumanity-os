@@ -383,7 +383,7 @@ def main():
                               app_ordner=app["ordner"] if app else None, daten_dir=app["daten"] if app else None,
                               wasm_aus=bool(app) and not app["wasm"],
                               inhaltsfilter=app["inhaltsfilter"] if app else inhaltsfilter,
-                              eingang=app.get("eingang") if app else None)
+                              eingang=app.get("eingang") if app else None, sprache=sprache_jetzt[0]())
 
     # Sprache der Oberfläche fürs Fragment jeder Seite (texte.js zeigt so gleich die richtige Sprache);
     # die Einstellungen entstehen erst nach dem Core, bis dahin gilt der Standard.
