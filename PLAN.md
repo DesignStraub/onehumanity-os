@@ -1679,6 +1679,8 @@ Stand 9.12.: auf main per Fast-Forward („nur mergen“, `make test` 2101 grün
 
 **Branch `offen-3m` (9.12., selbst entschieden, noch nicht auf main):** Befunde 3 und 4 umgesetzt, 5 entschieden (siehe oben). `make test` 2108 grün (3 übersprungen). **Gesamtlauf aller VM-Tests mit cog `+onehumanity14`** (9.12., 8:56–9:31, Test-VM ohne Bildschirm): **69 von 69 grün, 2037 Prüfungen**, darunter `absturz` (60) und `g2` mit dem Hinweis in der Suche (Bild `artifacts/g2-hinweis-suche.png`), dazu h3_neustart und m7. Wartet auf dein OK für main; in deiner Anzeige-VM noch nicht.
 
+**Branch `ladefehler` (9.12., auf `offen-3m`, selbst entschieden, noch nicht auf main):** Befund 3, „Nebenbei gesehen“, umgesetzt (cog `+onehumanity15`, siehe oben). `make test` 2113 grün. **Gesamtlauf aller VM-Tests mit cog `+onehumanity15`** (9.12., 9:58–10:33, Test-VM ohne Bildschirm, Stand 67a86ed): **70 von 70 grün, 2096 Prüfungen**, darunter `ladefehler` (57), `absturz` (60), `ansicht` (44), `a2` (72) und `programme1` (42), dazu h3_neustart und m7 (Start bis zur Shell 6,8 s, frühere Läufe 5,8–7,9 s). Wie immer ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung). Wartet zusammen mit `offen-3m` auf dein OK für main; in deiner Anzeige-VM noch nicht.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
