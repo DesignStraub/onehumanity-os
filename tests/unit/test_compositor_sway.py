@@ -1,7 +1,9 @@
 """Sway-Adapter ohne Sway: neue Fenster erscheinen nie in der Mitte (Befund vom 6.12.: sie "flogen" von dort an ihren
 Platz). Sway legt sie per for_window sofort unsichtbar in den Scratchpad; show() zeigt und platziert in einem Befehl."""
 import unittest
+from unittest import mock
 
+from onehumanity_os import compositor_sway as CS
 from onehumanity_os.compositor_sway import SwayCompositor
 from onehumanity_os.sway_ipc import IpcError
 
@@ -288,6 +290,62 @@ class Tastenkuerzel(unittest.TestCase):
         self.assertEqual(m.ereignisse, [("kuerzel", ["befehl", "seite.weiter"]), ("ziehen",),
                                         ("kuerzel", ["befehl", "favorit.oeffnen", "3"])])
 
+
+
+class Meldungen(unittest.TestCase):
+    """Scheitert der Kern an einer Meldung, sieht er die nächste trotzdem. Vorher hielt er Sway danach für beendet und
+    sah keine Fenster mehr (9.12. in der VM: Ein Programm mit zwei Fenstern endete, "No matching node")."""
+
+    class Kern(Handler):
+        def __init__(self, scheitert_an=()):
+            Handler.__init__(self)
+            self.scheitert_an = set(scheitert_an)
+
+        def on_window_close(self, win):
+            Handler.on_window_close(self, win)
+            if win in self.scheitert_an:
+                raise IpcError("Sway-Befehl fehlgeschlagen: [con_id=%d] move scratchpad: No matching node." % win,
+                               ["No matching node."])
+
+        def on_outputs_changed(self):
+            self.ereignisse.append(("ausgaben",))
+
+        def on_shutdown(self):
+            self.ereignisse.append(("ende",))
+
+    def lauf(self, meldungen, kern, ende=None):
+        class Verbindung:
+            def __init__(self, pfad):
+                pass
+
+            def subscribe(self, arten):
+                for m in meldungen:
+                    yield m
+                if ende is not None:
+                    raise ende
+
+            def close(self):
+                pass
+        with mock.patch.object(CS, "SwayIPC", Verbindung):
+            compositor().run_events(kern)
+        return kern.ereignisse
+
+    def test_fehler_des_kerns_beendet_nichts(self):
+        kern = self.Kern(scheitert_an=[14])
+        meldungen = [("window", {"change": "close", "container": {"id": 14}}),
+                     ("window", {"change": "new", "container": {"id": 15, "pid": 77}}),
+                     ("output", {})]
+        with self.assertLogs("onehumanity_os.compositor_sway", "ERROR"):
+            e = self.lauf(meldungen, kern, ende=OSError("Sway ist weg"))
+        self.assertEqual(e, [("zu", 14), ("neu", 15, 77), ("ausgaben",), ("ende",)])
+
+    def test_sway_endet(self):
+        kern = self.Kern()
+        e = self.lauf([("shutdown", {}), ("window", {"change": "close", "container": {"id": 3}})], kern)
+        self.assertEqual(e, [("ende",)])
+        e = self.lauf([("window", {"change": "close", "container": {"id": 3}})], self.Kern(),
+                      ende=IpcError("Verbindung zu"))
+        self.assertEqual(e, [("zu", 3), ("ende",)])
 
 if __name__ == "__main__":
     unittest.main()

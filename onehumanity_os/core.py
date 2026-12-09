@@ -719,9 +719,14 @@ class Core(EventHandler):
 
     def _programm_fenster(self, t, win, pid):
         """Weiteres Fenster eines Programms (3i S4): wie ein Dateidialog im Teilbereich seiner Kachel. Die Tastatur
-        bekommt es nur, wenn seine Kachel gewählt ist."""
+        bekommt es nur, wenn seine Kachel gewählt ist. Kommt es nach der Bitte zu schließen, fragt das Programm nach
+        („Änderungen speichern?“): Die Bitte ist damit beantwortet, ein weiteres Schließen bittet wieder, statt es zu
+        beenden (sonst verlöre ein schneller zweiter Druck die Arbeit, die es eben retten will)."""
         d = Dialog(win, pid, t.id, eigen=True)
         self.dialoge[win] = d
+        if t.schliesst is not None:
+            t.schliesst = None
+            log.info("Programm-Kachel %s (%s) fragt nach", t.id, t.programm)
         log.info("Fenster %s des Programms %s (Kachel %s) im Teilbereich", win, t.programm, t.id)
         self._apply(t.output)
         if d.applied is not None and t.win is not None and self.focused_tile == t.id:
@@ -742,6 +747,14 @@ class Core(EventHandler):
             log.info("Fenster %s ist jetzt die Kachel %s (%s)", d.win, t.id, t.programm)
             if self.focused_tile == t.id:
                 self._fenster_fokus(t.win)
+
+    def _programm_fenster_weg(self, t):
+        """Das Programm ist beendet, samt allem in seiner cgroup (ProgrammProzess räumt sie vor on_exit): Auch seine
+        weiteren Fenster sind weg oder gehen gleich. Der Kern fasst sie nicht mehr an; Sway lehnt Befehle dafür ab
+        ("No matching node", 9.12. in der VM). Dateidialoge laufen im Portal weiter: Die schließt _remove_tile."""
+        t.win = t.applied = None
+        for w in [w for w, d in self.dialoge.items() if d.kachel == t.id and d.eigen]:
+            del self.dialoge[w]
 
     def _dialoge_schliessen(self, tid):
         """Die Kachel geht zu: ihre Dialoge auch (das Programm bekommt "abgebrochen"). Sofort aus dem Bild, das Fenster
@@ -1384,6 +1397,8 @@ class Core(EventHandler):
                         except ApiError as e:
                             log.warning("Kachel %s (%s) nicht neu gestartet: %s", t.id, t.art, e.message)
                     log.info("Kachel %s beendet (Code %s)", t.id, proc.proc.returncode)
+                    if t.art == PROGRAMM:
+                        self._programm_fenster_weg(t)
                     self._remove_tile(t)
                     self._bump()
                     return

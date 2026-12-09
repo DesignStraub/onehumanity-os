@@ -223,6 +223,31 @@ class WeitereFenster(ProgrammBasis):
         self.assertIn(900, self.core.dialoge)
 
 
+    def test_ende_fasst_seine_fenster_nicht_mehr_an(self):
+        """Das Programm endet samt seiner Fenster; Sway kennt sie dann nicht mehr ("No matching node", 9.12. in der
+        VM: Der Kern brach beim Aufräumen ab). Der Dateidialog des Portals läuft weiter und geht mit der Kachel."""
+        self.core.ist_dialog = lambda pid: pid == 4242
+        b = self.open("https://b.example/")
+        a = self.programm()
+        haupt = self.fenster(a)
+        zweit = self.fenster(a)
+        self.core.on_window_new(900, 4242)
+        self.assertEqual(self.core.dialoge[900].kachel, a)
+        weg = {haupt, zweit}
+        for name in ("show", "hide", "focus", "close"):
+            def nur_lebende(win, *args, _echt=getattr(self.comp, name), **kw):
+                if win in weg:
+                    raise RuntimeError("No matching node: %s" % win)
+                return _echt(win, *args, **kw)
+            setattr(self.comp, name, nur_lebende)
+        self.ende(a)
+        self.assertNotIn(a, self.core.tiles)
+        self.assertEqual(self.core.dialoge, {})
+        self.assertIn(900, self.comp.closed)
+        self.assertEqual(self.core.focused_tile, b)
+        self.assertEqual(self.comp.focused, self.core.tiles[b].win)
+
+
 class Schliessen(ProgrammBasis):
     def setUp(self):
         super().setUp()
@@ -271,6 +296,19 @@ class Schliessen(ProgrammBasis):
         self.assertFalse(self.progs[0].stopping)
         self.core.on_window_close(frage)                         # „Abbrechen“: alles wie vorher
         self.assertEqual(self.comp.shown[haupt], (0, 0, 640, 748))
+
+    def test_fragt_nach_dann_bittet_ein_zweiter_druck_wieder(self):
+        """Fragt das Programm nach, beendet ein schneller zweiter Druck es nicht: Er bittet wieder (9.12.)."""
+        a = self.programm()
+        haupt = self.fenster(a)
+        self.core.close_tile(a)
+        frage = self.fenster(a)                                  # „Änderungen speichern?“
+        self.assertIsNone(self.core.tiles[a].schliesst)
+        self.core.close_tile(a)
+        self.assertFalse(self.progs[0].stopping)
+        self.assertEqual(self.comp.closed.count(haupt), 2)
+        self.assertIn(frage, self.comp.closed)
+        self.assertIn(a, self.core.tiles)
 
     def test_ohne_fenster_beendet(self):
         a = self.programm()

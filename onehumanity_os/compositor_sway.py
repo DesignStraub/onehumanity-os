@@ -10,6 +10,7 @@ von Nutzern oder Webseiten.
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import subprocess
@@ -19,6 +20,8 @@ import time
 from .compositor import Compositor, Output
 from . import anzeige
 from .sway_ipc import IpcError, SwayIPC, walk
+
+log = logging.getLogger("onehumanity_os.compositor_sway")
 
 _KEYS_RE = re.compile(r"^(--release )?[A-Za-z0-9_+]+$")
 _ARG_RE = re.compile(r"^[A-Za-z0-9_.-]+$")
@@ -365,20 +368,29 @@ class SwayCompositor(Compositor):
             handler.on_shortcut(teile[2:])
 
     def run_events(self, handler):
+        """Meldungen von Sway an den Kern, bis Sway endet. Scheitert der Kern an einer Meldung, geht es mit der nächsten
+        weiter: Meist ist ein Fenster schon weg, das er noch anfassen wollte ("No matching node"). Vorher endete hier
+        die Schleife, der Kern hielt Sway für beendet und sah keine Fenster mehr (9.12. in der VM: ein Programm mit
+        zwei Fenstern endete). Nur ein Fehler der Verbindung selbst heißt: Sway ist weg."""
         ev = SwayIPC(self.socket_path)
         try:
             for name, obj in ev.subscribe(["window", "output", "shutdown", "binding"]):
-                if name == "binding":
-                    self._belegung(obj, handler)
-                    continue
-                if name == "window":
-                    self._fenster_ereignis(obj, handler)
-                elif name == "output":
-                    handler.on_outputs_changed()
-                elif name == "shutdown":
+                if name == "shutdown":
                     handler.on_shutdown()
                     return
+                try:
+                    self._ereignis(name, obj, handler)
+                except Exception:                            # noqa: BLE001 – die Verbindung zu Sway steht noch
+                    log.exception("Sway-Meldung %s: Kern scheiterte", name)
         except (OSError, IpcError):
             handler.on_shutdown()
         finally:
             ev.close()
+
+    def _ereignis(self, name, obj, handler):
+        if name == "binding":
+            self._belegung(obj, handler)
+        elif name == "window":
+            self._fenster_ereignis(obj, handler)
+        elif name == "output":
+            handler.on_outputs_changed()
