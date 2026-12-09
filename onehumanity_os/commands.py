@@ -799,15 +799,17 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                         werte=["ja", "nein"])],
                  lambda auch_programme: prg().ausschalten(auch_programme == "ja"))
     programm = Param("kennung", "text", "Kennung des Programms (Flatpak-ID, z. B. org.gnome.Calculator)", max_len=255)
-    reg.register("programm.installieren", "Installiert ein Programm von Flathub (kommt mit S2).", [programm],
+    reg.register("programm.installieren", "Installiert ein Programm von Flathub und sperrt seine Rechte (nur mit "
+                 "Wayland-Fenster). Läuft im Hintergrund, Stand in programme.status.", [programm],
                  lambda kennung: prg().installieren(kennung))
-    reg.register("programm.entfernen", "Entfernt ein installiertes Programm (kommt mit S2).", [programm],
+    reg.register("programm.entfernen", "Entfernt ein installiertes Programm samt seinen Daten und nicht mehr "
+                 "gebrauchten Laufzeiten. Läuft im Hintergrund.", [programm],
                  lambda kennung: prg().entfernen(kennung))
     reg.register("programm.oeffnen", "Öffnet ein installiertes Programm als Kachel (kommt mit S4).", [programm],
                  lambda kennung: prg().oeffnen(kennung))
-    reg.register("programm.rechte", "Zeigt die angeforderten Rechte eines Programms und was das System davon "
-                 "überschreibt (kommt mit S2).", [programm], lambda kennung: prg().rechte(kennung))
-    reg.register("programm.netz_erlauben", "Erlaubt einem Programm Netz oder nimmt es wieder (kommt mit S2).",
+    reg.register("programm.rechte", "Zeigt die angeforderten Rechte eines installierten Programms und was davon "
+                 "nach den Sperren des Systems wirkt.", [programm], lambda kennung: prg().rechte(kennung))
+    reg.register("programm.netz_erlauben", "Erlaubt einem installierten Programm Netz oder nimmt es wieder.",
                  [programm, Param("an", "wahl", "an oder aus", werte=["an", "aus"])],
                  lambda kennung, an: prg().netz_erlauben(kennung, an == "an"))
 

@@ -1,4 +1,5 @@
-"""Desktop-Programme im Daemon (3i S1): Befehle, Rollen, Stand mit Gedächtnis, Weitergabe an den Programm-Dienst."""
+"""Desktop-Programme im Daemon (3i S1, S2): Befehle, Rollen, Stand mit Gedächtnis, Weitergabe an den Programm-Dienst,
+Prüfung seiner Antworten, Daten der Programme in ~/.var/app."""
 import os
 import re
 import tempfile
@@ -10,8 +11,15 @@ from onehumanity_os.core import ApiError
 from onehumanity_os.einstellungen import _CODES, dienst_befehl
 from tests.unit.test_core import Base
 
-AUS = {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0}
-AN = {"zustand": "an", "vorgang": None, "schritt": None, "fehler": None, "programme": 0}
+AUS = {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0, "liste": [], "kennung": None}
+AN = {"zustand": "an", "vorgang": None, "schritt": None, "fehler": None, "programme": 0, "liste": [], "kennung": None}
+K = "org.gnome.Calculator"
+LEER = {"netz": False, "geteilt": [], "sockets": [], "geraete": [], "features": [], "dateien": [], "session_bus": [],
+        "system_bus": []}
+RECHTE = {"kennung": K,
+          "angefordert": dict(LEER, netz=True, geteilt=["ipc", "network"], sockets=["wayland", "x11"],
+                              geraete=["all"], dateien=["host:ro"], session_bus=["org.example.Foo"]),
+          "wirksam": dict(LEER, sockets=["wayland"], geraete=["dri"])}
 
 
 class FalscherDienst:
@@ -21,6 +29,8 @@ class FalscherDienst:
         self.stand = dict(stand or AUS)
         self.aufrufe = []
         self.bei_status = None       # läuft während einer Status-Anfrage (Wettlauf mit einem Befehl)
+        self.installiert = set()
+        self.rechte = RECHTE
 
     def __call__(self, befehl, args=None):
         self.aufrufe.append((befehl, args))
@@ -31,15 +41,27 @@ class FalscherDienst:
                 f()
             return antwort
         if befehl == "einschalten":
-            self.stand = dict(AUS, vorgang="einschalten", schritt="paketlisten", programme=None)
+            self.stand = dict(AUS, vorgang="einschalten", schritt="paketlisten", programme=None, liste=None)
             return {"gestartet": "einschalten"}
         if befehl == "ausschalten":
-            self.stand = dict(AN, vorgang="ausschalten", schritt="pakete_entfernen", programme=None)
+            self.stand = dict(AN, vorgang="ausschalten", schritt="pakete_entfernen", programme=None, liste=None)
             return {"gestartet": "ausschalten"}
-        if befehl in ("installieren", "entfernen"):
-            if self.stand["zustand"] != "an":
-                raise ApiError(409, "disabled", "Desktop-Programme sind ausgeschaltet")
-            raise ApiError(409, "not_available", "Programme installieren kommt mit S2 (erst mit den Sandbox-Tests)")
+        if self.stand["zustand"] != "an":
+            raise ApiError(409, "disabled", "Desktop-Programme sind ausgeschaltet")
+        k = (args or {}).get("kennung")
+        if befehl == "installieren":
+            self.stand = dict(AN, vorgang="installieren", schritt="pruefen", programme=None, liste=None, kennung=k)
+            return {"gestartet": "installieren"}
+        if k not in self.installiert:
+            raise ApiError(404, "not_found", "Programm nicht installiert")
+        if befehl == "entfernen":
+            self.stand = dict(AN, vorgang="entfernen", schritt="programm_entfernen", programme=None, liste=None,
+                              kennung=k)
+            return {"gestartet": "entfernen"}
+        if befehl == "rechte":
+            return self.rechte
+        if befehl == "netz":
+            return {"kennung": k, "netz": args["an"]}
         raise AssertionError(befehl)
 
     def anzahl(self, befehl):
@@ -73,7 +95,7 @@ class Stand(unittest.TestCase):
         self.assertEqual(self.dienst.anzahl("status"), 2)
         self.dienst.stand = dict(AN)
         with self.assertRaises(ApiError):
-            self.p.installieren("org.gnome.Calculator")       # auch ein abgelehnter Befehl
+            self.p.entfernen("org.gnome.Calculator")          # auch ein abgelehnter Befehl (nicht installiert)
         self.p.status()
         self.assertEqual(self.dienst.anzahl("status"), 3)
 
@@ -96,9 +118,15 @@ class Stand(unittest.TestCase):
         gut = dict(AN, programme=2, schritt=None, fehler="x" * 900)
         self.assertEqual(len(PR._stand_pruefen(gut)["fehler"]), PR.MAX_TEXT)
         self.assertEqual(PR._stand_pruefen(dict(AUS, extra="<b>")), AUS)        # nur bekannte Felder
+        self.assertEqual(PR._stand_pruefen(dict(AN, vorgang="installieren", kennung=K, liste=None, programme=None)),
+                         dict(AN, vorgang="installieren", kennung=K, liste=None, programme=None))
+        alt = {k: v for k, v in AN.items() if k not in ("liste", "kennung")}           # Dienst von S1
+        self.assertEqual(PR._stand_pruefen(alt), dict(AN, liste=None))
         for schlecht in (None, [], dict(AUS, zustand="kaputt"), dict(AUS, vorgang="rm"), dict(AUS, programme=True),
                          dict(AUS, programme=-1), dict(AUS, programme="3"), dict(AUS, fehler=5),
-                         dict(AUS, schritt="x" * 41), dict(AUS, schritt="päckchen")):
+                         dict(AUS, schritt="x" * 41), dict(AUS, schritt="päckchen"), dict(AUS, kennung="org.foo"),
+                         dict(AUS, kennung=["x"]), dict(AUS, liste="org.a.B"), dict(AUS, liste=["org.a.B", "../x.y.z"]),
+                         dict(AUS, liste=["a.b.c%d" % i for i in range(PR.MAX_PROGRAMME + 1)])):
             with self.assertRaises(ApiError, msg=schlecht) as e:
                 PR._stand_pruefen(schlecht)
             self.assertEqual(e.exception.code, "bad_service_reply")
@@ -120,13 +148,19 @@ class ProgrammBefehle(unittest.TestCase):
                 f("org.gnome.Calculator")
             self.assertEqual((e.exception.status, e.exception.code), (409, "disabled"))
 
-    def test_an_noch_nicht_gebaut(self):
+    def test_oeffnen_kommt_mit_s4(self):
         self.dienst.stand = dict(AN)
-        for f in (self.p.installieren, self.p.entfernen, self.p.oeffnen, self.p.rechte,
-                  lambda k: self.p.netz_erlauben(k, True)):
+        with self.assertRaises(ApiError) as e:
+            self.p.oeffnen(K)
+        self.assertEqual((e.exception.status, e.exception.code), (409, "not_available"))
+        self.assertIn("S4", e.exception.message)
+
+    def test_nicht_installiert(self):
+        self.dienst.stand = dict(AN)
+        for f in (self.p.entfernen, self.p.rechte, lambda k: self.p.netz_erlauben(k, True)):
             with self.assertRaises(ApiError) as e:
-                f("org.gnome.Calculator")
-            self.assertEqual((e.exception.status, e.exception.code), (409, "not_available"))
+                f(K)
+            self.assertEqual((e.exception.status, e.exception.code), (404, "not_found"))
 
     def test_kennung_vor_dem_dienst(self):
         for f in (self.p.installieren, self.p.entfernen, self.p.oeffnen, self.p.rechte,
@@ -139,8 +173,114 @@ class ProgrammBefehle(unittest.TestCase):
 
     def test_installieren_geht_an_den_dienst(self):
         with self.assertRaises(ApiError):
-            self.p.installieren("org.gnome.Calculator")
-        self.assertEqual(self.dienst.aufrufe, [("installieren", {"kennung": "org.gnome.Calculator"})])
+            self.p.installieren(K)
+        self.assertEqual(self.dienst.aufrufe, [("installieren", {"kennung": K})])
+        self.dienst.stand = dict(AN)
+        self.assertEqual(self.p.installieren(K), {"gestartet": "installieren"})
+        st = self.p.status()
+        self.assertEqual((st["vorgang"], st["kennung"], st["liste"]), ("installieren", K, None))
+
+    def test_rechte_geprueft(self):
+        self.dienst.stand = dict(AN)
+        self.dienst.installiert.add(K)
+        self.assertEqual(self.p.rechte(K), RECHTE)
+        for schlecht in (None, [], dict(RECHTE, kennung="org.anders.App"), dict(RECHTE, wirksam=None),
+                         dict(RECHTE, wirksam=dict(LEER, netz="ja")), dict(RECHTE, wirksam=dict(LEER, extra=[])),
+                         dict(RECHTE, wirksam={k: v for k, v in LEER.items() if k != "dateien"}),
+                         dict(RECHTE, angefordert=dict(LEER, dateien="host")),
+                         dict(RECHTE, angefordert=dict(LEER, dateien=["<b>\n"])),
+                         dict(RECHTE, angefordert=dict(LEER, dateien=["xdg-music/\u202eevil"])),
+                         dict(RECHTE, angefordert=dict(LEER, dateien=[""])),
+                         dict(RECHTE, angefordert=dict(LEER, dateien=["x"] * (PR.MAX_RECHTE + 1)))):
+            self.dienst.rechte = schlecht
+            with self.assertRaises(ApiError, msg=schlecht) as e:
+                self.p.rechte(K)
+            self.assertEqual(e.exception.code, "bad_service_reply")
+        self.dienst.rechte = dict(RECHTE, extra="<script>")
+        self.assertEqual(self.p.rechte(K), RECHTE)                   # nur bekannte Felder
+        mit_umlaut = dict(RECHTE, angefordert=dict(LEER, dateien=["xdg-music/Música:ro"]))
+        self.dienst.rechte = mit_umlaut
+        self.assertEqual(self.p.rechte(K)["angefordert"]["dateien"], ["xdg-music/Música:ro"])
+
+    def test_netz(self):
+        self.dienst.stand = dict(AN)
+        self.dienst.installiert.add(K)
+        self.assertEqual(self.p.netz_erlauben(K, True), {"kennung": K, "netz": True})
+        self.assertEqual(self.p.netz_erlauben(K, False), {"kennung": K, "netz": False})
+        self.assertEqual(self.dienst.aufrufe[-1], ("netz", {"kennung": K, "an": False}))
+
+
+class Daten(unittest.TestCase):
+    """~/.var/app/<kennung>: gehört one, der Dienst sieht es nicht; der Daemon löscht es beim Entfernen."""
+
+    def test_ordner_im_system(self):
+        """~/.var ist ein eigener beschreibbarer Bereich wie ~/Dateien (flatpak legt dort ~/.var/app/<id> an; das
+        Home gehört root): one:one 0700, eigener Mount noexec,nosuid,nodev, für den Daemon beschreibbar (er löscht
+        dort, S4 startet flatpak aus ihm), install.sh gibt ihn nie root."""
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+        def lies(*teile):
+            with open(os.path.join(repo, *teile), encoding="utf-8") as f:
+                return f.read()
+        install = lies("vm", "install.sh")
+        self.assertIn('install -d -o one -g one -m 0700 "$H/Dateien" "$H/.local/state/onehumanity-os" "$H/.cache" '
+                      '"$H/.var"\n', install)
+        self.assertIn('echo "$H/.var $H/.var none bind,noexec,nosuid,nodev 0 0" >> /etc/fstab', install)
+        self.assertIn("-not -name .var", install)
+        self.assertIn('"$H/.cache" "$H/.var"; do\n  mountpoint -q "$m" || mount "$m"', install)
+        for unit in ("onehumanity-os-session.service", "onehumanity-os-headless.service"):
+            zeilen = lies("systemd", unit).splitlines()
+            rw = [w for z in zeilen if z.startswith("ReadWritePaths=") for w in z.split("=", 1)[1].split()]
+            self.assertIn("-/home/one/.var", rw, unit)
+            self.assertTrue(any(z.startswith("NoExecPaths=/home ") for z in zeilen), unit)
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.daten = os.path.join(self.tmp.name, "home", ".var", "app")
+        self.fremd = os.path.join(self.tmp.name, "fremd")
+        for k in (K, "org.other.App"):
+            os.makedirs(os.path.join(self.daten, k, "config"))
+            with open(os.path.join(self.daten, k, "config", "x"), "w") as f:
+                f.write("x")
+        os.makedirs(self.fremd)
+        open(os.path.join(self.fremd, "bleibt"), "w").close()
+        os.symlink(self.fremd, os.path.join(self.daten, "org.evil.Link"))
+        os.makedirs(os.path.join(self.daten, "kein-programm"))
+        self.dienst = FalscherDienst(AN)
+        self.p = PR.Programme(dienst=self.dienst, daten_ordner=self.daten)
+
+    def test_entfernen_loescht_nur_seine_daten(self):
+        self.dienst.installiert.add(K)
+        self.assertEqual(self.p.entfernen(K), {"gestartet": "entfernen"})
+        self.assertEqual(sorted(os.listdir(self.daten)), ["kein-programm", "org.evil.Link", "org.other.App"])
+
+    def test_abgelehnt_bleiben_die_daten(self):
+        with self.assertRaises(ApiError):
+            self.p.entfernen(K)                                    # nicht installiert
+        self.dienst.stand = dict(AUS)
+        self.dienst.installiert.add(K)
+        with self.assertRaises(ApiError):
+            self.p.entfernen(K)                                    # aus
+        self.assertIn(K, os.listdir(self.daten))
+
+    def test_link_wird_nicht_verfolgt(self):
+        self.dienst.installiert.add("org.evil.Link")
+        self.p.entfernen("org.evil.Link")
+        self.assertNotIn("org.evil.Link", os.listdir(self.daten))
+        self.assertEqual(os.listdir(self.fremd), ["bleibt"])
+
+    def test_ausschalten_mit_programmen(self):
+        self.p.ausschalten(False)
+        self.assertEqual(len(os.listdir(self.daten)), 4)
+        self.dienst.stand = dict(AN)
+        self.p.ausschalten(True)
+        self.assertEqual(os.listdir(self.daten), ["kein-programm"])
+        self.assertEqual(os.listdir(self.fremd), ["bleibt"])
+
+    def test_ohne_ordner(self):
+        p = PR.Programme(dienst=FalscherDienst(AN), daten_ordner=os.path.join(self.tmp.name, "gibts-nicht"))
+        self.assertEqual(p.ausschalten(True), {"gestartet": "ausschalten"})
 
 
 class Registry(Base):
@@ -197,6 +337,8 @@ class Rollen(unittest.TestCase):
     def test_codes_des_dienstes(self):
         self.assertEqual(_CODES["disabled"], 409)
         self.assertEqual(_CODES["busy"], 409)
+        self.assertEqual(_CODES["not_found"], 404)
+        self.assertEqual(_CODES["not_supported"], 422)
 
 
 class Socket(unittest.TestCase):

@@ -30,8 +30,9 @@ _CODES = {"not_available": 409, "not_possible": 409, "bad_params": 400, "unknown
           "bad_peer": 403, "too_large": 400, "failed": 502, "bad_package": 422,
           # Passwort des Geräts (H2, Konto im Dienst)
           "bad_password": 400, "wrong_password": 403, "too_many_attempts": 429, "not_writable": 500,
-          # Programm-Dienst (3i): Desktop-Programme ausgeschaltet, es läuft schon ein Vorgang
-          "disabled": 409, "busy": 409}
+          # Programm-Dienst (3i): Desktop-Programme ausgeschaltet, es läuft schon ein Vorgang; S2: Programm nicht
+          # installiert, vom System nicht getragen (Gründe beim Installieren kommen als Fehler im Stand, nicht hier)
+          "disabled": 409, "busy": 409, "not_found": 404, "not_supported": 422}
 
 
 def dienst_befehl(socket_pfad, befehl, args=None, timeout=35.0, name="Einstellungs-Dienst"):

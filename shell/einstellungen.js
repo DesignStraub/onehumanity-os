@@ -140,6 +140,10 @@
     "programme.s.flathub": "Flathub einrichten …", "programme.s.rechte": "Rechte sperren …",
     "programme.s.programme_entfernen": "Programme entfernen …", "programme.s.pakete_entfernen": "Pakete entfernen …",
     "programme.s.nutzer_entfernen": "Aufräumen …",
+    "programme.s.pruefen": "Programm prüfen …", "programme.s.laden": "Programm laden …",
+    "programme.s.rechte_programm": "Rechte des Programms sperren …",
+    "programme.s.programm_entfernen": "Programm entfernen …", "programme.s.laufzeiten": "Laufzeiten aufräumen …",
+    "programme.st_inst": "Programm wird installiert …", "programme.st_entf": "Programm wird entfernt …",
     "programme.hilfe": "Eingeschaltet braucht das System etwa 135 MB mehr Platz, jedes Programm dazu seinen eigenen und mehr Arbeitsspeicher als eine Web-App. Programme sehen deine Dateien nur über den Dateidialog und haben kein Netz, bis du es erlaubst. Trotzdem bietet jedes Programm etwas mehr Angriffsfläche als eine Web-App.",
     "bereich.updates": "Updates",
     "updates.text": "Neue Versionen kommen von selbst und werden beim nächsten Neustart aktiv",
@@ -308,6 +312,10 @@
     "programme.s.flathub": "Setting up Flathub …", "programme.s.rechte": "Locking down permissions …",
     "programme.s.programme_entfernen": "Removing programs …", "programme.s.pakete_entfernen": "Removing packages …",
     "programme.s.nutzer_entfernen": "Cleaning up …",
+    "programme.s.pruefen": "Checking program …", "programme.s.laden": "Downloading program …",
+    "programme.s.rechte_programm": "Locking down the program …",
+    "programme.s.programm_entfernen": "Removing program …", "programme.s.laufzeiten": "Cleaning up runtimes …",
+    "programme.st_inst": "Installing program …", "programme.st_entf": "Removing program …",
     "programme.hilfe": "When on, the system needs about 135 MB more space, each program its own on top, and more memory than a web app. Programs see your files only through the file dialog and have no network until you allow it. Still, every program adds a little more attack surface than a web app.",
     "bereich.updates": "Updates",
     "updates.text": "New versions arrive on their own and take effect at the next restart",
@@ -1190,7 +1198,8 @@
     let stand;
     if (prgFehler && !prg) stand = prgFehler;
     else if (laeuft) {
-      stand = T(p.vorgang === "einschalten" ? "programme.st_ein" : "programme.st_aus_laeuft");
+      stand = T({ einschalten: "programme.st_ein", installieren: "programme.st_inst",
+        entfernen: "programme.st_entf" }[p.vorgang] || "programme.st_aus_laeuft");
       if (p.schritt && T("programme.s." + p.schritt) !== "programme.s." + p.schritt) stand = T("programme.s." + p.schritt);
     } else if (p.zustand === "an") {
       stand = p.programme === 1 ? T("programme.st_an1")
@@ -1216,8 +1225,8 @@
   }
   zweiSchritte($("prg-ein"), "programme.ein_wirklich", () => prgTun(() => befehl("programme.einschalten")));
   $("prg-nochmal").addEventListener("click", () => prgTun(() => befehl("programme.einschalten")));
-  // Programme gibt es erst mit S2; bis dahin löscht Ausschalten nur ohne installierte Programme alles (die Wahl
-  // „behalten oder löschen“ kommt mit S2). Mit Programmen bleiben sie im Zweifel liegen.
+  // Installieren kann man Programme erst im Store (3j G4); bis dahin löscht Ausschalten nur ohne installierte Programme
+  // alles (die Wahl „behalten oder löschen“ kommt mit G4). Mit Programmen bleiben sie im Zweifel liegen.
   zweiSchritte($("prg-aus"), "programme.aus_wirklich", () => prgTun(() =>
     befehl("programme.ausschalten", { auch_programme: (prg && prg.programme === 0) ? "ja" : "nein" })));
 
