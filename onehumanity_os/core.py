@@ -514,30 +514,37 @@ class Core(EventHandler):
         felder = L.slot_rects(teile[0][0], self._area(self._get_output(name)), self.gap)
         return [(i, r) for i, r in enumerate(felder) if i not in belegt]
 
+    def _ueber_feldern(self, name):
+        """Was auf der Ausgabe über den Feldern liegt und von der Ebene (über allen Fenstern) frei bleiben muss: die
+        offene Suche und gezeigte Dateidialoge (S3; ohne Kachel mittig oder als Reiter über dem Nachbarfeld)."""
+        r = [self._suche_lage] if self._suche_offen() and self._suche_lage is not None else []
+        return r + [d.applied for d in self.dialoge.values()
+                    if d.applied is not None and self._dialog_ausgabe(d) == name]
+
+    @staticmethod
+    def _frei_von(r, decken):
+        return all(r[0] >= s[0] + s[2] or s[0] >= r[0] + r[2] or r[1] >= s[1] + s[3] or s[1] >= r[1] + r[3]
+                   for s in decken)
+
     def _plus_felder(self, name):
         """Freie Felder, in denen die Ebene ein Plus zeichnet (ein Klick öffnet dort die Suche, plus_klick). Keins
-        hinter dem Vorhang, beim Anpassen der Aufteilung dieser Ausgabe oder unter der offenen Suche: die Ebene
-        liegt über allen Fenstern, auch über der Suche."""
+        hinter dem Vorhang, beim Anpassen der Aufteilung dieser Ausgabe, unter der offenen Suche oder unter einem
+        Dateidialog: die Ebene liegt über allen Fenstern und finge dort seine Klicks."""
         a = self.anpassen
         if self._vorhang_zu() or (a is not None and a["ausgabe"] == name):
             return []
-        frei = self._freie_felder(name)
-        s = self._suche_lage if self._suche_offen() else None
-        if s is not None:
-            frei = [(i, r) for i, r in frei
-                    if r[0] >= s[0] + s[2] or s[0] >= r[0] + r[2] or r[1] >= s[1] + s[3] or s[1] >= r[1] + r[3]]
-        return frei
+        decken = self._ueber_feldern(name)
+        return [(i, r) for i, r in self._freie_felder(name) if self._frei_von(r, decken)]
 
     def _laden_felder(self, name):
         """Felder des sichtbaren Desktops, deren Kachel noch kein Fenster hat (eben gestartet) oder deren Fenster noch
         unsichtbar auf "bereit" wartet: Die Ebene zeichnet dort den feinen Rand eines freien Feldes ohne Plus. So bleibt
         das Feld zu sehen, bis das Fenster erscheint, statt eines schwarzen Lochs (Befund 6.12.). Nicht unter der
-        offenen Suche: die Ebene liegt auch über ihr."""
+        offenen Suche und keinem Dateidialog: die Ebene liegt auch über ihnen."""
         place, _teile, _seite = self._plan(name)
-        s = self._suche_lage if self._suche_offen() else None
+        decken = self._ueber_feldern(name)
         return [p.rect for tid, p in place.items() if p.visible and not self._sichtbar_bereit(self.tiles[tid])
-                and (s is None or p.rect[0] >= s[0] + s[2] or s[0] >= p.rect[0] + p.rect[2]
-                     or p.rect[1] >= s[1] + s[3] or s[1] >= p.rect[1] + p.rect[3])]
+                and self._frei_von(p.rect, decken)]
 
     def _setze(self, t, target, pos):
         """Kachel t an Position pos der Ausgabe target. Liegt dort eine andere Kachel, tauschen beide

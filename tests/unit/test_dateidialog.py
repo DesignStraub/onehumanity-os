@@ -113,6 +113,35 @@ class Teilbereich(DialogBasis):
         self.assertEqual(self.comp.shown[DLG], (140, 24, 1000, 700))
         self.assertEqual(self.comp.focused, DLG)
 
+    def plus(self, name="OUT-1"):
+        return self.core._ebene_bild()["ausgaben"][name]["plus"]
+
+    def test_kein_plus_unter_dem_dialog(self):
+        """Die Ebene liegt über allen Fenstern: Über dem leeren Feld unter dem Dialog zeichnete sie ihr Plus und finge
+        seine Klicks (VM-Test, 9.12.)."""
+        andere = {n: self.plus(n) for n in self.core._ebene_bild()["ausgaben"] if n != "OUT-1"}
+        vorher = self.plus()
+        self.assertTrue(vorher)                               # leerer Desktop: Plus in jedem Feld
+        self.dialog()
+        self.assertEqual(self.core.dialoge[DLG].ausgabe, "OUT-1")
+        self.assertEqual(self.plus(), [])                     # der Dialog (1000 x 700) liegt über jedem Feld
+        for n, plus in andere.items():                        # die andere Ausgabe behält ihre
+            self.assertEqual(self.plus(n), plus)
+        self.core.on_window_close(DLG)
+        self.assertEqual(self.plus(), vorher)
+
+    def test_reiter_ueber_freiem_nachbarfeld(self):
+        """Als Reiter wächst der Dialog über die schmale Kachel hinaus: Das freie Feld daneben verliert sein Plus,
+        das weiter weg behält es."""
+        self.open("https://a.example/")
+        self.core.set_layout("OUT-1", "columns")
+        vorher = self.plus()
+        self.assertEqual(len(vorher), 2)                      # zwei freie Spalten
+        self.dialog()
+        d = self.comp.shown[DLG]
+        self.assertEqual(self.plus(), [r for r in vorher if r[0] >= d[0] + d[2]])
+        self.assertEqual(len(self.plus()), 1)
+
 
 class Fokus(DialogBasis):
     def test_kachel_waehlen_gibt_dem_dialog_die_tastatur(self):
