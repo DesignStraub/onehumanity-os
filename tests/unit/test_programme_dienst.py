@@ -1,4 +1,5 @@
-"""3i S1: Programm-Dienst (root) – Einschalten, Ausschalten, Kennungen, globale Sperren, Flathub fest im Code.
+"""3i S1, S2: Programm-Dienst (root) – Einschalten, Ausschalten, Kennungen, globale Sperren, Flathub fest im Code;
+Programme installieren, entfernen, Netz und Rechte je Programm (S2).
 
 Die Ausgaben von dpkg-query, apt-get -s und overrides/global hier sind die aus der Test-VM vom 8.12. (flatpak 1.16.6,
 apt 3.0), gekürzt."""
@@ -21,6 +22,37 @@ sockets=!x11;!pulseaudio;!session-bus;!system-bus;!fallback-x11;!ssh-auth;!pcsc;
 devices=dri;!all;!kvm;!shm;!input;!usb;
 features=!devel;!multiarch;!bluetooth;!canbus;
 filesystems=!host:reset;!host-etc;!host-os;!home;!host;
+"""
+
+
+# Metadaten von mpv (io.mpv.Mpv): Rechte wie in der Flathub-API (summary, 9.12.), im Format von flatpak. Fordert fast
+# alles an, was das System sperrt: ganzes Dateisystem lesend, Netz, X11, Ton, alle Geräte, Namen auf dem Session-Bus.
+MPV = """[Application]
+name=io.mpv.Mpv
+runtime=org.freedesktop.Platform/aarch64/26.08
+sdk=org.freedesktop.Sdk/aarch64/26.08
+command=mpv
+
+[Context]
+shared=network;ipc;
+sockets=x11;wayland;pulseaudio;
+devices=all;
+filesystems=xdg-pictures;xdg-run/pipewire-0:ro;/tmp;host:ro;xdg-videos;~/.var/app/io.mpv.Mpv/config/mpv/scripts:create;
+
+[Session Bus Policy]
+org.mpris.MediaPlayer2.mpv.*=own
+org.gnome.SessionManager=talk
+org.freedesktop.portal.Desktop=talk
+
+[Extension io.mpv.Mpv.Locale]
+directory=share/runtime/locale
+autodelete=true
+"""
+MPV_SESSION = ["org.gnome.SessionManager", "org.mpris.MediaPlayer2.mpv.*"]
+# overrides/io.mpv.Mpv nach programm_sperren (Format wie overrides/global)
+MPV_OVERRIDE = """[Session Bus Policy]
+org.mpris.MediaPlayer2.mpv.*=none
+org.gnome.SessionManager=none
 """
 
 
@@ -98,6 +130,84 @@ class ReineFunktionen(unittest.TestCase):
         # nur [Context] zählt
         self.assertEqual(P.overrides_lesen("[Environment]\nshared=network\n"), {})
 
+    def test_keyfile(self):
+        g = P.keyfile_lesen(MPV + "\nWarning: kaputte Zeile = mit Gleich\n# Kommentar\nohne gleich\n")
+        self.assertEqual(g["Application"]["name"], "io.mpv.Mpv")
+        self.assertEqual(g["Context"]["devices"], "all;")
+        self.assertEqual(g["Session Bus Policy"]["org.mpris.MediaPlayer2.mpv.*"], "own")
+        self.assertNotIn("Warning: kaputte Zeile", g["Extension io.mpv.Mpv.Locale"])
+        self.assertEqual(P.keyfile_lesen("a=b\n[G]\nx = y \n"), {"G": {"x": "y"}})    # vor der ersten Gruppe: nichts
+        self.assertEqual(P.keyfile_lesen(None), {})
+
+    def test_programm_pruefen(self):
+        m = P.keyfile_lesen(MPV)
+        P.programm_pruefen(m, "io.mpv.Mpv")
+        for k, meta, teil in (
+                ("org.anders.App", m, "Kennung"),
+                ("io.mpv.Mpv", {}, "Kennung"),
+                ("io.mpv.Mpv", dict(m, **{"Extra Data": {"uri": "https://x"}}), "anderen Servern"),
+                ("io.mpv.Mpv", dict(m, Context=dict(m["Context"], sockets="x11;fallback-x11;")), "Wayland"),
+                ("io.mpv.Mpv", dict(m, Context={}), "Wayland"),
+                ("io.mpv.Mpv", dict(m, **{"Session Bus Policy": {"org.a b.c": "talk"}}), "D-Bus"),
+                ("io.mpv.Mpv", dict(m, **{"System Bus Policy": {"org": "talk"}}), "D-Bus")):
+            with self.assertRaises(P.Fehler, msg=(k, teil)) as f:
+                P.programm_pruefen(meta, k)
+            self.assertEqual(f.exception.code, "not_supported")
+            self.assertIn(teil, f.exception.meldung)
+
+    def test_bus_namen(self):
+        m = P.keyfile_lesen(MPV)
+        self.assertEqual(P.bus_namen(m), (MPV_SESSION, []))
+        m["System Bus Policy"] = {"org.freedesktop.NetworkManager": "talk", "org.freedesktop.portal.X": "talk"}
+        m["Session Bus Policy"]["org.freedesktop.Flatpak"] = "talk"      # flatpak-spawn --host: muss weg
+        self.assertEqual(P.bus_namen(m), (["org.freedesktop.Flatpak"] + MPV_SESSION,
+                                          ["org.freedesktop.NetworkManager", "org.freedesktop.portal.X"]))
+        for gut in ("org.kde.StatusNotifierWatcher", "org.mpris.MediaPlayer2.mpv.*", "a.b", "org.a-b.c_d"):
+            self.assertTrue(P._BUSNAME.fullmatch(gut), gut)
+        for schlecht in ("org", "org.", ".org.a", "org..a", "org.1a", "org.a.*.b", "org.a.**", "*", "org.a b",
+                         "org.ä.b", "--system", "org.a\n", "a." * 127 + "bc"):
+            self.assertFalse(P._BUSNAME.fullmatch(schlecht), schlecht)
+
+    def test_override_argumente(self):
+        self.assertEqual(P.override_argumente(MPV_SESSION, ["org.x.Y"]), [
+            "--no-talk-name=org.gnome.SessionManager", "--no-talk-name=org.mpris.MediaPlayer2.mpv.*",
+            "--system-no-talk-name=org.x.Y"])
+        self.assertEqual(P.override_argumente([], [], True), ["--share=network"])
+        self.assertEqual(P.override_argumente([], [], False), ["--unshare=network"])
+        self.assertEqual(P.override_argumente([], []), [])
+
+    def test_override_pruefen(self):
+        self.assertTrue(P.programm_override_pruefen(MPV_OVERRIDE, MPV_SESSION, []))
+        self.assertFalse(P.programm_override_pruefen(MPV_OVERRIDE, MPV_SESSION + ["org.a.B"], []))
+        self.assertFalse(P.programm_override_pruefen(MPV_OVERRIDE.replace("none", "talk", 1), MPV_SESSION, []))
+        self.assertFalse(P.programm_override_pruefen(MPV_OVERRIDE, [], ["org.x.Y"]))
+        self.assertTrue(P.programm_override_pruefen("", [], []))
+        mit = MPV_OVERRIDE + "[Context]\nshared=network;\n"
+        ohne = MPV_OVERRIDE + "[Context]\nshared=!network;\n"
+        self.assertTrue(P.programm_override_pruefen(mit, MPV_SESSION, [], True))
+        self.assertFalse(P.programm_override_pruefen(mit, MPV_SESSION, [], False))
+        self.assertTrue(P.programm_override_pruefen(ohne, MPV_SESSION, [], False))
+        self.assertFalse(P.programm_override_pruefen(ohne, MPV_SESSION, [], True))
+        self.assertFalse(P.programm_override_pruefen(MPV_OVERRIDE, MPV_SESSION, [], True))
+        self.assertTrue(P.programm_override_pruefen(MPV_OVERRIDE, MPV_SESSION, [], False))   # nie erlaubt: auch zu
+
+    def test_zusammenfuehren(self):
+        meta, glob = P.keyfile_lesen(MPV), P.keyfile_lesen(GLOBAL_AUS_DER_VM)
+        w = P.zusammenfuehren(meta, glob)
+        self.assertEqual((w["shared"], w["sockets"], w["devices"], w["filesystems"]),
+                         (set(), {"wayland"}, {"dri"}, {}))
+        # host:reset verwirft nur, was davor kam; was danach kommt, gilt
+        w = P.zusammenfuehren(meta, glob, {"Context": {"filesystems": "xdg-download:ro;"}})
+        self.assertEqual(w["filesystems"], {"xdg-download": "xdg-download:ro"})
+        w = P.zusammenfuehren({"Context": {"filesystems": "home;xdg-music:ro;"}},
+                              {"Context": {"filesystems": "!xdg-music;/opt:create;"}})
+        self.assertEqual(w["filesystems"], {"home": "home", "/opt": "/opt:create"})
+        w = P.zusammenfuehren({"Context": {"filesystems": "/a:b;"}}, {"Context": {"filesystems": "!host:reset;/c;"}})
+        self.assertEqual(w["filesystems"], {"/c": "/c"})                    # reset zuerst, auch in derselben Schicht
+        w = P.zusammenfuehren(meta, glob, P.keyfile_lesen(MPV_OVERRIDE + "[Context]\nshared=network;\n"))
+        self.assertEqual(w["shared"], {"network"})
+        self.assertEqual(P.rechte_aus(w)["session_bus"], ["org.freedesktop.portal.Desktop"])
+
     def test_global_deckt_auftrag(self):
         g = " ".join(P.GLOBAL)
         for muss in ("--unshare=network", "--nosocket=x11", "--nosocket=fallback-x11", "--nosocket=session-bus",
@@ -123,7 +233,10 @@ class FalschesSystem:
         self.aufrufe = []
         self.fehler = {}                 # Methode -> Fehler
         self.programme_liste = []
-        self.halt = None                 # threading.Event: apt_installieren wartet darauf
+        self.halt = None                 # threading.Event: apt_installieren und flatpak_installieren warten darauf
+        self.flathub = {"io.mpv.Mpv": MPV}          # Metadaten auf Flathub
+        self.meta = {}                   # Metadaten der installierten Programme
+        self.overrides = {"global": GLOBAL_AUS_DER_VM}
 
     def _auf(self, name, *args):
         self.aufrufe.append((name,) + args)
@@ -191,6 +304,9 @@ class FalschesSystem:
     def flathub_einrichten(self):
         self._auf("flathub_einrichten")
 
+    def sprachen_setzen(self):
+        self._auf("sprachen_setzen")
+
     def sperren(self):
         self._auf("sperren")
 
@@ -206,6 +322,55 @@ class FalschesSystem:
         self._auf("flatpak_ordner_loeschen")
         import shutil
         shutil.rmtree(self.flatpak_ordner, ignore_errors=True)
+
+    # S2: ein Programm
+    def arch(self):
+        return "aarch64"
+
+    def remote_metadaten(self, ref):
+        self._auf("remote_metadaten", ref)
+        return self.flathub.get(ref.split("/")[1], "")
+
+    def flatpak_installieren(self, ref):
+        if self.halt is not None:
+            self.halt.wait(5)
+        self._auf("flatpak_installieren", ref)
+        k = ref.split("/")[1]
+        self.programme_liste.append(k)
+        self.meta[k] = self.flathub[k]
+
+    def metadaten(self, kennung):
+        self._auf("metadaten", kennung)
+        if kennung not in self.meta:
+            raise P.Fehler("not_found", "Programm nicht installiert")
+        return self.meta[kennung]
+
+    def override_text(self, kennung=None):
+        return self.overrides.get(kennung or "global", "")
+
+    def programm_sperren(self, kennung, session, system, netz=None):
+        self._auf("programm_sperren", kennung, tuple(session), tuple(system), netz)
+        o = P.keyfile_lesen(self.overrides.get(kennung, ""))
+        zeilen = ["[Session Bus Policy]"] + ["%s=none" % n for n in session]
+        zeilen += ["[System Bus Policy]"] + ["%s=none" % n for n in system]
+        netz_alt = (o.get("Context") or {}).get("shared")
+        if netz is not None or netz_alt:
+            zeilen += ["[Context]", "shared=%s;" % (("network" if netz else "!network") if netz is not None
+                                                    else netz_alt.rstrip(";"))]
+        self.overrides[kennung] = "\n".join(zeilen) + "\n"
+
+    def programm_override_weg(self, kennung):
+        self._auf("programm_override_weg", kennung)
+        self.overrides.pop(kennung, None)
+
+    def flatpak_deinstallieren(self, ref):
+        self._auf("flatpak_deinstallieren", ref)
+        k = ref.split("/")[1]
+        self.programme_liste.remove(k)
+        self.meta.pop(k, None)
+
+    def unbenutzte_entfernen(self):
+        self._auf("unbenutzte_entfernen")
 
 
 class MitDienst(unittest.TestCase):
@@ -240,7 +405,8 @@ class MitDienst(unittest.TestCase):
 class Einschalten(MitDienst):
     def test_aus_am_anfang(self):
         st = self.befehl("status")["ergebnis"]
-        self.assertEqual(st, {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0})
+        self.assertEqual(st, {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0,
+                              "liste": [], "kennung": None})
 
     def test_ablauf(self):
         st = self.einschalten()
@@ -249,7 +415,7 @@ class Einschalten(MitDienst):
         namen = [a[0] for a in self.sys.aufrufe]
         # Reihenfolge: merken, Listen, Pakete, Flathub, Sperren
         for vorher, nachher in (("apt_update", "apt_installieren"), ("apt_installieren", "flathub_einrichten"),
-                                ("flathub_einrichten", "sperren")):
+                                ("flathub_einrichten", "sprachen_setzen"), ("sprachen_setzen", "sperren")):
             self.assertLess(namen.index(vorher), namen.index(nachher))
         self.assertIn(("apt_installieren", P.PAKETE), self.sys.aufrufe)
         z = self.zustand_datei()
@@ -325,7 +491,8 @@ class Ausschalten(MitDienst):
         a = self.befehl("ausschalten", auch_programme=True)
         self.assertTrue(a["ok"], a)
         st = self.fertig()
-        self.assertEqual(st, {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0})
+        self.assertEqual(st, {"zustand": "aus", "vorgang": None, "schritt": None, "fehler": None, "programme": 0,
+                              "liste": [], "kennung": None})
         self.assertEqual(self.sys.da, {"libc6", "python3", "sway"})
         self.assertFalse(self.sys.nutzer)
         self.assertFalse(os.path.exists(self.sys.flatpak_ordner))
@@ -344,10 +511,15 @@ class Ausschalten(MitDienst):
         setzen = self.d._schritt_setzen
         self.d._schritt_setzen = lambda schritt: (gesehen.append(schritt), setzen(schritt))
         self.einschalten()
+        self.befehl("installieren", kennung="io.mpv.Mpv")
+        self.fertig()
+        self.befehl("entfernen", kennung="io.mpv.Mpv")
+        self.fertig()
         self.befehl("ausschalten", auch_programme=True)
         self.fertig()
-        self.assertEqual(gesehen, ["paketlisten", "pakete", "flathub", "rechte", "programme_entfernen",
-                                   "pakete_entfernen", "nutzer_entfernen"])
+        self.assertEqual(gesehen, ["paketlisten", "pakete", "flathub", "rechte", "pruefen", "laden", "rechte_programm",
+                                   "programm_entfernen", "laufzeiten", "programme_entfernen", "pakete_entfernen",
+                                   "nutzer_entfernen"])
         self.assertEqual(set(gesehen), set(P.SCHRITTE))   # jedes Wort mit Text fürs Journal, keins übrig
 
     def test_programme_behalten(self):
@@ -443,15 +615,150 @@ class ProgrammBefehle(MitDienst):
             for k in ("org.foo", "../x.y.z", None, 3, "org.gimp.GIMP --system"):
                 self.assertEqual(self.befehl(b, kennung=k)["code"], "bad_params", (b, k))
 
-    def test_an_kommt_mit_s2(self):
-        self.einschalten()
-        a = self.befehl("installieren", kennung="org.gimp.GIMP")
-        self.assertEqual(a["code"], "not_available")
-        self.assertIn("S2", a["meldung"])
-
-    def test_nichts_am_system(self):
-        self.befehl("installieren", kennung="org.gimp.GIMP")
+    def test_aus_nichts_am_system(self):
+        for b, args in (("installieren", {}), ("entfernen", {}), ("netz", {"an": True}), ("rechte", {})):
+            self.assertEqual(self.befehl(b, kennung="io.mpv.Mpv", **args)["code"], "disabled", b)
         self.assertEqual([a for a in self.sys.aufrufe if a[0] != "pakete"], [])
+
+
+class Installieren(MitDienst):
+    K = "io.mpv.Mpv"
+    REF = "app/io.mpv.Mpv/aarch64/stable"
+
+    def installieren(self, k=K):
+        a = self.befehl("installieren", kennung=k)
+        self.assertTrue(a["ok"], a)
+        self.assertEqual(a["ergebnis"], {"gestartet": "installieren"})
+        return self.fertig()
+
+    def setUp(self):
+        MitDienst.setUp(self)
+        self.einschalten()
+        self.n = len(self.sys.aufrufe)
+
+    def neu(self):
+        return [a for a in self.sys.aufrufe[self.n:] if a[0] not in ("pakete", "programme")]
+
+    def test_ablauf(self):
+        st = self.installieren()
+        self.assertEqual((st["fehler"], st["liste"], st["programme"], st["vorgang"]), (None, [self.K], 1, None))
+        self.assertEqual(self.neu(), [
+            ("sprachen_setzen",), ("sperren",), ("remote_metadaten", self.REF), ("flatpak_installieren", self.REF),
+            ("metadaten", self.K), ("programm_sperren", self.K, tuple(MPV_SESSION), (), None)])
+        self.assertEqual(P.keyfile_lesen(self.sys.overrides[self.K])["Session Bus Policy"],
+                         {n: "none" for n in MPV_SESSION})
+
+    def test_status_waehrenddessen(self):
+        self.sys.halt = threading.Event()
+        self.addCleanup(self.d.warten, 5)
+        self.addCleanup(self.sys.halt.set)
+        self.befehl("installieren", kennung=self.K)
+        st = self.befehl("status")["ergebnis"]
+        self.assertEqual((st["vorgang"], st["kennung"], st["liste"], st["programme"]),
+                         ("installieren", self.K, None, None))
+        for b, args in (("installieren", {}), ("entfernen", {}), ("netz", {"an": True}), ("rechte", {})):
+            self.assertEqual(self.befehl(b, kennung=self.K, **args)["code"], "busy", b)
+        self.assertEqual(self.befehl("ausschalten", auch_programme=True)["code"], "busy")
+        self.sys.halt.set()
+        st = self.fertig()
+        self.assertEqual((st["vorgang"], st["kennung"], st["liste"]), (None, None, [self.K]))
+
+    def test_ohne_wayland_nicht(self):
+        self.sys.flathub["org.x11.Alt"] = MPV.replace("io.mpv.Mpv", "org.x11.Alt").replace(
+            "sockets=x11;wayland;pulseaudio;", "sockets=x11;pulseaudio;")
+        st = self.installieren("org.x11.Alt")
+        self.assertIn("Wayland", st["fehler"])
+        self.assertEqual(st["liste"], [])
+        self.assertNotIn("flatpak_installieren", [a[0] for a in self.neu()])
+
+    def test_extra_data_nicht(self):
+        self.sys.flathub["com.example.Fremd"] = (MPV.replace("io.mpv.Mpv", "com.example.Fremd")
+                                                 + "\n[Extra Data]\nuri=https://example.com/x.deb\nsize=1\n")
+        st = self.installieren("com.example.Fremd")
+        self.assertIn("anderen Servern", st["fehler"])
+        self.assertNotIn("flatpak_installieren", [a[0] for a in self.neu()])
+
+    def test_nicht_auf_flathub(self):
+        st = self.installieren("org.gibts.Nicht")              # leere Metadaten
+        self.assertIsNotNone(st["fehler"])
+        self.assertNotIn("flatpak_installieren", [a[0] for a in self.neu()])
+
+    def test_sperren_scheitert_programm_kommt_weg(self):
+        self.sys.fehler["programm_sperren"] = P.Fehler("failed", "Rechte des Programms nicht wie erwartet gesetzt")
+        st = self.installieren()
+        self.assertEqual(st["fehler"], "Rechte des Programms nicht wie erwartet gesetzt")
+        self.assertEqual(st["liste"], [])
+        namen = [a[0] for a in self.neu()]
+        self.assertEqual(namen[-3:], ["flatpak_deinstallieren", "programm_override_weg", "unbenutzte_entfernen"])
+
+    def test_installiert_anders_als_angekuendigt(self):
+        # Flathub sagte Wayland, installiert ist (neuere Version) eins ohne: kommt wieder weg
+        orig = self.sys.flatpak_installieren
+
+        def anders(ref):
+            orig(ref)
+            self.sys.meta[self.K] = MPV.replace("sockets=x11;wayland;pulseaudio;", "sockets=x11;")
+        self.sys.flatpak_installieren = anders
+        st = self.installieren()
+        self.assertIn("Wayland", st["fehler"])
+        self.assertEqual(st["liste"], [])
+
+    def test_schon_installiert_nur_sperren(self):
+        self.installieren()
+        self.n = len(self.sys.aufrufe)
+        st = self.installieren()
+        self.assertIsNone(st["fehler"])
+        self.assertEqual([a[0] for a in self.neu()], ["sprachen_setzen", "sperren", "metadaten", "programm_sperren"])
+
+    def test_globale_sperren_zuerst(self):
+        self.sys.fehler["sperren"] = P.Fehler("failed", "Sperren nicht wie erwartet gesetzt")
+        st = self.installieren()
+        self.assertEqual(st["fehler"], "Sperren nicht wie erwartet gesetzt")
+        self.assertEqual([a[0] for a in self.neu()], ["sprachen_setzen", "sperren"])
+
+    def test_entfernen(self):
+        self.installieren()
+        self.n = len(self.sys.aufrufe)
+        a = self.befehl("entfernen", kennung=self.K)
+        self.assertEqual(a["ergebnis"], {"gestartet": "entfernen"})
+        st = self.fertig()
+        self.assertEqual((st["fehler"], st["liste"]), (None, []))
+        self.assertEqual(self.neu(), [("flatpak_deinstallieren", self.REF), ("programm_override_weg", self.K),
+                                      ("unbenutzte_entfernen",)])
+        self.assertNotIn(self.K, self.sys.overrides)
+
+    def test_entfernen_nicht_installiert(self):
+        a = self.befehl("entfernen", kennung=self.K)
+        self.assertEqual((a["ok"], a["code"]), (False, "not_found"))
+        self.assertEqual(self.neu(), [])
+
+    def test_netz(self):
+        self.installieren()
+        a = self.befehl("netz", kennung=self.K, an=True)
+        self.assertEqual(a["ergebnis"], {"kennung": self.K, "netz": True})
+        self.assertEqual(self.sys.aufrufe[-1], ("programm_sperren", self.K, tuple(MPV_SESSION), (), True))
+        self.assertTrue(self.befehl("rechte", kennung=self.K)["ergebnis"]["wirksam"]["netz"])
+        self.befehl("netz", kennung=self.K, an=False)
+        self.assertFalse(self.befehl("rechte", kennung=self.K)["ergebnis"]["wirksam"]["netz"])
+        for falsch in ("ja", 1, None, "true"):
+            self.assertEqual(self.befehl("netz", kennung=self.K, an=falsch)["code"], "bad_params", falsch)
+        self.assertEqual(self.befehl("netz", kennung="org.gibts.Nicht", an=True)["code"], "not_found")
+
+    def test_rechte(self):
+        self.installieren()
+        r = self.befehl("rechte", kennung=self.K)["ergebnis"]
+        self.assertEqual(r["kennung"], self.K)
+        self.assertEqual(r["angefordert"], {
+            "netz": True, "geteilt": ["ipc", "network"], "sockets": ["pulseaudio", "wayland", "x11"],
+            "geraete": ["all"], "features": [],
+            "dateien": sorted(["xdg-pictures", "xdg-run/pipewire-0:ro", "/tmp", "host:ro", "xdg-videos",
+                               "~/.var/app/io.mpv.Mpv/config/mpv/scripts:create"]),
+            "session_bus": ["org.freedesktop.portal.Desktop", "org.gnome.SessionManager",
+                            "org.mpris.MediaPlayer2.mpv.*"],
+            "system_bus": []})
+        self.assertEqual(r["wirksam"], {"netz": False, "geteilt": [], "sockets": ["wayland"], "geraete": ["dri"],
+                                        "features": [], "dateien": [],
+                                        "session_bus": ["org.freedesktop.portal.Desktop"], "system_bus": []})
 
 
 class Protokoll(MitDienst):
@@ -568,6 +875,15 @@ class SystemKlasse(unittest.TestCase):
         self.assertEqual(hashlib.sha256(gelesen["inhalt"]).hexdigest(), flathub.SHA256)
         self.assertFalse(os.path.exists(gelesen["pfad"]))           # Hilfsdatei wieder weg
 
+    def test_sprachen_nachgelesen(self):
+        lauf = Lauf({(P.FLATPAK, "config", "--system", "--get"): [(0, "de;en\n")]})
+        self.system(lauf).sprachen_setzen()
+        self.assertEqual(lauf.aufrufe, [[P.FLATPAK, "config", "--system", "--set", "languages", "de;en"],
+                                        [P.FLATPAK, "config", "--system", "--get", "languages"]])
+        for aus in ((0, "*unset*\n"), (0, "de;en;fr\n"), (1, "de;en\n")):
+            with self.assertRaises(P.Fehler):
+                self.system(Lauf({(P.FLATPAK, "config", "--system", "--get"): [aus]})).sprachen_setzen()
+
     def test_flathub_fehlt_danach(self):
         lauf = Lauf({(P.FLATPAK, "remotes"): [(0, "flathub\thttps://evil.example/repo/\n")]})
         with self.assertRaises(P.Fehler):
@@ -597,9 +913,74 @@ class SystemKlasse(unittest.TestCase):
         s.alle_programme_entfernen()                     # nichts installiert: kein uninstall
         self.assertNotIn("uninstall", sum(s.run.aufrufe, []))
         s.run.antworten[(P.FLATPAK, "list", "--system", "--columns=ref")] = [
-            (0, "org.gimp.GIMP/aarch64/stable\nruntime/org.gnome.Platform/aarch64/48\n")]
+            (0, "org.gimp.GIMP/aarch64/stable\norg.gnome.Platform/aarch64/48\n")]       # so in der VM (1.16.6)
         s.alle_programme_entfernen()
         self.assertEqual(s.run.aufrufe[-1], [P.FLATPAK, "uninstall", "--system", "--all", "--noninteractive", "-y"])
+
+    def test_programm_argumente(self):
+        lauf = Lauf({(P.FLATPAK, "--default-arch"): [(0, "aarch64\n")]})
+        s = self.system(lauf)
+        self.assertEqual(s.arch(), "aarch64")
+        s.remote_metadaten("app/io.mpv.Mpv/aarch64/stable")
+        s.flatpak_installieren("app/io.mpv.Mpv/aarch64/stable")
+        s.flatpak_deinstallieren("app/io.mpv.Mpv/aarch64/stable")
+        s.unbenutzte_entfernen()
+        s.programm_override_weg("io.mpv.Mpv")
+        self.assertEqual(lauf.aufrufe[1:], [
+            [P.FLATPAK, "remote-info", "--system", "--show-metadata", "flathub", "app/io.mpv.Mpv/aarch64/stable"],
+            [P.FLATPAK, "install", "--system", "--noninteractive", "-y", "flathub", "app/io.mpv.Mpv/aarch64/stable"],
+            [P.FLATPAK, "uninstall", "--system", "--noninteractive", "-y", "app/io.mpv.Mpv/aarch64/stable"],
+            [P.FLATPAK, "uninstall", "--system", "--unused", "--noninteractive", "-y"],
+            [P.FLATPAK, "override", "--system", "--reset", "io.mpv.Mpv"]])
+
+    def test_arch_geprueft(self):
+        for aus in ((0, ""), (0, "aarch64 --x\n"), (1, "aarch64\n"), (0, "../x\n")):
+            with self.assertRaises(P.Fehler):
+                self.system(Lauf({(P.FLATPAK, "--default-arch"): [aus]})).arch()
+
+    def test_remote_fehler(self):
+        s = self.system(Lauf({(P.FLATPAK, "remote-info"): [
+            (1, "error: No such ref 'app/org.gibts.Nicht/aarch64/stable' in remote flathub\n")]}))   # Wortlaut 1.16.6
+        with self.assertRaises(P.Fehler) as f:
+            s.remote_metadaten("app/org.gibts.Nicht/aarch64/stable")
+        self.assertEqual(f.exception.code, "not_found")
+        s = self.system(Lauf({(P.FLATPAK, "remote-info"): [(1, "error: Unable to load summary: Could not resolve")]}))
+        with self.assertRaises(P.Fehler) as f:
+            s.remote_metadaten("app/io.mpv.Mpv/aarch64/stable")
+        self.assertEqual(f.exception.code, "failed")
+
+    def test_metadaten_und_overrides_lesen(self):
+        s = self.system(Lauf())
+        with self.assertRaises(P.Fehler) as f:
+            s.metadaten("io.mpv.Mpv")
+        self.assertEqual(f.exception.code, "not_found")
+        aktiv = os.path.join(self.fp, "app", "io.mpv.Mpv", "current", "active")
+        os.makedirs(aktiv)
+        with open(os.path.join(aktiv, "metadata"), "w") as f:
+            f.write(MPV)
+        self.assertEqual(s.metadaten("io.mpv.Mpv"), MPV)
+        self.assertEqual(s.override_text("io.mpv.Mpv"), "")
+        os.makedirs(os.path.join(self.fp, "overrides"))
+        with open(os.path.join(self.fp, "overrides", "global"), "w") as f:
+            f.write(GLOBAL_AUS_DER_VM)
+        self.assertEqual(s.override_text(), GLOBAL_AUS_DER_VM)
+
+    def test_programm_sperren_nachgelesen(self):
+        def setzen(args):
+            os.makedirs(os.path.join(self.fp, "overrides"), exist_ok=True)
+            with open(os.path.join(self.fp, "overrides", "io.mpv.Mpv"), "w") as f:
+                f.write(MPV_OVERRIDE)
+            return 0, ""
+        lauf = Lauf({(P.FLATPAK, "override"): [setzen]})
+        self.system(lauf).programm_sperren("io.mpv.Mpv", MPV_SESSION, [])
+        self.assertEqual(lauf.aufrufe, [[P.FLATPAK, "override", "--system", "--no-talk-name=org.gnome.SessionManager",
+                                         "--no-talk-name=org.mpris.MediaPlayer2.mpv.*", "io.mpv.Mpv"]])
+        with self.assertRaises(P.Fehler):                              # Netz verlangt, steht aber nicht drin
+            self.system(lauf).programm_sperren("io.mpv.Mpv", MPV_SESSION, [], netz=True)
+        lauf = Lauf()                                                  # flatpak schreibt nichts
+        with self.assertRaises(P.Fehler):
+            self.system(lauf).programm_sperren("io.mpv.Mpv", ["org.a.B"], [])
+        self.system(Lauf()).programm_sperren("io.mpv.Mpv", [], [])     # nichts zu tun: kein Aufruf, nichts zu prüfen
 
     def test_ordner_loeschen_folgt_keinem_link(self):
         ziel = os.path.join(self.tmp.name, "wichtig")

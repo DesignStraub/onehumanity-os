@@ -7,7 +7,8 @@
   feste Befehle, jeder Wert geprüft, Prozesse nur mit Argumentlisten (nie Shell).
 - Einschalten und Ausschalten dauern (apt): Sie laufen im Hintergrund, "status" meldet Schritt und Ergebnis. Immer nur
   ein Vorgang zugleich.
-- Netz nur zum DNS-Resolver und zu deb.debian.org, Port 443 (netguard programme, ExecStartPre). Flathub kommt mit S2.
+- Netz nur zum DNS-Resolver, zu deb.debian.org und (S2) zu dl.flathub.org, Port 443 (netguard programme,
+  ExecStartPre).
 - Arbeitet nie in den Dateien von one (ProtectHome): Daten der Programme in ~/.var/app räumt der Daemon.
 
 Einschalten:
@@ -26,6 +27,16 @@ Ausschalten (auch_programme):
      entfernen als diese, bricht der Dienst ab.
   4. Nutzer und Gruppe _flatpak löschen, wenn sie erst beim Einschalten kamen (sysusers.d von flatpak; beim Entfernen
      des Pakets bleiben sie sonst stehen, 8.12. in der VM gesehen)
+
+Programme (S2), nur wenn an und kein anderer Vorgang läuft:
+  installieren (im Hintergrund): Rechte global neu setzen (sperren), Metadaten von Flathub ansehen (remote-info, ohne
+    zu laden) und ablehnen, was das System nicht trägt (kein Wayland, lädt Teile von anderen Servern nach), laden
+    (flatpak install, mit Laufzeit), dann je Programm jeden angeforderten Namen auf Session- und System-Bus auf
+    "none" (außer den Portalen) und nachlesen. Geht das nicht, kommt das Programm wieder weg: Installiert heißt
+    immer gesperrt.
+  entfernen (im Hintergrund): deinstallieren, Overrides des Programms weg, nicht mehr gebrauchte Laufzeiten weg.
+  netz (sofort): Netz für ein Programm erlauben oder wieder nehmen (Override je Programm), nachgelesen.
+  rechte (sofort): angeforderte und wirksame Rechte (zusammenfuehren: Metadaten, global, Programm).
 
 apt läuft hier mit dem ganzen System wie apt-daily-upgrade: Die Unit hat darum keine Kernel-Schutzschalter. Mit
 ProtectKernelModules sah update-initramfs (ausgelöst von fuse3) keine Module und schrieb in der VM still eine
@@ -74,7 +85,9 @@ LEERLAUF_S = 300            # ohne Anfrage und ohne Vorgang: Dienst endet, der S
 # Schritte eines Vorgangs (status.schritt): feste Wörter, die Einstellungs-Kachel übersetzt sie; das Journal nennt sie so
 SCHRITTE = {"paketlisten": "Paketlisten laden", "pakete": "Pakete installieren", "flathub": "Flathub einrichten",
             "rechte": "Rechte sperren", "programme_entfernen": "Programme entfernen",
-            "pakete_entfernen": "Pakete entfernen", "nutzer_entfernen": "Nutzer %s löschen" % NUTZER}
+            "pakete_entfernen": "Pakete entfernen", "nutzer_entfernen": "Nutzer %s löschen" % NUTZER,
+            "pruefen": "Programm prüfen", "laden": "Programm laden", "rechte_programm": "Rechte des Programms sperren",
+            "programm_entfernen": "Programm entfernen", "laufzeiten": "Laufzeiten aufräumen"}
 # apt wartet bis zu 5 min auf die Sperre von dpkg (etwa, wenn gerade apt-daily-upgrade läuft); geladene Pakete
 # bleiben nicht im Cache liegen (sonst gut 150 MB in /var/cache/apt/archives). Konfigurationsdateien: nie fragen.
 APT_OPTIONEN = ("-y", "-q", "-o", "DPkg::Lock::Timeout=300", "-o", "APT::Keep-Downloaded-Packages=false",
@@ -85,6 +98,15 @@ ZEIT_UPDATE = 600
 ZEIT_INSTALL = 1800         # Sekunden: langsames Netz, Pi
 ZEIT_ENTFERNEN = 900
 ZEIT_FLATPAK = 120
+# Sprachen der Locale-Erweiterungen: wie die Oberfläche. Ohne Einstellung lädt flatpak alle (in der VM 9.12.: 819 MB
+# allein für die Übersetzungen der Freedesktop-Laufzeit, LANG=C.UTF-8).
+SPRACHEN = "de;en"
+ZEIT_INFO = 300             # remote-info lädt die Übersicht von Flathub (einige MB)
+ZEIT_LADEN = 3600           # Programm samt Laufzeit: mehrere 100 MB
+ZWEIG = "stable"            # Flathub hat für Programme nur stable (beta ist eine eigene Quelle)
+# Die Portale (Dateidialog & Co.) erreicht jedes Programm ohnehin: flatpak lässt sie im D-Bus-Filter immer zu.
+PORTALE = "org.freedesktop.portal."
+MAX_METADATEN = 256 * 1024
 # Globale Sperren für alle Programme, gleich welche Rechte sie anfordern (Auftrag 3i, Punkt 3). Werte und Syntax mit
 # flatpak 1.16.6 in der VM geprüft (8.12.; ergibt overrides/global unten). Wayland bleibt, wenn ein Programm es
 # anfordert; GPU (dri) bekommen alle, auch eins, das "all" wollte. "host:reset" verwirft zusätzlich jeden Ordner, den
@@ -109,6 +131,11 @@ GLOBAL_DATEI = {
 
 _NAME = re.compile(r"[a-z0-9][a-z0-9+.-]{0,99}", re.ASCII)          # Debian-Paketname (Policy 5.6.1)
 _APT_ENTFERNT = re.compile(r"^(?:Purg|Remv) ([a-z0-9][a-z0-9+.-]*)(?::[a-z0-9]+)? ", re.M)
+_ARCH = re.compile(r"[a-z0-9_]{1,32}", re.ASCII)                      # flatpak --default-arch: aarch64, x86_64
+_SCHLUESSEL = re.compile(r"[A-Za-z0-9_.*@-]{1,255}", re.ASCII)       # Schlüssel einer Schlüsseldatei von flatpak
+# Name auf dem D-Bus (Spezifikation: Teile aus A-Z a-z 0-9 _ -, keiner beginnt mit einer Ziffer, mindestens zwei,
+# höchstens 255 Zeichen); flatpak nimmt am Ende ".*" für alle Namen darunter.
+_BUSNAME = re.compile(r"(?=.{3,255}$)[A-Za-z_-][A-Za-z0-9_-]*(?:\.[A-Za-z_-][A-Za-z0-9_-]*)+(?:\.\*)?", re.ASCII)
 
 
 class Fehler(Exception):
@@ -161,17 +188,124 @@ def sperren_wie_erwartet(werte):
             and all(_menge(werte[k]) == _menge(v) for k, v in GLOBAL_DATEI.items()))
 
 
-def overrides_lesen(text):
-    """Inhalt einer Datei aus /var/lib/flatpak/overrides -> {Schlüssel: Wert} aus [Context]. Reine Funktion."""
-    werte, im_context = {}, False
+def keyfile_lesen(text):
+    """Schlüsseldatei von flatpak (metadata eines Programms, overrides/*, /.flatpak-info) -> {Gruppe: {Schlüssel:
+    Wert}}. Was keine Gruppe und kein Schlüssel=Wert mit gültigem Schlüssel ist (Kommentare, Warnungen von flatpak),
+    zählt nicht. Reine Funktion."""
+    gruppen, gruppe = {}, None
     for zeile in (text or "").splitlines():
         zeile = zeile.strip()
-        if zeile.startswith("["):
-            im_context = zeile == "[Context]"
-        elif im_context and "=" in zeile:
+        if not zeile or zeile.startswith("#"):
+            continue
+        if zeile.startswith("[") and zeile.endswith("]"):
+            gruppe = gruppen.setdefault(zeile[1:-1], {})
+        elif gruppe is not None and "=" in zeile:
             k, _, v = zeile.partition("=")
-            werte[k.strip()] = v.strip()
-    return werte
+            if _SCHLUESSEL.fullmatch(k.strip()):
+                gruppe[k.strip()] = v.strip()
+    return gruppen
+
+
+def overrides_lesen(text):
+    """Inhalt einer Datei aus /var/lib/flatpak/overrides -> {Schlüssel: Wert} aus [Context]. Reine Funktion."""
+    return keyfile_lesen(text).get("Context", {})
+
+
+def programm_pruefen(meta, kennung):
+    """Metadaten eines Programms (keyfile_lesen) -> nichts, oder Fehler not_supported, wenn das System es nicht
+    trägt: Metadaten zu einer anderen Kennung, kein Wayland-Fenster (nur X11 oder gar keins: der Auftrag unterstützt nur
+    Wayland), Teile von anderen Servern (Extra Data: die Netzsperre lässt nur Flathub zu), ungültige Bus-Namen. Reine
+    Funktion."""
+    if (meta.get("Application") or {}).get("name") != kennung:
+        raise Fehler("not_supported", "Kein Programm mit dieser Kennung")
+    if "Extra Data" in meta:
+        raise Fehler("not_supported", "Lädt Teile von anderen Servern nach (nicht unterstützt)")
+    if "wayland" not in _menge((meta.get("Context") or {}).get("sockets")):
+        raise Fehler("not_supported", "Kein Wayland-Fenster (nur X11 oder ohne Fenster): nicht unterstützt")
+    bus_namen(meta)
+
+
+def bus_namen(meta):
+    """Namen auf Session- und System-Bus, die ein Programm anfordert -> (session, system), sortiert. Ohne die Portale
+    (PORTALE). Ein ungültiger Name: Fehler not_supported. Reine Funktion."""
+    session = sorted(n for n in (meta.get("Session Bus Policy") or {}) if not n.startswith(PORTALE))
+    system = sorted(meta.get("System Bus Policy") or {})
+    for n in session + system:
+        if not _BUSNAME.fullmatch(n):
+            raise Fehler("not_supported", "Ungültiger Name auf dem D-Bus in den Metadaten")
+    return session, system
+
+
+def override_argumente(session, system, netz=None):
+    """Argumente für "flatpak override --system … KENNUNG": jeden Namen auf none; netz True/False: Netz für dieses
+    Programm erlauben oder nehmen, None: lassen. Reine Funktion."""
+    args = ["--no-talk-name=%s" % n for n in session] + ["--system-no-talk-name=%s" % n for n in system]
+    if netz is not None:
+        args.append("--share=network" if netz else "--unshare=network")
+    return args
+
+
+def programm_override_pruefen(text, session, system, netz=None):
+    """True, wenn overrides/<kennung> jeden dieser Namen auf none setzt und das Netz so steht wie gewollt (None: egal).
+    Reine Funktion."""
+    g = keyfile_lesen(text)
+    sb, yb = g.get("Session Bus Policy", {}), g.get("System Bus Policy", {})
+    if any(sb.get(n) != "none" for n in session) or any(yb.get(n) != "none" for n in system):
+        return False
+    geteilt = _menge(g.get("Context", {}).get("shared"))
+    if netz is None:
+        return True
+    if netz:
+        return "network" in geteilt and "!network" not in geteilt
+    return "network" not in geteilt                  # ohne Eintrag gilt das globale !network
+
+
+_LISTEN = ("shared", "sockets", "devices", "features")
+_FS_ENDUNGEN = ("ro", "rw", "create", "reset")
+
+
+def _fs_name(eintrag):
+    """'xdg-download:ro' -> 'xdg-download' (nur die Endungen, die flatpak kennt)."""
+    name, sep, endung = eintrag.rpartition(":")
+    return name if sep and endung in _FS_ENDUNGEN else eintrag
+
+
+def zusammenfuehren(*schichten):
+    """Rechte so zusammengeführt wie bei flatpak run: Metadaten, globale Overrides, Overrides des Programms (je eine
+    keyfile_lesen-Ausgabe, in dieser Reihenfolge). "x" setzt, "!x" nimmt; "!host:reset" verwirft alle Ordner davor;
+    bei Bus-Namen gilt die letzte Stufe. -> {"shared", "sockets", "devices", "features": Menge, "filesystems": {Name:
+    Eintrag}, "session", "system": {Name: Stufe}}. Reine Funktion; der VM-Test (S2) vergleicht das Ergebnis mit
+    /.flatpak-info eines laufenden Programms."""
+    k = {n: set() for n in _LISTEN}
+    dateien, session, system = {}, {}, {}
+    for g in schichten:
+        c = g.get("Context") or {}
+        for n in _LISTEN:
+            for t in _menge(c.get(n)):
+                if t.startswith("!"):
+                    k[n].discard(t[1:])
+                else:
+                    k[n].add(t)
+        for t in sorted(_menge(c.get("filesystems")), key=lambda t: t != "!host:reset"):   # reset zuerst
+            if t == "!host:reset":
+                dateien.clear()
+            elif t.startswith("!"):
+                dateien.pop(_fs_name(t[1:]), None)
+            else:
+                dateien[_fs_name(t)] = t
+        session.update(g.get("Session Bus Policy") or {})
+        system.update(g.get("System Bus Policy") or {})
+    k.update(filesystems=dateien, session=session, system=system)
+    return k
+
+
+def rechte_aus(k):
+    """zusammenfuehren(...) -> Rechte für die API (sortierte Listen; Bus-Namen ohne die auf none). Reine Funktion."""
+    return {"netz": "network" in k["shared"], "geteilt": sorted(k["shared"]), "sockets": sorted(k["sockets"]),
+            "geraete": sorted(k["devices"]), "features": sorted(k["features"]),
+            "dateien": sorted(k["filesystems"].values()),
+            "session_bus": sorted(n for n, v in k["session"].items() if v != "none"),
+            "system_bus": sorted(n for n, v in k["system"].items() if v != "none")}
 
 
 class System:
@@ -282,6 +416,15 @@ class System:
         if code != 0 or [flathub.NAME, flathub.URL] not in quellen:
             raise Fehler("failed", "Flathub fehlt nach dem Einrichten")
 
+    def sprachen_setzen(self):
+        """Nur deutsche und englische Übersetzungen laden (flatpak config, systemweit), nachgelesen."""
+        code, aus = self.run([FLATPAK, "config", "--system", "--set", "languages", SPRACHEN], ZEIT_FLATPAK)
+        if code != 0:
+            raise Fehler("failed", "Sprachen nicht gesetzt: %s" % kurz(aus))
+        code, aus = self.run([FLATPAK, "config", "--system", "--get", "languages"], ZEIT_FLATPAK)
+        if code != 0 or aus.strip() != SPRACHEN:
+            raise Fehler("failed", "Sprachen nicht wie erwartet gesetzt: %s" % kurz(aus))
+
     def sperren(self):
         """Globale Sperren setzen und nachlesen (die Datei schreibt flatpak, root 0644). Vorher zurücksetzen: Danach
         gilt global genau GLOBAL, nichts von früher."""
@@ -307,13 +450,14 @@ class System:
         return sorted(z.strip() for z in aus.splitlines() if flathub.gueltige_kennung(z.strip()))
 
     def installiert(self):
-        """Alles, was flatpak systemweit installiert hat (Programme und Laufzeiten), als Refs; ohne flatpak: nichts."""
+        """Alles, was flatpak systemweit installiert hat (Programme und Laufzeiten), als Refs ohne Art (1.16.6:
+        "io.mpv.Mpv/aarch64/stable"); ohne flatpak: nichts."""
         if not self.flatpak_da():
             return []
         code, aus = self.run([FLATPAK, "list", "--system", "--columns=ref"], ZEIT_FLATPAK)
         if code != 0:
             raise Fehler("failed", "Installierte Programme nicht lesbar: %s" % kurz(aus))
-        return [z.strip() for z in aus.splitlines() if z.strip().count("/") == 3]
+        return [z.strip() for z in aus.splitlines() if z.strip().count("/") in (2, 3)]
 
     def alle_programme_entfernen(self):
         if self.installiert():
@@ -325,6 +469,72 @@ class System:
         if os.path.lexists(self.flatpak_ordner):
             shutil.rmtree(self.flatpak_ordner)         # folgt keinem Link (rmtree mit Schutz vor Link-Angriffen)
 
+    # Ein Programm (S2); kennung ist immer schon geprüft (flathub.gueltige_kennung)
+    def arch(self):
+        code, aus = self.run([FLATPAK, "--default-arch"], ZEIT_FLATPAK)
+        a = aus.strip()
+        if code != 0 or not _ARCH.fullmatch(a):
+            raise Fehler("failed", "Architektur des Geräts unbekannt: %s" % kurz(aus))
+        return a
+
+    def remote_metadaten(self, ref):
+        """Metadaten eines Programms auf Flathub (ohne es zu laden; braucht Netz zu Flathub)."""
+        code, aus = self.run([FLATPAK, "remote-info", "--system", "--show-metadata", flathub.NAME, ref], ZEIT_INFO)
+        if code != 0:
+            if any(t in aus.lower() for t in ("no such ref", "not found", "nothing matches")):   # 1.16.6: "No such ref"
+                raise Fehler("not_found", "Auf Flathub nicht gefunden (für dieses Gerät)")
+            raise Fehler("failed", "Flathub nicht erreichbar: %s" % kurz(aus))
+        return aus
+
+    def flatpak_installieren(self, ref):
+        code, aus = self.run([FLATPAK, "install", "--system", "--noninteractive", "-y", flathub.NAME, ref], ZEIT_LADEN)
+        if code != 0:
+            raise Fehler("failed", "Programm nicht installiert: %s" % kurz(aus))
+
+    def _lesen(self, *teile):
+        try:
+            with open(os.path.join(self.flatpak_ordner, *teile), encoding="utf-8", errors="replace") as f:
+                return f.read(MAX_METADATEN)
+        except FileNotFoundError:
+            return None
+
+    def metadaten(self, kennung):
+        """Metadaten des installierten Programms (die von flatpak geprüfte Kopie). Nicht installiert: not_found."""
+        text = self._lesen("app", kennung, "current", "active", "metadata")
+        if text is None:
+            raise Fehler("not_found", "Programm nicht installiert")
+        return text
+
+    def override_text(self, kennung=None):
+        """overrides/global oder overrides/<kennung>; fehlt die Datei: leer."""
+        return self._lesen("overrides", kennung or "global") or ""
+
+    def programm_sperren(self, kennung, session, system, netz=None):
+        """Override je Programm: jeden Namen auf none, Netz wie gewollt (None: lassen); dann nachlesen."""
+        args = override_argumente(session, system, netz)
+        if args:
+            code, aus = self.run([FLATPAK, "override", "--system"] + args + [kennung], ZEIT_FLATPAK)
+            if code != 0:
+                raise Fehler("failed", "Rechte des Programms nicht gesetzt: %s" % kurz(aus))
+        if not programm_override_pruefen(self.override_text(kennung), session, system, netz):
+            raise Fehler("failed", "Rechte des Programms nicht wie erwartet gesetzt")
+
+    def programm_override_weg(self, kennung):
+        code, aus = self.run([FLATPAK, "override", "--system", "--reset", kennung], ZEIT_FLATPAK)
+        if code != 0:
+            raise Fehler("failed", "Overrides des Programms nicht entfernt: %s" % kurz(aus))
+
+    def flatpak_deinstallieren(self, ref):
+        code, aus = self.run([FLATPAK, "uninstall", "--system", "--noninteractive", "-y", ref], ZEIT_ENTFERNEN)
+        if code != 0:
+            raise Fehler("failed", "Programm nicht entfernt: %s" % kurz(aus))
+
+    def unbenutzte_entfernen(self):
+        """Laufzeiten und Erweiterungen, die kein Programm mehr braucht."""
+        code, aus = self.run([FLATPAK, "uninstall", "--system", "--unused", "--noninteractive", "-y"], ZEIT_ENTFERNEN)
+        if code != 0:
+            raise Fehler("failed", "Laufzeiten nicht aufgeräumt: %s" % kurz(aus))
+
 
 class Dienst:
     def __init__(self, system=None, zustand_ordner=ZUSTAND_ORDNER):
@@ -332,7 +542,8 @@ class Dienst:
         self.zustand_pfad = os.path.join(zustand_ordner, ZUSTAND)
         self.ordner_marke = os.path.join(zustand_ordner, ORDNER_MARKE)
         self._lock = threading.Lock()          # schützt _vorgang, _schritt, _fehler
-        self._vorgang = None                   # "einschalten" | "ausschalten" | None
+        self._vorgang = None                   # "einschalten" | "ausschalten" | "installieren" | "entfernen" | None
+        self._kennung_vorgang = None           # Programm von installieren/entfernen
         self._thread = None
         self._schritt = None
         self._fehler = None
@@ -343,6 +554,8 @@ class Dienst:
             "ausschalten": (("auch_programme",), lambda d: self.ausschalten(d.get("auch_programme"))),
             "installieren": (("kennung",), lambda d: self.installieren(d.get("kennung"))),
             "entfernen": (("kennung",), lambda d: self.entfernen(d.get("kennung"))),
+            "netz": (("kennung", "an"), lambda d: self.netz(d.get("kennung"), d.get("an"))),
+            "rechte": (("kennung",), lambda d: self.rechte(d.get("kennung"))),
         }
 
     # Zustand auf der Platte: {"an", "vorher", "pakete", "nutzer_neu"}; keine Datei = aus
@@ -380,22 +593,23 @@ class Dienst:
         z = self._lesen()
         zustand = "aus" if z is None else "an" if z.get("an") is True else "halb"
         with self._lock:
-            vorgang, schritt, fehler = self._vorgang, self._schritt, self._fehler
+            vorgang, schritt, fehler, kennung = self._vorgang, self._schritt, self._fehler, self._kennung_vorgang
         try:
-            anzahl = len(self.system.programme()) if vorgang is None else None
+            liste = sorted(self.system.programme()) if vorgang is None else None
         except (Fehler, OSError, subprocess.SubprocessError):
-            anzahl = None
-        return {"zustand": zustand, "vorgang": vorgang, "schritt": schritt, "fehler": fehler, "programme": anzahl}
+            liste = None
+        return {"zustand": zustand, "vorgang": vorgang, "schritt": schritt, "fehler": fehler,
+                "programme": None if liste is None else len(liste), "liste": liste, "kennung": kennung}
 
     def laeuft(self):
         with self._lock:
             return self._vorgang is not None
 
-    def _starten(self, name, ziel):
+    def _starten(self, name, ziel, kennung=None):
         with self._lock:
             if self._vorgang is not None:
                 raise Fehler("busy", "Es läuft schon: %s" % self._vorgang)
-            self._vorgang, self._schritt, self._fehler = name, None, None
+            self._vorgang, self._schritt, self._fehler, self._kennung_vorgang = name, None, None, kennung
         t = threading.Thread(target=self._ablauf, args=(name, ziel), name=name, daemon=True)
         self._thread = t
         t.start()
@@ -415,7 +629,7 @@ class Dienst:
                 self._fehler = "Fehler: %s" % type(e).__name__
         finally:
             with self._lock:
-                self._vorgang, self._schritt = None, None
+                self._vorgang, self._schritt, self._kennung_vorgang = None, None, None
             self.letzte_anfrage = time.monotonic()
 
     def _schritt_setzen(self, schritt):
@@ -461,6 +675,7 @@ class Dienst:
         log.info("%d Pakete neu installiert", len(neu))
         self._schritt_setzen("flathub")
         s.flathub_einrichten()
+        s.sprachen_setzen()
         self._schritt_setzen("rechte")
         s.sperren()
         z["an"] = True
@@ -470,8 +685,10 @@ class Dienst:
     def ausschalten(self, auch_programme):
         if not isinstance(auch_programme, bool):
             raise Fehler("bad_params", "auch_programme: true oder false")
-        if self.laeuft():                       # vor dem Blick auf die Datei: Einschalten schreibt sie erst gleich
-            raise Fehler("busy", "Gerade wird eingeschaltet")
+        with self._lock:                        # vor dem Blick auf die Datei: Einschalten schreibt sie erst gleich
+            vorgang = self._vorgang
+        if vorgang is not None:
+            raise Fehler("busy", "Es läuft schon: %s" % vorgang)
         if self._lesen() is None:
             return {"gestartet": None}
         return self._starten("ausschalten", lambda: self._ausschalten(auch_programme))
@@ -524,16 +741,76 @@ class Dienst:
             raise Fehler("bad_params", "kennung: keine gültige Kennung eines Programms")
         if not self.an():
             raise Fehler("disabled", "Desktop-Programme sind ausgeschaltet")
-        if self.laeuft():
-            raise Fehler("busy", "Gerade wird ein- oder ausgeschaltet")
+        with self._lock:
+            vorgang = self._vorgang
+        if vorgang is not None:
+            raise Fehler("busy", "Es läuft schon: %s" % vorgang)
+
+    def _installiert(self, kennung):
+        if kennung not in self.system.programme():
+            raise Fehler("not_found", "Programm nicht installiert")
+
+    def _ref(self, kennung):
+        return "app/%s/%s/%s" % (kennung, self.system.arch(), ZWEIG)
 
     def installieren(self, kennung):
         self._kennung(kennung)
-        raise Fehler("not_available", "Programme installieren kommt mit S2 (erst mit den Sandbox-Tests)")
+        return self._starten("installieren", lambda: self._installieren(kennung), kennung)
+
+    def _installieren(self, kennung):
+        s = self.system
+        self._schritt_setzen("pruefen")
+        s.sprachen_setzen()                     # auch für Geräte, die vor S2 eingeschaltet haben
+        s.sperren()                             # global genau GLOBAL, nachgelesen (wie beim Einschalten)
+        ref = self._ref(kennung)
+        if kennung not in s.programme():
+            programm_pruefen(keyfile_lesen(s.remote_metadaten(ref)), kennung)
+            self._schritt_setzen("laden")
+            s.flatpak_installieren(ref)
+        self._schritt_setzen("rechte_programm")
+        try:
+            meta = keyfile_lesen(s.metadaten(kennung))      # was wirklich installiert ist, nicht was Flathub sagte
+            programm_pruefen(meta, kennung)
+            session, system = bus_namen(meta)
+            s.programm_sperren(kennung, session, system)
+        except (Fehler, OSError, subprocess.SubprocessError):
+            log.error("Rechte von %s nicht gesperrt: Programm wird wieder entfernt", kennung)
+            s.flatpak_deinstallieren(ref)
+            s.programm_override_weg(kennung)
+            s.unbenutzte_entfernen()
+            raise
 
     def entfernen(self, kennung):
         self._kennung(kennung)
-        raise Fehler("not_available", "Programme entfernen kommt mit S2")
+        self._installiert(kennung)
+        return self._starten("entfernen", lambda: self._entfernen(kennung), kennung)
+
+    def _entfernen(self, kennung):
+        s = self.system
+        self._schritt_setzen("programm_entfernen")
+        s.flatpak_deinstallieren(self._ref(kennung))
+        s.programm_override_weg(kennung)
+        self._schritt_setzen("laufzeiten")
+        s.unbenutzte_entfernen()
+
+    def netz(self, kennung, an):
+        self._kennung(kennung)
+        if not isinstance(an, bool):
+            raise Fehler("bad_params", "an: true oder false")
+        self._installiert(kennung)
+        session, system = bus_namen(keyfile_lesen(self.system.metadaten(kennung)))
+        self.system.programm_sperren(kennung, session, system, netz=an)
+        log.info("Netz für %s: %s", kennung, "erlaubt" if an else "gesperrt")
+        return {"kennung": kennung, "netz": an}
+
+    def rechte(self, kennung):
+        """Angeforderte und wirksame Rechte eines installierten Programms."""
+        self._kennung(kennung)
+        self._installiert(kennung)
+        s = self.system
+        meta = keyfile_lesen(s.metadaten(kennung))
+        wirksam = zusammenfuehren(meta, keyfile_lesen(s.override_text()), keyfile_lesen(s.override_text(kennung)))
+        return {"kennung": kennung, "angefordert": rechte_aus(zusammenfuehren(meta)), "wirksam": rechte_aus(wirksam)}
 
     def ausfuehren(self, anfrage):
         """Anfrage (dict) -> Antwort (dict). Wirft nie."""
