@@ -7,7 +7,8 @@
   (Standard „Abbrechen“), die geänderte Domains hervorhebt; erst Tab + Enter installiert
 - die bisherige Version bleibt (Ordner und „vorher“); Zurück (von außen, onectl) bietet das Update wieder an, ohne
   neue Abfrage, und die offene Seite zeigt es (Long-Poll weckt sie); wieder vor über die Seite tauscht nur (kein
-  zweiter Download)
+  zweiter Download). Die App öffnet dafür mit Shift+Enter daneben, der Store bleibt (Enter allein öffnet sie im Feld
+  des Stores, PLAN.md 3n; das prüft test_a5.py)
 - ein älteres Release wird nie angeboten; store.json hält fest, wann zuletzt geprüft wurde (tägliche Prüfung:
   Zeitsteuerung nur im Unit-Test, hier nicht abgewartet)
 """
@@ -19,7 +20,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (SERVICE, STATE_DIR, check, ctl, finish, info, restart_service, screenshot, sh,  # noqa: E402
-                 stop_service, tasten, wait_until)
+                 stop_service, tasten, tiles, wait_until)
 from test_a3 import (RECHNER, TESTSERVER, UNIT, angezeigt, aufraeumen, befehl, downloads, dropin,  # noqa: E402
                      gemeldet, kachel, server_starten, steuer)
 
@@ -122,8 +123,10 @@ def pruefen():
     check("Kein Update mehr angeboten", updates() == [], updates())
     time.sleep(1.5)
     screenshot("a6-4-aktualisiert")
-    tasten("-k", "Return")                # Fokus auf „Öffnen“
-    check("Enter auf „Öffnen“: die App läuft als 1.1.0", gemeldet(RECHNER, "1.1.0"), kachel(RECHNER))
+    tasten("-M", "shift", "-k", "Return", "-m", "shift")   # Fokus auf „Öffnen“; mit Shift daneben (PLAN.md 3n)
+    check("Shift+Enter auf „Öffnen“: die App läuft als 1.1.0, daneben", gemeldet(RECHNER, "1.1.0"), kachel(RECHNER))
+    check("  die Store-Kachel bleibt offen (die Seite unten braucht sie)",
+          any(t.get("art") == "store" for t in tiles().values()), tiles())
 
     # --- Zurück (von außen) und wieder vor (über die Seite) --------------------------------------------------------
     api1 = anzahl(LATEST)
