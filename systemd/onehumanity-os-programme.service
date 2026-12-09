@@ -8,8 +8,8 @@ After=onehumanity-os-programme.socket onehumanity-os-dns-github.service nftables
 [Service]
 Type=simple
 WorkingDirectory=/usr/local/lib/onehumanity-os/aktuell
-# Netz nur zum DNS-Resolver und zu deb.debian.org, Port 443 – dieselbe Kette wie apt-daily* (netguard, U2). Geht das
-# nicht, startet der Dienst nicht. Flathub kommt mit S2 dazu (eigene Kette).
+# Netz nur zum DNS-Resolver, zu deb.debian.org und (S2: Programme laden) zu dl.flathub.org, Port 443 – wie
+# apt-daily* (netguard, U2), nur Flathub zusätzlich in der eigenen Kette. Geht das nicht, startet der Dienst nicht.
 ExecStartPre=+/usr/bin/python3 -E -s -B -m onehumanity_os.netguard apt
 ExecStart=/usr/bin/python3 -E -s -B -m onehumanity_os.programme_dienst one
 # zustand.json (was das Einschalten neu installiert hat) und die Marke für /var/lib/flatpak, root 0755/0644

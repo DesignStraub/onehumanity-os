@@ -27,6 +27,8 @@ Netz von apt (U2): apt-daily.service und apt-daily-upgrade.service erreichen au�
 nur deb.debian.org, Port 443. Ihre cgroup gibt es nur, solange sie laufen; deshalb lädt jeder Lauf
 seine Kette selbst (ExecStartPre, Aufruf "apt"). Geht das nicht, läuft apt nicht (fail-closed).
 Ebenso der Programm-Dienst (3i S1, onehumanity-os-programme.service): Er installiert flatpak mit apt.
+Seit 3i S2 darf er außerdem dl.flathub.org, Port 443 (Programme laden; Sets flathub4/flathub6, ebenso von
+dnsmasq gefüllt). Die Ketten der apt-Dienste bleiben dabei, wie sie sind.
 
 Aufruf (root): python3 -m onehumanity_os.netguard setup --user one [--erlaube-loopback-port 8099]
                python3 -m onehumanity_os.netguard sets   (nur Tabelle und Sets, vor dnsmasq)
@@ -50,11 +52,13 @@ GITHUB_DNS = "127.0.0.4"  # dnsmasq nur für die Hosts mit Netzsperre, trägt in
 NFT = "/usr/sbin/nft"
 KERN = "kern"  # Daemon und Oberfläche (cgroups.py, S2)
 DEBIAN_HOSTS = ("deb.debian.org",)  # einziger Spiegel in /etc/apt/mirrors/*.list (U2)
+FLATHUB_HOSTS = ("dl.flathub.org",)  # Quelle der Desktop-Programme (flathub.URL), nur für den Programm-Dienst (3i S2)
 # Nur diese cgroups bekommen eine apt-Kette (Name der Kette je Dienst); sonst startet der Lauf nicht.
-# Der Programm-Dienst (3i S1) installiert flatpak mit apt und braucht bis S2 nur dieselben Hosts.
+# Der Programm-Dienst (3i S1) installiert flatpak mit apt; seit S2 darf nur er zusätzlich Flathub (FLATHUB_KETTE).
 APT_DIENSTE = {"system.slice/apt-daily.service": "apt_daily",
                "system.slice/apt-daily-upgrade.service": "apt_daily_upgrade",
                "system.slice/onehumanity-os-programme.service": "programme"}
+FLATHUB_KETTE = "programme"
 
 BLOCK4 = ("0.0.0.0/8", "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")
 BLOCK6 = ("::/128", "::1/128", "fe80::/10", "fc00::/7")
@@ -112,13 +116,15 @@ def ruleset(web_path, allow_loopback_ports=()):
 
 
 def sets_text():
-    """Tabelle des Dienstes mit den Sets für die Adressen der GitHub-Hosts und von deb.debian.org. Laden legt
-    an, was fehlt; vorhandene Einträge bleiben."""
+    """Tabelle des Dienstes mit den Sets für die Adressen der GitHub-Hosts, von deb.debian.org und (3i S2) von
+    dl.flathub.org. Laden legt an, was fehlt; vorhandene Einträge bleiben."""
     return ("table inet %s {\n"
             "  set github4 { type ipv4_addr; }\n"
             "  set github6 { type ipv6_addr; }\n"
             "  set debian4 { type ipv4_addr; }\n"
             "  set debian6 { type ipv6_addr; }\n"
+            "  set flathub4 { type ipv4_addr; }\n"
+            "  set flathub6 { type ipv6_addr; }\n"
             "}\n" % DIENST_TABLE)
 
 
@@ -166,11 +172,19 @@ def apt_ruleset(apt_path):
 
     Außer dem DNS-Resolver nur deb.debian.org auf Port 443. Jeder der beiden Dienste hat eine eigene Kette,
     die nur seine cgroup prüft; beide springen in die gemeinsame Kette "apt". Lädt beide neu, nie die Sets.
+    Der Programm-Dienst (3i) springt ebenso in "apt"; nur seine eigene Kette lässt vorher dl.flathub.org auf
+    Port 443 durch (S2: Programme laden).
     Andere cgroups: ValueError (der Lauf startet dann nicht)."""
     kette = APT_DIENSTE.get(apt_path)
     if kette is None:
         raise ValueError("keine cgroup eines apt-Dienstes: %r" % apt_path)
     t = DIENST_TABLE
+    cg = 'socket cgroupv2 level %d "%s"' % (apt_path.count("/") + 1, apt_path)
+    flathub = []
+    if kette == FLATHUB_KETTE:
+        flathub = ["    # Flathub (3i S2): Adressen von dl.flathub.org, von dnsmasq beim Auflösen eingetragen (nftset)",
+                   "    %s ip daddr @flathub4 tcp dport 443 accept" % cg,
+                   "    %s ip6 daddr @flathub6 tcp dport 443 accept" % cg]
     lines = [
         "table inet %s {" % t,
         "  chain %s { type filter hook output priority filter; policy accept; }" % kette,
@@ -180,7 +194,8 @@ def apt_ruleset(apt_path):
         "flush chain inet %s apt" % t,
         "table inet %s {" % t,
         "  chain %s {" % kette,
-        '    socket cgroupv2 level %d "%s" jump apt' % (apt_path.count("/") + 1, apt_path),
+    ] + flathub + [
+        "    %s jump apt" % cg,
         "  }",
         "  chain apt {",
         "    # Loopback nur zum DNS-Resolver",
@@ -230,7 +245,7 @@ def main(argv):
         return 0
     if a.aktion == "sets":
         subprocess.run([NFT, "-f", "-"], input=sets_text().encode(), check=True)
-        print("Sets für die GitHub-Hosts und deb.debian.org bereit (Tabelle %s)" % DIENST_TABLE)
+        print("Sets für die GitHub-Hosts, deb.debian.org und dl.flathub.org bereit (Tabelle %s)" % DIENST_TABLE)
         return 0
     if a.aktion == "apt":
         pfad = own_cgroup()
@@ -240,7 +255,8 @@ def main(argv):
             print("Netzsperre für apt nicht geladen: %s" % e, file=sys.stderr)
             return 1
         subprocess.run([NFT, "-f", "-"], input=text.encode(), check=True)
-        print("Netzsperre für %s: nur DNS und deb.debian.org (Port 443)" % pfad)
+        ziele = "DNS, deb.debian.org und dl.flathub.org" if APT_DIENSTE.get(pfad) == FLATHUB_KETTE else "DNS und deb.debian.org"
+        print("Netzsperre für %s: nur %s (Port 443)" % (pfad, ziele))
         return 0
     path = setup(a.user, a.erlaube_loopback_port)
     print("Netzsperre aktiv für cgroup %s, Dienst nur Loopback und GitHub" % path)

@@ -5,7 +5,9 @@ import sys
 import tempfile
 import unittest
 
-from onehumanity_os import github, netguard
+from urllib.parse import urlparse
+
+from onehumanity_os import flathub, github, netguard
 from onehumanity_os.tiles import CGEXEC
 
 PATH = "system.slice/onehumanity-os-session.service/web"
@@ -92,7 +94,8 @@ class DienstTest(unittest.TestCase):
             self.assertNotIn(verboten, r)
         self.assertIn("flush chain inet onehumanity_os_dienst output", r)
         self.assertIn("flush chain inet onehumanity_os_dienst dienst", r)
-        for name, typ in (("github4", "ipv4"), ("github6", "ipv6"), ("debian4", "ipv4"), ("debian6", "ipv6")):
+        for name, typ in (("github4", "ipv4"), ("github6", "ipv6"), ("debian4", "ipv4"), ("debian6", "ipv6"),
+                          ("flathub4", "ipv4"), ("flathub6", "ipv6")):
             self.assertIn("set %s { type %s_addr; }" % (name, typ), netguard.sets_text())
 
     def test_pfad_geprueft(self):
@@ -132,20 +135,23 @@ def domains(arg):
 
 
 class DnsUnitsTest(unittest.TestCase):
-    """Die Hosts in den beiden dnsmasq-Units sind genau die, die der Daemon anfragt (github.HOSTS), und der
-    Debian-Spiegel (netguard.DEBIAN_HOSTS, U2)."""
+    """Die Hosts in den beiden dnsmasq-Units sind genau die, die der Daemon anfragt (github.HOSTS), der
+    Debian-Spiegel (netguard.DEBIAN_HOSTS, U2) und Flathub (netguard.FLATHUB_HOSTS, 3i S2)."""
+    ALLE = sorted(set(github.HOSTS) | set(netguard.DEBIAN_HOSTS) | set(netguard.FLATHUB_HOSTS))
 
     def test_github_dns(self):
         args = exec_start("onehumanity-os-dns-github.service")
         server = [a for a in args if a.startswith("--server=")]
         nftset = [a for a in args if a.startswith("--nftset=")]
         self.assertEqual(len(server), 1)
-        self.assertEqual(len(nftset), 2)
-        self.assertEqual(domains(server[0]), (sorted(set(github.HOSTS) | set(netguard.DEBIAN_HOSTS)), "127.0.0.3"))
+        self.assertEqual(len(nftset), 3)
+        self.assertEqual(domains(server[0]), (self.ALLE, "127.0.0.3"))
         t = netguard.DIENST_TABLE
         self.assertEqual(domains(nftset[0]), (sorted(github.HOSTS), "4#inet#%s#github4,6#inet#%s#github6" % (t, t)))
         self.assertEqual(domains(nftset[1]), (sorted(netguard.DEBIAN_HOSTS),
                                               "4#inet#%s#debian4,6#inet#%s#debian6" % (t, t)))
+        self.assertEqual(domains(nftset[2]), (sorted(netguard.FLATHUB_HOSTS),
+                                              "4#inet#%s#flathub4,6#inet#%s#flathub6" % (t, t)))
         self.assertIn("--listen-address=" + netguard.GITHUB_DNS, args)
         self.assertIn("--address=/#/", args)      # alles andere: NXDOMAIN
         self.assertIn("--cache-size=0", args)     # jede Antwort trägt ein
@@ -155,7 +161,11 @@ class DnsUnitsTest(unittest.TestCase):
     def test_haupt_dns_reicht_nur_github_und_debian_weiter(self):
         weiter = [a for a in exec_start("onehumanity-os-dns.service") if a.startswith("--server=/")]
         self.assertEqual(weiter, [weiter[0]])
-        self.assertEqual(domains(weiter[0]), (sorted(set(github.HOSTS) | set(netguard.DEBIAN_HOSTS)), netguard.GITHUB_DNS))
+        self.assertEqual(domains(weiter[0]), (self.ALLE, netguard.GITHUB_DNS))
+
+    def test_flathub_host_ist_der_der_quelle(self):
+        # flatpak lädt nur von der Adresse der Quelle (flathub.repo_datei, Url=); genau dieser Host ist frei
+        self.assertEqual(netguard.FLATHUB_HOSTS, (urlparse(flathub.URL).hostname,))
 
     def test_nur_github_dns_darf_an_die_firewall(self):
         def caps(name):
@@ -167,7 +177,7 @@ class DnsUnitsTest(unittest.TestCase):
 
 class AptTest(unittest.TestCase):
     """U2: apt-daily und apt-daily-upgrade erreichen außer dem DNS-Resolver nur deb.debian.org (Port 443). 3i S1:
-    ebenso der Programm-Dienst (installiert flatpak mit apt)."""
+    ebenso der Programm-Dienst (installiert flatpak mit apt); seit S2 darf nur er zusätzlich dl.flathub.org."""
     DIENSTE = (("system.slice/apt-daily.service", "apt_daily"),
                ("system.slice/apt-daily-upgrade.service", "apt_daily_upgrade"),
                ("system.slice/onehumanity-os-programme.service", "programme"))
@@ -183,11 +193,21 @@ class AptTest(unittest.TestCase):
         for pfad, name in self.DIENSTE:
             r = netguard.apt_ruleset(pfad)
             self.assertIn("chain %s { type filter hook output priority filter; policy accept; }" % name, r)
-            self.assertEqual(kette(r, name), ['socket cgroupv2 level 2 "%s" jump apt' % pfad])
+            cg = 'socket cgroupv2 level 2 "%s"' % pfad
+            flathub = (["%s ip daddr @flathub4 tcp dport 443 accept" % cg, "%s ip6 daddr @flathub6 tcp dport 443 accept" % cg]
+                       if name == "programme" else [])
+            self.assertEqual(kette(r, name), flathub + ["%s jump apt" % cg])
             self.assertIn("flush chain inet onehumanity_os_dienst %s" % name, r)
             self.assertIn("flush chain inet onehumanity_os_dienst apt", r)
             for andere in [n for _p, n in self.DIENSTE if n != name]:
                 self.assertIsNone(re.search(r"\b%s\b" % andere, r))  # die Ketten der anderen Dienste bleiben
+
+    def test_flathub_nur_fuer_den_programm_dienst(self):
+        # apt-daily* bleiben bei deb.debian.org; die gemeinsame Kette "apt" kennt Flathub nicht
+        for pfad, name in self.DIENSTE:
+            r = netguard.apt_ruleset(pfad)
+            self.assertEqual("@flathub" in r.split("chain apt {")[-1], False)
+            self.assertEqual("@flathub" in r, name == "programme")
 
     def test_sets_bleiben(self):
         r = netguard.apt_ruleset("system.slice/apt-daily.service")
