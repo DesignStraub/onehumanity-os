@@ -1231,6 +1231,7 @@ Stand 9.12.: S2 gebaut (unten „S2 gebaut“, Branch `programme-s2`). Stand 8.1
   - polkit (Befund 4 aus S1): Als `one` allein scheitern systemweites Installieren, Entfernen, Quelle hinzufügen und Appstream aktualisieren mit „not allowed for user“, Overrides schreiben mit „Permission denied“; danach ist alles wie vorher.
   - Entfernen: Programm, Laufzeiten, Override des Programms und `~/.var/app/io.mpv.Mpv` weg, globale Sperren bleiben; Ausschalten danach räumt flatpak ganz weg.
   - `test_programme1` 43 von 43 (angepasst: Installieren gibt es jetzt), `test_e2` 67 von 67 (mit `~/.var`).
+  - Gesamtlauf (9.12., 10:52–11:29, `vm-fehler`, Stand 6d78756, cog `+onehumanity15`): 71 von 71 VM-Tests grün, 2165 Prüfungen, darunter `programme2` (50), `programme1` (43), `e2` (67), `ladefehler`, `absturz`, der echte Neustart (`h3_neustart`) und `m7` (Start bis zur Shell 6,7 s); ohne m1 und die Netz-Tests (u2, a4, werbeblocker, sprung).
   - Bilder: keine neuen. Programme haben bis S4 kein Fenster, und die Einstellungs-Seite zeigt nichts Neues außer den übersetzten Schritten.
 - **Nicht geprüft:** echte Hardware und GPU, ein Programm im Fenster (S4), Updates (3j G4), Programme mit „Extra Data“ oder ohne Wayland (nur Unit-Tests: abgelehnt, ohne zu laden), Abbruch mitten im Laden (Netz weg).
 
