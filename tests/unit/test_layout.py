@@ -175,6 +175,13 @@ class PopupReiter(unittest.TestCase):
         # kleiner Bildschirm: nie größer als die Fläche
         self.assertEqual(L.popup_reiter((0, 0, 300, 200), (0, 0, 500, 300)), L.Rect(0, 0, 500, 300))
 
+    def test_abstand_zum_rand(self):
+        # Hälfte der VM (1280 × 800, Abstand 12): Der Dialog hält 12 zum Rand wie die Kacheln (VM-Test am 9.12.)
+        self.assertEqual(L.popup_reiter((12, 12, 622, 724), (0, 0, 1280, 748), gap=12), L.Rect(12, 12, 800, 724))
+        self.assertEqual(L.popup_reiter((646, 12, 622, 724), (0, 0, 1280, 748), gap=12), L.Rect(468, 12, 800, 724))
+        # reicht der Platz mit Abstand nicht, nutzt er die ganze Fläche
+        self.assertEqual(L.popup_reiter((12, 12, 300, 200), (0, 0, 810, 400), gap=12), L.Rect(0, 0, 800, 380))
+
     def test_mitte(self):
         self.assertEqual(L.popup_mitte((0, 0, 1280, 748)), L.Rect(140, 24, 1000, 700))
         self.assertEqual(L.popup_mitte((1280, 0, 800, 600)), L.Rect(1280, 0, 800, 600))

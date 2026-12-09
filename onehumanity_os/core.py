@@ -609,7 +609,7 @@ class Core(EventHandler):
                 if d is not None:
                     rect, d_rect = L.popup_teilung(p.rect, self.gap, d.mindest)
                     if rect is None:
-                        d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)), d.mindest)
+                        d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)), d.mindest, self.gap)
                 if rect is None:
                     if t.win is not None and t.applied != (None, False):
                         self.comp.hide(t.win)

@@ -332,12 +332,14 @@ def popup_teilung(rect, gap=0, mindest=POPUP_MIN):
     return Rect(x, y, w, il), Rect(x, y + il + gap, w, pl)
 
 
-def popup_reiter(rect, bereich, mindest=POPUP_MIN):
+def popup_reiter(rect, bereich, mindest=POPUP_MIN, gap=0):
     """Reiter-Fallback: das Popup liegt auf der Fläche der Kachel. Ist sie kleiner als mindest, wächst es um ihre Mitte
     (sonst klemmte Sway den Dialog auf seine kleinste Größe und er ragte nur auf einer Seite hinaus) und bleibt in
-    bereich (Fläche der Ausgabe ohne Leiste)."""
+    bereich (Fläche der Ausgabe ohne Leiste), mit dem Abstand gap zum Rand wie die Kacheln, wenn der Platz dafür reicht."""
     x, y, w, h = rect
     bx, by, bw, bh = bereich
+    if bw - 2 * gap >= mindest[0] and bh - 2 * gap >= mindest[1]:
+        bx, by, bw, bh = bx + gap, by + gap, bw - 2 * gap, bh - 2 * gap
     nw, nh = min(max(w, mindest[0]), bw), min(max(h, mindest[1]), bh)
     nx = min(max(x - (nw - w) // 2, bx), bx + bw - nw)
     ny = min(max(y - (nh - h) // 2, by), by + bh - nh)

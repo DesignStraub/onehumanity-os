@@ -223,6 +223,13 @@ class Mindestmass(DialogBasis):
         self.core.on_window_close(DLG)
         self.assertEqual(self.rect(a), (0, 0, 640, 748))
 
+    def test_reiter_mit_abstand_zum_rand(self):
+        self.core.gap = 12
+        a = self.open("https://a.example/")
+        self.assertEqual(self.rect(a), (12, 12, 622, 724))
+        self.dialog()
+        self.assertEqual(self.comp.shown[DLG], (12, 12, 800, 724))
+
 
 class Sperre(SperrBasis):
     def test_gesperrt_versteckt(self):
