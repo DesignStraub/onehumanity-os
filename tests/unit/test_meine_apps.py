@@ -447,6 +447,8 @@ class AppSucheUndApi(AppKern):
         self.assertEqual([a["name"] for a in k][:len(A.NAMEN)], list(A.NAMEN))
         v = suche.vorschlaege("rechner+", {"apps": A.suchquellen(self.core.apps)})
         self.assertEqual((v[0]["befehl"], v[0]["args"]), ("app.oeffnen", {"name": "max-rechner"}))
+        self.assertNotIn("hinweis", v[0])          # Hinweise nur aus dem eigenen Katalog, nie aus einem Manifest
+        self.assertFalse([a for a in inst if "hinweis" in a])
         self.oeffnen()
         v = suche.vorschlaege("rechner+", {"kacheln": self.core.tile_list()})
         self.assertEqual((v[0]["art"], v[0]["titel"]), ("kachel", "Rechner+"))

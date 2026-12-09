@@ -41,7 +41,18 @@ class Katalog(unittest.TestCase):
         k = A.katalog()
         self.assertEqual([a["name"] for a in k], list(A.NAMEN))
         for a in k:
-            self.assertLessEqual(set(a), {"name", "titel", "beschreibung", "farbe", "zeichen"})
+            self.assertLessEqual(set(a), {"name", "titel", "beschreibung", "farbe", "zeichen", "hinweis"})
+
+    def test_katalog_traegt_den_hinweis(self):
+        """Seit 9.12. zeigt die Suche den Hinweis unter der App (PLAN.md 3m): Katalog und Suchquellen tragen ihn."""
+        k = {a["name"]: a for a in A.katalog()}
+        self.assertEqual(k["dokument"]["hinweis"], A.HINWEIS_CRYPTPAD)
+        self.assertEqual(k["whiteboard"]["hinweis"], A.HINWEIS_RAM)
+        for name in ("notizen", "karten", "wikipedia", "rechner"):
+            self.assertNotIn("hinweis", k[name], name)
+        q = {a["name"]: a for a in A.suchquellen()}
+        self.assertEqual(q["tabelle"]["hinweis"], A.HINWEIS_CRYPTPAD)
+        self.assertNotIn("hinweis", q["karten"])
 
     def test_stichwoerter(self):
         s = A.stichwoerter("dokument")
@@ -248,29 +259,19 @@ class Oeffnen(Base):
             reg.call("app.oeffnen", {"name": "../dateien"})
         self.assertEqual(cm.exception.code, "bad_params")
 
-    def test_hinweis_der_app_in_der_leiste(self):
-        """Web-App mit "hinweis": state.meldung zählt hoch und trägt den Text; sonst bleibt sie, wie sie ist."""
+    def test_oeffnen_ohne_meldung_im_zustand(self):
+        """Bis 8.12. setzte das Öffnen einer App mit Hinweis state.meldung, die Leiste zeigte ihn 10 s lang. Das
+        verwirrte (PLAN.md 3m); seit 9.12. gibt es state.meldung nicht mehr, der Hinweis steht in der Suche."""
         reg = commands.build(self.core, None, None)
-        self.assertEqual(self.core.snapshot()["meldung"], {"nr": 0, "text": ""})
-        v = self.core.snapshot()["version"]
-        reg.call("app.oeffnen", {"name": "dokument"})
-        m = self.core.snapshot()["meldung"]
-        self.assertEqual(m, {"nr": 1, "text": "Dokument: " + A.HINWEIS_CRYPTPAD})
-        self.assertGreater(self.core.snapshot()["version"], v)                # die Leiste erfährt es per Long-Poll
-        for name in ("karten", "notizen", "rechner"):                        # ohne Hinweis
-            reg.call("app.oeffnen", {"name": name})
-        self.assertEqual(self.core.snapshot()["meldung"]["nr"], 1)
-        reg.call("app.oeffnen", {"name": "diagramm"})
-        self.assertEqual(self.core.snapshot()["meldung"], {"nr": 2, "text": "Diagramm: " + A.HINWEIS_RAM})
-        with self.assertRaises(ApiError):
-            reg.call("app.oeffnen", {"name": "solitaer"})
-        self.assertEqual(self.core.snapshot()["meldung"]["nr"], 2)
+        r = reg.call("app.oeffnen", {"name": "dokument"})["ergebnis"]
+        self.assertEqual(self.core.tiles[r["id"]].art, "web")
+        self.assertNotIn("meldung", self.core.snapshot())
 
     def test_hinweise_kurz_und_nur_bei_web_apps(self):
         for a in A.APPS:
             if "hinweis" in a:
                 self.assertIn("url", a, a["name"])
-                self.assertLessEqual(len(a["titel"] + ": " + a["hinweis"]), 80, a["name"])   # eine Zeile
+                self.assertLessEqual(len(a["hinweis"]), 64, a["name"])     # eine Zeile unter der App in der Suche
         self.assertNotIn("bild", A.NAMEN)            # Bildbearbeitung ohne Öffnen/Speichern: bewusst nicht dabei
 
 

@@ -14,21 +14,22 @@ Speichern wäre nutzlos.
 
 Was ein Dienst speichert, liegt bei ihm bzw. im Kachel-Profil – und das Profil liegt im RAM: Nach dem Schließen
 der Kachel ist es weg. Favoriten helfen bei diesen Apps nicht: Sie merken die zuletzt geladene Adresse, die
-Apps ändern danach nur noch den #-Teil (docs/api.md, "Aktuelle URL"). Darauf weist "hinweis" hin: Die Leiste
-zeigt ihn nach dem Öffnen kurz an (state.meldung, Klasse Meldung).
+Apps ändern danach nur noch den #-Teil (docs/api.md, "Aktuelle URL"). Darauf weist "hinweis" hin: Die Suche
+zeigt ihn in der Trefferliste unter der App, der App-Store in ihrer Karte – dort, wo man die App wählt. Bis 8.12.
+zeigte die Leiste ihn nach dem Öffnen 10 s lang (state.meldung); das verwirrte (PLAN.md 3m), seit 9.12. gibt es
+state.meldung nicht mehr.
 """
 from __future__ import annotations
 
-import threading
 from urllib.parse import urlsplit
 
 from .core import ApiError
 from .suche import _norm, _punkte
 from .urlcheck import check_url
 
-# Hinweise, kurz (die Leiste zeigt sie in einer Zeile). Belegt: Das Profil liegt im RAM und wird beim Ende der
-# Kachel gelöscht (tiles.py); Downloads gehen in cog nicht (docs/webview.md, F3). CryptPad: Mit Konto liegen
-# die Dokumente im CryptDrive beim Dienst und sind nach dem Anmelden wieder da.
+# Hinweise, kurz (die Suche zeigt sie in einer Zeile unter der App). Belegt: Das Profil liegt im RAM und wird beim
+# Ende der Kachel gelöscht (tiles.py); Downloads gehen in cog nicht (docs/webview.md, F3). CryptPad: Mit Konto
+# liegen die Dokumente im CryptDrive beim Dienst und sind nach dem Anmelden wieder da.
 HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar"
 HINWEIS_RAM = "Bleibt nur, bis die Kachel geschlossen wird"
 
@@ -176,9 +177,10 @@ def farbe_der_kachel(art, url):
 
 
 def katalog(installiert=None):
-    """Für Suche und App-Raster: mitgelieferte Apps (feste Reihenfolge, ohne interne Felder), dahinter die
-    installierten nach Titel. Titel kommen bei installierten Apps aus dem Manifest: nur als Text zeigen."""
-    out = [{k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen") if k in a} for a in APPS]
+    """Für Suche und App-Raster: mitgelieferte Apps (feste Reihenfolge, ohne interne Felder; "hinweis", wenn es
+    einen gibt), dahinter die installierten nach Titel. Titel kommen bei installierten Apps aus dem Manifest: nur als
+    Text zeigen."""
+    out = [{k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen", "hinweis") if k in a} for a in APPS]
     for a in (installiert.liste() if installiert is not None else ()):
         out.append({"name": a["name"], "titel": a["titel"], "farbe": FARBE_INSTALLIERT,
                     "zeichen": a["titel"][:1].upper(), "installiert": True, "version": a["version"],
@@ -232,29 +234,7 @@ def mitgeliefert(text=None):
     return [e for _p, _i, e in sorted(gefunden, key=lambda g: g[:2])]
 
 
-class Meldung:
-    """Kurzer Hinweis (state.meldung = {"nr", "text"}): nach dem Öffnen einer App mit "hinweis". nr zählt hoch.
-    Bis 8.12. zeigte die Leiste Meldungen, deren nr sie nach dem eigenen Start neu sah; seit 8.12. abends zeigt sie
-    keine Hinweise beim Öffnen mehr (docs/api.md, Leiste, Texte). Der Zustand trägt ihn weiter."""
-
-    def __init__(self, core):
-        self.core = core
-        self._lock = threading.Lock()
-        self.nr, self.text = 0, ""
-        core.extra_state["meldung"] = self.state
-
-    def setzen(self, text):
-        with self._lock:
-            self.nr += 1
-            self.text = text
-        self.core.notify()
-
-    def state(self):
-        with self._lock:
-            return {"nr": self.nr, "text": self.text}
-
-
-def oeffnen(core, name, ausgabe=None, meldung=None):
+def oeffnen(core, name, ausgabe=None):
     """Öffnet eine App. System-Apps und installierte Apps gibt es nur einmal (eine offene kommt nach vorn)."""
     a = _NACH_NAME.get(name)
     if a is None:
@@ -266,10 +246,7 @@ def oeffnen(core, name, ausgabe=None, meldung=None):
         if offen:
             return core.focus_tile(offen[0]["id"])
         return core.open_tile(None, ausgabe, art=a["art"])
-    erg = core.open_tile(a["url"], ausgabe)
-    if meldung is not None and a.get("hinweis"):
-        meldung.setzen(a["titel"] + ": " + a["hinweis"])
-    return erg
+    return core.open_tile(a["url"], ausgabe)
 
 
 def stichwoerter(name):

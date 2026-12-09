@@ -16,6 +16,18 @@ def befehle(v):
 
 
 class Vorschlaege(unittest.TestCase):
+    def test_app_mit_hinweis(self):
+        """Seit 9.12. (PLAN.md 3m): Der App-Treffer trägt den Hinweis der App (was nach dem Schließen bleibt); die
+        Seite zeigt ihn als eigene Zeile. Bis dahin zeigte die Leiste ihn nach dem Öffnen (state.meldung)."""
+        from onehumanity_os import apps as A
+        v = S.vorschlaege("dokument", dict(QUELLEN, apps=A.suchquellen()))
+        app = [x for x in v if x["art"] == "app"]
+        self.assertEqual((app[0]["args"], app[0]["hinweis"]), ({"name": "dokument"}, A.HINWEIS_CRYPTPAD))
+        self.assertEqual([x["art"] for x in v if "hinweis" in x], ["app"] * len(app))   # nur App-Treffer
+        app = [x for x in S.vorschlaege("karten", {"apps": A.suchquellen()}) if x["art"] == "app"]
+        self.assertEqual(app[0]["args"], {"name": "karten"})
+        self.assertNotIn("hinweis", app[0])
+
     def test_leer_zeigt_kacheln_und_favoriten_ohne_web(self):
         v = S.vorschlaege("", QUELLEN)
         self.assertEqual([x["art"] for x in v], ["kachel", "kachel", "favorit", "favorit"])

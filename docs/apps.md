@@ -15,7 +15,7 @@ Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installie
 
 ## Katalog
 
-| Name | Titel | Dienst | Lizenz / Betreiber | Hinweis in der Leiste |
+| Name | Titel | Dienst | Lizenz / Betreiber | Hinweis (Suche, App-Store) |
 |---|---|---|---|---|
 | `notizen` | Notizen | eigene App | – | – |
 | `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar |
@@ -40,7 +40,7 @@ Auswahl: quelloffen oder datensparsam, ohne Konto nutzbar, läuft in cog 0.18.5.
 - **Was dauerhaft geht:** Mit einem CryptPad-Konto liegen die Dokumente verschlüsselt im CryptDrive beim Dienst und sind nach dem Anmelden wieder da (in jeder neuen Kachel neu anmelden, da das Profil im RAM liegt). Ohne Konto: Das Dokument liegt zwar bei cryptpad.fr, ist aber nur über seinen Link erreichbar – und den kennt nach dem Schließen niemand mehr.
 - **Notizen** sind die eine Text-App, die lokal und dauerhaft speichert (siehe unten).
 
-Deshalb zeigt die Leiste nach dem Öffnen einer dieser Web-Apps 10 Sekunden lang einen kurzen Hinweis (`state.meldung`, Tabelle oben).
+Deshalb steht bei diesen Web-Apps ein kurzer Hinweis dort, wo man sie wählt: in der Suche als eigene Zeile unter der App und im App-Store in ihrer Karte (Tabelle oben). Bis 8.12. zeigte die Leiste ihn nach dem Öffnen 10 Sekunden lang (`state.meldung`); das verwirrte (PLAN.md 3m), seit 9.12. gibt es `state.meldung` nicht mehr.
 
 ## Notizen
 
@@ -63,6 +63,6 @@ Deshalb zeigt die Leiste nach dem Öffnen einer dieser Web-Apps 10 Sekunden lang
 
 ## Geprüft
 
-- Unit-Tests (`tests/unit/test_apps.py`): Katalog (Namen, Farben, genau `url` oder `art`, jede Adresse durch `urlcheck`), Öffnen (Web-App als Web-Kachel, System-App nur einmal), Hinweis in `state.meldung` (nur bei Web-Apps mit Hinweis, höchstens 80 Zeichen), Notizen (Namen, atomar, `0600`, Größen, Symlinks, Papierkorb), Rollen `notizen` und `rechner`.
-- VM (`tests/vm/test_g2.py`, 5.12., 39 Prüfungen bestanden): Alle acht Web-Apps laden in cog 0.18.5 in eigener Kachel und sind gemalt (Screenshots `artifacts/g2-<name>.png`). Die Leiste zeigt den Hinweis und ist 10 s später wieder schmal (`artifacts/g2-hinweis-leiste.png`). Notizen: Getipptes landet als Datei (`0600`, Besitzer `one`) in `~/Dateien/Notizen`. Rechner: `12*3` + Enter ergibt 36 (nur im Bild geprüft: `artifacts/g2-rechner.png`).
+- Unit-Tests (`tests/unit/test_apps.py`): Katalog (Namen, Farben, genau `url` oder `art`, jede Adresse durch `urlcheck`), Öffnen (Web-App als Web-Kachel, System-App nur einmal), Hinweis im Katalog und im App-Treffer der Suche (nur bei mitgelieferten Web-Apps, höchstens 64 Zeichen; seit 9.12. kein `state.meldung`), Notizen (Namen, atomar, `0600`, Größen, Symlinks, Papierkorb), Rollen `notizen` und `rechner`.
+- VM (`tests/vm/test_g2.py`, 5.12., 39 Prüfungen bestanden): Alle acht Web-Apps laden in cog 0.18.5 in eigener Kachel und sind gemalt (Screenshots `artifacts/g2-<name>.png`). Die Leiste zeigt den Hinweis und ist 10 s später wieder schmal (`artifacts/g2-hinweis-leiste.png`). Seit 9.12. prüft der Test den Hinweis in der Suche (`artifacts/g2-hinweis-suche.png`). Notizen: Getipptes landet als Datei (`0600`, Besitzer `one`) in `~/Dateien/Notizen`. Rechner: `12*3` + Enter ergibt 36 (nur im Bild geprüft: `artifacts/g2-rechner.png`).
 - Nicht geprüft: Bedienung innerhalb der fremden Web-Apps, Anmeldung mit CryptPad-Konto, Speichern bei den Diensten.

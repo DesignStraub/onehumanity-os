@@ -2,26 +2,27 @@
 """G2: Mitgelieferte Apps in der VM. Als root (Profil dev).
 
 Geprüft: Jede Web-App des Katalogs lädt in einer eigenen Kachel (cog meldet die Navigation → current_url) und
-ist gemalt (Screenshot je App). Apps mit Hinweis setzen ihn im Zustand (state.meldung); die Leiste zeigt ihn
-seit 8.12. nicht mehr (sie bleibt gleich breit). Notizen speichert Getipptes als Datei in ~/Dateien/Notizen.
+ist gemalt (Screenshot je App). Apps mit Hinweis tragen ihn seit 9.12. im Treffer der Suche (PLAN.md 3m; bis dahin
+state.meldung, das gibt es nicht mehr); ein Bild zeigt ihn unter der App. Notizen speichert Getipptes als Datei in
+~/Dateien/Notizen.
 Rechner öffnet als System-Kachel. Braucht Internet über das NAT der VM.
 
 Nicht geprüft: Bedienung in den Web-Apps selbst (Inhalt fremder Seiten), Speichern bei den Diensten.
 """
 import glob
+import json
 import os
 import sys
 import time
+import urllib.parse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (_pixels, check, ctl, finish, info, restart_service, screenshot, sh, state, tiles,  # noqa: E402
-                 wait_painted, wait_until, wayland_display, windows)
+from lib import (check, ctl, finish, http, info, restart_service, screenshot, sh, state,  # noqa: E402
+                 suche_token, suche_window, tiles, wait_painted, wait_until, wayland_display, windows)
 
 sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import apps  # noqa: E402
 
-W, H = 1280, 800
-DOCK_Y = H - 52 + 4 + 19          # Mitte der schwebenden Leiste
 NOTIZEN = "/home/one/Dateien/Notizen"
 
 
@@ -29,20 +30,6 @@ def key(*args):
     # Wie in test_e4: vorweg eine harmlose Taste, die erste Taste einer neuen virtuellen Tastatur ging verloren
     sh(["wtype", "-P", "Shift_L", "-p", "Shift_L", "-s", "150"] + list(args), user="one",
        env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
-
-
-def linker_rand():
-    """Linker Rand der Leiste (schwebend, mittig) in Höhe DOCK_Y – breiter = weiter links. Erste Stelle, die sich vom
-    Grund abhebt, wie in test_leiste_geraete. Bis 7.12. suchte der Test das erste weiße Pixel, und das war das Feld der
-    aktiven Aufteilung; seit den Farben der Apps hat es die Farbe der App (hier lila, Whiteboard)."""
-    bg = tuple(int(state()["darstellung"]["bg"][i:i + 2], 16) for i in (1, 3, 5))
-    w, h, raw = _pixels()
-    xs = []
-    for x in range(0, w):
-        i = (DOCK_Y * w + x) * 3
-        if max(abs(a - b) for a, b in zip(raw[i:i + 3], bg)) > 5:
-            xs.append(x)
-    return min(xs) if xs and max(xs) - min(xs) > 400 else None
 
 
 def fenster_system(t):
@@ -68,7 +55,6 @@ def web_apps():
         if "url" not in a:
             continue
         vorher = set(tiles())
-        nr = state()["meldung"]["nr"]
         rc, _r = ctl("befehl", "app.oeffnen", a["name"])
         t = neue_kachel(vorher)
         check("%s: eigene Kachel (Web)" % a["titel"], rc == 0 and t is not None and t["art"] == "web", t)
@@ -79,12 +65,6 @@ def web_apps():
                              == [host], 40)
         check("%s: Seite geladen (%s)" % (a["titel"], host), geladen, tiles().get(t["id"]))
         check("%s: Kachel gemalt" % a["titel"], wait_painted(timeout=20))
-        m = state()["meldung"]
-        if a.get("hinweis"):
-            check("%s: Hinweis in state.meldung" % a["titel"],
-                  m["nr"] == nr + 1 and m["text"] == a["titel"] + ": " + a["hinweis"], m)
-        else:
-            check("%s: kein Hinweis" % a["titel"], m["nr"] == nr, m)
         # Zeit zum Aufbauen fürs Bild: CryptPads Office-Editoren laden lange (nach 6 s noch "Loading")
         time.sleep(15 if a["name"] in ("dokument", "tabelle", "praesentation") else 6 if "cryptpad" in host else 3)
         screenshot("g2-" + a["name"])
@@ -92,25 +72,34 @@ def web_apps():
         wait_until(lambda: t["id"] not in tiles(), 10)
 
 
-def hinweis_in_der_leiste():
-    """Seit 8.12. abends (Rückmeldung: die Texte unten verwirrten) zeigt die Leiste Hinweise der Apps nicht mehr; der
-    Daemon setzt state.meldung weiter. Bis dahin wurde die schwebende Leiste mit dem Hinweis 10 s lang breiter."""
-    print("G2 – Hinweis der App: im Zustand, nicht in der Leiste")
-    vorher = set(tiles())
-    ctl("befehl", "app.oeffnen", "whiteboard")
-    t = neue_kachel(vorher)
-    m = wait_until(lambda: (state().get("meldung") or {}).get("text"), 5)
-    check("Hinweis der App steht im Zustand (state.meldung)", bool(m), state().get("meldung"))
-    time.sleep(1.5)                                    # Zustand angekommen, Bewegung (240 ms) fertig
-    mit = linker_rand()
-    screenshot("g2-hinweis-leiste")
-    time.sleep(11)                                     # früher 10 s sichtbar
-    ohne = linker_rand()
-    check("Die Leiste zeigt ihn nicht: gleich breit, gleich nach dem Öffnen und 11 s später",
-          mit is not None and ohne is not None and abs(ohne - mit) <= 2, (mit, ohne))
-    if t:
-        ctl("close", t["id"])
-        wait_until(lambda: t["id"] not in tiles(), 10)
+def hinweis_in_der_suche():
+    """Seit 9.12. (PLAN.md 3m): Der Hinweis einer App (was nach dem Schließen bleibt) steht in der Suche als eigene
+    Zeile unter der App. Bis 8.12. zeigte die Leiste ihn nach dem Öffnen 10 s lang (state.meldung); das verwirrte.
+    Geprüft über die API der Such-Seite (mit ihrem Token); dass die Seite ihn zeigt, nur im Bild."""
+    print("G2 – Hinweis der App: in der Suche unter der App")
+    tok = suche_token()
+    for a in apps.APPS:
+        if "url" not in a:
+            continue
+        st, _k, body = http("GET", "/api/suche?q=" + urllib.parse.quote(a["titel"]),
+                            headers={"X-OneHumanity-Token": tok})
+        v = [x for x in (json.loads(body).get("vorschlaege", []) if st == 200 else [])
+             if x.get("art") == "app" and x.get("args") == {"name": a["name"]}]
+        if a.get("hinweis"):
+            check("%s: Hinweis im Treffer der Suche" % a["titel"], len(v) == 1 and v[0].get("hinweis") == a["hinweis"],
+                  (st, v))
+        else:
+            check("%s: Treffer ohne Hinweis" % a["titel"], len(v) == 1 and "hinweis" not in v[0], (st, v))
+    check("Kein state.meldung mehr", "meldung" not in state(), sorted(state()))
+    ctl("befehl", "suche.oeffnen")
+    bereit = wait_until(lambda: state().get("suche_offen") and (suche_window() or {}).get("focused"), 5)
+    check("Suche offen und mit Tastatur", bereit)
+    if bereit:
+        key("dokument")
+        time.sleep(1.2)                                   # Vorschläge geladen und gezeichnet
+        screenshot("g2-hinweis-suche")
+    ctl("befehl", "suche.schliessen")
+    wait_until(lambda: not state().get("suche_offen"), 5)
 
 
 def eigene_apps():
@@ -169,7 +158,7 @@ def main():
     schliessen_alle()
     try:
         web_apps()
-        hinweis_in_der_leiste()
+        hinweis_in_der_suche()
         eigene_apps()
     finally:
         schliessen_alle()

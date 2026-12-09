@@ -1,6 +1,6 @@
 """Texte der Leiste (8.12. abends, deine Rückmeldung: die Texte unten verwirrten und brachten nichts). Die Leiste zeigt
 nur noch Fehler: keine Tipps beim Zeigen (bis 8.12. eine Blase über der Leiste, PLAN 3l), keine Hinweise der Apps
-(state.meldung), keine Bestätigungen. Geprüft am Quelltext: alle Texte in beiden Sprachen, jeder benutzte Text
+(seit 9.12. in der Suche unter der App), keine Bestätigungen. Geprüft am Quelltext: alle Texte in beiden Sprachen, jeder benutzte Text
 vorhanden, keine Tipps und Erfolgsmeldungen mehr; die Fensterliste spricht nur mit der System-API."""
 import os
 import re

@@ -241,7 +241,7 @@
   }
 
   // Ohne Bestätigung (8.12. abends, deine Rückmeldung: die Texte unten verwirrten): Was ein Klick bewirkt, sieht man
-  // an der Leiste und den Fenstern; nur ein Fehler steht kurz da. Hinweise der Apps (state.meldung) zeigt sie nicht.
+  // an der Leiste und den Fenstern; nur ein Fehler steht kurz da. Hinweise der Apps stehen seit 9.12. in der Suche.
   async function act(fn) {
     try {
       if (!$("msg").hidden) msg("");

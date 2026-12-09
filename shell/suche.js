@@ -39,9 +39,12 @@
   function zeichnen() {
     liste.replaceChildren();
     items.forEach((it, i) => {
+      const txt = [el("div", { className: "t" }, [it.titel]), el("div", { className: "d" }, [it.detail || ""])];
+      // Hinweis einer App (was nach dem Schließen bleibt, apps.py): eigene Zeile, nur als Text (9.12., PLAN.md 3m)
+      if (it.hinweis) txt.push(el("div", { className: "h" }, [it.hinweis]));
       const li = el("li", { className: "v " + it.art, id: "v" + i }, [
         el("span", { className: "ic" }, [it.art === "web" ? el("span", { className: "lupe-w" }) : (ICON[it.art] || "•")]),
-        el("span", { className: "txt" }, [el("div", { className: "t" }, [it.titel]), el("div", { className: "d" }, [it.detail || ""])]),
+        el("span", { className: "txt" }, txt),
       ]);
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", i === sel ? "true" : "false");
@@ -80,7 +83,8 @@
     apps.forEach((a) => {
       const sym = el("span", { className: "sym" }, [a.zeichen]);
       sym.style.background = a.farbe;
-      const b = el("button", { type: "button", className: "rasterapp", title: a.beschreibung }, [sym, el("span", { className: "n" }, [a.titel])]);
+      const titel = a.hinweis ? a.beschreibung + " – " + a.hinweis : a.beschreibung;
+      const b = el("button", { type: "button", className: "rasterapp", title: titel }, [sym, el("span", { className: "n" }, [a.titel])]);
       b.dataset.app = a.name;
       if (a.installiert) symbolLaden(sym, a);
       b.addEventListener("click", (ev) => befehlAusfuehren("app.oeffnen", { name: a.name }, ev.shiftKey));

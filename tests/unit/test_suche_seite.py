@@ -52,6 +52,26 @@ class Trefferarten(unittest.TestCase):
         self.assertIn(".rasterapp .sym", alle)
 
 
+class HinweisDerApp(unittest.TestCase):
+    """Seit 9.12. (PLAN.md 3m): Der Hinweis einer App (was nach dem Schließen bleibt) steht als eigene Zeile unter
+    ihr, nur als Text; ausgewählt in der Farbe der Auswahl."""
+
+    def setUp(self):
+        self.css, self.js = lies("shell", "suche.css"), lies("shell", "suche.js")
+
+    def test_eigene_zeile_nur_als_text(self):
+        self.assertIn('if (it.hinweis) txt.push(el("div", { className: "h" }, [it.hinweis]));', self.js)
+        self.assertIn('typeof c === "string" ? document.createTextNode(c) : c', self.js)     # el(): Textknoten
+        code = re.sub(r"//[^\n]*", "", self.js)
+        for senke in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+            self.assertNotIn(senke, code)
+
+    def test_stil(self):
+        alle = selektoren(self.css)
+        self.assertIn(".v .h", alle)
+        self.assertIn('.v[aria-selected="true"] .h', alle)
+
+
 class ShiftEnter(unittest.TestCase):
     """Shift+Enter und Shift+Klick: erst suche.ins_freie_feld, dann der Befehl (die aktive Kachel bleibt)."""
 

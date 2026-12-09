@@ -172,7 +172,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     """anfrage: Text aus dem Suchfeld.
     quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name", "titel"}],
               "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel}
-    Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"} – beste zuerst.
+    Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"[, "hinweis"]} – beste zuerst.
     """
     if not isinstance(anfrage, str):
         raise ValueError("Anfrage muss Text sein")
@@ -203,11 +203,14 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         add(_punkte(q, titel, stich), 1,
             {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
-    # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster)
+    # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster). Mit "hinweis" (was nach dem
+    # Schließen bleibt, apps.py): Die Seite zeigt ihn als eigene Zeile unter der App, nur als Text (9.12., PLAN.md 3m).
     for a in quellen.get("apps", []) if q else []:
-        add(_punkte(q, a["titel"], a.get("stichwoerter", "")), 1,
-            {"art": "app", "titel": a["titel"], "detail": "App · " + a.get("beschreibung", ""),
-             "befehl": "app.oeffnen", "args": {"name": a["name"]}})
+        e = {"art": "app", "titel": a["titel"], "detail": "App · " + a.get("beschreibung", ""),
+             "befehl": "app.oeffnen", "args": {"name": a["name"]}}
+        if a.get("hinweis"):
+            e["hinweis"] = a["hinweis"]
+        add(_punkte(q, a["titel"], a.get("stichwoerter", "")), 1, e)
     for f in quellen.get("favoriten", []):
         if f.get("typ") == "raum":
             titel, detail = "Raum " + f["name"], "Favorit · Arbeitsraum"

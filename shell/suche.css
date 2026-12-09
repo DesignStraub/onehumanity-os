@@ -82,8 +82,11 @@ html:not(.gezeigt) #karte { opacity: 0; }
 .v .txt { min-width: 0; flex: 1; }
 .v .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v .d { color: var(--dim); font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Hinweis einer App (9.12.): was nach dem Schließen bleibt, eine Zeile unter der Beschreibung (Kontrast 5,6 : 1) */
+.v .h { color: #9a5800; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v[aria-selected="true"] { background: var(--accent); color: #fff; }
 .v[aria-selected="true"] .d { color: rgba(255, 255, 255, .8); }
+.v[aria-selected="true"] .h { color: #fff; }
 .v[aria-selected="true"] .ic { background: rgba(255, 255, 255, .22); }
 #fuss {
   display: flex; gap: 16px; justify-content: flex-end; padding: 7px 16px; flex: none;
