@@ -14,22 +14,33 @@ für UID one). Nur der Daemon spricht mit ihm; die Einstellungs-Kachel und spät
   Deinstallieren danach, bleibt das Programm ohne seine Daten (wie zurückgesetzt). Ebenso Ausschalten mit
   auch_programme: alle Ordner dort, die wie eine Kennung heißen.
 
+Portale (S3, portale.py): Ist die Option an, startet der Dienst für diese Sitzung einen eigenen Session-Bus mit
+Dateidialog und das Dokument-Portal (Befehl portale). Der Daemon bittet ihn darum beim Start der Sitzung (nach der
+ersten Anfrage der Leiste; ob die Option an ist, liest er aus der Zustands-Datei des Dienstes, ohne ihn zu wecken) und
+nach dem Einschalten. Ausschalten stoppt sie im Dienst; sonst enden sie mit der Sitzung.
+
 Der Dienst startet bei Bedarf (Socket-Aktivierung) und endet 5 min nach der letzten Anfrage. Damit die Einstellungs-
 Seite ihn nicht alle 10 s weckt, merkt sich der Daemon den letzten Stand, solange kein Vorgang läuft. Ändern kann ihn
 dann nur ein Befehl, und jeder Befehl geht über den Daemon (der Socket gehört root:one); jeder Befehl vergisst den Stand.
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import shutil
 import threading
+import time
 
 from . import flathub
 from .core import ApiError
 from .einstellungen import dienst_befehl
 
 SOCKET = "/run/onehumanity-os-programme/dienst.sock"
+TIMEOUT_PORTALE_S = 60.0     # portale: Konfiguration, beim ersten Mal die Locale, Bus, Mount (in der VM unter 1 s)
+ZUSTAND_DATEI = "/var/lib/onehumanity-os/programme/zustand.json"   # des Dienstes, root 0644: lesen weckt ihn nicht
+WARTEN_EINSCHALTEN_S = 3600   # so lange wartet der Daemon nach dem Einschalten auf dessen Ende, dann die Portale
+TAKT_EINSCHALTEN_S = 3.0
 TIMEOUT_S = 10.0              # der Dienst antwortet sofort (Vorgänge laufen im Hintergrund); Start über systemd ~1 s
 NAME = "Programm-Dienst"
 ZUSTAENDE = ("aus", "an", "halb")
@@ -84,12 +95,25 @@ def _rechte_pruefen(r, kennung):
     return {"kennung": kennung, "angefordert": teil(r.get("angefordert")), "wirksam": teil(r.get("wirksam"))}
 
 
+def _im_hintergrund(fn, name):
+    threading.Thread(target=fn, name=name, daemon=True).start()
+
+
 class Programme:
-    def __init__(self, dienst=None, socket_pfad=SOCKET, daten_ordner=None):
-        """dienst(befehl, args) -> ergebnis; ohne Angabe der Programm-Dienst am Socket. daten_ordner: ~/.var/app."""
+    def __init__(self, dienst=None, socket_pfad=SOCKET, daten_ordner=None, wayland=None, zustand_datei=ZUSTAND_DATEI,
+                 hintergrund=_im_hintergrund, schlafen=time.sleep):
+        """dienst(befehl, args) -> ergebnis; ohne Angabe der Programm-Dienst am Socket. daten_ordner: ~/.var/app.
+        wayland: Funktion -> Name des Wayland-Sockets der Sitzung (setzt __main__); ohne: keine Portale (S3).
+        hintergrund(fn, name): startet fn nebenher (Tests: sofort)."""
         self._daten = daten_ordner or os.path.expanduser(DATEN)
         self._dienst = dienst if dienst is not None else (
-            lambda befehl, args=None: dienst_befehl(socket_pfad, befehl, args, TIMEOUT_S, name=NAME))
+            lambda befehl, args=None: dienst_befehl(socket_pfad, befehl, args,
+                                                    TIMEOUT_PORTALE_S if befehl == "portale" else TIMEOUT_S,
+                                                    name=NAME))
+        self.wayland = wayland
+        self._zustand_datei = zustand_datei
+        self._hintergrund = hintergrund
+        self._schlafen = schlafen
         self._lock = threading.Lock()
         self._stand = None        # letzter Stand ohne laufenden Vorgang
         self._nr = 0              # zählt Befehle: Ein Stand von vor einem Befehl wird nicht gemerkt
@@ -118,7 +142,59 @@ class Programme:
                 self._stand = None
 
     def einschalten(self):
-        return self._befehl("einschalten")
+        r = self._befehl("einschalten")
+        if self.wayland is not None:
+            if (r or {}).get("gestartet"):
+                self._hintergrund(self._nach_einschalten, "portale-nach-einschalten")
+            else:
+                self._hintergrund(self.portale_starten, "portale")       # war schon an
+        return r
+
+    # Portale (S3)
+    def option_an(self):
+        """Steht die Option an? Liest nur die Zustands-Datei des Dienstes, weckt ihn also nicht."""
+        try:
+            with open(self._zustand_datei, encoding="utf-8") as f:
+                z = json.load(f)
+        except (OSError, ValueError):
+            return False
+        return isinstance(z, dict) and z.get("an") is True
+
+    def portale_starten(self):
+        """Portale für diese Sitzung im Dienst starten (laufen sie schon: nichts). -> laufen sie?"""
+        name = self.wayland() if self.wayland is not None else None
+        if not name:
+            return False
+        try:
+            r = self._dienst("portale", {"an": True, "wayland": name})
+        except ApiError as e:
+            log.warning("Portale nicht gestartet: %s", e.message)
+            return False
+        if not isinstance(r, dict) or r.get("laeuft") is not True:
+            log.warning("Portale: ungültige Antwort des %ses", NAME)
+            return False
+        if r.get("gestartet"):
+            log.info("Portale gestartet (Dateidialog für Desktop-Programme)")
+        return True
+
+    def beim_start(self):
+        """Start der Sitzung: Ist die Option an, die Portale starten (nebenher)."""
+        if self.wayland is not None and self.option_an():
+            self._hintergrund(self.portale_starten, "portale")
+
+    def _nach_einschalten(self):
+        """Wartet, bis das Einschalten im Dienst fertig ist; ist die Option dann an, die Portale starten."""
+        bis = time.monotonic() + WARTEN_EINSCHALTEN_S
+        while time.monotonic() < bis:
+            self._schlafen(TAKT_EINSCHALTEN_S)
+            try:
+                st = _stand_pruefen(self._dienst("status"))
+            except ApiError:
+                continue
+            if st["vorgang"] is None:
+                if st["zustand"] == "an":
+                    self.portale_starten()
+                return
 
     def ausschalten(self, auch_programme):
         r = self._befehl("ausschalten", {"auch_programme": bool(auch_programme)})

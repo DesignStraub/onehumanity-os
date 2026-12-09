@@ -1,5 +1,6 @@
-"""Desktop-Programme im Daemon (3i S1, S2): Befehle, Rollen, Stand mit Gedächtnis, Weitergabe an den Programm-Dienst,
-Prüfung seiner Antworten, Daten der Programme in ~/.var/app."""
+"""Desktop-Programme im Daemon (3i S1, S2, S3): Befehle, Rollen, Stand mit Gedächtnis, Weitergabe an den Programm-Dienst,
+Prüfung seiner Antworten, Daten der Programme in ~/.var/app; Portale beim Start der Sitzung und nach dem Einschalten."""
+import json
 import os
 import re
 import tempfile
@@ -48,6 +49,8 @@ class FalscherDienst:
             return {"gestartet": "ausschalten"}
         if self.stand["zustand"] != "an":
             raise ApiError(409, "disabled", "Desktop-Programme sind ausgeschaltet")
+        if befehl == "portale":
+            return {"laeuft": True, "gestartet": True}
         k = (args or {}).get("kennung")
         if befehl == "installieren":
             self.stand = dict(AN, vorgang="installieren", schritt="pruefen", programme=None, liste=None, kennung=k)
@@ -339,6 +342,107 @@ class Rollen(unittest.TestCase):
         self.assertEqual(_CODES["busy"], 409)
         self.assertEqual(_CODES["not_found"], 404)
         self.assertEqual(_CODES["not_supported"], 422)
+
+
+class Portale(unittest.TestCase):
+    """S3: Der Daemon bittet den Dienst um die Portale, wenn die Option an ist: beim Start der Sitzung und nach dem
+    Einschalten."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+        self.zustand = os.path.join(self.tmp, "zustand.json")
+        self.d = FalscherDienst()
+        self.nebenher = []           # (Name, Funktion), die Programme nebenher starten würde
+        self.schlaf = []
+        self.p = PR.Programme(dienst=self.d, daten_ordner=self.tmp, wayland=lambda: "wayland-1",
+                              zustand_datei=self.zustand, hintergrund=lambda fn, name: self.nebenher.append((name, fn)),
+                              schlafen=self.schlaf.append)
+
+    def datei(self, inhalt):
+        with open(self.zustand, "w") as f:
+            f.write(inhalt if isinstance(inhalt, str) else json.dumps(inhalt))
+
+    def nebenher_laufen(self):
+        while self.nebenher:
+            self.nebenher.pop(0)[1]()
+
+    def portale_aufrufe(self):
+        return [a for b, a in self.d.aufrufe if b == "portale"]
+
+    def test_option_aus_der_datei(self):
+        self.assertFalse(self.p.option_an())                  # keine Datei: aus
+        for inhalt, an in (({"an": True, "vorher": []}, True), ({"an": False}, False), ("kaputt", False),
+                           ([True], False), ({"an": "ja"}, False)):
+            self.datei(inhalt)
+            self.assertIs(self.p.option_an(), an, inhalt)
+        self.assertEqual(self.d.aufrufe, [])                  # der Dienst schläft weiter
+
+    def test_beim_start(self):
+        self.d.stand = dict(AN)
+        self.datei({"an": True})
+        self.p.beim_start()
+        self.assertEqual([n for n, _f in self.nebenher], ["portale"])
+        self.nebenher_laufen()
+        self.assertEqual(self.portale_aufrufe(), [{"an": True, "wayland": "wayland-1"}])
+
+    def test_beim_start_option_aus(self):
+        self.datei({"an": False})
+        self.p.beim_start()
+        self.assertEqual(self.nebenher, [])
+        self.assertEqual(self.d.aufrufe, [])
+
+    def test_ohne_wayland_keine_portale(self):
+        self.datei({"an": True})
+        p = PR.Programme(dienst=self.d, daten_ordner=self.tmp, zustand_datei=self.zustand,
+                         hintergrund=lambda fn, name: self.nebenher.append((name, fn)))
+        p.beim_start()
+        p.einschalten()
+        self.assertEqual(self.nebenher, [])
+        self.assertFalse(p.portale_starten())
+
+    def test_nach_dem_einschalten(self):
+        self.p.einschalten()
+        self.assertEqual([n for n, _f in self.nebenher], ["portale-nach-einschalten"])
+        fertig = [dict(AN)]
+
+        def status_fertig():                                  # beim zweiten Blick ist das Einschalten durch
+            self.d.stand = fertig.pop() if fertig else self.d.stand
+        self.d.bei_status = lambda: self.d.__setattr__("bei_status", status_fertig)
+        self.nebenher_laufen()
+        self.assertEqual(self.portale_aufrufe(), [{"an": True, "wayland": "wayland-1"}])
+        self.assertGreaterEqual(self.d.anzahl("status"), 2)
+        self.assertTrue(all(t == PR.TAKT_EINSCHALTEN_S for t in self.schlaf))
+
+    def test_einschalten_gescheitert_keine_portale(self):
+        self.p.einschalten()
+        self.d.stand = dict(AUS, fehler="Paketlisten nicht geladen")
+        self.nebenher_laufen()
+        self.assertEqual(self.portale_aufrufe(), [])
+
+    def test_schon_an(self):
+        aufrufe = []
+
+        def dienst(befehl, args=None):
+            aufrufe.append(befehl)
+            return {"gestartet": None} if befehl == "einschalten" else {"laeuft": True, "gestartet": False}
+        p = PR.Programme(dienst=dienst, daten_ordner=self.tmp, wayland=lambda: "wayland-1",
+                         hintergrund=lambda fn, name: fn())
+        p.einschalten()
+        self.assertEqual(aufrufe, ["einschalten", "portale"])
+
+    def test_fehler_und_falsche_antworten_still(self):
+        for antwort in (ApiError(409, "disabled", "aus"), ApiError(503, "service_unavailable", "weg"),
+                        {"laeuft": "ja"}, None, ["laeuft"]):
+            def dienst(befehl, args=None, a=antwort):
+                if isinstance(a, Exception):
+                    raise a
+                return a
+            p = PR.Programme(dienst=dienst, daten_ordner=self.tmp, wayland=lambda: "wayland-1")
+            self.assertFalse(p.portale_starten(), antwort)
+
+    def test_zeitgrenze_des_dienstes(self):
+        self.assertGreaterEqual(PR.TIMEOUT_PORTALE_S, 30)     # Locale beim ersten Mal, Bus, Mount
 
 
 class Socket(unittest.TestCase):

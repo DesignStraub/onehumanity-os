@@ -623,11 +623,17 @@ def main():
     # Account-Manager H6: Abmelden (Kacheln zu, Speicher zu, Sperrbildschirm) und alle Anmeldungen entfernen
     from .konto import Konto
     konto = Konto(core, sperre, zuletzt, webprofil)
-    # Desktop-Programme (3i): spricht nur bei Bedarf mit dem Programm-Dienst (root, Socket-Aktivierung)
+    # Desktop-Programme (3i): spricht nur bei Bedarf mit dem Programm-Dienst (root, Socket-Aktivierung). S3: Ist die
+    # Option an, startet er nach der ersten Anfrage der Leiste die Portale; ihre Dialoge zeigt der Kern im Teilbereich
+    # der Kachel (erkannt an der cgroup der Bus-Einheit).
+    from . import portale
     from .programme import Programme
+    programme = Programme(wayland=lambda: comp.wayland_display)
+    core.ist_dialog = portale.ist_dialog
+    core.bei_erster_shell.append(programme.beim_start)
     registry = commands.build(core, workspaces, favorites, zuletzt, vorlage, eigene_layouts, dateien, einstellungen,
                               notizen, sperre, einrichtung, store, osupdate=osupdate, inbox=inbox,
-                              sprung=sprung, appupdates=appupdates, konto=konto, programme=Programme())
+                              sprung=sprung, appupdates=appupdates, konto=konto, programme=programme)
     api = Api(core, workspaces, registry, vorlage, eigene_layouts, dateien, einstellungen, notizen, sperre,
               einrichtung, store)
     # Tastenkürzel: wie über den Unix-Socket (Rolle admin), also auch gesperrt und während der Einrichtung 423
