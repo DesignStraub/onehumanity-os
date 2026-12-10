@@ -21,6 +21,7 @@ state.meldung nicht mehr.
 """
 from __future__ import annotations
 
+import hashlib
 from urllib.parse import urlsplit
 
 from .core import ApiError
@@ -174,6 +175,52 @@ def farbe_der_kachel(art, url):
         return {}
     return {"app_farbe": dict(name=a["name"], titel=a["titel"], farbe=a["farbe"], zeichen=a["zeichen"],
                               **_AUF_DER_LEISTE[a["name"]])}
+
+
+# Farben für jedes andere Fenster (10.12., PLAN.md 3p: „keine Logos … mit den Farben“): Websites, installierte Apps,
+# Desktop-Programme, Dateien in der Ansicht und die Vorlage bekommen eine Farbe aus PALETTE, gewählt über SHA-256 ihres
+# Schlüssels (Domain, Kennung, Name). Dieselbe Website hat so immer dieselbe Farbe, auf jedem Gerät. Eine feste Liste
+# statt eines Farbkreises: zwölf Farben, die sich auf der dunklen Leiste voneinander abheben; zwei Websites können
+# dieselbe haben (ihr Name steht beim Zeigen da). Für dunkle und helle Leisten gemischt wie die Farben der Apps.
+PALETTE = ("#e5484d", "#ff8b3e", "#f5d90a", "#99d52a", "#30a46c", "#12a594",
+           "#05a2c2", "#3e63dd", "#8e4ec6", "#d6409f", "#e54666", "#ad7f58")
+_PALETTE_LEISTE = {f: {art: auf_der_leiste(f, art) for art in LEISTE_GRUND} for f in PALETTE}
+MAX_SCHLUESSEL = 512
+
+
+def farbe_fuer(schluessel):
+    """Feste Farbe für einen Schlüssel (Text): eine aus PALETTE, gewählt über SHA-256."""
+    h = hashlib.sha256(str(schluessel)[:MAX_SCHLUESSEL].encode("utf-8", "replace")).digest()
+    return PALETTE[int.from_bytes(h[:4], "big") % len(PALETTE)]
+
+
+def host_von(url):
+    """Domain einer Adresse ohne „www.“, klein (Punycode bleibt Punycode, wie in der Adresse der Leiste), sonst ""."""
+    try:
+        h = urlsplit(url or "").hostname or ""
+    except ValueError:
+        return ""
+    return h[4:] if h.startswith("www.") else h
+
+
+def farbe_des_fensters(art, url, kennung=None):
+    """Farbe einer Kachel in der Leiste (10.12.): {"farbe", "dunkel", "hell"} – für jede Kachel.
+    - mitgelieferte App (app_von): ihre Farbe, wie bisher;
+    - Website: aus ihrer Domain (https und http gleich);
+    - installierte App, Desktop-Programm: aus ihrer Kennung; Datei in der Ansicht: aus ihrem Namen;
+    - sonst (Vorlage, eine Seite ohne Domain): aus der Art.
+    kennung: Kennung der App bzw. des Programms, Name der Datei (aus dem Zustand des Kerns)."""
+    a = app_von(art, url)
+    if a is not None:
+        return dict(farbe=a["farbe"], **_AUF_DER_LEISTE[a["name"]])
+    if art == "web":
+        schluessel = host_von(url) or "web"
+    elif art in ("app", "programm", "ansicht") and isinstance(kennung, str) and kennung:
+        schluessel = art + ":" + kennung
+    else:
+        schluessel = "art:" + str(art)
+    f = farbe_fuer(schluessel)
+    return dict(farbe=f, **_PALETTE_LEISTE[f])
 
 
 def katalog(installiert=None):

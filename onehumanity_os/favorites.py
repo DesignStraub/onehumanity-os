@@ -89,6 +89,17 @@ def validate(obj, blocked_ports=()):
     return {"version": VERSION, "favoriten": clean}
 
 
+def farbe_von(fav):
+    """Farbe eines Favoriten für die Leiste: wie die Kachel, die er öffnet (apps.farbe_des_fensters); Arbeitsraum: None."""
+    from . import apps
+    if fav.get("typ") == "kachel":
+        return apps.farbe_des_fensters("web", fav.get("url"))
+    if fav.get("typ") == "programm":
+        k = fav.get("kennung")
+        return apps.farbe_des_fensters("programm", "programm:%s" % k, k)
+    return None
+
+
 class Favorites:
     def __init__(self, directory, blocked_ports=(), on_change=None):
         self.path = os.path.join(directory, FILENAME)
@@ -129,11 +140,13 @@ class Favorites:
             return self._read()
 
     def state(self):
-        """Für den Zustand der Shell: nie eine Ausnahme."""
+        """Für den Zustand der Shell: nie eine Ausnahme. Jeder Favorit mit der Farbe, die seine Kachel hätte (10.12.,
+        PLAN.md 3p: die Leiste zeigt Favoriten als Farbfelder); ein Arbeitsraum ohne (farbe None)."""
         try:
-            return {"liste": self.list(), "fehler": None}
+            liste = self.list()
         except ApiError as e:
             return {"liste": [], "fehler": e.message}
+        return {"liste": [dict(f, farbe=farbe_von(f)) for f in liste], "fehler": None}
 
     def get(self, nummer):
         favs = self.list()

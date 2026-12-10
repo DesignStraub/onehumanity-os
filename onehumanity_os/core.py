@@ -2273,6 +2273,7 @@ class Core(EventHandler):
                         "vor": self._kann(t, V.VOR),
                         **self._app_felder(t),
                         **self._app_farbe(t),
+                        **self._fenster_farbe(t),
                     } for t in tiles],
                 })
             return {
@@ -2318,6 +2319,15 @@ class Core(EventHandler):
         apps braucht core (ApiError), deshalb erst hier geladen."""
         from . import apps
         return apps.farbe_der_kachel(t.art, t.current_url or t.url)
+
+    @staticmethod
+    def _fenster_farbe(t):
+        """Farbe jeder Kachel für die Leiste (10.12., PLAN.md 3p): die ihrer App, sonst fest aus Domain, Kennung oder
+        Name (apps.farbe_des_fensters)."""
+        from . import apps
+        kennung = t.app if t.art == "app" else t.programm if t.art == PROGRAMM else \
+            (t.ansicht or {}).get("name") if t.art == ANSICHT else None
+        return {"farbe": apps.farbe_des_fensters(t.art, t.current_url or t.url, kennung)}
 
     def _anpassbar(self, name, sichtbar):
         if sichtbar == L.ENTWURF:
