@@ -533,6 +533,21 @@ def zurueck_x(chip):
     return chip[0] - 21
 
 
+def zurueck_staerke(chip, raw=None):
+    """Wie deutlich „←“ beim aktiven Fenster zu sehen ist (seit 10.12. abends steht er immer da, PLAN.md 3t): größter
+    Abstand (0..255) eines Pixels um seine Mitte zum Grund der Fläche daneben. Blass (aria-disabled, 35 %) deutlich
+    weniger als hell; 0: kein Pfeil. Der Zeiger darf nicht darauf liegen (Hover)."""
+    w, _h, px = _pixels() if raw is None else raw
+    x0 = zurueck_x(chip)
+
+    def p(x, y):
+        i = (y * w + x) * 3
+        return tuple(px[i:i + 3])
+    grund = p(x0 - 12, DOCK_Y - 12)
+    return max(max(abs(a - b) for a, b in zip(p(x, y), grund))
+               for x in range(x0 - 8, x0 + 9) for y in range(DOCK_Y - 8, DOCK_Y + 9))
+
+
 def schliessen_x(chip):
     """Mitte von „×“ beim aktiven Fenster ohne Domain (System-Kachel), aus seinem Farbfeld."""
     return chip[1] + 22

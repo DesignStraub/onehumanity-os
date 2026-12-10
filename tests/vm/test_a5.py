@@ -24,7 +24,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (DOCK_Y, PORT, SERVICE, STATE_DIR, aktives_fenster, check, ctl, fenster_rgb, finish,  # noqa: E402
                  http, info, log_von, restart_service, screenshot, sh, stop_service, suche_token, tasten, tiles,
-                 wait_until, wayland_display, zurueck_x)
+                 wait_until, wayland_display, zurueck_staerke, zurueck_x)
 from test_a3 import (RECHNER, TESTSERVER, UNIT, aufraeumen, dropin, gemeldet, kachel, server_starten,  # noqa: E402
                      steuer)
 
@@ -133,6 +133,7 @@ def pruefen():
     zeiger("bewegen", 640, 200)
     chip = wait_until(lambda: aktives_fenster(fenster_rgb(n_id)), 5)
     check("Leiste: Farbfeld der Notizen beim aktiven Fenster gefunden", chip is not None, chip)
+    hell = zurueck_staerke(chip) if chip is not None else None
     if chip is not None:
         zeiger("klick", zurueck_x(chip), DOCK_Y)
     s2 = wait_until(store_kachel, 10)
@@ -140,6 +141,13 @@ def pruefen():
           and wait_until(lambda: n_id not in tiles(), 5), tiles())
     check("  … mit seiner Suche („notiz“)", wait_until(
         lambda: "Store kommt wieder, mit seiner Suche" in journal_seit(start), 5))
+    # „←“ bleibt stehen (10.12. abends, PLAN.md 3t): Vor dem Store gibt es nichts, der Pfeil ist blass statt weg
+    zeiger("bewegen", 640, 200)
+    s_chip = wait_until(lambda: aktives_fenster(fenster_rgb(s2["id"])), 5) if s2 else None
+    blass = zurueck_staerke(s_chip) if s_chip else None
+    check("„←“ bleibt beim Store stehen, aber blass (nichts davor); bei Notizen war er hell",
+          s2 is not None and (tiles().get(s2["id"]) or {}).get("zurueck") is False and blass is not None
+          and hell is not None and 10 <= blass <= 0.7 * hell, (hell, blass, s_chip))
     time.sleep(1.5)
     screenshot("a5-1b3-store-wieder-da")
 

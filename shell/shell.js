@@ -59,6 +59,7 @@
     "leiste.desktop_weiter": "Nächster Desktop",
     "leiste.arbeitsraum": "Arbeitsraum {name}",
     "leiste.zurueck": "Zurück (Alt+←)",
+    "leiste.zurueck_nicht": "Zurück: noch nichts davor",
     "leiste.unsicher": "unverschlüsselt",
     "leiste.anpassen_menue": "Anpassen",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
@@ -119,6 +120,7 @@
     "leiste.nicht_geladen": "Last state not loaded: {fehler}",
     "leiste.unverschluesselt": "Not encrypted: ",
     "leiste.zurueck": "Back (Alt+←)",
+    "leiste.zurueck_nicht": "Back: nothing before this yet",
     "leiste.unsicher": "not encrypted",
     "leiste.anpassen_menue": "Adjust",
     "leiste.desktop_zurueck": "Previous desktop",
@@ -509,8 +511,10 @@
   }
 
   // --- Aktives Fenster (10.12., PLAN.md 3p) ----------------------------------------------------------------------
-  // Liegt das aktive Fenster auf diesem Bildschirm: seine Farbe (wie sein Feld in den Desktops), Zurück, wenn es
-  // zurück kann (in der Seite oder im Feld, PLAN.md 3n: kachel.zurueck), bei Webseiten die Domain, und Schließen.
+  // Liegt das aktive Fenster auf diesem Bildschirm: seine Farbe (wie sein Feld in den Desktops), Zurück (in der Seite
+  // oder im Feld, PLAN.md 3n: kachel.zurueck), bei Webseiten die Domain, und Schließen. Zurück steht immer da, blass,
+  // solange es nichts davor gibt (10.12. abends, PLAN.md 3t: erschien er nur, wenn es ging, fand man ihn nicht); nur
+  // bei Programmen nicht, dort gehört Zurück dem Programm.
   // Die Domain nur als Text (Schutz vor Täuschung: cog öffnet Popups im selben Fenster). URL.hostname liefert IDN als
   // Punycode (xn--…), so fallen ähnlich aussehende Zeichen auf. Passt eine Domain nicht, fällt ihr Anfang weg, nicht
   // ihr Ende: Bei "bank.de.anmelden.example" bleibt "…anmelden.example" stehen (6.12.). Über http warnfarben.
@@ -542,7 +546,10 @@
     adrText = info ? info.host : "";
     if (!t) return;
     a.classList.toggle("unsicher", info.unsicher);
-    $("adr-zurueck").hidden = !t.zurueck;
+    const zr = $("adr-zurueck");
+    zr.hidden = t.art === "programm";
+    zr.setAttribute("aria-disabled", String(!t.zurueck));
+    zr.title = T(t.zurueck ? "leiste.zurueck" : "leiste.zurueck_nicht");
     farbeSetzen($("adr-farbe"), f);
     $("adr-domain").hidden = !info.host;
     $("adr-domain").title = info.voll ? (info.unsicher ? T("leiste.unverschluesselt") : "") + info.voll : "";
@@ -1638,6 +1645,7 @@
   // Aktives Fenster: Zurück und Schließen
   $("adr-zurueck").addEventListener("click", () => {
     const id = adrId;
+    if ($("adr-zurueck").getAttribute("aria-disabled") === "true") return;
     fokusWeg();
     if (id) act(() => befehl("kachel.zurueck", { id: id }));
   });
