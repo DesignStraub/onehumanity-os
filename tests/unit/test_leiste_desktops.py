@@ -224,6 +224,12 @@ class WenigerElemente(unittest.TestCase):
         js = lesen("shell.js")
         self.assertIn("m.hidden = !merkbar;", js)
         self.assertIn('nb.hidden = n.art === "lan" && !!n.verbunden;', js)
+        # ohne Favoriten und ohne Stern ist der Ort leer: weg, sonst zwei Striche nebeneinander (10.12.); vor dem frühen
+        # return, denn der Stern hängt am Fokus, nicht an der Liste
+        f = re.search(r"function renderFavoriten\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        zeile = '$("favoriten").hidden = !merkbar && f.liste.length === 0;'
+        self.assertIn(zeile, f)
+        self.assertLess(f.index(zeile), f.index("if (fk === favKey && !favNeu) return null;"))
 
     def test_schloss_vor_der_domain(self):
         html = lesen("index.html")

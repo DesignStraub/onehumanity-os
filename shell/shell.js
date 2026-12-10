@@ -993,6 +993,9 @@
     const m = $("merken");
     m.disabled = !merkbar;
     m.hidden = !merkbar;            // nur bei einer Web-Seite (7.12. spät: ein blasser Stern sagte nichts)
+    // Ohne Favoriten und ohne Stern (eine App ist aktiv) ist der Ort leer: dann weg, sonst standen zwei Striche
+    // nebeneinander, der vor der Gruppe und der Trennstrich (10.12., in Bildern der VM-Tests gesehen)
+    $("favoriten").hidden = !merkbar && f.liste.length === 0;
     m.classList.toggle("an", nr > 0);
     m.setAttribute("aria-pressed", nr > 0 ? "true" : "false");
     m.title = !merkbar ? T("leiste.merken_nicht") : nr > 0 ? T("leiste.gemerkt", { n: nr }) : T("leiste.merken");
