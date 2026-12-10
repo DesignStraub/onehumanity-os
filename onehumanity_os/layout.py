@@ -596,3 +596,41 @@ def anordnen(layout, area, eintraege, seite=0, gap=0):
             f = eintraege[i][1] if einzeln else feld
             out[eintraege[i][0]] = Platz(rects[f], f, si == seite, si)
     return out, teile, seite
+
+
+# Kennung des kommenden Fensters in der Vorschau zu „+“ (naechstes); keine Kachel heißt so („~“ gibt es in Kennungen
+# nicht).
+NEU = "~neu"
+
+
+def ordnen(layout, eintraege):
+    """Gültige Positionen, rein (wie core._ordnen): eintraege [(kennung, position)] in Reihenfolge. Passen alle auf einen
+    Desktop, ist die Position das Feld: belegte Felder bleiben, neue oder doppelte Einträge (etwa Position None)
+    bekommen der Reihe nach die freien Felder. Sonst lückenlos 0..n-1 in der bisherigen Reihenfolge."""
+    n = slot_count(layout)
+    if len(eintraege) > n:
+        return [(k, i) for i, (k, _p) in enumerate(eintraege)]
+    belegt, feld, rest = set(), {}, []
+    for i, (_k, p) in enumerate(eintraege):
+        if _ganz(p) and 0 <= p < n and p not in belegt:
+            belegt.add(p)
+            feld[i] = p
+        else:
+            rest.append(i)
+    for i, f in zip(rest, [f for f in range(n) if f not in belegt]):
+        feld[i] = f
+    return [(k, feld[i]) for i, (k, _p) in enumerate(eintraege)]
+
+
+def naechstes(layout, eintraege, wachsen=True):
+    """Wohin ein weiteres Fenster käme (Vorschau zu „+“ in der Leiste, 10.12.; PLAN.md 3p). Dieselben Regeln wie der
+    Kern (core.neues_fenster, _feld_aus_suche, _wachsen, open_tile): Das Neue kommt ins erste freie Feld. Ist keins
+    frei und passen alle auf einen Desktop, bekommt die Aufteilung ein Feld mehr (groesser), und das Neue kommt ins
+    neue, letzte Feld – nicht, wenn wachsen falsch ist (die Aufteilung wird gerade angepasst). Sonst kommt es hinten
+    an: auf einen weiteren Desktop (seiten). Nie über ein anderes Fenster.
+    eintraege: [(kennung, position)] in Reihenfolge wie bei anordnen. Rückgabe: (Layout danach, Einträge danach mit
+    NEU als letztem) – mit anordnen ergibt das Feld, Rechteck und Desktop des Neuen."""
+    eintraege = ordnen(layout, list(eintraege))
+    if wachsen and len(eintraege) == slot_count(layout):
+        layout = groesser(layout) or layout
+    return layout, ordnen(layout, eintraege + [(NEU, None)])

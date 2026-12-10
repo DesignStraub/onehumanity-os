@@ -311,6 +311,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "kommt ins nächste freie Feld; ist keins frei, bekommt die Aufteilung ein Feld mehr (Voll, Hälften, "
                  "Spalten, Viertel). Mit Ausgabe (der „+“-Knopf ihrer Leiste) auf diesem Bildschirm.", [ausgabe],
                  lambda ausgabe=None: core.neues_fenster(ausgabe))
+    reg.register("suche.feld", "Öffnet die Suche über einem freien Feld des Bildschirms (Klick auf das Feld in der "
+                 "kleinen Ansicht der Leiste): Was sie öffnet, kommt in dieses Feld.",
+                 [Param("feld", "zahl", "Nummer des Feldes (0 = erstes)", min=0, max=L.MAX_SLOTS - 1), ausgabe],
+                 lambda feld, ausgabe=None: core.feld_suche(ausgabe, feld))
     reg.register("suche.ins_freie_feld", "Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste "
                  "freie Feld; die aktive Kachel bleibt (sonst ersetzt das Neue sie).", [],
                  lambda: core.suche_ins_freie_feld())
@@ -361,6 +365,10 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, True))
     reg.register("leiste.verbergen", "Ausgeblendete Leiste wieder verbergen (ihre Seite, wenn der Zeiger sie "
                  "verlassen hat).", [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, False))
+    reg.register("leiste.vorschau", "Der Zeiger liegt auf „+“ in der Leiste (an) oder nicht mehr (aus): Die Ebene hebt "
+                 "das Feld hervor, in das das nächste Fenster käme. Ohne neue Meldung endet das nach wenigen Sekunden.",
+                 [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],
+                 lambda an, ausgabe=None: core.neu_vorschau(ausgabe, an == "an"))
     reg.register("leiste.tipp", "Ein Tipp steht über der Leiste (an) oder ist weg (aus): Die angeheftete Leiste "
                  "liegt dafür über den Fenstern.",
                  [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],

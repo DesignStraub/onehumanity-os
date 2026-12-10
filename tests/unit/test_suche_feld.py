@@ -301,8 +301,9 @@ class SucheFeld(Base):
 
 class PlusInDerLeiste(Base):
     """„+“ in der Leiste (6.12.): suche.neues_fenster mit der Ausgabe dieser Leiste. Die Suche liegt über dem nächsten
-    freien Feld dieser Ausgabe, sonst über der aktiven Kachel oder der Fläche; das Neue kommt auf diese Ausgabe, und
-    ohne freies Feld wächst ihre Aufteilung (wie Super+N)."""
+    freien Feld dieser Ausgabe, sonst (seit 10.12.) über dem Feld, in das das Neue kommt (ein Feld mehr oder ein
+    weiterer Desktop, layout.naechstes); das Neue kommt auf diese Ausgabe, und ohne freies Feld wächst ihre
+    Aufteilung (wie Super+N)."""
 
     def setUp(self):
         Base.setUp(self)
@@ -331,9 +332,10 @@ class PlusInDerLeiste(Base):
         b = self.open("https://b.example/", output="OUT-1")
         r = self.core.neues_fenster("OUT-1")
         self.assertNotIn("feld", r)
-        self.assertEqual(self.core._suche_lage, RECHTS)            # über der aktiven Kachel (b)
+        self.assertEqual(self.core._suche_lage, (853, 0, 427, 748))  # über dem dritten Feld, das jetzt dazukommt
         n = self.open("https://n.example/")
         self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, b, n]]))
+        self.assertEqual(self.rect(n), (853, 0, 427, 748))
         self.assertEqual(self.comp.closed, [])
 
     def test_auf_der_ausgabe_der_leiste(self):
