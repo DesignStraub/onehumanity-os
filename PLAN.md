@@ -1957,9 +1957,9 @@ Stand 10.12.: **gebaut auf Branch `stabil`** (auf `zurueck`) und **auf main** pe
 
 **Nebenbei gefunden:** Der Werbeblocker lädt seine Listen seit einiger Zeit nicht mehr: Die Liste von urlhaus ist auf 19,6 MiB gewachsen, erlaubt sind 16 MiB je Liste (`adblock.MAX_LISTE`), und schlägt eine fehl, bleibt die alte. Eine frische Installation hätte gar keine Sperrliste. Nicht hier behoben (eigene Aufgabe).
 
-## 3p. Leiste: Ansicht im Kleinen (Vorschlag vom 10.12., deine Entscheidung)
+## 3p. Leiste: Ansicht im Kleinen (Vorschlag vom 10.12., freigegeben am 10.12.: „Ja, bauen“)
 
-Deine Worte (9.12. spät): „dass wirklich auch der Footer, also diese Leiste unten Sinn macht … keine Logos, sondern … mit den Farben … easy neue Fenster hinzufügen … nie Überlappungen“. Noch nichts gebaut.
+Deine Worte (9.12. spät): „dass wirklich auch der Footer, also diese Leiste unten Sinn macht … keine Logos, sondern … mit den Farben … easy neue Fenster hinzufügen … nie Überlappungen“. Stand 10.12.: **wird gebaut auf Branch `ansicht`** (von main 2ae580f), Schritte und meine Entscheidungen unten unter „Bauen“.
 
 **Befund (geprüft):** Die Leiste listet jedes Fenster mit Buchstaben-Symbol und Namen, bei Websites abgeschnitten („…plemobiletools.com“, `artifacts/speicher-vorher.png`). Wo welches Fenster liegt, sieht man nicht. Farben haben nur die mitgelieferten Apps (`apps.py`); Websites und installierte Apps sind grau mit Buchstaben. Hinzufügen gibt es schon: „+“ in der Leiste, Super+N und Umschalt+Enter in der Suche; ist kein Feld frei, wächst das Raster (Voll → Hälften → Spalten → Viertel, danach ein neuer Desktop, `core._wachsen`), Überlappung gibt es nie. Aber was „+“ tut, sieht man erst hinterher.
 
@@ -1981,7 +1981,18 @@ Deine Worte (9.12. spät): „dass wirklich auch der Footer, also diese Leiste u
 
 **Zum Ausprobieren:** Prototyp „Leiste: Ansicht im Kleinen (Vorschlag)“ (claude.ai, privat): „+“ zeigt die Vorschau und fügt Fenster hinzu, Klick auf ein Feld holt das Fenster nach vorn, × schließt.
 
-**Bauen (wenn du willst):** eigener Branch; Leiste (`shell.js`, `shell.css`), Farben für Websites und installierte Apps (`apps.py`, reine Funktion mit Unit-Tests), Vorschau des neuen Feldes (Befehl für den Plan des nächsten Rasters, reine Funktion), VM-Tests der Leiste angepasst (`leiste_fenster`, `leiste_farben`, `ziehen`, `a5`, `verlauf`).
+**Bauen (10.12., Branch `ansicht`):**
+- **A1 Farben für jedes Fenster:** Apps behalten ihre Farbe. Websites, installierte Apps, Desktop-Programme, Dateien in der Ansicht und die Vorlage bekommen eine aus zwölf festen Farben, gewählt über SHA-256 ihrer Domain bzw. Kennung bzw. ihres Namens (immer dieselbe). Reine Funktion in `apps.py`; jede Kachel trägt sie im Zustand (`farbe`), jeder Favorit auch.
+- **A2 Wohin das Nächste kommt:** reine Funktion `layout.naechstes` mit denselben Regeln wie der Kern (erstes freies Feld, sonst wächst das Raster, sonst ein weiterer Desktop); der Zustand trägt das Ergebnis je Bildschirm (`neu`). Zeigt man auf „+“, meldet die Leiste das (`leiste.vorschau`), und die Ebene hebt das Feld auf dem Bildschirm hervor. Ein Klick auf „+“ öffnet die Suche genau über diesem Feld. Ein Klick auf ein freies Feld der kleinen Ansicht öffnet die Suche dort (`suche.feld`).
+- **A3 Leiste:** „Desktops“ wird die kleine Ansicht (immer zu sehen, auch mit einem Desktop), „Adresse“ das aktive Fenster (Zurück, Domain nur bei Websites, Schließen). Die Fensterliste mit Namen entfällt; Favoriten als Farbfelder mit Nummer. Standard neu (Fassung 3).
+- **A4 Tests:** Unit-Tests für A1 bis A3, VM-Tests der Leiste neu (`leiste_fenster`, `leiste_farben`), die übrigen angepasst, Lauf in der Test-VM mit Screenshots.
+- **A5 Doku:** `docs/api.md`, Doku der Leiste, hier.
+
+**Selbst entschieden (Bauen):**
+1. **Namen der Elemente bleiben** (`desktops`, `fenster`, `adresse` …), damit gespeicherte Einstellungen gültig bleiben; `kacheln` (die Fensterliste) wird ein alter Name und fällt weg. Mit Fassung 3 gilt eine gespeicherte Anordnung einmal nicht mehr (wie am 8.12.); Farbe, Form und Schalter bleiben.
+2. **Aufteilungen:** per Rechtsklick auf die kleine Ansicht, dasselbe Menü wie bisher (mit „Anpassen“); Super+R bleibt. Der Knopf „Aufteilung“ bleibt als Element in Einstellungen › Leiste, im Standard aus.
+3. **Vorschau auf dem Bildschirm** nur, wenn das neue Feld auf dem sichtbaren Desktop liegt; kommt ein neuer Desktop, zeigt ihn nur die Leiste (gestrichelt). Die Ebene zeichnet das Feld wie ein Ziel beim Ziehen (getönt, Ring, Plus), nicht gestrichelt: Striche kann sie bisher nicht, und das Ziel kennt man schon vom Ziehen.
+4. **Farben aus einer festen Liste** statt aus einem Farbkreis: zwölf, die sich auf der dunklen Leiste voneinander abheben; zwei Websites können dieselbe haben, ihr Name steht beim Zeigen da.
 
 ## 4. Repo-Struktur (geplant)
 
