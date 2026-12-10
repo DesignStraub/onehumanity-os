@@ -28,7 +28,7 @@ def super_tippen():
 
 def suche_bereit(timeout=5):
     """Offen und mit dem Tastaturfokus von Sway: erst dann tippen. Sonst landen die ersten Zeichen in der Kachel
-    darunter, und aus einer Adresse wird z. B. „8099/D.html“ (dann steht „Im App-Store suchen“ vorne)."""
+    darunter, und aus einer Adresse wird z. B. „8099/D.html“ (dann steht „Im Web suchen“ vorne)."""
     return wait_until(lambda: offen() and (suche_window() or {}).get("focused"), timeout)
 
 

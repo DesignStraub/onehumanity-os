@@ -289,16 +289,17 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                                                       "befehl": "layout.loeschen", "args": {"name": name}}))
 
     treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
-    # Mit Eingabe stehen am Ende „Im App-Store suchen“ (nicht bei Web-Adressen) und „Im Web suchen“.
+    # Mit Eingabe stehen am Ende „Im Web suchen“ und „Im App-Store suchen“ (nicht bei Web-Adressen). Die Websuche
+    # zuerst: Findet die Suche sonst nichts, sucht Enter im Web, nicht im Store (Wunsch vom 10.12., PLAN.md 3t).
     store = _store_eintrag(anfrage.strip(), url) if anfrage.strip() else None
     out = [t[3] for t in treffer][:limit - 1 - (store is not None) if anfrage.strip() else limit]
     if not anfrage.strip() and not out:
         out.append({"art": "hinweis", "titel": "Adresse, Favorit, Arbeitsraum oder Befehl eintippen",
                     "detail": "z. B. debian.org · viertel · speichern arbeit", "befehl": None, "args": {}})
-    if store is not None:
-        out.append(store)
     if anfrage.strip():
         name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
         out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,
                     "befehl": "kachel.oeffnen", "args": {"url": basis + quote_plus(anfrage.strip())}})
+    if store is not None:
+        out.append(store)
     return out

@@ -36,7 +36,13 @@ class Vorschlaege(unittest.TestCase):
         v = S.vorschlaege("wiki", QUELLEN)
         self.assertEqual(v[0]["befehl"], "favorit.oeffnen")
         self.assertEqual(v[0]["args"], {"nummer": 1})
-        self.assertEqual(v[-1]["art"], "web")
+        self.assertEqual([x["art"] for x in v][-2:], ["web", "store"])
+
+    def test_ohne_treffer_zuerst_die_websuche(self):
+        # Findet die Suche nichts, wählt Enter den ersten Vorschlag: die Websuche, nicht den Store (10.12.)
+        v = S.vorschlaege("qxzzy unbekannt", QUELLEN)
+        self.assertEqual([x["art"] for x in v], ["web", "store"])
+        self.assertEqual(v[0]["args"]["url"], "https://duckduckgo.com/?q=qxzzy+unbekannt")
 
     def test_offene_kachel_finden(self):
         v = S.vorschlaege("debian.org", QUELLEN)
@@ -48,7 +54,8 @@ class Vorschlaege(unittest.TestCase):
 
     def test_websuche_duckduckgo_kodiert(self):
         v = S.vorschlaege("a&b c", QUELLEN)
-        self.assertEqual(v[-1]["args"]["url"], "https://duckduckgo.com/?q=a%26b+c")
+        web = [x for x in v if x["art"] == "web"]
+        self.assertEqual(web[0]["args"]["url"], "https://duckduckgo.com/?q=a%26b+c")
 
     def test_systembefehl_finden(self):
         v = S.vorschlaege("viertel", QUELLEN)
@@ -81,7 +88,8 @@ class Vorschlaege(unittest.TestCase):
             v = S.vorschlaege(a, QUELLEN, api_port=7777)
             self.assertNotIn("adresse", [x["art"] for x in v], a)
             # Websuche bleibt erlaubt: die Eingabe landet nur als Suchtext in der https-Adresse
-            self.assertTrue(v[-1]["args"]["url"].startswith("https://duckduckgo.com/?q="))
+            web = [x for x in v if x["art"] == "web"]
+            self.assertTrue(web[0]["args"]["url"].startswith("https://duckduckgo.com/?q="))
 
     def test_hoechstens_acht(self):
         viele = {"kacheln": [{"id": "t%d" % i, "url": "https://x%d.example/" % i} for i in range(20)]}

@@ -111,8 +111,8 @@ class RepoAdresse(unittest.TestCase):
 class ZentraleSuche(unittest.TestCase):
     def test_im_app_store_suchen(self):
         v = suche.vorschlaege("rechner", {})
-        self.assertEqual([x["art"] for x in v][-2:], ["store", "web"])                    # vor der Websuche
-        self.assertEqual((v[-2]["befehl"], v[-2]["args"]), ("store.oeffnen", {"text": "rechner"}))
+        self.assertEqual([x["art"] for x in v][-2:], ["web", "store"])                    # nach der Websuche
+        self.assertEqual((v[-1]["befehl"], v[-1]["args"]), ("store.oeffnen", {"text": "rechner"}))
         self.assertIn("store.oeffnen", suche.BEFEHLE)
         self.assertNotIn("store", [x["art"] for x in suche.vorschlaege("", {})])         # ohne Eingabe nicht
 
@@ -142,7 +142,7 @@ class ZentraleSuche(unittest.TestCase):
         viele = {"kacheln": [{"id": "t%d" % i, "url": "https://x%d.example/" % i} for i in range(20)]}
         v = suche.vorschlaege("x", viele)
         self.assertEqual(len(v), suche.MAX_TREFFER)
-        self.assertEqual([x["art"] for x in v][-2:], ["store", "web"])
+        self.assertEqual([x["art"] for x in v][-2:], ["web", "store"])
 
 
 class Kachel(Base):

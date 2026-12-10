@@ -220,9 +220,9 @@ def pruefen():
     st, _k, body = http("GET", "/api/suche?q=notizblock", headers={"X-OneHumanity-Token": tok})
     v = json.loads(body).get("vorschlaege", []) if st == 200 else []
     store = [x for x in v if x.get("befehl") == "store.oeffnen"]
-    check("Zentrale Suche: „Im App-Store suchen“ vor der Websuche",
-          len(store) == 1 and store[0]["args"] == {"text": "notizblock"} and v[-1]["art"] == "web"
-          and v[-2] is store[0], v[-3:])
+    check("Zentrale Suche: „Im App-Store suchen“ nach der Websuche",
+          len(store) == 1 and store[0]["args"] == {"text": "notizblock"} and v[-2]["art"] == "web"
+          and v[-1] is store[0], v[-3:])
     st, _k, body = http("POST", "/api/befehle/store.oeffnen", headers={
         "X-OneHumanity-Token": tok, "Content-Type": "application/json"}, body=json.dumps({"text": "notizblock"}).encode())
     check("Such-Seite darf store.oeffnen (eigenes Token)", st == 200, body[:200])
