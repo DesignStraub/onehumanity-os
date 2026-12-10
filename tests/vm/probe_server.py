@@ -44,6 +44,14 @@
                     /ton.wav), webaudio (Oszillator wie /ton.html) oder sprache (speechSynthesis); meldet jede Sekunde
                     art und einen Zähler (seite=medien), solange die Seite lebt
 /ton.wav            1 s Sinus 440 Hz, 8 kHz mono, 16 Bit (für /medien.html)
+/kontext.html?name=X  Kontextmenü (PLAN.md 3t, Patch 0017): feste Lagen (CSS-px): Bild #bild (/kontext.png, 40/40,
+                    160 x 120), Link #link auf /kontext-datei.bin (40/200), Absatz #text (40/280, beim Laden
+                    markiert; F2 markiert ihn wieder), Feld #z (40/360, 420 x 80); rechts und unten leer. Meldet
+                    „bereit“ (Bild geladen), jedes mousedown (knopf, x, y), was in #z ankommt (nach dem letzten
+                    input-Ereignis) und auf F3 die Auswahl (art=auswahl: typ, text, fokus). F4 lädt dieselbe
+                    Seite ohne Bild (?ohne=1, meldet „bereit“ mit ohne=1)
+/kontext.png        Bild für /kontext.html (64 x 48, eine Farbe)
+/kontext-datei.bin  Anhang mit bösartigem Namen (filename* mit "../", U+202E und Punkt am Anfang)
 /speicher.html?mb=N Speicher (PLAN.md 3o): belegt N MiB (höchstens 2000) in Blöcken zu 1 MiB, jede 4-KiB-Seite
                     beschrieben, aber gut komprimierbar; meldet jede Sekunde Ladekennung, belegte MiB, fertig, Zähler
 
@@ -549,6 +557,55 @@ window.addEventListener("load", () => {
 """
 
 
+# Kontextmenü (PLAN.md 3t, cog-Patch 0017). Feste Lagen, damit der Test die Stellen kennt.
+KONTEXT_TEXT = "Markiert: Gr\u00fc\u00dfe, 5 \u20ac \u2013 \u6f22\u5b57"
+KONTEXT_HTML = ("""<!DOCTYPE html><html><head><meta charset="utf-8"><title>kontext</title>
+<script src="/kontext.js" defer></script></head>
+<body style="margin:0;background:#345;color:#fff;font:28px sans-serif">
+<img id="bild" src="/kontext.png" alt="" style="position:absolute;left:40px;top:40px;width:160px;height:120px">
+<a id="link" href="/kontext-datei.bin" style="position:absolute;left:40px;top:200px;color:#9cf">Datei-Link</a>
+<p id="text" style="position:absolute;left:40px;top:280px;margin:0">%s</p>
+<textarea id="z" style="position:absolute;left:40px;top:360px;width:420px;height:80px;font:20px sans-serif"></textarea>
+</body></html>""" % KONTEXT_TEXT)
+KONTEXT_JS = """const name = new URLSearchParams(location.search).get("name") || "?";
+const ohne = new URLSearchParams(location.search).get("ohne") === "1";
+const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "kontext", name: name}, d)));
+function markieren() {
+  const g = document.createRange(); g.selectNodeContents(document.getElementById("text"));
+  getSelection().removeAllRanges(); getSelection().addRange(g);
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "F2") { e.preventDefault(); document.activeElement.blur(); markieren(); }
+  if (e.key === "F3") {
+    e.preventDefault();
+    const s = getSelection();
+    melden({art: "auswahl", typ: s.type, text: s.toString(), fokus: document.activeElement.tagName});
+  }
+  if (e.key === "F4") { e.preventDefault(); location.href = "/kontext.html?ohne=1&name=" + encodeURIComponent(name); }
+});
+document.addEventListener("mousedown", (e) =>
+  melden({art: "maus", knopf: String(e.button), x: String(e.clientX), y: String(e.clientY)}));
+const z = document.getElementById("z");
+let takt = 0;
+z.addEventListener("input", () => {
+  clearTimeout(takt);
+  takt = setTimeout(() => melden({art: "eingefuegt", text: z.value}), 80);
+});
+markieren();
+if (ohne) {
+  document.getElementById("bild").remove();
+  melden({art: "bereit", ohne: "1"});
+} else {
+  document.getElementById("bild").decode().then(() => melden({art: "bereit"}),
+                                                () => melden({art: "bereit", bild: "fehler"}));
+}
+"""
+KONTEXT_PNG = _png(64, 48, (250, 120, 30))
+KONTEXT_DATEI = b"KONTEXT-DATEI\n"
+# filename* (RFC 5987): "../../.boese<U+202E>nib.exe" - Pfad, versteckt, Richtungszeichen
+KONTEXT_NAME = "attachment; filename=\"kontext.bin\"; filename*=UTF-8''..%2F..%2F.boese%E2%80%AEnib.exe"
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -620,6 +677,19 @@ class H(BaseHTTPRequestHandler):
                             '{ location.href = "%s"; }, 1500));' % ziel, "text/javascript")
         elif u.path == "/klick.html":
             self._send(200, KLICK_HTML, "text/html")
+        elif u.path == "/kontext.html":
+            self._send(200, KONTEXT_HTML, "text/html")
+        elif u.path == "/kontext.js":
+            self._send(200, KONTEXT_JS, "text/javascript")
+        elif u.path == "/kontext.png":
+            self._send(200, KONTEXT_PNG, "image/png")
+        elif u.path == "/kontext-datei.bin":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", KONTEXT_NAME)
+            self.send_header("Content-Length", str(len(KONTEXT_DATEI)))
+            self.end_headers()
+            self.wfile.write(KONTEXT_DATEI)
         elif u.path in ("/popup.html", "/datei.html"):
             self._send(200, POPUP_HTML if u.path == "/popup.html" else DATEI_HTML, "text/html")
         elif u.path in ("/popup.js", "/datei.js"):
