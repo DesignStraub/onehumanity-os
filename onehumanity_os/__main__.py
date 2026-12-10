@@ -79,6 +79,8 @@ def bindings():
         b("%s+m" % mod, "favorit.hinzufuegen")
         b("%s+Right" % mod, "kachel.verschieben", "weiter")
         b("%s+Left" % mod, "kachel.verschieben", "zurueck")
+        b("%s+Up" % mod, "kachel.verschieben", "oben")          # ins Feld darüber bzw. darunter (10.12.)
+        b("%s+Down" % mod, "kachel.verschieben", "unten")
         b("%s+Shift+Right" % mod, "kachel.verschieben", "andere-ausgabe")
         b("%s+Shift+Left" % mod, "kachel.verschieben", "andere-ausgabe")
         # Desktops (mehr Kacheln als Felder): nächster / voriger, jeweils ringsum

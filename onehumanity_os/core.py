@@ -59,7 +59,7 @@ PROGRAMM_SCHLIESSEN_S = 5.0
 # Links aus einer Ansicht (_on_ansicht_url): höchstens so viele je Minute und Ansicht. Schutz gegen eine Datei, die
 # selbst immer wieder hinaus will (Neustart, Laden, Ziel, …); danach bleibt die Fehlerseite von cog stehen.
 ANSICHT_LINKS_JE_MINUTE = 4
-DIRECTIONS = ("next", "prev", "other-output")
+DIRECTIONS = ("next", "prev", "other-output", "up", "down")
 # Die Suche liegt über der aktiven Kachel bzw. dem freien Feld, auch über einem kleinen (Viertel, Spalte); ihre Seite
 # passt sich an (suche.css). Erst unter dieser Größe nimmt sie die ganze Fläche (Wunsch vom 8.12.: „im Fenster,
 # schön responsive“; vorher schon unter 560 × 420, ab dem vierten Fenster bei 150 % also in der Mitte).
@@ -2890,6 +2890,16 @@ class Core(EventHandler):
                 if direction == "other-output":
                     target = names[(names.index(old) + 1) % len(names)] if len(names) > 1 else old
                     pos = ANS_ENDE if target != old else t.slot
+                elif direction in ("up", "down"):
+                    # Ins Feld direkt darüber bzw. darunter auf demselben Desktop (10.12., PLAN.md 3t); eine Kachel
+                    # dort tauscht den Platz. Ohne Feld in dieser Richtung bleibt alles, wie es ist.
+                    place, teile, _seite = self._plan(old)
+                    p = place[t.id]
+                    lay, positionen = teile[p.seite]
+                    feld = L.nachbar(lay, p.slot, "oben" if direction == "up" else "unten")
+                    target, pos = old, t.slot
+                    if feld is not None:
+                        pos = feld if len(teile) == 1 else self._reihe(old)[positionen[feld]].slot
                 else:
                     schritt = 1 if direction == "next" else -1
                     n = L.slot_count(self._layout(old))

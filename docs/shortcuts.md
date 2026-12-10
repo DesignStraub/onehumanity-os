@@ -10,6 +10,7 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 | Super+Shift+1 … 9 | Strg+Alt+Shift+1 … 9 | `favorit.oeffnen` 1 … 9 |
 | Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
+| Super+↑ / Super+↓ | Strg+Alt+↑ / ↓ | `kachel.verschieben` oben / unten (ins Feld direkt darüber bzw. darunter, etwa in den Vierteln; eine Kachel dort tauscht den Platz; ohne Feld in der Richtung passiert nichts; 10.12.) |
 | Super+Shift+→ / ← | Strg+Alt+Shift+→ / ← | `kachel.verschieben` andere-ausgabe |
 | Alt+Tab / Alt+Shift+Tab | – | `kachel.fokus` weiter / zurueck (Fokus auf das nächste / vorige Fenster: Felder der Reihe nach, über Desktops und Bildschirme, ringsum) |
 | Super+N | Strg+Alt+N | `suche.neues_fenster` (weiteres Fenster in diese Ansicht: Suche öffnen; was sie öffnet, kommt ins freie Feld, sonst bekommt die Ansicht ein Feld mehr) |

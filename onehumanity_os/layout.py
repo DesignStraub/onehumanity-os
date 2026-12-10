@@ -466,6 +466,33 @@ def griffe(layout, area, gap=0):
     return out
 
 
+def nachbar(layout, feld, richtung):
+    """Feld direkt über ("oben") bzw. unter ("unten") Feld `feld` eines bekannten Layouts (Strg+Alt+↑/↓, 10.12.,
+    PLAN.md 3t): das nächste in dieser Richtung, das sich waagrecht mit ihm überschneidet; bei mehreren das mit der
+    größten Überschneidung, dann das linke. None, wenn es keins gibt (etwa in Hälften oder Spalten)."""
+    if richtung not in ("oben", "unten"):
+        raise ValueError("Richtung muss oben oder unten sein")
+    rects = felder(layout)
+    if not _ganz(feld) or not 0 <= feld < len(rects):
+        raise ValueError("Feld außerhalb")
+    x, y, w, h = rects[feld]
+    best = None
+    for i, (gx, gy, gw, gh) in enumerate(rects):
+        ueber = min(x + w, gx + gw) - max(x, gx)
+        if i == feld or ueber <= 0:
+            continue
+        if richtung == "unten" and gy >= y + h:
+            abstand = gy - (y + h)
+        elif richtung == "oben" and gy + gh <= y:
+            abstand = y - (gy + gh)
+        else:
+            continue
+        key = (abstand, -ueber, gx)
+        if best is None or key < best[0]:
+            best = (key, i)
+    return None if best is None else best[1]
+
+
 def effective_slot(layout, slot):
     """Feld, in dem eine Kachel mit gespeichertem Feld `slot` im Layout landet.
 

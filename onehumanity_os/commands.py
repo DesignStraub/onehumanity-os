@@ -234,7 +234,7 @@ class Tastenkuerzel:
 # ---------------------------------------------------------------------------
 # Die Befehle des Systems. Namen kurz und sprechbar (später Sprachsteuerung).
 # ---------------------------------------------------------------------------
-RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-output"}
+RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-output", "oben": "up", "unten": "down"}
 MAX_FAV_NUMMER = 50
 
 
@@ -268,7 +268,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [Param("id", "text", "Kennung der gezogenen Kachel (z. B. t3)", max_len=64),
                   Param("mit", "text", "Kennung der Kachel, deren Platz sie bekommt", max_len=64)],
                  lambda id, mit: core.tauschen(id, mit))
-    reg.register("kachel.verschieben", "Verschiebt die aktive Kachel ins nächste oder vorige Feld oder auf den anderen Bildschirm.",
+    reg.register("kachel.verschieben", "Verschiebt die aktive Kachel ins nächste oder vorige Feld, ins Feld "
+                 "darüber oder darunter oder auf den anderen Bildschirm.",
                  [Param("richtung", "wahl", "Richtung", werte=list(RICHTUNGEN))],
                  lambda richtung: core.move_tile("focused", direction=RICHTUNGEN[richtung]))
     reg.register("kachel.wechseln", "Zeigt den nächsten Desktop des Bildschirms der aktiven Kachel "

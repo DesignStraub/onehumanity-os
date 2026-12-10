@@ -471,7 +471,7 @@ Parameter-Typen: `text` (keine Steuer- oder Formatzeichen, nicht leer, Längengr
 | `kachel.zeigen` | `id` | offene Kachel nach vorn holen (ihr Desktop wird sichtbar) |
 | `kachel.tauschen` | `id`, `mit` | zwei Kacheln tauschen die Plätze, auch über Desktops und Bildschirme hinweg (Leiste: ein Feld der Desktops im Kleinen auf ein anderes gezogen); `id` bekommt den Fokus, ihr Desktop wird sichtbar → `{"id", "mit", "output", "slot"}`; 400 `bad_params` für dieselbe Kachel, 404 für eine unbekannte |
 | `kachel.schliessen` | – | aktive Kachel schließen |
-| `kachel.verschieben` | `richtung`: `weiter` \| `zurueck` \| `andere-ausgabe` | aktive Kachel verschieben |
+| `kachel.verschieben` | `richtung`: `weiter` \| `zurueck` \| `oben` \| `unten` \| `andere-ausgabe` | aktive Kachel verschieben (`oben`/`unten`: ins Feld direkt darüber bzw. darunter, `layout.nachbar`; ohne Feld dort bleibt sie) |
 | `kachel.fokus` | `richtung`: `weiter` \| `zurueck` | Fokus auf die nächste / vorige Kachel (Reihenfolge der Felder, über Desktops und Bildschirme, ringsum; Alt+Tab). 409 `no_tile` ohne Kachel |
 | `kachel.allein` | – | aktive Kachel allein zeigen (Layout Voll); noch einmal: vorige Aufteilung (Super+F). Wer dazwischen selbst ein Layout wählt, hat keinen Rückweg mehr. 409 `no_tile` ohne aktive Kachel |
 | `kachel.zurueck` / `kachel.vor` | `id`? (ohne: die aktive) | Zurück bzw. Vor wie in einem Browser-Tab (seit 9.12., PLAN.md 3n): erst in der Seite, an ihrem Anfang bzw. Ende zu dem, was das Feld davor bzw. danach zeigte (siehe „Verlauf je Kachel“) → `{"id", "wie": "seite" \| "feld" \| null}`; bei `feld` die Kennung der neuen Kachel, `null`: nichts zu tun. Programme: immer `null`. 404 `unknown_tile` |
