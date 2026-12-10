@@ -3252,11 +3252,6 @@ class Core(EventHandler):
         self.comp.show(v.win, rect)
         self._comp_fokus(v.win)
         v.offen = True
-        # Ein Klick in die Leiste (Ebene) gab ihr die Tastatur, ohne dass der Daemon davon weiß (anders als
-        # leiste.fokus). Zeigt er jetzt die Suche, gibt Sway den Fokus erst noch dem Fenster zurück, das ihn vorher
-        # hatte: Das kommt nicht vom Nutzer und schließt die Suche nicht (VM-Befund 10.12.: „+“ und freie Felder in der
-        # Leiste öffneten sie mit der Maus nur für einen Augenblick; mit der Tastatur ging es).
-        self._auto_fokus_bis = max(self._auto_fokus_bis, time.monotonic() + 0.5)
         self._neu_vorschau = None        # „+“ geklickt: die Suche liegt jetzt dort
         self._suche_lage = tuple(rect)
         self._suche_ziel = ziel
@@ -3264,6 +3259,14 @@ class Core(EventHandler):
         self.suche_seq += 1
         self._bump()
         return {"offen": True, "rect": list(rect)}
+
+    def _suche_aus_der_leiste(self):
+        """Die Leiste hat die Suche geöffnet („+“, ein freies Feld der Desktops im Kleinen). Ein Klick in sie (Ebene) gab
+        ihr die Tastatur, ohne dass der Daemon davon weiß (anders als leiste.fokus). Zeigt er die Suche, gibt Sway den
+        Fokus erst noch dem Fenster zurück, das ihn vorher hatte: Das kommt nicht vom Nutzer und schließt die Suche
+        nicht (VM-Befund 10.12.: mit der Maus öffneten „+“ und freie Felder sie nur für einen Augenblick, mit der
+        Tastatur ging es). Aufrufer hält das Lock; Sways Meldungen kommen erst danach an (on_window_focus)."""
+        self._auto_fokus_bis = max(self._auto_fokus_bis, time.monotonic() + 0.5)
 
     def plus_klick(self, ausgabe, x, y):
         """Klick der Ebene auf ein Plus (Punkt in Ausgabe-Koordinaten): Suche über diesem freien Feld öffnen, bei
@@ -3313,6 +3316,7 @@ class Core(EventHandler):
                 gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
                 res = self._suche_zeigen(r if gross else self._area(o), (ausgabe, None))
             self._suche_frei = True          # die Suche zeigt „als neues Fenster öffnen“ (suche/zustand)
+            self._suche_aus_der_leiste()
             return dict(res, frei=True)
 
     def feld_suche(self, ausgabe, feld):
@@ -3329,6 +3333,7 @@ class Core(EventHandler):
                     gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
                     res = self._suche_zeigen(r if gross else self._area(o), (name, f))
                     res["feld"] = f
+                    self._suche_aus_der_leiste()
                     return res
             raise ApiError(409, "feld_nicht_frei", "Feld %s ist nicht frei" % (feld,))
 

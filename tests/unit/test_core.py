@@ -353,8 +353,7 @@ class Suche(Base):
     def test_fokusverlust_schliesst(self):
         a = self.open("https://a.example/")
         self.core._neue_fenster.clear()   # Fenster ist nicht eben erst erschienen: Fokus = Klick des Nutzers
-        self.core.open_search()
-        self.core._auto_fokus_bis = 0     # nicht gleich nach dem Öffnen (dann käme der Fokus von Sway)
+        self.core.open_search()                  # mit der Tastatur (Super+Leertaste): kein Aufschub
         self.core.on_window_focus(self.core.tiles[a].win)
         self.assertFalse(self.v.offen)
         self.assertIn(self.v.win, self.comp.hidden)
@@ -372,6 +371,14 @@ class Suche(Base):
         self.core._auto_fokus_bis = 0
         self.core.on_window_focus(self.core.tiles[a].win)   # später: echter Klick auf die Kachel
         self.assertFalse(self.v.offen)
+
+    def test_freies_feld_aus_der_leiste_ebenso(self):
+        a = self.open("https://a.example/")
+        self.core._neue_fenster.clear()
+        self.core.set_layout("OUT-1", "halves")
+        self.core.feld_suche("OUT-1", 1)                    # Klick auf das freie Feld rechts in der Leiste
+        self.core.on_window_focus(self.core.tiles[a].win)
+        self.assertTrue(self.v.offen)
 
     def test_fokus_nach_fenster_zu_schliesst_die_suche_nicht(self):
         a = self.open("https://a.example/")
