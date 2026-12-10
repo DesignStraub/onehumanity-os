@@ -2042,7 +2042,7 @@ Deine Worte: „einen kurzen Trailer zu dem OS … in HD, dass man einfach mal f
 
 ## 3r. Werbeblocker lädt seine Listen wieder (Befund vom 10.12.)
 
-Deine Antwort: „Ja, reparieren“. Stand 10.12.: gebaut auf Branch `werbeblocker` (von main 526ad85) und in der Test-VM geprüft, **noch nicht auf main**.
+Deine Antwort: „Ja, reparieren“. Stand 10.12.: gebaut auf Branch `werbeblocker` (von main 526ad85), in der Test-VM geprüft und **auf main** per Fast-Forward („Ja, auf main“, `make test` 2444 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht.
 
 - **Befund** (beim Zurücksetzen der Test-VM gesehen): Seit 8.12., 00:26 UTC schlug jede Aktualisierung fehl, in `vm-fehler` 92-mal. Die URLhaus-Liste in der Fassung für uBlock/AdGuard (`urlhaus-filter-ag-online.txt`) war auf 21 MB gewachsen, über die Grenze von 16 MiB je Liste. Weil eine Liste fehlte, lud der Werbeblocker keine neu (so gewollt: lieber die bisherige, vollständige Sperrliste); in Kraft blieb die vom 8.12. Auf einem echten Gerät wäre es genauso. Der VM-Test `test_werbeblocker` hätte es gezeigt, er lief als Netz-Test in den letzten Gesamtläufen aber nicht mit.
 - **Gemessen** (in der VM): 200 068 Zeilen, davon 197 906 Regeln mit Pfad (`||host/pfad`), 1 529 IP-Adressen und nur 627 Regeln `||domain^`. Nur die übernimmt der Werbeblocker im DNS (624 Domains). Die übrigen Listen haben höchstens 2,2 MB (EasyList).
