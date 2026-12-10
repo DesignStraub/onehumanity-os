@@ -2006,6 +2006,33 @@ Deine Worte (9.12. spät): „dass wirklich auch der Footer, also diese Leiste u
 
 **Nur am Quelltext geprüft (Unit-Tests), nicht in der VM:** Blättern ab 10 Desktops, die schmalen Stufen (eng-4, eng-8), Entf zum Schließen, Ziehen auf ein freies Feld, Farben der Desktop-Programme. Der ganze VM-Lauf (`make vm-test`) lief nicht, nur die 17 Tests, die die Leiste, die Suche und die Fenster betreffen.
 
+## 3q. Trailer in Full HD und Umlegen in einem Schritt (Wunsch vom 10.12.)
+
+Deine Worte: „einen kurzen Trailer zu dem OS … in HD, dass man einfach mal flüssig sieht, wie alles passiert … wenn du es noch optimieren kannst, dass es noch flüssiger läuft für HD, dann bitte noch weiter optimieren … gerne eine andere VM-Grundlage … oder der VM mehr Ressourcen zuweisen“. Stand 10.12.: auf Branch `ansicht` (zusammen mit der Leiste aus 3p), **noch nicht auf main**.
+
+**Ergebnis:** `artifacts/trailer/one-humanity-os-trailer.mp4`: 68,6 s, 1920 × 1080, 60 Bilder/s, H.264, 8,1 MB. Titel, eine ungeschnittene Echtzeit-Aufnahme (63 s), Schluss. Zu sehen: eine Notiz schreiben, Karte (OpenStreetMap), Dateien, Rechner (12 × 7 = 84), zwei Fenster per Ziehen in der Leiste tauschen, ein fünftes Fenster (Einstellungen) bekommt einen neuen Desktop, Desktop wechseln, Hälften und Viertel per Rechtsklick, Schließen mit der mittleren Taste. Neu aufnehmen: `make vm-trailer` (`vm/trailer.sh`, Ablauf in `tests/vm/trailer.py`). Bilder: `artifacts/trailer/kontaktbogen.png` (alle 2–3 s ein Bild), `umlegen-vorher.png` und `umlegen-ein-schritt.png` (jedes Bild beim Wechsel auf Viertel).
+
+**Selbst entschieden:**
+1. **Aufgenommen wird die echte Sitzung in der VM** (tty1, DRM über virtio-gpu, wie auf einem Gerät), nicht der Test-Modus ohne Bildschirm. Full HD über `VM_XRES`/`VM_YRES` in `vm/qemu-up.sh`; der Standard bleibt 1280 × 800, darauf beruhen die VM-Tests. Dazu 8 Kerne und 6 GB statt 4 und 4.
+2. **Keine andere VM-Grundlage:** QEMU aus Homebrew kann kein virgl, der Gast hat also keine Grafikkarte. WebKit malt ohnehin schon mit Skia auf der CPU (4 Threads) und setzt mit llvmpipe zusammen (8 Threads); mehr Kerne helfen, eine GPU gibt es so nicht. Über die ganze Aufnahme war die VM zu mindestens 70 % untätig; am meisten CPU brauchte der Rekorder selbst (bis 152 %), WebKit bis 99 %, Sway wenig.
+3. **wf-recorder** nimmt auf (wlr-screencopy, ein Bild je gezeichnetem Bild, H.264 fast verlustfrei), nur für die Aufnahme in der VM (`docs/packages.md`). Geschnitten wird auf dem Host mit ffmpeg: Bildrate fest 60, Titel und Schluss, Überblendungen.
+4. **Zeiger und Tippen per Skript** (wlr-virtual-pointer mit 120 Schritten je Sekunde auf weicher Bahn, sonst fehlen bei 60 Bildern/s einzelne Schritte oder kommen doppelt; wtype): gleichmäßig und wiederholbar. Jeder Klick in der Leiste misst ihre Lage neu und prüft danach, ob er gewirkt hat; sonst bricht die Aufnahme ab, statt an alten Stellen weiterzuklicken (Befund 2).
+5. **Fünftes Fenster: Einstellungen.** Wikipedia zeigte ein großes Spendenbanner und tagesaktuelle Schlagzeilen; der App-Store bleibt draußen (GitHub-Kontingent).
+6. **Ungeschnitten und in Echtzeit**, nichts beschleunigt. Der Schluss sagt „Ungeschnittene Echtzeit-Aufnahme · Debian 13“, nicht „60 Bilder/s“: Das ist nur das Format des Videos, nicht die Bildrate des Systems.
+
+**Optimiert: Umlegen in einem Schritt** (`Compositor.gemeinsam()`, `compositor_sway.py`, `core._apply`):
+- **Befund** (Aufnahme Bild für Bild): Beim Wechsel von drei Spalten auf Viertel, als der Rechner dazukam, gab es vier Zwischenstände in 0,3 s; die Fenster rückten nacheinander, dazwischen schwarze Lücken (`umlegen-vorher.png`). Der Daemon schickte jedes Fenster als eigenen Befehl, und Sway wendet jeden Befehl als eigene Transaktion an.
+- **Jetzt** gehen alle Zeigen- und Verstecken-Befehle eines Umlegens als ein Befehl hinaus (mit „;“ getrennt, jeder mit `[con_id=…]`). Sway wartet, bis alle Fenster in neuer Größe gezeichnet haben (höchstens 200 ms), und zeigt dann alles in einem Schritt (`umlegen-ein-schritt.png`). Fokus, Schließen und Fenster ohne Fokus (Hinweis) senden das Gesammelte vorher, die Reihenfolge bleibt also wie bisher. Geht der gemeinsame Befehl nicht ganz durch, liest der Daemon den Baum und legt jedes Fenster einzeln an.
+- **Gemessen** in der neuen Aufnahme (Bild für Bild): Der Wechsel auf Viertel kommt in einem Bild, vorher waren es vier Zwischenstände über 0,3 s. Neue Fenster sind kurz schwarz, bis sie das erste Mal gezeichnet haben: Rechner 60 ms, Einstellungen ein Bild, Karte 190 ms (danach weiß, bis die Kartenbilder geladen sind).
+- **Tests:** Unit-Tests `test_compositor_sway.Gemeinsam` (9) und `test_umlegen_gemeinsam` (4), `make test` 2441 OK. VM-Tests in `build/vm-fehler` mit dem neuen Stand: 21 Tests, 538 Prüfungen, alle grün – `aufteilung` 30, `neue_fenster` 6, `fenster` 20, `leiste_ansicht` 26, `leiste_ebene` 30, `ziehen` 22, `suche` 33, `dateien_ziehen` 10, `hinweis` 20, `bereit` 42, `ausblenden` 35, `a5` 36, `g1` 54, `ansicht` 44, `verlauf` 37, `leer` 24, `fokus` 21, `neuladen` 19, `klick` 7, `leiste_farben` 13, `leiste_geraete` 9.
+
+**Befunde:**
+1. **Sway stürzte ab (SIGABRT), als eine Aufnahme bei ausgeschalteten Bildschirmen begann** (nach 10 min ohne Eingabe schaltet der Daemon sie aus). Die Sitzung startete von selbst neu. Der Trailer bewegt deshalb zuerst den Zeiger. Nur einmal in der VM gesehen, Ursache in Sway bzw. wlroots nicht weiter verfolgt.
+2. **Die Leiste springt beim Wechsel des Desktops.** Sie steht mittig, und rechts ist sie bei einer Website breiter (Domain und Stern) als bei einer App, mit Wikipedia gegen eine App 74 px. Wechselt man per Klick zwischen solchen Desktops, gleiten die Bilder unter dem Zeiger weg, und ein zweiter Klick an derselben Stelle trifft daneben (geprüft: ein Rechtsklick direkt nach dem Wechsel öffnet kein Menü). So begann es im Trailer mit Wikipedia: Ein Klick verfehlte die Leiste, die nächsten trafen an alten Stellen nichts Sinnvolles. **Vorschlag, noch nicht gebaut:** Die Leiste hält ihre Lage, solange der Zeiger auf ihr ist, und rückt erst danach in die Mitte (wie Browser-Tabs beim Schließen).
+3. **Zeiger in der Aufnahme:** 53 von gut 1200 Bildern mit Zeigerbewegung kamen mehr als 34 ms nach dem vorigen (bis 250 ms), fast alle, während gerade ein Fenster neu zeichnete. Einen Teil davon verursacht der Rekorder selbst.
+
+**Ungetestet:** echte Hardware mit Grafikkarte (der Trailer zeigt die VM ohne). Der ganze VM-Lauf (`make vm-test`) mit dem Umlegen in einem Schritt lief nicht, nur die Tests zu Fenstern, Leiste, Suche und Desktops.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
