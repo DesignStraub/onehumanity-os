@@ -14,12 +14,12 @@ echo "M1 – Grundsystem"
 check "SSH mit Schlüssel als admin" v true
 
 # Passwort-Login muss abgelehnt werden (Server bietet nur publickey an).
-methods="$(ssh -p "$SSH_PORT" -o UserKnownHostsFile="${OUT}/known_hosts" -o StrictHostKeyChecking=yes \
+methods="$(ssh -p "$SSH_PORT" -o "UserKnownHostsFile=\"${OUT}/known_hosts\"" -o StrictHostKeyChecking=yes \
   -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive \
   -o BatchMode=yes -o ConnectTimeout=5 admin@127.0.0.1 true 2>&1 || true)"
 if echo "$methods" | grep -q 'Permission denied (publickey)'; then ok "Passwort-Login abgelehnt (nur publickey)"; else bad "Passwort-Login abgelehnt: $methods"; fi
 
-root="$(ssh -i "${OUT}/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o UserKnownHostsFile="${OUT}/known_hosts" \
+root="$(ssh -i "${OUT}/id_ed25519" -p "$SSH_PORT" -o IdentitiesOnly=yes -o "UserKnownHostsFile=\"${OUT}/known_hosts\"" \
   -o StrictHostKeyChecking=yes -o BatchMode=yes -o ConnectTimeout=5 root@127.0.0.1 true 2>&1 || true)"
 if echo "$root" | grep -q 'Permission denied'; then ok "Root-Login abgelehnt"; else bad "Root-Login abgelehnt: $root"; fi
 
