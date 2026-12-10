@@ -55,6 +55,6 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 Sind mehr Kacheln offen, als das Layout Felder hat, liegen die übrigen auf weiteren Desktops: volle Desktops im gewählten Layout, ein Rest, der nicht aufgeht, je Kachel als Einzel-Desktop (Beispiel: 4 Kacheln, Layout Spalten mit 3 Feldern → Desktop 1 mit drei Spalten, Desktop 2 mit einer Kachel voll). Sichtbar ist je Bildschirm ein Desktop – immer der mit der aktiven Kachel.
 
 - **Super+Tab / Super+Shift+Tab** (Ersatz Strg+Alt+Tab / Strg+Alt+Shift+Tab): nächster / voriger Desktop. Die erste Kachel des Desktops bekommt den Fokus.
-- **Leiste:** Die Punkte zeigen die Desktops (Symbol = Layout des Desktops); ein Klick zeigt ihn. Sie erscheinen erst, wenn es mehr als einen Desktop gibt.
+- **Leiste (seit 10.12., PLAN.md 3p):** Jeder Desktop ist ein kleines Bild seiner Aufteilung, jedes Fenster ein Feld in seiner Farbe, auch mit nur einem Desktop. Ein Klick auf ein Feld holt dieses Fenster nach vorn und zeigt seinen Desktop; „+“ zeigt vorher, wo das nächste Fenster hinkommt. Ab 10 Desktops steht nur der sichtbare da, mit ‹ 4 / 16 › zum Blättern.
 - **Befehle:** `seite.weiter`, `seite.zurueck`, `seite.zeigen nummer=N` (je mit optionaler `ausgabe`). `kachel.wechseln` ist der ältere Name für `seite.weiter`.
 - **Vorher (bis F7):** Mehrere Kacheln im selben Feld waren "Reiter"; Super+Tab wechselte den Reiter. Arbeitsräume mit doppelten Feldern laden weiter: die Reihenfolge in der Datei bestimmt die Desktops.
