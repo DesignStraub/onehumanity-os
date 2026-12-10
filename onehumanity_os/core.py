@@ -3252,6 +3252,11 @@ class Core(EventHandler):
         self.comp.show(v.win, rect)
         self._comp_fokus(v.win)
         v.offen = True
+        # Ein Klick in die Leiste (Ebene) gab ihr die Tastatur, ohne dass der Daemon davon weiß (anders als
+        # leiste.fokus). Zeigt er jetzt die Suche, gibt Sway den Fokus erst noch dem Fenster zurück, das ihn vorher
+        # hatte: Das kommt nicht vom Nutzer und schließt die Suche nicht (VM-Befund 10.12.: „+“ und freie Felder in der
+        # Leiste öffneten sie mit der Maus nur für einen Augenblick; mit der Tastatur ging es).
+        self._auto_fokus_bis = max(self._auto_fokus_bis, time.monotonic() + 0.5)
         self._neu_vorschau = None        # „+“ geklickt: die Suche liegt jetzt dort
         self._suche_lage = tuple(rect)
         self._suche_ziel = ziel

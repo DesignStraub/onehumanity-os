@@ -354,9 +354,24 @@ class Suche(Base):
         a = self.open("https://a.example/")
         self.core._neue_fenster.clear()   # Fenster ist nicht eben erst erschienen: Fokus = Klick des Nutzers
         self.core.open_search()
+        self.core._auto_fokus_bis = 0     # nicht gleich nach dem Öffnen (dann käme der Fokus von Sway)
         self.core.on_window_focus(self.core.tiles[a].win)
         self.assertFalse(self.v.offen)
         self.assertIn(self.v.win, self.comp.hidden)
+
+    def test_fokus_gleich_nach_dem_oeffnen_schliesst_nicht(self):
+        # VM-Befund 10.12.: Klick mit der Maus auf „+“ in der Leiste (Ebene). Der Klick gab ihr die Tastatur; zeigt der
+        # Daemon die Suche, gibt Sway den Fokus erst dem Fenster zurück, das ihn vorher hatte.
+        a = self.open("https://a.example/")
+        self.core._neue_fenster.clear()
+        self.core.neues_fenster("OUT-1")
+        self.core.on_window_focus(self.core.tiles[a].win)
+        self.assertTrue(self.v.offen, "Suche bleibt offen")
+        self.assertEqual(self.comp.focused, self.v.win, "Fokus zurück auf der Suche")
+        self.assertEqual(self.core.focused_tile, a)
+        self.core._auto_fokus_bis = 0
+        self.core.on_window_focus(self.core.tiles[a].win)   # später: echter Klick auf die Kachel
+        self.assertFalse(self.v.offen)
 
     def test_fokus_nach_fenster_zu_schliesst_die_suche_nicht(self):
         a = self.open("https://a.example/")
