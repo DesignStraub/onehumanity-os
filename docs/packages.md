@@ -109,6 +109,8 @@ Ton und Video in Kacheln bringt das nicht: Dafür fehlt weiter `gstreamer1.0-plu
 
 **Profile (E2):** `grim` und `wtype` installiert nur das Profil dev. Das Profil user hat außerdem keinen Benutzer `admin`; `openssh-server` bleibt aus dem Image installiert, ist aber maskiert (Dienst und Socket).
 
+**Trailer (3q, 10.12.): kein Paket im Image, keins bleibt in der VM.** `wf-recorder` 0.5.0-2 (trixie) nimmt den Bildschirm der Dev-VM über wlr-screencopy auf. Es bringt 102 Pakete mit (122 MB, vor allem FFmpeg), deshalb nur vorübergehend: `vm/trailer.sh` (`make vm-trailer`) installiert es für die Aufnahme (`--no-install-recommends`) und entfernt danach genau die Pakete, die dabei dazukamen (vorher ein Probelauf, der dieselbe Zahl ergeben muss). Geschnitten wird auf dem Host mit `ffmpeg` (Homebrew, war schon installiert), Titel und Schluss zeichnet `swift` aus Xcode.
+
 ## Nur bei eingeschalteter Option: Desktop-Programme (3i)
 
 Nicht im Image und nicht von `install.sh`: Diese drei Pakete installiert der Programm-Dienst erst, wenn man in Einstellungen › Desktop-Programme einschaltet (`apt-get install --no-install-recommends`, die Kandidaten aus trixie zu dem Zeitpunkt, also mit Sicherheitsupdates), und entfernt sie beim Ausschalten wieder samt allem, was sie mitbrachten (`programme_dienst.py`).

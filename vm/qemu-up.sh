@@ -4,6 +4,8 @@
 #   DISPLAY_MODE=cocoa – sichtbar, als Vollbild (VM_VOLLBILD=off: im Fenster; der Gast übernimmt die Größe des
 #                        Bildschirms, auf einem 4K-Bildschirm also 3840 × 2160, siehe PLAN.md 3k;
 #                        VM_XRES/VM_YRES für einen anderen Bildschirm; VM_EDID=off siehe unten)
+#   VM_XRES/VM_YRES ohne Fenster (Standard 1280 × 800, darauf beruhen die VM-Tests): etwa 1920 × 1080 für
+#                        Aufnahmen in Full HD (make vm-trailer, PLAN.md 3q); mit VM_CPUS/VM_MEM mehr Kerne und Speicher
 set -euo pipefail
 
 OUT="${OUT:-build/vm}"
@@ -27,7 +29,7 @@ if [ "$DISPLAY_MODE" = "cocoa" ]; then
     GPU="${GPU},edid=off"
   fi
 else
-  GPU="virtio-gpu-pci,xres=1280,yres=800"
+  GPU="virtio-gpu-pci,xres=${VM_XRES:-1280},yres=${VM_YRES:-800}"
 fi
 
 QEMU_SHARE="$(brew --prefix qemu)/share/qemu"

@@ -61,6 +61,7 @@ make vm-up        # Image laden+prüfen, Seed bauen, VM starten, warten bis bere
 make vm-test      # Tests in der VM (per SSH vom Host)
 make vm-test-user # frische VM im Profil user (ohne SSH) bauen und von außen prüfen
 make vm-ssh       # SSH als admin
+make vm-trailer   # Trailer in Full HD aufnehmen und schneiden (VM vorher mit VM_XRES=1920 VM_YRES=1080 starten)
 make vm-down      # VM anhalten
 make vm-destroy   # VM anhalten, Disk/Seed/known_hosts löschen (Image + Schlüssel bleiben)
 ```

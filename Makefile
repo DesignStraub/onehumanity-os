@@ -5,7 +5,7 @@ DEBIAN_BUILD ?= 20261130-2678
 SSH_PORT     ?= 2222
 export DEBIAN_BUILD SSH_PORT
 
-.PHONY: help test test-js release vm-test-user vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-deploy vm-down vm-destroy
+.PHONY: help test test-js release vm-test-user vm-image vm-seed vm-up vm-show vm-session vm-ssh vm-test vm-trailer vm-deploy vm-down vm-destroy
 
 # OS-Paket (Updater U4): signiert nur auf dem Mac; der geheime Schlüssel liegt nie im Repo und nie in der VM.
 KANAL      ?= stabil
@@ -19,6 +19,7 @@ help:
 	@echo "make vm-test     Tests in der VM"
 	@echo "make vm-test-user  frische VM im Profil user (ohne SSH) bauen und von außen prüfen"
 	@echo "make vm-ssh      SSH in die VM (admin)"
+	@echo "make vm-trailer  Trailer in Full HD aufnehmen und schneiden (VM mit VM_XRES=1920 VM_YRES=1080 gestartet)"
 	@echo "make vm-down     VM anhalten (Disk bleibt)"
 	@echo "make vm-destroy  VM anhalten und Disk, Seed, known_hosts löschen (Image + Schlüssel bleiben)"
 
@@ -57,6 +58,12 @@ vm-session:
 
 vm-ssh:
 	./vm/ssh.sh
+
+# Trailer in Full HD (PLAN.md 3q). Die VM vorher so starten:
+#   make vm-down && VM_XRES=1920 VM_YRES=1080 VM_CPUS=8 VM_MEM=6144 make vm-up
+vm-trailer:
+	./vm/deploy.sh
+	./vm/trailer.sh
 
 vm-test:
 	./tests/vm/test_m1_base.sh
