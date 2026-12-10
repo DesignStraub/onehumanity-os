@@ -413,47 +413,129 @@ def tasten(*args):
        env={"WAYLAND_DISPLAY": wayland_display()}, check_rc=True)
 
 
-def tasten_neues_fenster(kacheln):
+def freie_felder(ausgabe=0):
+    """Freie Felder, die die Leiste als Knöpfe zeigt: nur mit einem Desktop (shell.js renderDesktops)."""
+    s = state()
+    o = (s.get("outputs") or [{}])[ausgabe]
+    if len(o.get("seiten") or [None]) > 1:
+        return 0
+    return max(0, len((s.get("layout_felder") or {}).get(o.get("layout"), [])) - len(o.get("tiles") or []))
+
+
+def tasten_neues_fenster(kacheln, frei=0):
     """Tasten für die Leiste, nachdem Super+Enter ihr die Tastatur gab (noch kein Element im Fokus): Tab über die
-    Einträge der Fensterliste (einer je Kachel) auf „Neues Fenster“, Enter öffnet die Suche (state.suche_offen). Seit
-    8.12. abends stehen die offenen Fenster vorn; vorher war der erste Knopf „Voll“. Ein Tab zu wenig oder zu viel
-    landet auf einem Fenster oder dem Knopf der Aufteilung: beides ohne bleibende Folgen."""
+    Felder der Desktops im Kleinen (eines je Kachel, dazu freie Felder) auf „+“, Enter öffnet die Suche
+    (state.suche_offen). Seit 10.12. sind es die Felder (vorher die Einträge der Fensterliste, bis 8.12. „Voll“). Ein
+    Tab zu wenig landet auf einem Feld (Enter holt das Fenster nach vorn), einer zu viel auf dem aktiven Fenster:
+    beides ohne bleibende Folgen."""
     k = []
-    for _ in range(kacheln + 1):
+    for _ in range(kacheln + frei + 1):
         k += ["-k", "Tab", "-s", "60"]
     return k + ["-k", "Return"]
 
 
-# --- Leiste: Knopf und Menü der Aufteilungen (seit 8.12. abends) -------------
-# Ein Knopf (#layouts > .haupt: 2 px innen, 52 px breit) zeigt die aktive; ein Klick öffnet darüber das Menü
-# (.layout-wahl): der erste Eintrag an der linken Kante von #layouts, je 42 px breit mit 2 px Abstand, in der
-# Reihenfolge von state.layouts (0 „Voll“, 1 „Hälften“ …).
-def layouts_links(y, raw=None):
-    """Linke Kante von #layouts in Zeile y (Mitte der Leiste): erster Lauf von mindestens 6 px in der Farbe seiner
-    Fläche (--flaeche: Weiß zu 8 % auf der schwarzen Standard-Leiste, etwa 20). Gilt nur für die dunkle Leiste mit
-    einem Desktop (mit mehreren trägt die Fensterliste dieselbe Fläche) und ohne Zeiger auf dem Knopf; gesucht wird
-    ab x = 12 (so weit reicht das Dock höchstens an den Rand). None, wenn nicht gefunden."""
+# --- Leiste: Desktops im Kleinen und das aktive Fenster (seit 10.12., PLAN.md 3p) ----------------------------------
+# Form „schwebend“ bei 1280 x 800: Mitte der Leiste DOCK_Y. Links je Desktop ein Bild (28 px hoch, MINI_B breit: die
+# Fläche 1280 x 748 im Kleinen), darin jedes Fenster als Feld in seiner Farbe (state tiles[].farbe, auf der dunklen
+# Leiste „dunkel“) mit 1,5 px Rand, das aktive mit Ring (1,5 px Schrift, 1 px Leiste); freie Felder blass. 6 px
+# rechts daneben „+“, so breit wie ein Bild. Ein Rechtsklick auf die Bilder öffnet darüber das Menü der Aufteilungen
+# (.layout-wahl): der erste Eintrag an der linken Kante der Bilder, je 42 px breit mit 2 px Abstand, in der
+# Reihenfolge von state.layouts. In der Mitte das aktive Fenster: [„←“ 28 px, nur wenn es zurück kann] 1 px [6 px,
+# Farbfeld 12 px, 6 px] 1 px [Domain, nur bei Webseiten] 1 px [„×“ 28 px].
+DOCK_Y = 800 - 10 - 19
+BILD_OBEN_Y = DOCK_Y - 8        # obere Hälfte der Bilder (bei Vierteln liegt in der Mitte der Spalt)
+BILD_UNTEN_Y = DOCK_Y + 8       # untere Hälfte
+MINI_B = 48                     # round(28 * 1280 / 748), shell.js miniBreite
+MINI_ABSTAND = 6
+
+
+def rgb(farbe):
+    return tuple(int(farbe[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def nahe(p, f, toleranz=14):
+    return max(abs(a - b) for a, b in zip(p, f)) <= toleranz
+
+
+def zeile(y, raw=None):
     w, _h, raw = _pixels() if raw is None else raw
-    lauf = 0
-    for x in range(12, w):
-        i = (y * w + x) * 3
-        if all(abs(c - 20) <= 3 for c in raw[i:i + 3]):
-            lauf += 1
-            if lauf >= 6:
-                return x - lauf + 1
-        else:
-            lauf = 0
-    return None
+    return [tuple(raw[(y * w + x) * 3:(y * w + x) * 3 + 3]) for x in range(w)]
 
 
-def aufteilung_knopf_x(links):
-    """Mitte des Knopfs der Aufteilung, aus der linken Kante von #layouts (layouts_links)."""
-    return links + 2 + 26
+def laeufe(px, farbe, toleranz=14):
+    """[(von, bis)] zusammenhängender Pixel der Zeile px in dieser Farbe."""
+    out = []
+    for x, p in enumerate(px):
+        if nahe(p, farbe, toleranz):
+            if out and out[-1][1] == x - 1:
+                out[-1][1] = x
+            else:
+                out.append([x, x])
+    return [tuple(r) for r in out]
+
+
+def fenster_rgb(tid, art="dunkel"):
+    """Farbe einer Kachel auf der Leiste (state tiles[].farbe, dunkel oder hell)."""
+    return rgb(((tiles().get(tid) or {}).get("farbe") or {}).get(art) or "#000000")
+
+
+def felder_im_bild(farben, raw=None):
+    """{Schlüssel: (x, y)}: Mitte des ersten (linken) Feldes je Farbe in den Bildern der Desktops, gesucht in der
+    oberen und der unteren Hälfte (BILD_OBEN_Y, BILD_UNTEN_Y), Läufe von 5 bis 60 px. Das Farbfeld des aktiven
+    Fensters (12 px, mittig) liegt zwischen diesen Zeilen."""
+    raw = _pixels() if raw is None else raw
+    oben, unten = zeile(BILD_OBEN_Y, raw), zeile(BILD_UNTEN_Y, raw)
+    out = {}
+    for k, f in farben.items():
+        treffer = [(r[0], (r[0] + r[1]) // 2, y) for y, px in ((BILD_OBEN_Y, oben), (BILD_UNTEN_Y, unten))
+                   for r in laeufe(px, f) if 5 <= r[1] - r[0] + 1 <= 60]
+        if treffer:
+            _von, x, y = min(treffer)
+            out[k] = (x, y)
+    return out
+
+
+def bilder_links(farben, raw=None):
+    """Linke Kante der Bilder (#desktops): Anfang des linken Laufs in einer der Farben, abzüglich Rand (1,5 px) und
+    Ring (2,5 px, falls aktiv); auf 2 px genau, das reicht für Klicks (Menü: 42 px je Eintrag). None: nicht gefunden.
+    Das linke Feld eines Bildes beginnt in jeder Aufteilung am linken Rand."""
+    raw = _pixels() if raw is None else raw
+    xs = [r[0] for y in (BILD_OBEN_Y, BILD_UNTEN_Y) for f in farben.values() for r in laeufe(zeile(y, raw), f)
+          if 5 <= r[1] - r[0] + 1 <= 60]
+    return min(xs) - 3 if xs else None
+
+
+def plus_x(links, bilder=1):
+    """Mitte von „+“ hinter so vielen Bildern (ohne Blättern)."""
+    return links + bilder * (MINI_B + MINI_ABSTAND) + MINI_B // 2
 
 
 def menue_eintrag_x(links, i):
-    """Mitte des i-ten Eintrags im offenen Menü der Aufteilungen (0 „Voll“, 1 „Hälften“ …)."""
+    """Mitte des i-ten Eintrags im offenen Menü der Aufteilungen (0 „Voll“, 1 „Hälften“ …); links: Kante der Bilder
+    (bilder_links), vor dem 10.12. die des Knopfs der Aufteilung."""
     return links + i * 44 + 21
+
+
+def aktives_fenster(farbe, raw=None):
+    """(von, bis) des Farbfelds des aktiven Fensters (.adr-farbe, 12 px, mittig in Höhe DOCK_Y). Felder der Bilder in
+    derselben Farbe reichen höher (9 px über der Mitte noch Farbe) oder liegen nicht in der Mitte (Viertel). None:
+    nicht gefunden."""
+    raw = _pixels() if raw is None else raw
+    ueber = zeile(DOCK_Y - 9, raw)
+    for von, bis in laeufe(zeile(DOCK_Y, raw), farbe):
+        if 10 <= bis - von + 1 <= 14 and not nahe(ueber[(von + bis) // 2], farbe):
+            return von, bis
+    return None
+
+
+def zurueck_x(chip):
+    """Mitte von „←“ beim aktiven Fenster, aus seinem Farbfeld (aktives_fenster)."""
+    return chip[0] - 21
+
+
+def schliessen_x(chip):
+    """Mitte von „×“ beim aktiven Fenster ohne Domain (System-Kachel), aus seinem Farbfeld."""
+    return chip[1] + 22
 
 
 # --- Screenshots -----------------------------------------------------------

@@ -2,7 +2,7 @@
 """Fenster der Ansicht per Tastatur (6.12.): Alt+Tab (Fokus reihum), Super+N (ein weiteres Fenster in die Ansicht,
 die Aufteilung wächst), Super+F (aktives Fenster allein und zurück), Super+E (Dateien), Super+I (Einstellungen).
 Dazu der Knopf „+“ der Leiste: derselbe Befehl mit der Ausgabe der Leiste, hier mit ihrem Token über HTTP geschickt
-(wie ihr Klick-Handler; den Klick selbst prüft dieser Test nicht).
+(wie ihr Klick-Handler; den Klick selbst prüft test_leiste_ansicht).
 Gedrückt wird mit wtype wie auf einer Tastatur; geprüft werden Zustand des Daemons und Lage der Fenster in Sway.
 Als root in der VM (Profil dev), headless."""
 import os
@@ -18,6 +18,7 @@ HALF_L = (12, 12, 622, 724)
 HALF_R = (646, 12, 622, 724)
 COLUMNS = [(12, 12, 410, 724), (434, 12, 411, 724), (857, 12, 411, 724)]
 FULL = (12, 12, 1256, 724)
+VIERTEL_3 = (646, 380, 622, 356)   # Viertel, Feld 3 (rechts unten)
 
 
 def ausgabe():
@@ -108,14 +109,19 @@ def main():
     erg = (r or {}).get("ergebnis") or {} if isinstance(r, dict) else {}
     check("Knopf „+“ (Befehl mit dem Token der Leiste): Suche offen im Modus „neues Fenster“",
           st == 200 and erg.get("frei") is True and wait_until(lambda: suche_offen(), 5), (st, r))
+    # Seit 10.12. (PLAN.md 3p) liegt die Suche über dem Feld, in das D käme: drei Spalten wachsen zu Vierteln, D rechts
+    # unten (wie die Vorschau zu „+“ in der Leiste); vorher über der ganzen Fläche
+    lage = tuple((suche_window() or {}).get("rect") or ())
+    check("  die Suche liegt über dem Feld, in das das Neue käme (Viertel rechts unten)",
+          len(lage) == 4 and all(abs(p - q) <= 2 for p, q in zip(lage, VIERTEL_3)), lage)
     time.sleep(0.5)
     tasten(TEST + "/D.html")
     time.sleep(0.8)
     screenshot("fenster-3-plus")
-    # Die Suche liegt über der ganzen Fläche (B ist zu schmal): Der Fokusrahmen der Ebene um B (2 px links neben B)
-    # kreuzte vorher ihre Karte (Befund vom 6.12.). Jetzt malt die Ebene dort nichts.
+    # Solange die Suche offen ist, malt die Ebene keinen Fokusrahmen: Der Rahmen um B (2 px links neben B) kreuzte
+    # vorher ihre Karte (Befund vom 6.12.)
     zeilen = rahmen_zeilen(COLUMNS[1][0] - 3, COLUMNS[1][0] - 8, 20, 720)
-    check("  kein Fokusrahmen über der Suche", not zeilen, "%d Zeilen" % len(zeilen))
+    check("  kein Fokusrahmen, solange die Suche offen ist", not zeilen, "%d Zeilen" % len(zeilen))
     tasten("-k", "Return")
     d = wait_until(lambda: [t["id"] for t in tiles().values() if t["url"].endswith("/D.html")], 10)
     d = d[0] if d else None

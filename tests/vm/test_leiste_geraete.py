@@ -11,8 +11,8 @@ Anfang keine Geräte, die virtuellen kommen erst später, und dann meldet Sway d
 Hier bleiben ein virtueller Zeiger und eine virtuelle Tastatur die ganze Zeit da. Die Leiste startet neu, während beide
 da sind (Prozess beenden, der Daemon startet sie neu). Weitere Geräte ändern danach nichts an den Fähigkeiten des
 Sitzes; Sway meldet sie der neuen Leiste also nicht noch einmal. Geprüft:
-- Klick auf den Knopf der Aufteilung, dann auf „Hälften“ im Menü: Die Aufteilung wechselt.
-- Super+Enter, dann Tab und Enter: „Neues Fenster“ öffnet die Suche, die Tasten kommen also an.
+- Rechtsklick auf die Desktops im Kleinen, dann Klick auf „Hälften“ im Menü: Die Aufteilung wechselt.
+- Super+Enter, dann Tab und Enter: „+“ (neues Fenster) öffnet die Suche, die Tasten kommen also an.
 """
 import os
 import pwd
@@ -23,9 +23,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (RT, TEST, _pixels, aufteilung_knopf_x, check, ctl, finish, info, layouts_links, leisten,  # noqa: E402
-                 menue_eintrag_x, restart_service, screenshot, sh, start_probe_server, state, swaymsg, tasten,
-                 tasten_neues_fenster, wait_until, wayland_display)
+from lib import (RT, TEST, _pixels, bilder_links, check, ctl, felder_im_bild, fenster_rgb, finish,  # noqa: E402
+                 freie_felder, info, leisten, menue_eintrag_x, restart_service, screenshot, sh, start_probe_server,
+                 state, swaymsg, tasten, tasten_neues_fenster, tiles, wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
@@ -109,25 +109,26 @@ def ablauf(geraete):
     time.sleep(1.5)
     screenshot("leiste-geraete-1-neu")
 
-    # Zeiger: Klick auf den Knopf der Aufteilung öffnet das Menü, Klick auf „Hälften“ darin (seit 8.12. abends; Lage
-    # aus dem Bild: Die Fensterliste davor ist so breit wie die Namen ihrer Fenster, lib.layouts_links)
+    # Zeiger: Rechtsklick auf die Desktops im Kleinen öffnet das Menü der Aufteilungen, Klick auf „Hälften“ darin
+    # (seit 10.12., PLAN.md 3p; vorher ein Knopf). Lage aus dem Bild: das Feld der Kachel in ihrer Farbe
     ctl("layout", "full", "--output", "HEADLESS-1")
     wait_until(lambda: ausgabe().get("layout") == "full", 5)
     time.sleep(0.5)
-    lay = layouts_links(DOCK_Y)
-    check("Knopf der Aufteilung gefunden", lay is not None, lay)
-    if lay is not None:
-        zeiger("klick", aufteilung_knopf_x(lay), DOCK_Y, W, H)
+    farbe = {"k": fenster_rgb(next(iter(tiles()), ""))}
+    lay, bild = bilder_links(farbe), felder_im_bild(farbe).get("k")
+    check("Bild des Desktops gefunden", lay is not None and bild is not None, (lay, bild))
+    if lay is not None and bild is not None:
+        zeiger("rechtsklick", bild[0], bild[1], W, H)
         time.sleep(0.4)
-        zeiger("klick", menue_eintrag_x(lay, 1), DOCK_Y, W, H)
-        check("Klick in der neuen Leiste kommt an (Knopf, Menü, Hälften)",
+        zeiger("klick", menue_eintrag_x(lay, [l for l in state()["layouts"]].index("halves")), DOCK_Y, W, H)
+        check("Klicks in der neuen Leiste kommen an (Rechtsklick, Menü, Hälften)",
               wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
 
-    # Tastatur: Super+Enter gibt der Leiste die Tastatur, Tab (über das Fenster) und Enter öffnen mit „Neues Fenster“
-    # die Suche (bis 8.12.: Tab, Enter wählten „Voll“)
+    # Tastatur: Super+Enter gibt der Leiste die Tastatur, Tab (über die Felder) und Enter öffnen mit „+“ die Suche
+    # (bis 8.12.: Tab, Enter wählten „Voll“)
     tasten("-M", "logo", "-k", "Return", "-m", "logo")
     time.sleep(0.8)
-    tasten(*tasten_neues_fenster(1))
+    tasten(*tasten_neues_fenster(1, freie_felder()))
     check("Tasten kommen in der neuen Leiste an (Tab, Enter: „Neues Fenster“ öffnet die Suche)",
           wait_until(lambda: state().get("suche_offen") is True, 5), state().get("suche_offen"))
     screenshot("leiste-geraete-2-tasten")

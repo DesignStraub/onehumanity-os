@@ -22,13 +22,19 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (PORT, SERVICE, STATE_DIR, check, ctl, finish, http, info, log_von, restart_service,  # noqa: E402
-                 screenshot, sh, stop_service, suche_token, tasten, tiles, wait_until)
+from lib import (DOCK_Y, PORT, SERVICE, STATE_DIR, aktives_fenster, check, ctl, fenster_rgb, finish,  # noqa: E402
+                 http, info, log_von, restart_service, screenshot, sh, stop_service, suche_token, tasten, tiles,
+                 wait_until, wayland_display, zurueck_x)
 from test_a3 import (RECHNER, TESTSERVER, UNIT, aufraeumen, dropin, gemeldet, kachel, server_starten,  # noqa: E402
                      steuer)
-from test_leiste_fenster import DOCK_Y, symbole, zeiger  # noqa: E402
 
 SHIFT_TAB = ["-M", "shift", "-k", "Tab", "-m", "shift"]
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def zeiger(art, x, y):
+    sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
+        os.path.join(HERE, "zeiger.py"), art, str(x), str(y), "1280", "800"], check_rc=True)
 
 
 def store_pid():
@@ -122,12 +128,13 @@ def pruefen():
     check("  Notizen kann zurück (state: zurueck)", (tiles().get(n_id) or {}).get("zurueck") is True, tiles().get(n_id))
     time.sleep(1.5)
     screenshot("a5-1b2-notizen-im-feld-des-stores")
-    # „←“ in der Leiste: am aktiven Eintrag links vom Symbol der Notizen (gelb). Mitte des Pfeils 22 px links der Mitte
-    # des Symbols (Pfeil 20 px, Rand -4 px, Abstand 7 px, Symbol 18 px; shell.css)
-    x = symbole().get("notizen")
-    check("Leiste: Symbol der Notizen gefunden", x is not None, symbole())
-    if x is not None:
-        zeiger("klick", x - 22, DOCK_Y)
+    # „←“ in der Leiste: beim aktiven Fenster links vom Farbfeld der Notizen (gelb; seit 10.12., PLAN.md 3p, vorher am
+    # Eintrag der Fensterliste). Lage aus dem Bild (lib.aktives_fenster, lib.zurueck_x)
+    zeiger("bewegen", 640, 200)
+    chip = wait_until(lambda: aktives_fenster(fenster_rgb(n_id)), 5)
+    check("Leiste: Farbfeld der Notizen beim aktiven Fenster gefunden", chip is not None, chip)
+    if chip is not None:
+        zeiger("klick", zurueck_x(chip), DOCK_Y)
     s2 = wait_until(store_kachel, 10)
     check("„←“ in der Leiste: der Store kommt im selben Feld wieder, Notizen ist zu", s2 and feld(s2["id"]) == s_feld
           and wait_until(lambda: n_id not in tiles(), 5), tiles())

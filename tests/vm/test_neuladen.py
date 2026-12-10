@@ -8,9 +8,9 @@ blieb schwarz, System-Kacheln leer. Seitdem merkt sich neuladen.js (erstes Skrip
 sessionStorage und setzt es nach dem Neuladen wieder ein.
 
 Jede Prüfung besteht nur, wenn die Taste die Seite wirklich neu geladen hat UND die Seite danach ihr Token hat:
-- Leiste: Super+Enter, Tab (auf den Eintrag der Kachel in der Fensterliste), F5, dann Tab, Tab und Enter: „Neues
-  Fenster“ öffnet die Suche. Ohne Neuladen stünde der Fokus schon auf dem Eintrag, die Tabs gingen einen Knopf
-  weiter (Enter öffnete dort nur das Menü der Aufteilungen).
+- Leiste (Hälften, eine Kachel): Super+Enter, Tab, Tab (auf das freie Feld in den Desktops im Kleinen), F5, dann
+  Enter: nichts geschieht (der Fokus ist wieder vorn). Ohne Neuladen öffnete Enter auf dem freien Feld die Suche.
+  Dann Tab über die Felder auf „+“ und Enter: Die Suche ist offen, die Leiste hat also ihr Token.
 - Suche: eine Adresse des Testservers anfangen, F5, dann „viertel“ und Enter: Aufteilung Viertel. Ohne Neuladen
   stünde die Adresse noch im Feld (Enter öffnete eine Kachel beim Testserver).
 - Notizen (System-Kachel): Notiz A anlegen, Strg+N (leere neue Notiz), F5: Die Seite holt die Liste neu und öffnet
@@ -24,9 +24,9 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (SERVICE, TEST, check, ctl, finish, info, passwort_weg, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, state, suche_window, tastatur_halten, tasten, tasten_neues_fenster, tiles,
-                 wait_until, windows)
+from lib import (SERVICE, TEST, check, ctl, finish, freie_felder, info, passwort_weg, restart_service,  # noqa: E402
+                 screenshot, sh, start_probe_server, state, suche_window, tastatur_halten, tasten,
+                 tasten_neues_fenster, tiles, wait_until, windows)
 
 PW = "neuladen-test"            # nur für diesen Test; wird am Ende wieder entfernt
 NOTIZEN = "/home/one/Dateien/Notizen"
@@ -98,17 +98,23 @@ def leiste():
     print("Leiste: F5 mit Tastaturfokus")
     ctl("layout", "halves", "--output", "HEADLESS-1")
     check("vorher Hälften", wait_until(lambda: ausgabe().get("layout") == "halves", 5), ausgabe().get("layout"))
+    frei = freie_felder()
+    check("  ein freies Feld (Hälften, eine Kachel)", frei == 1, frei)
     tasten("-M", "logo", "-k", "Return", "-m", "logo")      # Super+Enter: Tastatur an die Leiste
     time.sleep(0.8)
-    tasten("-k", "Tab")                                     # Fokus auf den Eintrag der Kachel (Fensterliste)
+    tasten("-k", "Tab", "-k", "Tab")                        # Fokus auf das freie Feld (nach dem Feld der Kachel)
     time.sleep(0.3)
     screenshot("neuladen-0-leiste-vorher")
     tasten("-k", "F5")
     time.sleep(3.0)
     screenshot("neuladen-1-leiste")
-    tasten(*tasten_neues_fenster(1))
-    check("F5: Leiste neu geladen (Fokus wieder vorn) und mit Token: Tab, Tab, Enter öffnet mit „Neues Fenster“ "
-          "die Suche", wait_until(lambda: state().get("suche_offen") is True, 5), state().get("suche_offen"))
+    tasten("-k", "Return")                                  # ohne Neuladen: Suche über dem freien Feld
+    time.sleep(1.5)
+    check("F5: Leiste neu geladen (Fokus wieder vorn): Enter trifft kein Feld, die Suche bleibt zu",
+          state().get("suche_offen") is not True, state().get("suche_offen"))
+    tasten(*tasten_neues_fenster(1, frei))
+    check("  und mit Token: Tab über die Felder auf „+“, Enter öffnet die Suche",
+          wait_until(lambda: state().get("suche_offen") is True, 5), state().get("suche_offen"))
     tasten("-k", "Escape")
     wait_until(lambda: not state().get("suche_offen"), 5)
     time.sleep(0.5)

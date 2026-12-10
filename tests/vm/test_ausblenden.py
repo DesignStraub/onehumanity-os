@@ -10,7 +10,7 @@ unteren Rand den Zeiger an. Ruht er dort, kommt sie wieder. Geprüft:
 - Zeiger ruht am unteren Rand: die Leiste kommt, nicht schon beim Vorbeifahren.
 - Der Raum über der Leiste lässt Klicks durch (Klick trifft die Kachel), obwohl die Leiste über den Fenstern liegt.
 - Zeiger weg: sie geht wieder. Super+Enter holt sie mit der Tastatur, Esc lässt sie gehen.
-- Klick auf den Knopf der Aufteilung, dann auf „Hälften“ im Menü (Knopf und Menü werden neu gezeichnet), Zeiger
+- Rechtsklick auf die Desktops im Kleinen, dann „Hälften“ im Menü (Bild und Menü werden neu gezeichnet), Zeiger
   gleich weg: sie geht trotzdem (WebKit meldet das Verlassen dann nicht; die Seite merkt es an :hover).
 - Gesperrt kommt sie nicht über die Sperr-Seite (Zeiger am Rand, Super+Enter).
 - Wieder angeheftet: über der Leiste Platz, die Kachel endet über ihr.
@@ -22,7 +22,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, _pixels, aufteilung_knopf_x, check, ctl, finish, info, layouts_links,  # noqa: E402
+from lib import (TEST, _pixels, bilder_links, check, ctl, felder_im_bild, fenster_rgb, finish, info,  # noqa: E402
                  menue_eintrag_x, reports, restart_service, screenshot, sh, start_probe_server, state, tasten,
                  tiles, wait_painted, wait_until, wayland_display)
 
@@ -142,11 +142,15 @@ def main():
     if links is None:
         finish()
         return
-    lay = layouts_links(DOCK_Y)                             # Knopf der Aufteilung (für den Klick unten)
-    check("  mit dem Knopf der Aufteilung", lay is not None and links < lay < rechts, (links, lay, rechts))
-    if lay is None:
+    farbe = {"k": fenster_rgb(kachel()["id"])}              # Bild des Desktops (für den Rechtsklick unten)
+    lay = bilder_links(farbe)
+    bild = felder_im_bild(farbe).get("k")
+    check("  mit dem Bild des Desktops (Feld in der Farbe der Kachel)", lay is not None and bild is not None and
+          links < lay < rechts, (links, lay, bild, rechts))
+    if lay is None or bild is None:
         finish()
         return
+    haelften = [l for l in state()["layouts"]].index("halves")
     anheften = rechts - 1 - 6 - 18 - 42 - 42                # vor Einstellungen und Ein/Aus (je 36 px, 6 px Abstand)
     z = zeiger_pfad((anheften, DOCK_Y, -1500), (640, 300, 2500))
     angekommen(z)
@@ -194,19 +198,20 @@ def main():
     check("Zeiger weg: die Leiste geht wieder", wait_until(lambda: ausgabe().get("leiste_sichtbar") is False, 4))
     z.wait()
 
-    # --- Klick auf eine Aufteilung: Seit 8.12. abends ein Knopf, dann das Menü. Nach der Wahl schließt es, Knopf und
-    # Einträge werden neu gezeichnet, der Eintrag unter dem Zeiger ist weg. Verlässt der Zeiger die Leiste mit dem
-    # ersten Schritt, meldet WebKit das nicht (es kennt das Element nicht mehr); die Seite merkt es an :hover
-    # (Rückfallebene, 7.12.). Lage: lib.layouts_links (oben gemessen, angeheftet; geholt liegt die Leiste ebenso).
-    z = zeiger_pfad((900, H - 1, 1500), (aufteilung_knopf_x(lay), DOCK_Y, -600),
-                    (menue_eintrag_x(lay, 1), DOCK_Y, -600), (640, 300, 2500))
+    # --- Wahl einer Aufteilung: Seit 10.12. ein Rechtsklick auf die Desktops im Kleinen, dann das Menü (vorher ein
+    # Knopf). Nach der Wahl schließt es, Bild und Einträge werden neu gezeichnet, der Eintrag unter dem Zeiger ist
+    # weg. Verlässt der Zeiger die Leiste mit dem ersten Schritt, meldet WebKit das nicht (es kennt das Element nicht
+    # mehr); die Seite merkt es an :hover (Rückfallebene, 7.12.). Lage: lib.bilder_links (oben gemessen, angeheftet;
+    # geholt liegt die Leiste ebenso).
+    z = zeiger_pfad((900, H - 1, 1500), (bild[0], bild[1], "r600"),
+                    (menue_eintrag_x(lay, haelften), DOCK_Y, -600), (640, 300, 2500))
     angekommen(z)
     angekommen(z)
     angekommen(z)
-    check("Klick auf den Knopf der Aufteilung, dann „Hälften“ im Menü der geholten Leiste",
+    check("Rechtsklick auf das Bild des Desktops, dann „Hälften“ im Menü der geholten Leiste",
           wait_until(lambda: ausgabe().get("layout") == "halves", 3), ausgabe().get("layout"))
     t_weg = angekommen(z)
-    check("  Zeiger gleich weg (neu gezeichneter Knopf): die Leiste geht trotzdem",
+    check("  Zeiger gleich weg (neu gezeichnetes Menü): die Leiste geht trotzdem",
           wait_until(lambda: ausgabe().get("leiste_sichtbar") is False, 5), ausgabe().get("leiste_sichtbar"))
     info("verborgen nach %.1f s" % (time.monotonic() - t_weg))
     z.wait()

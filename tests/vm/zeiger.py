@@ -7,6 +7,8 @@
   zeiger.py doppelklick X Y BREITE HOEHE
                                   zwei Klicks an derselben Stelle, 150 ms auseinander
   zeiger.py rechtsklick X Y BREITE HOEHE
+  zeiger.py mittelklick X Y BREITE HOEHE
+                                  mittlere Taste (Mausrad drücken), z. B. schließt sie ein Fenster in der Leiste
   zeiger.py zurueck X Y BREITE HOEHE
   zeiger.py vor X Y BREITE HOEHE
                                   Maustaste Zurück (BTN_SIDE) bzw. Vor (BTN_EXTRA), wie die Daumentasten einer Maus
@@ -18,7 +20,8 @@
                                   ein Gerät für den ganzen Weg: zu jedem Punkt in 10 Schritten (150 ms), dort
                                   halten; gibt je Punkt "an X Y ZEIT" aus (time.monotonic). So verlässt der Zeiger
                                   eine Fläche wie eine echte Maus, nicht weil das Gerät endet. HALTEN negativ: dort
-                                  erst klicken (linke Taste), dann so lange halten
+                                  erst klicken (linke Taste), dann so lange halten; HALTEN mit r davor (r600):
+                                  dort erst rechts klicken
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -32,6 +35,7 @@ sys.path.insert(0, os.environ.get("ONEHUMANITY_LIB", "/usr/local/lib/onehumanity
 from onehumanity_os import wayland as W  # noqa: E402
 
 BTN_RIGHT = 0x111               # linux/input-event-codes.h
+BTN_MIDDLE = 0x112
 BTN_SIDE = 0x113                # Daumentasten einer Maus (libinput): Zurück
 BTN_EXTRA = 0x114               # und Vor
 
@@ -50,10 +54,12 @@ def main(argv):
         c.send(vp, W.VP_MOTION_ABSOLUTE, W.enc_uint(ms()) + W.enc_uint(x) + W.enc_uint(y) + W.enc_uint(w) + W.enc_uint(h))
         c.send(vp, W.VP_FRAME)
 
-    taste = {"rechtsklick": BTN_RIGHT, "zurueck": BTN_SIDE, "vor": BTN_EXTRA}.get(argv[0] if argv else "", W.BTN_LEFT)
+    taste = {"rechtsklick": BTN_RIGHT, "mittelklick": BTN_MIDDLE, "zurueck": BTN_SIDE,
+             "vor": BTN_EXTRA}.get(argv[0] if argv else "", W.BTN_LEFT)
 
-    def button(pressed):
-        c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(taste) + W.enc_uint(1 if pressed else 0))
+    def button(pressed, code=None):
+        c.send(vp, W.VP_BUTTON, W.enc_uint(ms()) + W.enc_uint(taste if code is None else code) +
+               W.enc_uint(1 if pressed else 0))
         c.send(vp, W.VP_FRAME)
 
     cmd = argv[0]
@@ -77,7 +83,7 @@ def main(argv):
         time.sleep(0.1 + (int(argv[7]) / 1000.0 if len(argv) > 7 else 0))
         button(False)
         c.roundtrip()
-    elif cmd in ("klick", "rechtsklick", "doppelklick", "zurueck", "vor"):
+    elif cmd in ("klick", "rechtsklick", "mittelklick", "doppelklick", "zurueck", "vor"):
         x, y, w, h = map(int, argv[1:5])
         move(x - 4, y - 4, w, h)      # Bewegung über der Fläche vor dem Druck (siehe "ziehen")
         c.roundtrip()
@@ -104,23 +110,26 @@ def main(argv):
             time.sleep(int(argv[5]) / 1000.0)
     elif cmd == "pfad":
         w, h = int(argv[1]), int(argv[2])
-        punkte = [tuple(int(v) for v in argv[i:i + 3]) for i in range(3, len(argv) - 2, 3)]
+        punkte = [(int(argv[i]), int(argv[i + 1]), argv[i + 2]) for i in range(3, len(argv) - 2, 3)]
         x0, y0 = punkte[0][0] - 4, punkte[0][1] - 4
         move(x0, y0, w, h)
         c.roundtrip()
         for x, y, halten in punkte:
+            rechts = halten.startswith("r")
+            halten = int(halten[1:] if rechts else halten)
             for i in range(1, 11):
                 time.sleep(0.015)
                 move(x0 + (x - x0) * i // 10, y0 + (y - y0) * i // 10, w, h)
                 c.roundtrip()
             print("an %d %d %.3f" % (x, y, time.monotonic()), flush=True)
-            if halten < 0:
-                button(True)
+            if halten < 0 or rechts:
+                code = BTN_RIGHT if rechts else W.BTN_LEFT
+                button(True, code)
                 c.roundtrip()
                 time.sleep(0.06)
-                button(False)
+                button(False, code)
                 c.roundtrip()
-                halten = -halten
+                halten = abs(halten)
             time.sleep(halten / 1000.0)
             x0, y0 = x, y
     else:

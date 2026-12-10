@@ -99,7 +99,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e4.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e5.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_g1.py
-	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_fenster.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_ansicht.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ausblenden.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_g2.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_werbeblocker.py
