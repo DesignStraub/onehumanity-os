@@ -3,6 +3,7 @@
 - startet Sway mit einer erzeugten Konfiguration,
 - legt Fenster per IPC exakt auf Rechtecke (schwebend, ohne Rahmen),
 - versteckt Kacheln anderer Desktops im Scratchpad (keine Überlappung),
+- schickt ein ganzes Umlegen als einen Befehl (gemeinsam(): Sway zeigt es in einem Schritt),
 - liefert Fenster-, Fokus- und Ausgabe-Ereignisse.
 
 Sway-Befehle enthalten nur Zahlen (con_id, Pixel) und Konstanten – nie Eingaben
@@ -10,6 +11,7 @@ von Nutzern oder Webseiten.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import re
@@ -64,6 +66,8 @@ class SwayCompositor(Compositor):
         self._schlucken = []            # Fokus-Ereignisse, die show() dabei selbst auslöst (Fenster in Reihenfolge)
         self._schlucken_erst = False    # noch keins davon gesehen: ältere Ereignisse davor gehen durch
         self._schlucken_bis = 0.0
+        # gemeinsam(): je Thread die gesammelten Befehle [(win, Text, (Art, Argumente…))], None außerhalb
+        self._stapel = threading.local()
         self.bg = bg                 # Hintergrund zwischen den Kacheln (set_appearance)
         self.akzent = akzent
         self._lock = threading.Lock()
@@ -238,15 +242,101 @@ class SwayCompositor(Compositor):
             w, h = w - 2 * FRAME, h - 2 * FRAME
         return (max(1, w), max(1, h))
 
-    def show(self, win, rect, frame=False, unsichtbar=False):
-        """Zeigt das Fenster im Rechteck. unsichtbar: opacity 0 (Vorschlag 10, core.UNSICHTBAR): Für Sway ist es
-        sichtbar und bekommt Bild-Takte, es zeichnet also weiter; zu sehen ist es nicht. Jeder Aufruf setzt die
-        Deckkraft, auch zurück auf 1."""
+    @staticmethod
+    def _platz(rect, frame, unsichtbar):
         x, y, w, h = (int(v) for v in rect)
         border = "border pixel %d" % FRAME if frame else "border none"
         # Reihenfolge wichtig: erst Größe, dann Position (sonst skaliert Sway um die Mitte).
-        place = "floating enable, %s, opacity %d, resize set %d px %d px, move absolute position %d px %d px" % (
+        return "floating enable, %s, opacity %d, resize set %d px %d px, move absolute position %d px %d px" % (
             border, 0 if unsichtbar else 1, w, h, x, y)
+
+    @contextlib.contextmanager
+    def gemeinsam(self):
+        """show() und hide() in diesem Block gehen erst am Ende hinaus, alle in EINEM Sway-Befehl (mit ";" getrennt).
+        Sway wendet einen Befehl als eine Transaktion an: Es wartet auf alle Fenster mit neuer Größe (höchstens
+        200 ms) und zeigt dann alles in einem Schritt. Einzeln war jedes Fenster eine eigene Transaktion nach der
+        vorigen, dazwischen sah man Zwischenstände mit Lücken (Aufnahme in Full HD am 10.12.: vier Zwischenbilder in
+        0,3 s beim Wechsel von drei Spalten auf Viertel, PLAN.md 3q). Verschachtelt sendet erst der äußerste Block.
+        Gilt je Thread: Aufrufe anderer Threads gehen wie bisher sofort hinaus."""
+        if getattr(self._stapel, "liste", None) is not None:
+            yield
+            return
+        self._stapel.liste = []
+        try:
+            yield
+        except BaseException:
+            try:
+                self._stapel_senden()
+            except Exception as e:  # noqa: BLE001 – der ursprüngliche Fehler zählt
+                log.warning("Sway: gesammelte Befehle nach einem Fehler: %s", e)
+            raise
+        else:
+            self._stapel_senden()
+        finally:
+            self._stapel.liste = None
+
+    def _stapel_senden(self):
+        """Gesammelte Befehle dieses Threads als einen Befehl senden (gemeinsam() bleibt offen). Geht er nicht ganz
+        durch (bei manchen Fehlern bricht Sway den Rest ab), jedes Fenster einzeln wie ohne gemeinsam() nachholen."""
+        liste = getattr(self._stapel, "liste", None)
+        if not liste:
+            return
+        self._stapel.liste = []
+        befehl = "; ".join("[con_id=%d] %s" % (int(win), text) for win, text, _art in liste)
+        with self._lock:
+            try:
+                self.ipc.command(befehl)
+                return
+            except IpcError as e:
+                log.info("Sway: gemeinsamer Befehl nicht ganz ausgeführt (%s), einzeln nachholen", "; ".join(e.fehler))
+        self._einzeln_nachholen(liste)
+
+    def _einzeln_nachholen(self, liste):
+        """Stand aus dem Baum (was ist versteckt, was gibt es noch), dann jedes Fenster einzeln anlegen. Geschlossene
+        überspringen. Ein Fehler dabei wird wie ohne gemeinsam() gemeldet, aber erst nach den übrigen Fenstern."""
+        geo = self.geometrien()
+        with self._lock:
+            for win, _text, _art in liste:
+                if win in geo:
+                    if geo[win] is None:
+                        self._hidden.add(win)
+                    else:
+                        self._hidden.discard(win)
+        erster = None
+        for win, _text, art in liste:
+            if win not in geo:
+                continue
+            try:
+                if art[0] == "zeigen":
+                    self._show_jetzt(win, *art[1:])
+                else:
+                    self._hide_jetzt(win)
+            except IpcError as e:
+                erster = erster or e
+        if erster is not None:
+            raise erster
+
+    def show(self, win, rect, frame=False, unsichtbar=False):
+        """Zeigt das Fenster im Rechteck. unsichtbar: opacity 0 (Vorschlag 10, core.UNSICHTBAR): Für Sway ist es
+        sichtbar und bekommt Bild-Takte, es zeichnet also weiter; zu sehen ist es nicht. Jeder Aufruf setzt die
+        Deckkraft, auch zurück auf 1. In gemeinsam() erst am Ende des Blocks, mit den übrigen in einem Befehl."""
+        stapel = getattr(self._stapel, "liste", None)
+        if stapel is not None:
+            with self._lock:
+                if win not in self._ohne_fokus:
+                    text = self._platz(rect, frame, unsichtbar)
+                    if win in self._hidden:
+                        text = "scratchpad show, " + text
+                    stapel.append((win, text, ("zeigen", tuple(rect), frame, unsichtbar)))
+                    self._hidden.discard(win)
+                    return
+            # Fenster ohne Fokus (Hinweis): Das bisher Gesammelte geht zuerst hinaus, damit die Fokus-Ereignisse, die
+            # _zeigen erwartet, direkt auf seinen eigenen Befehl folgen.
+            self._stapel_senden()
+        self._show_jetzt(win, rect, frame, unsichtbar)
+
+    def _show_jetzt(self, win, rect, frame=False, unsichtbar=False):
+        place = self._platz(rect, frame, unsichtbar)
         # Ein verstecktes Fenster zeigen und platzieren in EINEM Befehl: Sway wendet die ganze Liste in einem Schritt an,
         # das Fenster erscheint nie an seiner alten Stelle (ein neues nie in der Mitte der Ausgabe).
         with self._lock:
@@ -311,12 +401,23 @@ class SwayCompositor(Compositor):
             return False
 
     def hide(self, win):
+        stapel = getattr(self._stapel, "liste", None)
+        if stapel is None:
+            self._hide_jetzt(win)
+            return
+        with self._lock:
+            if win not in self._hidden:
+                stapel.append((win, "move scratchpad", ("verstecken",)))
+                self._hidden.add(win)
+
+    def _hide_jetzt(self, win):
         with self._lock:
             if win not in self._hidden:
                 self._cmd(win, "move scratchpad")
                 self._hidden.add(win)
 
     def focus(self, win):
+        self._stapel_senden()       # in gemeinsam(): erst das Umlegen, dann der Fokus (wie ohne)
         with self._lock:
             # "focus" auf ein verstecktes Fenster würde es in Sway einblenden (an seiner alten Stelle,
             # über den Kacheln) – und der Daemon hielte es weiter für versteckt. Daher nie.
@@ -330,11 +431,13 @@ class SwayCompositor(Compositor):
         # Neue Fenster erscheinen unsichtbar im Scratchpad: Den Fokus gäbe ihnen erst show(), das zeigt sie deshalb
         # ohne (Befund vom 6.12.: der Hinweis nahm der Kachel das Tippen weg).
         pid = int(pid)
+        self._stapel_senden()
         self.ipc.command("no_focus [pid=%d]" % pid)
         with self._lock:
             self._ohne_fokus_pids.add(pid)
 
     def close(self, win):
+        self._stapel_senden()
         try:
             self._cmd(win, "kill")
         except IpcError:

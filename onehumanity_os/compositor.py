@@ -5,6 +5,7 @@ compositor_sway.SwayCompositor; später ersetzt sie ein eigener wlroots-Composit
 """
 from __future__ import annotations
 
+import contextlib
 from collections import namedtuple
 
 # Ausgabe in Layout-Koordinaten (Pixel). focused: hat den Tastaturfokus.
@@ -115,6 +116,11 @@ class Compositor:
     def hide(self, win):
         """Fenster unsichtbar machen (Kachel auf einem anderen Desktop). Nicht minimieren."""
         raise NotImplementedError
+
+    def gemeinsam(self):
+        """Kontext für ein ganzes Umlegen: show() und hide() darin wendet der Compositor gemeinsam in einem Schritt an,
+        am Ende des Blocks (ohne Zwischenstände). Ohne diese Fähigkeit wirken sie sofort, wie sonst."""
+        return contextlib.nullcontext()
 
     def focus(self, win):
         raise NotImplementedError

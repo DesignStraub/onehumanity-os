@@ -605,7 +605,13 @@ class Core(EventHandler):
         return u
 
     def _apply(self, name):
-        """Legt alle Kacheln einer Ausgabe gemäß Layout und sichtbarem Desktop an den Compositor."""
+        """Legt alle Kacheln einer Ausgabe gemäß Layout und sichtbarem Desktop an den Compositor. Alles in einem
+        Schritt (Compositor.gemeinsam): Sway zeigt den neuen Stand erst, wenn alle Fenster in neuer Größe gezeichnet
+        haben, ohne Zwischenstände (PLAN.md 3q)."""
+        with self.comp.gemeinsam():
+            self._anlegen(name)
+
+    def _anlegen(self, name):
         try:
             self._get_output(name)
         except ApiError:
@@ -685,11 +691,12 @@ class Core(EventHandler):
                 d.applied = None
 
     def _apply_all(self):
-        for name in self._output_names():
-            self._apply(name)
-        for d in list(self.dialoge.values()):
-            if d.kachel is None:
-                self._dialog_mitte(d)
+        with self.comp.gemeinsam():
+            for name in self._output_names():
+                self._apply(name)
+            for d in list(self.dialoge.values()):
+                if d.kachel is None:
+                    self._dialog_mitte(d)
 
     # ------------------------------------------------------------------
     # Dateidialoge der Desktop-Programme (3i S3)

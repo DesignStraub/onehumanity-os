@@ -1,5 +1,6 @@
 """Sway-Adapter ohne Sway: neue Fenster erscheinen nie in der Mitte (Befund vom 6.12.: sie "flogen" von dort an ihren
 Platz). Sway legt sie per for_window sofort unsichtbar in den Scratchpad; show() zeigt und platziert in einem Befehl."""
+import threading
 import unittest
 from unittest import mock
 
@@ -15,15 +16,20 @@ class FakeIpc:
         self.befehle = []
         self.fehler = list(fehler)      # je Aufruf: None oder Fehlertext von Sway
         self.fokus = None               # con_id des fokussierten Fensters in get_tree (None: Arbeitsbereich)
+        self.fenster = [3, 4, 5]        # Fenster im Baum
+        self.versteckt = set()          # ... davon im Scratchpad (Arbeitsbereich __i3_scratch)
 
     def get_tree(self):
         def fenster(i):
             return {"id": i, "type": "floating_con", "pid": 1000 + i, "focused": i == self.fokus, "nodes": [],
-                    "floating_nodes": []}
+                    "floating_nodes": [], "rect": {"x": 0, "y": 0, "width": 10, "height": 10}}
         ws = {"id": 2, "type": "workspace", "name": "1", "focused": self.fokus is None, "nodes": [],
-              "floating_nodes": [fenster(i) for i in (3, 4, 5)]}
-        return {"id": 1, "type": "root", "nodes": [{"id": 9, "type": "output", "nodes": [ws], "floating_nodes": []}],
-                "floating_nodes": []}
+              "floating_nodes": [fenster(i) for i in self.fenster if i not in self.versteckt]}
+        scratch = {"id": 6, "type": "workspace", "name": "__i3_scratch", "nodes": [],
+                   "floating_nodes": [fenster(i) for i in self.fenster if i in self.versteckt]}
+        return {"id": 1, "type": "root", "floating_nodes": [],
+                "nodes": [{"id": 8, "type": "output", "name": "__i3", "nodes": [scratch], "floating_nodes": []},
+                          {"id": 9, "type": "output", "nodes": [ws], "floating_nodes": []}]}
 
     def command(self, c):
         self.befehle.append(c)
@@ -144,6 +150,109 @@ class Zeigen(unittest.TestCase):
             c.show(5, (10, 20, 300, 400))
         self.assertEqual(len(c.ipc.befehle), 1)
         self.assertIn(5, c._hidden)
+
+
+R = (10, 20, 300, 400)
+PLATZ_RAHMEN = PLATZ.replace("border none", "border pixel 2")
+
+
+class Gemeinsam(unittest.TestCase):
+    """Ein Umlegen als ein Sway-Befehl (PLAN.md 3q): Sway wendet ihn als eine Transaktion an und zeigt den neuen Stand
+    in einem Schritt. Einzeln kam jedes Fenster nach dem vorigen, dazwischen sah man Lücken."""
+
+    def test_ein_befehl_am_ende(self):
+        c = compositor()
+        c._hidden.add(4)
+        with c.gemeinsam():
+            c.show(4, R)
+            c.show(5, R, frame=True)
+            c.hide(3)
+            c.hide(4)               # erst gezeigt, dann doch versteckt: in derselben Reihenfolge
+            self.assertEqual(c.ipc.befehle, [])
+        self.assertEqual(c.ipc.befehle, ["[con_id=4] scratchpad show, " + PLATZ + "; [con_id=5] " + PLATZ_RAHMEN +
+                                         "; [con_id=3] move scratchpad; [con_id=4] move scratchpad"])
+        self.assertEqual(c._hidden, {3, 4})
+        self.assertIsNone(c._stapel.liste)
+
+    def test_leer_sendet_nichts(self):
+        c = compositor()
+        with c.gemeinsam():
+            c.hide(3)
+            c.hide(3)
+        self.assertEqual(c.ipc.befehle, ["[con_id=3] move scratchpad"])
+        with c.gemeinsam():
+            c.hide(3)               # schon versteckt
+        self.assertEqual(len(c.ipc.befehle), 1)
+
+    def test_verschachtelt_sendet_der_aeussere(self):
+        c = compositor()
+        with c.gemeinsam():
+            c.show(5, R)
+            with c.gemeinsam():
+                c.hide(3)
+            self.assertEqual(c.ipc.befehle, [])
+        self.assertEqual(c.ipc.befehle, ["[con_id=5] " + PLATZ + "; [con_id=3] move scratchpad"])
+
+    def test_fokus_und_schliessen_nach_dem_bisherigen(self):
+        c = compositor()
+        with c.gemeinsam():
+            c.show(5, R)
+            c.focus(4)
+            c.hide(3)
+            c.close(5)
+        self.assertEqual(c.ipc.befehle, ["[con_id=5] " + PLATZ, "[con_id=4] focus", "[con_id=3] move scratchpad",
+                                         "[con_id=5] kill"])
+
+    def test_fenster_ohne_fokus_einzeln(self):
+        c, h = hinweis()
+        c._hidden.add(5)
+        with c.gemeinsam():
+            c.show(5, R)
+            c.show(7, R)            # Hinweis: eigener Befehl, die Fokus-Ereignisse folgen direkt darauf
+            c.hide(3)
+        self.assertEqual(c.ipc.befehle, ["no_focus [pid=4321]", "[con_id=5] scratchpad show, " + PLATZ,
+                                         "[con_id=7] " + ZEIGEN_OHNE_FOKUS, "[con_id=3] move scratchpad"])
+        self.assertEqual(c._schlucken, [7, 4])
+
+    def test_fehler_einzeln_nachholen(self):
+        # Der Daemon hielt 4 für sichtbar, Sway hatte es im Scratchpad: Sway bricht den Befehl ab. Der Stand kommt aus
+        # dem Baum, dann jedes Fenster einzeln; 6 ist inzwischen geschlossen.
+        c = compositor(fehler=["Can't change floating on hidden scratchpad container"])
+        c.ipc.versteckt = {4}
+        with c.gemeinsam():
+            c.show(4, R)
+            c.show(6, R)
+            c.hide(3)
+        self.assertEqual(c.ipc.befehle[1:], ["[con_id=4] scratchpad show, " + PLATZ, "[con_id=3] move scratchpad"])
+        self.assertEqual(c._hidden, {3})
+
+    def test_fehler_beim_nachholen_kommt_nach_den_uebrigen(self):
+        c = compositor(fehler=["No matching node.", "No matching node."])
+        with self.assertRaises(IpcError):
+            with c.gemeinsam():
+                c.show(5, R)
+                c.hide(3)
+        self.assertEqual(c.ipc.befehle[1:], ["[con_id=5] " + PLATZ, "[con_id=3] move scratchpad"])
+        self.assertEqual(c._hidden, {3})
+
+    def test_fehler_im_block_sendet_das_bisherige(self):
+        c = compositor()
+        with self.assertRaises(RuntimeError):
+            with c.gemeinsam():
+                c.show(5, R)
+                raise RuntimeError("Fehler im Daemon")
+        self.assertEqual(c.ipc.befehle, ["[con_id=5] " + PLATZ])
+        self.assertIsNone(c._stapel.liste)
+
+    def test_anderer_thread_sofort(self):
+        c = compositor()
+        with c.gemeinsam():
+            c.show(5, R)
+            t = threading.Thread(target=c.show, args=(3, R))
+            t.start()
+            t.join()
+            self.assertEqual(c.ipc.befehle, ["[con_id=3] " + PLATZ])
+        self.assertEqual(c.ipc.befehle[-1], "[con_id=5] " + PLATZ)
 
 
 ZEIGEN_OHNE_FOKUS = "move container to workspace current, " + PLATZ
