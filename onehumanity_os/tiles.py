@@ -44,6 +44,12 @@ LEISTE_PLUS_AB = 9
 # Verlauf über den Anfang der Seite hinaus (PLAN.md 3n, Patch 0016: Pipe ONEHUMANITY_COG_NAV_FD, Meldungen auf stderr):
 # ab +onehumanity16. Älteres cog bekäme die Pipe vererbt, ohne sie zu kennen; dann geht Zurück nur im Feld.
 VERLAUF_AB = 16
+# Kontextmenü mit Downloads (PLAN.md 3t, Patch 0017): Web-Kacheln laden Bilder und Links in den Ordner aus
+# ONEHUMANITY_COG_DOWNLOADS (core.downloads_ordner, der Eingang von ~/Dateien) und melden jede fertige Datei auf stderr.
+# Ab +onehumanity17; älteres cog kennt die Variable nicht und bietet kein Menü. Die rechte Maustaste behält dieses cog
+# (sonst nähme WPE 2.48 nach einem Rechtsklick keinen Mausklick mehr an); nur Leiste und Dateien mit eigenem
+# Rechtsklickmenü bekommen sie (ONEHUMANITY_COG_RECHTSKLICK=seite, WebviewProcess.rechtsklick_seite).
+DOWNLOADS_AB = 17
 
 # Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
 # der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
@@ -152,6 +158,21 @@ def parse_nav_line(line):
     if m.group(3):
         return (m.group(3).lower(),)
     return ("verlauf", m.group(1) == "1", m.group(2) == "1")
+
+
+# Unser cog ab Patch 0017 (PLAN.md 3t): Ein Download aus dem Kontextmenü ist fertig, die Datei liegt im Ordner aus
+# ONEHUMANITY_COG_DOWNLOADS. Den Namen hat cog bereinigt (wie dateien.pruefe_name); der Daemon zeigt ihn nirgends,
+# er braucht nur die Meldung (die Dateien-Kachel lädt neu).
+_DOWNLOAD_RE = re.compile(r"^Cog-Wayland-Message: (?:[0-9:.]+: )?Download fertig: .+ \((\d{1,20}) Byte\) "
+                          r"\(Patch 0017\)$")
+
+
+def parse_download_line(line):
+    """Byte des fertigen Downloads (Patch 0017) aus einer Zeile von cog, sonst None."""
+    if len(line) > MAX_LINE:
+        return None
+    m = _DOWNLOAD_RE.match(line.rstrip("\r\n"))
+    return int(m.group(1)) if m else None
 
 
 def parse_bleibt_line(line):
@@ -282,6 +303,14 @@ class WebviewProcess:
         self.kann_zurueck = False
         self.kann_vor = False
         self._nav_w = None
+        # Downloads (PLAN.md 3t, cog ab Patch 0017): absoluter Ordner (der Eingang) und on_download(proc, byte); setzt
+        # der Kern vor start(), nur für Web-Kacheln. Ohne Ordner bietet cog im Kontextmenü nur „Kopieren“.
+        self.downloads = None
+        self.on_download = None
+        # Rechte Maustaste (PLAN.md 3t, cog ab Patch 0017): Sonst behält cog sie und zeigt sein Menü (WPE 2.48 nähme
+        # nach einem Rechtsklick keinen Mausklick mehr an). True für Seiten des Daemons mit eigenem Rechtsklickmenü
+        # (Leiste, Dateien), setzt der Kern vor start(): ONEHUMANITY_COG_RECHTSKLICK=seite, die Seite bekommt sie.
+        self.rechtsklick_seite = False
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -349,6 +378,10 @@ class WebviewProcess:
             env["JSC_useWasm"] = "false"    # Option von JavaScriptCore: kein WebAssembly-Objekt
         if self.sprache:
             env["ONEHUMANITY_COG_SPRACHE"] = self.sprache
+        if self.downloads:
+            env["ONEHUMANITY_COG_DOWNLOADS"] = self.downloads
+        if self.rechtsklick_seite:
+            env["ONEHUMANITY_COG_RECHTSKLICK"] = "seite"
         args = list(WEBVIEW) + medien_argumente()
         if endet_bei_absturz(self.key):
             args.append("--webprocess-failure=exit")
@@ -467,6 +500,8 @@ class WebviewProcess:
                 fresh = raw.endswith(b"\n")
                 if self.on_nav is not None and whole and b"(Patch 0016)" in raw:
                     self._nav_melden(raw.decode("utf-8", "replace"))
+                if self.on_download is not None and whole and b"(Patch 0017)" in raw:
+                    self._download_melden(raw.decode("utf-8", "replace"))
                 if self.on_url and whole:
                     text = raw.decode("utf-8", "replace")
                     url = parse_load_line(text)
@@ -495,6 +530,16 @@ class WebviewProcess:
             self.on_nav(self, nav[0])
         except Exception:  # Meldung darf den Leser nie beenden
             log.exception("Kachel %s: Verlauf", self.key)
+
+    def _download_melden(self, text):
+        """Zeile von cog ab Patch 0017 (Thread des Lesers): ein fertiger Download, dem Kern melden."""
+        byte = parse_download_line(text)
+        if byte is None:
+            return
+        try:
+            self.on_download(self, byte)
+        except Exception:  # Meldung darf den Leser nie beenden
+            log.exception("Kachel %s: Download", self.key)
 
     def _reap(self):
         # Gleich nach dem Start (eigener Thread): das eigene Profil merken – ein neuerer Prozess mit demselben

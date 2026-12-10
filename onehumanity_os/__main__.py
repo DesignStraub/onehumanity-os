@@ -538,6 +538,14 @@ def main():
     # Papierkorb im selben Mount wie ~/Dateien (rename über Mount-Grenzen geht nicht), als versteckter Ordner:
     # erscheint nie in der Liste und ist über die API nicht erreichbar (Namen mit Punkt sind ungültig).
     dateien = Dateien(dateien_wurzel, os.path.join(dateien_wurzel, ".papierkorb"))
+    # Downloads der Web-Kacheln (PLAN.md 3t, cog ab Patch 0017) landen im Eingang; vor dem Wiederherstellen der Kacheln
+    try:
+        core.downloads_ordner = dateien.eingang_pfad()
+    except OSError as e:
+        log.error("Eingang für Downloads: %s", e)
+    if core.downloads_ordner is None:
+        log.error("Eingang ist kein Ordner: Web-Kacheln laden nichts herunter")
+    core.downloads_geaendert = dateien.extern_geaendert
 
     def aufraeumen():
         while True:

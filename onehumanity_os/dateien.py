@@ -348,6 +348,25 @@ class Dateien:
         self.version += 1
         self._lock.notify_all()
 
+    def eingang_pfad(self):
+        """Absoluter Pfad des Eingangs (legt ihn an, wenn nötig): Dorthin laden Web-Kacheln (PLAN.md 3t, Patch 0017).
+        None, wenn er kein echter Ordner ist (etwa ein Symlink); dann gibt es keine Downloads."""
+        with self._lock:
+            wfd = self._oeffne_wurzel()
+            try:
+                st = os.stat(EINGANG, dir_fd=wfd, follow_symlinks=False)
+            finally:
+                os.close(wfd)
+        if not stat.S_ISDIR(st.st_mode):
+            return None
+        return os.path.join(os.path.abspath(self.wurzel), EINGANG)
+
+    def extern_geaendert(self):
+        """Etwas außerhalb der API hat in ~/Dateien geschrieben (ein Download einer Web-Kachel in den Eingang): neue
+        Version, die Kachel und die Suche laden neu."""
+        with self._lock:
+            self._geaendert()
+
     def waehlen(self, ordner, name):
         """Die Suche wählt eine Datei; die Dateien-Kachel zeigt sie (Vorschau)."""
         ordner, name = pruefe_ordner(ordner), pruefe_name(name)

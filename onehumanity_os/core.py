@@ -269,6 +269,11 @@ class Core(EventHandler):
         # Unser cog ab Patch 0016 (tiles.VERLAUF_AB) meldet den Verlauf der Seite und nimmt Zurück und Vor an; setzt
         # __main__. Sonst bekommt cog keine Pipe dafür, und Zurück von außen geht gleich ins Feld.
         self.verlauf_cog = False
+        # Downloads (PLAN.md 3t, cog ab Patch 0017): Web-Kacheln laden über ihr Kontextmenü in diesen Ordner (der
+        # Eingang von ~/Dateien, absolut); downloads_geaendert() danach (Dateien.extern_geaendert: die Dateien-Kachel
+        # und die Suche laden neu). Beides setzt __main__; ohne Ordner bietet das Menü nur „Kopieren“.
+        self.downloads_ordner = None
+        self.downloads_geaendert = None
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -1134,10 +1139,19 @@ class Core(EventHandler):
 
     def _proc_starten(self, t):
         """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog). Eine
-        Webview meldet dazu ihren Verlauf, wenn unser cog das kann (verlauf_cog, Patch 0016, _on_nav); Programme nie."""
+        Webview meldet dazu ihren Verlauf, wenn unser cog das kann (verlauf_cog, Patch 0016, _on_nav); Programme nie.
+        Nur Web-Kacheln bekommen den Ordner für Downloads (Patch 0017, _on_download): Apps nicht, ein Download ginge
+        an ihrem Inhaltsfilter vorbei (jede Adresse, die die App als Link zeigt); Ansichten und System-Kacheln nie.
+        Die rechte Maustaste bekommt nur die Dateien-Kachel selbst (eigenes Rechtsklickmenü); sonst behält sie cog."""
         t.proc.startgroesse = self._startgroesse(t)
         if self.verlauf_cog and hasattr(t.proc, "on_nav"):
             t.proc.on_nav = self._on_nav
+        if hasattr(t.proc, "downloads"):
+            web = t.art == "web" and bool(self.downloads_ordner)
+            t.proc.downloads = self.downloads_ordner if web else None
+            t.proc.on_download = self._on_download if web else None
+        if hasattr(t.proc, "rechtsklick_seite"):
+            t.proc.rechtsklick_seite = t.art == "dateien"
         t.proc.start()
 
     def _start_shell(self, name):
@@ -1164,6 +1178,7 @@ class Core(EventHandler):
             s.proc.leiste = name
         if s.plus:
             s.proc.leiste_eingabe = "%d,%d" % (BAR_HEIGHT, LEISTE_STREIFEN)
+        s.proc.rechtsklick_seite = True  # eigene Rechtsklickmenüs (Desktops, Leiste); sonst behält cog die Taste
         s.proc.start()
         self._leiste_lage(s)          # wartet in der Pipe, bis cog die Ebene angelegt hat
         log.info("Shell für %s gestartet (PID %s%s)", name, s.proc.pid, ", als Ebene" if s.ebene else "")
@@ -1504,6 +1519,18 @@ class Core(EventHandler):
                 self._feld_navigieren(t, richtung)
             except ApiError as e:
                 log.info("Verlauf von Kachel %s: %s nicht möglich: %s", t.id, richtung, e.message)
+
+    def _on_download(self, proc, byte):
+        """Meldung von cog ab Patch 0017 (Thread des Lesers): Eine Web-Kachel hat eine Datei in den Eingang geladen.
+        Ohne Erfolgsmeldung (sie steht im Eingang); die Dateien-Kachel und die Suche laden neu. Den Namen schreibt der
+        Kern nicht ins Journal."""
+        log.info("Download in den Eingang: %s, %d Byte", proc.key, byte)
+        geaendert = self.downloads_geaendert
+        if geaendert is not None:
+            try:
+                geaendert()
+            except Exception:  # die Meldung darf den Leser nie beenden
+                log.exception("Dateien nach einem Download")
 
     def kachel_navigieren(self, richtung, tid=None):
         """Zurück (richtung verlauf.ZURUECK) oder Vor in einer Kachel, ohne tid in der aktiven (Leiste, Wischen, API).
