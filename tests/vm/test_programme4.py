@@ -11,6 +11,11 @@ Geprüft:
 - Der Prozess des Fensters: in der cgroup der Kachel (web/tile-<id>.<n>), als one, mit NoNewPrivs, in eigener Sandbox
   (eigener Mount-Namespace), deutsch (LANG), ohne Netz-Recht nur mit lo. Seine Instanz liegt unter
   /run/user/1001/.flatpak (dort findet das Dokument-Portal sie, S3).
+- Wayland (10.12., PLAN.md 3s): Das Programm sieht einen eigenen Socket, nicht den der Sitzung (flatpak legt ihn mit
+  Sicherheitskontext an, wp_security_context_v1). Darüber bekommt es Fenster, aber keins der privilegierten
+  Protokolle (SONDERRECHTE: Bildschirm aufnehmen, Tastatur und Maus vortäuschen, Ebenen über Leiste und Sperre,
+  Zwischenablage mitlesen, fremde Fenster, Sperre, Bildschirme einstellen …). Gegenprobe: Auf dem Socket der Sitzung
+  sieht die Sonde (wayland_globale.py) sie alle.
 - Noch einmal öffnen: dieselbe Kachel kommt nach vorn, keine zweite.
 - Solange es offen ist: programm.entfernen und programme.ausschalten 409 program_open.
 - Suche (Token der Such-Seite): „mpv“ findet das Programm (programm.oeffnen) und die offene Kachel.
@@ -41,6 +46,7 @@ sys.path.insert(0, HERE)
 from lib import (TEST, check, ctl, finish, http, info, restart_service, screenshot, sh, start_probe_server,  # noqa: E402
                  state, suche_token, swaymsg, tiles, wait_until, wayland_display, windows)
 import test_programme3 as P3  # noqa: E402
+import wayland_globale as WG  # noqa: E402
 
 sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import layout as L  # noqa: E402
@@ -55,6 +61,26 @@ VOLL = P3.VOLL
 SERVICE = "onehumanity-os-headless.service"
 # Einstellungen von mpv in seinem Ordner (~/.var/app); der Test legt die Datei nur für einen Schritt an
 MPV_CONF = os.path.join(P3.ONE.pw_dir, ".var/app", K, "config/mpv/mpv.conf")
+# Wayland-Protokolle, die ein Programm nie bekommen soll (Sway 1.10.1 verbirgt sie vor Clients mit Sicherheitskontext;
+# dazu noch zxdg_output_manager_v1, harmlos und hier nicht geprüft)
+SONDERRECHTE = {
+    "zwlr_screencopy_manager_v1": "Bildschirm aufnehmen",
+    "zwlr_export_dmabuf_manager_v1": "Bildschirm aufnehmen (dmabuf)",
+    "zwp_virtual_keyboard_manager_v1": "Tastatur vortäuschen",
+    "zwlr_virtual_pointer_manager_v1": "Maus vortäuschen",
+    "zwp_input_method_manager_v2": "Eingabemethode (liest Tasten mit)",
+    "zwp_keyboard_shortcuts_inhibit_manager_v1": "Tastenkürzel abfangen",
+    "zwlr_layer_shell_v1": "Ebenen über Leiste und Sperre",
+    "zwlr_data_control_manager_v1": "Zwischenablage mitlesen",
+    "zwlr_foreign_toplevel_manager_v1": "fremde Fenster sehen und steuern",
+    "ext_foreign_toplevel_list_v1": "fremde Fenster sehen",
+    "ext_session_lock_manager_v1": "Bildschirm sperren",
+    "zwlr_gamma_control_manager_v1": "Farben des Bildschirms",
+    "zwlr_output_manager_v1": "Bildschirme einstellen",
+    "zwlr_output_power_manager_v1": "Bildschirm abschalten",
+    "ext_transient_seat_manager_v1": "eigene Eingabegeräte",
+    "wp_security_context_manager_v1": "eigene Sicherheitskontexte",
+}
 
 
 # --- Hilfen ------------------------------------------------------------------------------------------------
@@ -189,6 +215,43 @@ def prozess(pid, tid):
     env = P3.proc_env(pid)
     check("deutsch (LANG de_DE.UTF-8)", env.get("LANG") == "de_DE.UTF-8", env.get("LANG"))
     check("Instanz unter %s/.flatpak" % LZ, instanzen() == [K], instanzen())
+    wayland(pid, env)
+
+
+def wayland(pid, env):
+    """Was das Programm über Wayland bekommt (10.12., PLAN.md 3s). Die Sonde verbindet sich als root über
+    /proc/<pid>/root mit dem Socket, den das Programm in seiner Sandbox sieht: Sway sieht dann denselben Socket und
+    damit denselben Sicherheitskontext wie bei mpv selbst."""
+    d = env.get("WAYLAND_DISPLAY") or "wayland-0"
+    innen = "/proc/%d/root%s" % (pid, d if d.startswith("/") else os.path.join(env.get("XDG_RUNTIME_DIR") or "/", d))
+    sitzung = wayland_display()
+
+    def stat(p):
+        try:
+            s = os.stat(p)
+            return (s.st_dev, s.st_ino)
+        except OSError as e:
+            return str(e)
+
+    def frage(p):
+        try:
+            return WG.globale(p)
+        except OSError as e:
+            info("Wayland-Sonde %s: %s" % (p, e))
+            return {}
+
+    si, ss = stat(innen), stat(sitzung)
+    check("Wayland: eigener Socket in der Sandbox, nicht der der Sitzung", isinstance(si, tuple) and si != ss,
+          (innen, si, ss))
+    g, s = frage(innen), frage(sitzung)
+    check("… darüber Fenster (wl_compositor, xdg_wm_base, wl_seat)",
+          {"wl_compositor", "xdg_wm_base", "wl_seat"} <= set(g), sorted(g))
+    zu_viel = sorted(set(g) & set(SONDERRECHTE))
+    check("… aber keine Sonderrechte (%d Protokolle: Bildschirm aufnehmen, Tastatur und Maus vortäuschen, Ebenen über "
+          "der Leiste, Zwischenablage mitlesen …)" % len(SONDERRECHTE), g and not zu_viel,
+          ["%s (%s)" % (n, SONDERRECHTE[n]) for n in zu_viel] or sorted(g))
+    check("Gegenprobe: Auf dem Socket der Sitzung sieht die Sonde sie alle", set(SONDERRECHTE) <= set(s),
+          sorted(set(SONDERRECHTE) - set(s)))
 
 
 def sitzung():

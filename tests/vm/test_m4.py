@@ -35,6 +35,37 @@ def journal_since(t0):
     return sh(["journalctl", "-u", SERVICE, "-o", "cat", "--since", "@%d" % int(t0)])[1]
 
 
+def wayland_der_seiten():
+    """Erreichen die Seitenprozesse Sway (10.12., PLAN.md 3s)? Sucht in ihrer Sicht von /run und /tmp den Socket der
+    Sitzung (gleiches Inode, also auch unter anderem Namen) und in ihrem Netz-Namespace eine Verbindung zu Sway: Die
+    Sockets einer Verbindung liegen im Namespace des Clients, auch der von Sway (gesehen bei mpv). Gibt die PIDs, die
+    Funde und die PIDs mit Verbindung zurück."""
+    sitzung = os.stat(WL["WAYLAND_DISPLAY"])
+    seiten, gefunden, verbunden = [], [], []
+    for p in sorted(int(x) for x in os.listdir("/proc") if x.isdigit()):
+        try:
+            with open("/proc/%d/comm" % p) as f:
+                if f.read().strip() != "WPEWebProcess":
+                    continue
+        except OSError:
+            continue
+        seiten.append(p)
+        for wurzel in ("/run", "/tmp"):
+            for ordner, _unter, dateien in os.walk("/proc/%d/root%s" % (p, wurzel)):
+                for n in dateien:
+                    try:
+                        s = os.lstat(os.path.join(ordner, n))
+                    except OSError:
+                        continue
+                    if stat.S_ISSOCK(s.st_mode) and (s.st_dev, s.st_ino) == (sitzung.st_dev, sitzung.st_ino):
+                        gefunden.append((p, os.path.join(ordner, n)))
+        if os.readlink("/proc/%d/ns/net" % p) == os.readlink("/proc/1/ns/net"):
+            gefunden.append((p, "Netz-Namespace des Systems"))     # dann trüge die Suche unten nicht
+        elif '"sway"' in sh(["nsenter", "-t", str(p), "-n", "--", "ss", "-xpn"])[1]:
+            verbunden.append(p)
+    return seiten, gefunden, verbunden
+
+
 def main():
     t0 = time.time() - 1
     print("M4 – Daemon, API, Shell")
@@ -215,6 +246,9 @@ def main():
     rc, out, _ = sh(["ps", "-u", "one", "-o", "args="])
     check("keine Webview mit --no-sandbox", "--no-sandbox" not in out)
     check("Web-Inhalte laufen in bwrap", "bwrap" in out and "WPEWebProcess" in out)
+    seiten, gefunden, verbunden = wayland_der_seiten()
+    check("Seitenprozesse (%d WPEWebProcess) ohne Weg zu Wayland: kein Socket der Sitzung in ihrer Sicht, keine "
+          "Verbindung zu Sway" % len(seiten), seiten and not gefunden and not verbunden, (seiten, gefunden, verbunden))
     fstype = sh(["stat", "-f", "-c", "%T", RT + "/profiles"])[1].strip()
     check("Profile liegen auf tmpfs (%s)" % fstype, fstype == "tmpfs")
     # Seit Schritt 6 schreibt nur noch der Browser-Cache der Web-Kacheln nach ~/.cache/onehumanity-os/web
