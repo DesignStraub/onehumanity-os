@@ -85,6 +85,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_speicher.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leer.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ziehen.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_oben_unten.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_klick.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_markieren.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_zwischenablage.py
