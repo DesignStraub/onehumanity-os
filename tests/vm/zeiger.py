@@ -22,6 +22,10 @@
                                   eine Fläche wie eine echte Maus, nicht weil das Gerät endet. HALTEN negativ: dort
                                   erst klicken (linke Taste), dann so lange halten; HALTEN mit r davor (r600):
                                   dort erst rechts klicken
+  zeiger.py pfad BREITE HOEHE -
+                                  wie pfad, die Punkte aber nach und nach von stdin (je Zeile "X Y HALTEN", Ende
+                                  mit EOF; dazwischen bleibt der Zeiger am letzten Punkt): So misst der Test
+                                  unterwegs und wählt das nächste Ziel danach (10.12., test_leiste_halten)
 
 BREITE/HOEHE = Ausdehnung für absolute Koordinaten. Gemessen (Sway 1.10): sie beziehen sich auf die
 erste Ausgabe, also 1280 800 im headless-Test.
@@ -110,11 +114,19 @@ def main(argv):
             time.sleep(int(argv[5]) / 1000.0)
     elif cmd == "pfad":
         w, h = int(argv[1]), int(argv[2])
-        punkte = [(int(argv[i]), int(argv[i + 1]), argv[i + 2]) for i in range(3, len(argv) - 2, 3)]
-        x0, y0 = punkte[0][0] - 4, punkte[0][1] - 4
-        move(x0, y0, w, h)
-        c.roundtrip()
-        for x, y, halten in punkte:
+        if argv[3:] == ["-"]:
+            punkte = (z.split() for z in iter(sys.stdin.readline, ""))
+        else:
+            punkte = (argv[i:i + 3] for i in range(3, len(argv) - 2, 3))
+        x0 = y0 = None
+        for p in punkte:
+            if len(p) != 3:
+                continue
+            x, y, halten = int(p[0]), int(p[1]), p[2]
+            if x0 is None:
+                x0, y0 = x - 4, y - 4
+                move(x0, y0, w, h)
+                c.roundtrip()
             rechts = halten.startswith("r")
             halten = int(halten[1:] if rechts else halten)
             for i in range(1, 11):

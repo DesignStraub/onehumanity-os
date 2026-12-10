@@ -23,16 +23,31 @@ liest (die Spitze des Pfeils ist seine linke obere Ecke).
 Gefunden damit (10.12.): Nach dem Klick auf ein Feld meldete WebKit ein mouseleave mit einer Lage innerhalb der
 Fläche; die Leiste hielt sich für verlassen und glitt unter dem Zeiger zurück. Jetzt zählt nur ein Verlassen nach außen.
 
+Dazu (10.12. abends, PLAN.md 3s) Ein/Aus und der Rand, mit einem Gerät, das seine Punkte nach und nach bekommt
+(zeiger.py pfad … -: der Test misst unterwegs). Ein/Aus: Klick auf die Website (der Rechner war aktiv), das Dock wird
+breiter und steht neben der Mitte; rechts daneben fehlt jetzt der Platz für das Menü. Klick auf Ein/Aus: Das Dock rückt
+nicht (bis 10.12. rückte es nach links, und unter dem Zeiger lag „Sperren“, bei mehr Rücken „Neu starten“), das Menü
+liegt links neben dem Knopf über der Leiste, „Ausschalten“ am weitesten weg. Ein zweiter Klick an derselben Stelle
+schließt es und löst nichts aus. Noch einmal auf, der Zeiger geht auf die Kacheln: Solange das Menü offen ist, bleibt
+die Leiste stehen; schließt es nach 8 s von selbst, gleitet sie in die Mitte. Geklickt wird nur auf Ein/Aus, und nur,
+wenn feststeht, dass er unter dem Zeiger liegt. Rand (shell.js HALT_RAND): Der Zeiger
+ruht auf dem Feld der Website, 16 Favoriten kommen dazu (15 in favoriten.json, die Website per
+favorit.hinzufuegen). Bliebe das Feld stehen, ragte das Dock über den rechten Rand hinaus; es endet 12 px davor und
+rückt nur so weit wie nötig. Zeiger weg: mittig. Die Favoriten stellt der Test danach wieder her (restart_service
+lässt sie stehen).
+
 Als root in der VM (Profil dev), 1280 x 800, Form der Leiste: schwebend (Standard)."""
+import json
 import os
+import pwd
 import subprocess
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (BILD_UNTEN_Y, DOCK_Y, MINI_ABSTAND, MINI_B, TEST, check, ctl, felder_im_bild,  # noqa: E402
-                 fenster_rgb, finish, info, nahe, plus_x, restart_service, screenshot, sh, start_probe_server,
-                 state, tiles, wait_painted, wait_until, wayland_display)
+from lib import (BILD_UNTEN_Y, DOCK_Y, MINI_ABSTAND, MINI_B, STATE_DIR, TEST, _pixels, check, ctl,  # noqa: E402
+                 felder_im_bild, fenster_rgb, finish, info, nahe, plus_x, restart_service, screenshot, sh,
+                 start_probe_server, state, tiles, wait_painted, wait_until, wayland_display, zeile)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
@@ -41,6 +56,10 @@ STILL = 2                               # px: so genau liest der Test die Mitte 
 KLICK_Y = BILD_UNTEN_Y + 3              # noch im Feld (Bild 28 px hoch), unter beiden Zeilen von felder_im_bild
 FELDER = {"full": [(0, 12)], "halves": [(0, 6), (6, 6)], "columns": [(0, 4), (4, 4), (8, 4)],
           "quarters": [(0, 6), (6, 6), (0, 6), (6, 6)]}    # (x, w) je Feld in Zwölfteln (layout.STANDARD)
+DOCK_RAND_Y = DOCK_Y - 20               # oberer Rand des Docks (1 px hell); ein offenes Menü ist dort eine eigene Pille
+ECKE = 9                                # so weit innen beginnt der Rand in dieser Zeile (Rundung)
+RAND = 12                               # shell.js HALT_RAND: so weit bleibt das gehaltene Dock vom Bildschirmrand
+FAVORITEN = os.path.join(STATE_DIR, "favoriten.json")
 
 
 def mitte_im_bild(layout, feld):
@@ -65,6 +84,100 @@ def pfad(*punkte):
 def angekommen(z):
     t = z.stdout.readline().split()
     return float(t[3]) if len(t) == 4 and t[0] == "an" else None
+
+
+def zeiger_laufend():
+    """Ein Gerät, das seine Punkte nach und nach bekommt (zeiger.py pfad … -); hin() schickt den nächsten."""
+    return subprocess.Popen(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
+                             os.path.join(HERE, "zeiger.py"), "pfad", str(W), str(H), "-"],
+                            stdin=subprocess.PIPE, stdout=subprocess.PIPE, universal_newlines=True)
+
+
+def hin(z, x, y, klick=False):
+    """Zeiger nach (x, y), dort auf Wunsch klicken; wartet, bis er da ist. Zeit der Ankunft oder None."""
+    z.stdin.write("%d %d %s\n" % (int(round(x)), int(round(y)), "-1" if klick else "0"))
+    z.stdin.flush()
+    return angekommen(z)
+
+
+def ende(z):
+    """Gerät beenden (EOF); der Zeiger sollte dann nicht auf der Leiste liegen (Sway meldet „leave“)."""
+    try:
+        z.stdin.close()
+    except OSError:
+        pass
+    z.wait(10)
+
+
+def dock_kanten(raw, x):
+    """(links, rechts) des Docks, rechts ausschließlich: der helle Lauf im oberen Rand (DOCK_RAND_Y), der x enthält,
+    um die Rundung (ECKE) verlängert. Gemessen am Bild leiste-halten-0-anfang: Rand 420–859, in Höhe DOCK_Y 411–868.
+    None: nicht gefunden."""
+    laeufe, von = [], None
+    for i, p in enumerate(zeile(DOCK_RAND_Y, raw) + [(0, 0, 0)]):
+        if max(p) > 6 and von is None:
+            von = i
+        elif max(p) <= 6 and von is not None:
+            laeufe.append((von, i - 1))
+            von = None
+    for a, b in laeufe:
+        if b - a > 40 and a - ECKE <= x <= b + ECKE:
+            return a - ECKE, b + ECKE + 1
+    return None
+
+
+def mitte(k):
+    return (k[0] + k[1]) / 2.0
+
+
+def rote_pixel(raw, x0, x1, hell=200):
+    """[(x, y)] in Rot (#ff6961 auf dunkler Leiste, wie test_g1) zwischen x0 und x1 in Höhe des Docks. hell 240: nur
+    die Schrift „Ausschalten“, nicht die Farbe der Testseite (#e85a5f)."""
+    w, _h, b = raw
+    out = []
+    for y in range(DOCK_Y - 8, DOCK_Y + 8):
+        for x in range(max(0, int(x0)), min(w, int(x1))):
+            r, g, bl = b[(y * w + x) * 3:(y * w + x) * 3 + 3]
+            if r > hell and r - g > 100 and r - bl > 100:
+                out.append((x, y))
+    return out
+
+
+def rot(raw, x0, x1):
+    """Wie viele rote Pixel: im Knopf Ein/Aus heißt das „offen“ (.energie.offen .ein-aus)."""
+    return len(rote_pixel(raw, x0, x1))
+
+
+def rot_rechts(raw, x0):
+    """Rote Pixel rechts von x0: „Ausschalten“ in einer Pille rechts neben dem Dock."""
+    return rot(raw, x0, raw[0])
+
+
+def rote_spalten(raw, x0, x1):
+    """Sortierte x der Spalten mit hellroter Schrift („Ausschalten“) zwischen x0 und x1."""
+    return sorted(set(x for x, _y in rote_pixel(raw, x0, x1, hell=240)))
+
+
+def minute_abwarten(noetig=15):
+    """Nicht über einen Minutenwechsel messen: Die Uhr der Leiste ändert dabei ihre Breite (wie test_g1)."""
+    rest = 60 - time.time() % 60
+    if rest < noetig:
+        time.sleep(rest + 0.5)
+
+
+def favoriten_schreiben(inhalt):
+    """favoriten.json, wie der Daemon sie hält (one, 0600); None: löschen."""
+    if inhalt is None:
+        if os.path.lexists(FAVORITEN):
+            os.unlink(FAVORITEN)
+        return
+    tmp = FAVORITEN + ".test"
+    with open(tmp, "w") as f:
+        f.write(inhalt)
+    one = pwd.getpwnam("one")
+    os.chown(tmp, one.pw_uid, one.pw_gid)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, FAVORITEN)
 
 
 def gleich(a, b):
@@ -174,7 +287,130 @@ def main():
     halb = (MINI_B + MINI_ABSTAND) / 2.0
     check("3: Zeiger weg: das breitere Dock steht wieder mittig",
           r4 is not None and abs(r4[0] - (links + versatz4 + halb)) <= STILL + 1, (links, versatz4, r4))
+    if r4 is None:
+        return finish()
+    # Das erste Bild ist jetzt blass (sein Desktop ist nicht sichtbar), seine Farben findet felder_im_bild nicht: Das
+    # Feld der Website liegt ein Bild links vom Bild des Rechners, dort an derselben Stelle wie zu Anfang
+    ein_aus(ids, farben, r4[0] - versatz4 - (MINI_B + MINI_ABSTAND) + mitte_im_bild("halves", 0))
+    rand(farben)
+    restart_service()                                               # die Leiste ohne die Favoriten des Tests
     return finish()
+
+
+def ein_aus(ids, farben, web_x):
+    """4: Ein/Aus bei gehaltener Leiste. Vorher: der Rechner aktiv, das Dock mittig, der Zeiger auf den Kacheln;
+    web_x: Mitte des (blassen) Feldes der Website."""
+    minute_abwarten()
+    z = zeiger_laufend()
+    try:
+        hin(z, web_x, KLICK_Y, klick=True)
+        ok = wait_until(lambda: state()["focused_tile"] == ids["web"], 2, 0.05)
+        time.sleep(1.0)                                             # Umbau und Gleiten sind vorbei
+        raw = _pixels()
+        f, k = felder_im_bild(farben, raw), dock_kanten(raw, web_x)
+        check("4: Klick auf die Website: ihr Feld bleibt unter dem Zeiger, das breitere Dock steht neben der Mitte",
+              ok and "web" in f and abs(f["web"][0] - web_x) <= STILL + 1 and k and mitte(k) - W / 2.0 > 20,
+              (web_x, f, k))
+        if not k or "web" not in f:
+            return
+        # Rechts neben dem gehaltenen Dock fehlt der Platz für das Menü (1280 px). Bis 10.12. rückte das Dock dafür
+        # nach links, und unter dem Zeiger lag „Sperren“ (bei mehr Rücken „Neu starten“, PLAN.md 3s)
+        knopf = k[1] - 25                               # Ein/Aus: der letzte Knopf, 36 px breit, 6 px Rand (test_g1)
+        hin(z, knopf, DOCK_Y, klick=True)
+        time.sleep(0.9)
+        raw = _pixels()
+        f1, aus = felder_im_bild(farben, raw), rote_spalten(raw, 0, k[1] - 44)
+        knopf_rot = rot(raw, k[1] - 42, k[1] - 6)
+        screenshot("leiste-halten-4-menue")
+        fest = gleich(f1, f) and knopf_rot > 15
+        check("4: Ein/Aus: Das Dock rückt nicht, der Knopf (offen: rot) bleibt unter dem Zeiger", fest,
+              (f, f1, knopf_rot))
+        check("4: Das Menü liegt links neben dem Knopf über der Leiste, „Ausschalten“ am weitesten weg",
+              aus and max(aus) < knopf - 150 and rot_rechts(raw, k[1]) == 0,
+              (aus[:1], aus[-1:], knopf, rot_rechts(raw, k[1])))
+        if not fest:
+            return                                      # kein Klick mehr: unter dem Zeiger könnte ein Eintrag liegen
+        hin(z, knopf, DOCK_Y, klick=True)               # nach den 450 ms der Sperre
+        time.sleep(0.6)
+        raw = _pixels()
+        f2 = felder_im_bild(farben, raw)
+        check("4: Ein zweiter Klick auf Ein/Aus schließt das Menü, nichts ausgelöst, das Dock steht",
+              rot(raw, k[1] - 42, k[1] - 6) == 0 and not rote_spalten(raw, 0, k[1] - 44) and gleich(f2, f)
+              and not state().get("gesperrt") and len(tiles()) == 3,
+              (rot(raw, k[1] - 42, k[1] - 6), rote_spalten(raw, 0, k[1] - 44)[:3], f2, state().get("gesperrt")))
+        # Noch einmal auf, dann geht der Zeiger: Solange das Menü offen ist, bleibt die Leiste stehen
+        t = hin(z, knopf, DOCK_Y, klick=True)
+        time.sleep(0.9)
+        offen = rot(_pixels(), k[1] - 42, k[1] - 6) > 15
+        hin(z, WEG[0], WEG[1])
+        time.sleep(1.5)
+        raw = _pixels()
+        f3 = felder_im_bild(farben, raw)
+        screenshot("leiste-halten-4-menue-zeiger-weg")
+        check("4: Wieder offen, Zeiger weg: die Leiste bleibt stehen, das Menü offen",
+              offen and gleich(f3, f) and rot(raw, k[1] - 42, k[1] - 6) > 15, (offen, f, f3))
+        if t is not None:
+            time.sleep(max(0.0, t + 8.0 + 1.2 - time.monotonic()))     # das Menü schließt nach 8 s von selbst
+        raw = _pixels()
+        k4 = dock_kanten(raw, W // 2)
+        screenshot("leiste-halten-4-mitte")
+        check("4: Menü zu (nach 8 s): die Leiste steht wieder mittig, nichts ausgelöst",
+              k4 and abs(mitte(k4) - W / 2.0) <= 1.5 and rot(raw, k4[1] - 42, k4[1] - 6) == 0
+              and not state().get("gesperrt") and len(tiles()) == 3, (k4, state().get("gesperrt"), len(tiles())))
+    finally:
+        ende(z)
+
+
+def rand(farben):
+    """5: Rand (HALT_RAND). Vorher: die Website aktiv, das Dock mittig, der Zeiger auf den Kacheln."""
+    alt = None
+    if os.path.isfile(FAVORITEN):
+        with open(FAVORITEN) as f:
+            alt = f.read()
+    minute_abwarten()
+    p = felder_im_bild(farben)
+    if "web" not in p:
+        check("5: Feld der Website im Bild", False, p)
+        return
+    z = zeiger_laufend()
+    try:
+        hin(z, p["web"][0], KLICK_Y)                                # ruht dort, ohne Klick (sie ist schon aktiv)
+        time.sleep(0.8)
+        raw = _pixels()
+        f0, k0 = felder_im_bild(farben, raw), dock_kanten(raw, p["web"][0])
+        favoriten_schreiben(json.dumps({"version": 1, "favoriten": [
+            {"typ": "kachel", "url": TEST + "/A.html?favorit=%d" % i} for i in range(1, 16)]}))
+        rc, r = ctl("befehl", "favorit.hinzufuegen")                # die Website als 16.; der Daemon meldet den Zustand
+        ok = rc == 0 and wait_until(lambda: len((state().get("favoriten") or {}).get("liste") or []) == 16, 5)
+        check("5: 16 Favoriten (15 aus der Datei, die Website per favorit.hinzufuegen)", ok, r)
+        time.sleep(1.2)
+        raw = _pixels()
+        f1 = felder_im_bild(farben, raw)
+        k1 = dock_kanten(raw, f1["web"][0]) if "web" in f1 else None
+        screenshot("leiste-halten-5-rand")
+        if not (k0 and k1 and "web" in f0):
+            check("5: Dock und Feld der Website im Bild", False, (k0, k1, f0, f1))
+            return
+        breite = k1[1] - k1[0]
+        ueber = k0[0] + breite - (W - RAND)                         # so weit ragte es hinaus, bliebe das Feld stehen
+        info("Dock vorher %s, mit 16 Favoriten %s (%d px breit), ohne Grenze %d px über dem Rand" %
+             (k0, k1, breite, ueber))
+        check("5: Ohne Grenze ragte das breitere Dock über den rechten Rand", ueber > 20, ueber)
+        check("5: Es endet 12 px vor dem rechten Rand", abs(k1[1] - (W - RAND)) <= 1.5, k1)
+        check("5: Es rückt nur so weit wie nötig: das Feld unter dem Zeiger um ebenso viel nach links",
+              abs((f0["web"][0] - f1["web"][0]) - ueber) <= STILL + 1, (f0, f1, ueber))
+        hin(z, WEG[0], WEG[1])
+        time.sleep(1.2)
+        raw = _pixels()
+        k2 = dock_kanten(raw, W // 2)
+        screenshot("leiste-halten-5-mitte")
+        check("5: Zeiger weg: das breite Dock steht wieder mittig",
+              k2 is not None and abs(mitte(k2) - W / 2.0) <= 1.5 and abs((k2[1] - k2[0]) - breite) <= 2,
+              (k2, breite))
+    finally:
+        ende(z)
+        favoriten_schreiben(alt)
+        info("Favoriten wiederhergestellt (%s)" % ("die vorige Datei" if alt is not None else "keine Datei"))
 
 
 if __name__ == "__main__":
