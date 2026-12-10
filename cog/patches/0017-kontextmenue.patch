@@ -1,0 +1,954 @@
+Description: Einfaches Kontextmenü: Kopieren, Bild und Link herunterladen (One Humanity OS)
+ Rechte Maustaste: WPE 2.48 zeigt zu einem Rechtsklick kein Menü (WebContextMenuProxyWPE::show ist leer, das Signal
+ context-menu kommt nie), setzt aber m_waitingForContextMenuToShow und löscht es nie wieder; danach verwirft WebKit
+ jeden Mausklick der Kachel. Darum behält cog die rechte Taste über der Seite (Drücken und Loslassen) und zeichnet
+ selbst ein kleines Menü am Zeiger (xdg_popup mit Grab, cairo in einen shm-Puffer) mit höchstens drei Einträgen, nur
+ wo sie passen: „Kopieren“, wenn Text markiert ist (webkit_web_view_can_execute_editing_command: Unselect und Copy;
+ Copy allein geht in WebKit 2.48 auch mit einem Cursor in Text, der nicht bearbeitbar ist; Copy geht über Patch 0005
+ in die gemeinsame Zwischenablage), „Bild herunterladen“ auf einem Bild und „Link herunterladen“ auf einem
+ Link (was unter dem Zeiger liegt: mouse-target-changed; nach einer neuen Seite erst wieder, wenn sich der Zeiger
+ bewegt hat), beide nur mit http(s)-Adresse und nur, wenn der Daemon einen
+ Ordner nennt (ONEHUMANITY_COG_DOWNLOADS, absolut, ein echter Ordner; der Daemon gibt ihn nur Web-Kacheln). Englisch
+ mit ONEHUMANITY_COG_SPRACHE=en. Bedienung mit Maus (Drücken und Loslassen auf demselben Eintrag), Pfeiltasten, Tab,
+ Enter und Esc; ein Klick daneben, das Mausrad, ein Fokuswechsel (popup_done) und eine neue Seite schließen es. Kein
+ Menü in einer Ebene (Leiste) und ohne xdg-shell.
+ Mit ONEHUMANITY_COG_RECHTSKLICK=seite (Leiste und Dateien haben eigene Rechtsklickmenüs) bekommt die Seite die rechte
+ Taste wie bisher; ein Skript von cog in eigener Welt (alle Frames, document-start) ruft bei jedem contextmenu
+ preventDefault auf, damit WebKit nie sein Menü anfängt.
+ Downloads: webkit_web_view_download_uri, Ziel im genannten Ordner. Den Namen schlägt die Website vor; er gilt als
+ nicht vertrauenswürdig: gültiges UTF-8 in NFC, ohne / und \, ohne Steuer-, Format- und Trennzeichen (wie
+ dateien.pruefe_name), ohne Punkt und Leerzeichen am Anfang, höchstens 200 Byte (die Endung bleibt), sonst
+ „Download“. Gibt es den Namen schon (oder WebKits Zwischendatei „Name.wkdownload“, die es ersetzen würde):
+ „Name (2).png“ bis „(99)“, nie überschreiben. Unter 64 MiB freiem Platz (angekündigte Länge mitgerechnet, beim
+ Laden höchstens einmal je Sekunde gemessen) bricht cog ab.
+ Downloads, die eine Seite selbst anstößt (Anhang, <a download>), lehnt cog ab (download-started der
+ Netzwerk-Sitzung): Bisher legte WebKit sie unbemerkt in HOME ab (laut Quelle, webkitDownloadDecideDestination), im
+ Profil der Kachel auf tmpfs.
+ Auf stderr, jeweils mit „(Patch 0017)“: „Kontextmenue: kopieren,bild,link“ bzw. „Kontextmenue: leer“,
+ „Kontextmenue zu: <Grund>“, „Kontextmenue ausgefuehrt: <Eintrag>“, „Download gestartet: bild|link“, „Download
+ fertig: <Name> (<n> Byte)“, „Download fehlgeschlagen: <Domäne> <Code>“, „Download abgebrochen: <Grund>“, „Download
+ der Seite abgelehnt“. Plan: PLAN.md 3t.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-10
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -36,6 +36,8 @@
+ /* for mmap */
+ #include <sys/mman.h>
+ #include <sys/stat.h>
++#include <sys/statvfs.h>
++#include <cairo.h>
+ 
+ #include <xkbcommon/xkbcommon.h>
+ #include <xkbcommon/xkbcommon-compose.h>
+@@ -1744,9 +1746,825 @@
+         interface_used = FALSE;
+     }
+     g_debug("%s '%s' interface obtained from the Wayland registry.", interface_used ? "Using" : "Ignoring", interface);
++}
++
++/*
++ * One Humanity OS (Patch 0017, PLAN.md 3t): ein einfaches Kontextmenü.
++ * Die rechte Maustaste über der Seite behält cog (Drücken und Loslassen; die Seite bekommt weder mousedown noch
++ * contextmenu): WPE 2.48 zeigt zu einem Rechtsklick kein Menü (WebContextMenuProxyWPE::show ist leer), setzt aber
++ * m_waitingForContextMenuToShow und löscht es nie wieder; danach verwirft WebKit jeden Mausklick der Kachel. cog
++ * zeichnet selbst ein kleines Menü am Zeiger (xdg_popup mit Grab, cairo, dunkel wie die System-Seiten) mit höchstens
++ * drei Einträgen, nur wo sie passen:
++ * - „Kopieren“, wenn Text markiert ist (WebKit sagt, ob die Bearbeitungsbefehle Unselect und Copy gehen, siehe
++ *   oh_km_auswahl_ok); Copy geht über Patch 0005 in die gemeinsame Zwischenablage.
++ * - „Bild herunterladen“ auf einem Bild, „Link herunterladen“ auf einem Link (was unter dem Zeiger liegt, meldet WebKit
++ *   nach einer Bewegung, wenn es sich ändert: mouse-target-changed; nach einer neuen Seite gilt es erst wieder, wenn
++ *   sich der Zeiger über ihr bewegt hat): nur mit http(s)-Adresse und nur, wenn der Daemon einen Ordner dafür nennt
++ *   (ONEHUMANITY_COG_DOWNLOADS, absolut, ein echter Ordner; er gibt ihn nur Web-Kacheln).
++ *   webkit_web_view_download_uri, Ziel in diesem Ordner. Den Namen schlägt die Website vor, er ist nicht
++ *   vertrauenswürdig: gültiges UTF-8 in NFC, ohne / und \, ohne Steuer- und Richtungszeichen, ohne Punkt oder
++ *   Leerzeichen am Anfang, höchstens OH_DL_NAME Byte (Regeln wie dateien.pruefe_name, damit die Dateien-Kachel ihn
++ *   zeigt). Gibt es ihn schon (oder WebKits Zwischendatei „Name.wkdownload“): „Name (2).png“ usw.; nie überschreiben
++ *   (WebKit legt das Ziel mit O_EXCL an). Bleiben weniger als OH_DL_RESERVE frei, bricht cog ab (vorher mit der
++ *   angekündigten Länge, dann während des Ladens).
++ * Ausnahme ONEHUMANITY_COG_RECHTSKLICK=seite (Leiste und Dateien haben eigene Rechtsklickmenüs): Die Seite bekommt die
++ * rechte Taste wie bisher; ein Skript von cog (eigene Welt, alle Frames, vor jedem Skript der Seite) verhindert dort
++ * jedes Menü von WebKit. contextmenu kommt bei der Seite trotzdem an (schon mit defaultPrevented).
++ * Downloads, die eine Seite selbst anstößt (Anhang, <a download>), lehnt cog ab. Bisher legte WebKit sie unbemerkt in
++ * HOME ab (laut Quelle, webkitDownloadDecideDestination), also ins Profil der Kachel auf tmpfs (Arbeitsspeicher), wo
++ * sie mit der Kachel verschwanden.
++ * Bedienung: Zeiger mit linker oder rechter Taste (ein Eintrag gilt erst, wenn Drücken und Loslassen auf ihm liegen;
++ * so löst das Loslassen nach dem Rechtsklick nichts aus), Pfeiltasten oder Tab und Enter, Esc. Ein Klick daneben
++ * schließt es (in diesem Fenster bekommt WebKit den Klick dann nicht), ebenso das Mausrad, ein Fokuswechsel und eine
++ * neue Seite. Kein Menü in einer Ebene (Leiste) und ohne xdg-shell; die rechte Taste behält cog auch dort.
++ * Auf stderr (für Daemon und Tests, nur ASCII, jeweils mit „(Patch 0017)“): „Kontextmenue: kopieren,bild,link“,
++ * „Kontextmenue: leer“, „Kontextmenue zu: <Grund>“, „Kontextmenue ausgefuehrt: <Eintrag>“, „Download gestartet:
++ * bild|link“, „Download fertig: <Name> (<n> Byte)“, „Download fehlgeschlagen: …“, „Download abgebrochen: …“,
++ * „Download der Seite abgelehnt“.
++ */
++#define OH_KM_MAX        3
++#define OH_KM_RAND       5    /* oben und unten im Menü, logische Pixel */
++#define OH_KM_ZEILE      30   /* Höhe eines Eintrags */
++#define OH_KM_SEITE      14   /* Abstand des Textes links und rechts */
++#define OH_KM_BREITE_MIN 176
++#define OH_KM_SCHRIFT    13.0
++#define OH_DL_NAME       200                       /* Byte für den Namen, ohne „ (n)“ */
++#define OH_DL_ENDUNG     16                        /* längere „Endungen“ sind keine */
++#define OH_DL_RESERVE    ((guint64) 64 * 1024 * 1024) /* bleibt frei, wie dateien.RESERVE */
++
++typedef enum { OH_KM_KOPIEREN, OH_KM_BILD, OH_KM_LINK } OhKmAktion;
++
++static struct {
++    WebKitWebView         *web_view;
++    WebKitHitTestResult   *treffer;         /* was zuletzt unter dem Zeiger lag (mouse-target-changed) */
++    bool                   veraltet;        /* treffer gehört zur Seite davor: seitdem keine Bewegung */
++    guint                  anfrage;         /* Nummer des letzten Rechtsklicks; WebKit antwortet später */
++    int32_t                ax, ay;          /* seine Stelle im Fenster (logische Pixel) */
++    uint32_t               serial;          /* sein Drücken (für den Grab) */
++    bool                   rechts;          /* cog behielt ein Drücken der rechten Taste: ihr Loslassen auch */
++    struct wl_surface     *wl_surface;
++    struct xdg_positioner *positioner;
++    struct xdg_surface    *xdg_surface;
++    struct xdg_popup      *xdg_popup;
++    bool                   konfiguriert;
++    int                    n;
++    OhKmAktion             aktion[OH_KM_MAX];
++    char                  *ziel[OH_KM_MAX]; /* Adresse von Bild bzw. Link */
++    int                    wahl;            /* hervorgehoben (Zeiger, Pfeiltasten); -1: keiner */
++    int                    gedrueckt;       /* Maustaste darauf gedrückt; -1: keiner */
++    bool                   schlucken;       /* ein Drücken bekam das Menü: sein Loslassen nicht an WebKit */
++    uint32_t               taste;           /* keysym, das das Menü schloss, bis es losgelassen ist */
++    double                 zx, zy;          /* Zeiger im Menü */
++    int32_t                breite, hoehe, skala;
++    int                    fd;
++    size_t                 groesse;
++    void                  *daten;
++    struct wl_shm_pool    *pool;
++    struct wl_buffer      *puffer;
++} oh_km = {.wahl = -1, .gedrueckt = -1, .fd = -1};
++
++static bool
++oh_km_offen(void)
++{
++    return oh_km.xdg_popup != NULL;
++}
++
++/* ONEHUMANITY_COG_RECHTSKLICK=seite: Die Seite hat ein eigenes Rechtsklickmenü und bekommt die rechte Taste (siehe
++ * oben); sonst behält cog sie. */
++static bool
++oh_km_rechts_seite(void)
++{
++    static int seite = -1;
++    if (seite < 0)
++        seite = g_strcmp0(g_getenv("ONEHUMANITY_COG_RECHTSKLICK"), "seite") == 0;
++    return seite == 1;
++}
++
++static const char *
++oh_km_text(OhKmAktion a)
++{
++    const bool en = g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0;
++    switch (a) {
++    case OH_KM_KOPIEREN:
++        return en ? "Copy" : "Kopieren";
++    case OH_KM_BILD:
++        return en ? "Download image" : "Bild herunterladen";
++    case OH_KM_LINK:
++        return en ? "Download link" : "Link herunterladen";
++    }
++    return "";
++}
++
++/* Name eines Eintrags im Log */
++static const char *
++oh_km_wort(OhKmAktion a)
++{
++    return a == OH_KM_KOPIEREN ? "kopieren" : a == OH_KM_BILD ? "bild" : "link";
++}
++
++/* Schließt das Menü; grund (Esc, daneben …) kommt ins Log, NULL: ein Eintrag wurde gewählt. */
++static void
++oh_km_schliessen(const char *grund)
++{
++    const bool war = oh_km_offen();
++    if (oh_km.wl_surface != NULL && wl_data.pointer.surface == oh_km.wl_surface)
++        wl_data.pointer.surface = NULL;
++    g_clear_pointer(&oh_km.xdg_popup, xdg_popup_destroy);
++    g_clear_pointer(&oh_km.xdg_surface, xdg_surface_destroy);
++    g_clear_pointer(&oh_km.positioner, xdg_positioner_destroy);
++    g_clear_pointer(&oh_km.wl_surface, wl_surface_destroy);
++    g_clear_pointer(&oh_km.puffer, wl_buffer_destroy);
++    g_clear_pointer(&oh_km.pool, wl_shm_pool_destroy);
++    if (oh_km.daten != NULL) {
++        munmap(oh_km.daten, oh_km.groesse);
++        oh_km.daten = NULL;
++    }
++    if (oh_km.fd >= 0) {
++        close(oh_km.fd);
++        oh_km.fd = -1;
++    }
++    for (int i = 0; i < OH_KM_MAX; i++)
++        g_clear_pointer(&oh_km.ziel[i], g_free);
++    oh_km.n = 0;
++    oh_km.wahl = oh_km.gedrueckt = -1;
++    oh_km.konfiguriert = false;
++    if (war && grund != NULL)
++        g_message("Kontextmenue zu: %s (Patch 0017)", grund);
++}
++
++static void
++oh_km_rund(cairo_t *cr, double x, double y, double w, double h, double r)
++{
++    cairo_new_sub_path(cr);
++    cairo_arc(cr, x + w - r, y + r, r, -G_PI / 2, 0);
++    cairo_arc(cr, x + w - r, y + h - r, r, 0, G_PI / 2);
++    cairo_arc(cr, x + r, y + h - r, r, G_PI / 2, G_PI);
++    cairo_arc(cr, x + r, y + r, r, G_PI, 3 * G_PI / 2);
++    cairo_close_path(cr);
++}
++
++static void
++oh_km_schrift(cairo_t *cr)
++{
++    cairo_select_font_face(cr, "Inter Variable", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
++    cairo_set_font_size(cr, OH_KM_SCHRIFT);
++}
++
++/* Breite des längsten Eintrags (logische Pixel) */
++static int32_t
++oh_km_textbreite(void)
++{
++    cairo_surface_t *flaeche = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 1, 1);
++    cairo_t         *cr = cairo_create(flaeche);
++    double           breite = 0;
++    oh_km_schrift(cr);
++    for (int i = 0; i < oh_km.n; i++) {
++        cairo_text_extents_t te;
++        cairo_text_extents(cr, oh_km_text(oh_km.aktion[i]), &te);
++        breite = MAX(breite, te.x_advance);
++    }
++    cairo_destroy(cr);
++    cairo_surface_destroy(flaeche);
++    return (int32_t) breite + 1;
++}
++
++static void
++oh_km_zeichnen(void)
++{
++    const int32_t    w = oh_km.breite * oh_km.skala, h = oh_km.hoehe * oh_km.skala;
++    cairo_surface_t *flaeche = cairo_image_surface_create_for_data(
++        oh_km.daten, CAIRO_FORMAT_ARGB32, w, h, cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, w));
++    cairo_t *cr = cairo_create(flaeche);
++    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
++    cairo_paint(cr);
++    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
++    cairo_scale(cr, oh_km.skala, oh_km.skala);
++    oh_km_rund(cr, 0.5, 0.5, oh_km.breite - 1, oh_km.hoehe - 1, 9);
++    cairo_set_source_rgb(cr, 0x2c / 255.0, 0x2c / 255.0, 0x2e / 255.0);
++    cairo_fill_preserve(cr);
++    cairo_set_source_rgba(cr, 1, 1, 1, 0.14);
++    cairo_set_line_width(cr, 1);
++    cairo_stroke(cr);
++    oh_km_schrift(cr);
++    cairo_font_extents_t fe;
++    cairo_font_extents(cr, &fe);
++    for (int i = 0; i < oh_km.n; i++) {
++        const double y = OH_KM_RAND + i * OH_KM_ZEILE;
++        if (i == oh_km.wahl) {
++            oh_km_rund(cr, 4, y, oh_km.breite - 8, OH_KM_ZEILE, 6);
++            cairo_set_source_rgba(cr, 1, 1, 1, 0.12);
++            cairo_fill(cr);
++        }
++        cairo_set_source_rgb(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0);
++        cairo_move_to(cr, OH_KM_SEITE, y + (OH_KM_ZEILE - fe.ascent - fe.descent) / 2 + fe.ascent);
++        cairo_show_text(cr, oh_km_text(oh_km.aktion[i]));
++    }
++    cairo_destroy(cr);
++    cairo_surface_flush(flaeche);
++    cairo_surface_destroy(flaeche);
++}
++
++static void
++oh_km_darstellen(void)
++{
++    oh_km_zeichnen();
++    wl_surface_attach(oh_km.wl_surface, oh_km.puffer, 0, 0);
++    wl_surface_damage(oh_km.wl_surface, 0, 0, INT32_MAX, INT32_MAX);
++    wl_surface_commit(oh_km.wl_surface);
++}
++
++static void
++oh_km_wahl(int i)
++{
++    if (i == oh_km.wahl)
++        return;
++    oh_km.wahl = i;
++    if (oh_km.konfiguriert)
++        oh_km_darstellen();
++}
++
++/* Eintrag an einer Stelle im Menü (logische Pixel), -1: keiner */
++static int
++oh_km_eintrag(double x, double y)
++{
++    if (x < 0 || x >= oh_km.breite || y < OH_KM_RAND)
++        return -1;
++    const int i = (int) ((y - OH_KM_RAND) / OH_KM_ZEILE);
++    return i < oh_km.n ? i : -1;
++}
++
++static void
++oh_km_surface_configure(void *data, struct xdg_surface *surface, uint32_t serial)
++{
++    xdg_surface_ack_configure(surface, serial);
++    if (surface == oh_km.xdg_surface && !oh_km.konfiguriert) {
++        oh_km.konfiguriert = true;
++        oh_km_darstellen();
++    }
++}
++
++static const struct xdg_surface_listener oh_km_surface_listener = {.configure = oh_km_surface_configure};
++
++static void
++oh_km_popup_configure(void *data, struct xdg_popup *popup, int32_t x, int32_t y, int32_t w, int32_t h)
++{
++}
++
++static void
++oh_km_popup_done(void *data, struct xdg_popup *popup)
++{
++    oh_km_schliessen("daneben"); /* Klick in ein anderes Fenster (Grab beendet) */
++}
++
++static const struct xdg_popup_listener oh_km_popup_listener = {
++    .configure = oh_km_popup_configure,
++    .popup_done = oh_km_popup_done,
++};
++
++static void
++oh_km_zeigen(void)
++{
++    oh_km.wl_surface = wl_compositor_create_surface(wl_data.compositor);
++    oh_km.skala = 1;
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    if (wl_data.current_output != NULL && wl_data.current_output->scale > 1 &&
++        wl_surface_get_version(oh_km.wl_surface) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION) {
++        oh_km.skala = wl_data.current_output->scale;
++        wl_surface_set_buffer_scale(oh_km.wl_surface, oh_km.skala);
++    }
++#endif
++    oh_km.breite = MAX(OH_KM_BREITE_MIN, oh_km_textbreite() + 2 * OH_KM_SEITE);
++    oh_km.hoehe = 2 * OH_KM_RAND + oh_km.n * OH_KM_ZEILE;
++    const int32_t w = oh_km.breite * oh_km.skala, h = oh_km.hoehe * oh_km.skala;
++    const int     stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, w);
++    oh_km.groesse = (size_t) stride * (size_t) h;
++    oh_km.fd = os_create_anonymous_file((off_t) oh_km.groesse);
++    if (oh_km.fd >= 0) {
++        oh_km.daten = mmap(NULL, oh_km.groesse, PROT_READ | PROT_WRITE, MAP_SHARED, oh_km.fd, 0);
++        if (oh_km.daten == MAP_FAILED)
++            oh_km.daten = NULL;
++    }
++    if (oh_km.daten == NULL) {
++        g_message("Kontextmenue zu: kein Speicher fuer das Bild (Patch 0017)");
++        oh_km_schliessen(NULL);
++        return;
++    }
++    oh_km.pool = wl_shm_create_pool(wl_data.shm, oh_km.fd, (int32_t) oh_km.groesse);
++    oh_km.puffer = wl_shm_pool_create_buffer(oh_km.pool, 0, w, h, stride, WL_SHM_FORMAT_ARGB8888);
++
++    /* Oben links an der Stelle des Rechtsklicks (2 px daneben: das Loslassen der rechten Taste trifft keinen Eintrag);
++     * passt es dort nicht, spiegelt bzw. schiebt der Compositor es in die Ausgabe */
++    oh_km.positioner = xdg_wm_base_create_positioner(wl_data.xdg_shell);
++    xdg_positioner_set_size(oh_km.positioner, oh_km.breite, oh_km.hoehe);
++    xdg_positioner_set_anchor_rect(oh_km.positioner, oh_km.ax, oh_km.ay, 1, 1);
++    xdg_positioner_set_anchor(oh_km.positioner, XDG_POSITIONER_ANCHOR_TOP_LEFT);
++    xdg_positioner_set_gravity(oh_km.positioner, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
++    xdg_positioner_set_offset(oh_km.positioner, 2, 2);
++    xdg_positioner_set_constraint_adjustment(
++        oh_km.positioner, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y |
++                              XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
++                              XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y);
++    oh_km.xdg_surface = xdg_wm_base_get_xdg_surface(wl_data.xdg_shell, oh_km.wl_surface);
++    xdg_surface_add_listener(oh_km.xdg_surface, &oh_km_surface_listener, NULL);
++    oh_km.xdg_popup = xdg_surface_get_popup(oh_km.xdg_surface, win_data.xdg_surface, oh_km.positioner);
++    xdg_popup_add_listener(oh_km.xdg_popup, &oh_km_popup_listener, NULL);
++    xdg_popup_grab(oh_km.xdg_popup, wl_data.seat, oh_km.serial);
++    wl_surface_commit(oh_km.wl_surface);
++}
++
++static bool
++oh_km_http(const char *uri)
++{
++    return uri != NULL &&
++           (g_ascii_strncasecmp(uri, "http://", 7) == 0 || g_ascii_strncasecmp(uri, "https://", 8) == 0);
++}
++
++/* Ordner für Downloads aus ONEHUMANITY_COG_DOWNLOADS: absolut und ein echter Ordner (kein Symlink); sonst NULL */
++static const char *
++oh_dl_ordner(void)
++{
++#if COG_USE_WPE2
++    const char *ordner = g_getenv("ONEHUMANITY_COG_DOWNLOADS");
++    if (ordner == NULL || !g_path_is_absolute(ordner) || !g_file_test(ordner, G_FILE_TEST_IS_DIR) ||
++        g_file_test(ordner, G_FILE_TEST_IS_SYMLINK))
++        return NULL;
++    return ordner;
++#else
++    return NULL; /* Downloads nur mit der Schnittstelle von WPE 2 (WebKitNetworkSession) */
++#endif
++}
++
++static bool
++oh_dl_zeichen_ok(gunichar c)
++{
++    switch (g_unichar_type(c)) {
++    case G_UNICODE_CONTROL:
++    case G_UNICODE_FORMAT:
++    case G_UNICODE_SURROGATE:
++    case G_UNICODE_PRIVATE_USE:
++    case G_UNICODE_UNASSIGNED:
++    case G_UNICODE_LINE_SEPARATOR:
++    case G_UNICODE_PARAGRAPH_SEPARATOR:
++        return false;
++    default:
++        return c != '/' && c != '\\';
++    }
++}
++
++/* Leerzeichen am Ende weg (in place) */
++static void
++oh_dl_hinten_kuerzen(GString *s)
++{
++    while (s->len > 0) {
++        const char *vor = g_utf8_find_prev_char(s->str, s->str + s->len);
++        if (vor == NULL || !g_unichar_isspace(g_utf8_get_char(vor)))
++            break;
++        g_string_truncate(s, (gsize) (vor - s->str));
++    }
++}
++
++/* Name aus dem Vorschlag der Website (nicht vertrauenswürdig), siehe oben */
++static char *
++oh_dl_name(const char *vorschlag)
++{
++    g_autofree char *gueltig = g_utf8_make_valid(vorschlag != NULL ? vorschlag : "", -1);
++    g_autofree char *nfc = g_utf8_normalize(gueltig, -1, G_NORMALIZE_NFC);
++    const char      *p = nfc != NULL ? nfc : "";
++    /* vorn Leerzeichen und Punkte weg (keine versteckten Dateien, kein „..“) */
++    while (*p != '\0' && (*p == '.' || g_unichar_isspace(g_utf8_get_char(p))))
++        p = g_utf8_next_char(p);
++    GString *s = g_string_new(NULL);
++    for (; *p != '\0'; p = g_utf8_next_char(p)) {
++        const gunichar c = g_utf8_get_char(p);
++        if (oh_dl_zeichen_ok(c))
++            g_string_append_unichar(s, c);
++        else
++            g_string_append_c(s, '_');
++    }
++    oh_dl_hinten_kuerzen(s);
++    if (s->len > OH_DL_NAME) {
++        /* kürzen, an einer Zeichengrenze; eine kurze Endung bleibt */
++        const char *punkt = strrchr(s->str, '.');
++        g_autofree char *endung =
++            (punkt != NULL && punkt != s->str && strlen(punkt) <= OH_DL_ENDUNG) ? g_strdup(punkt) : g_strdup("");
++        gsize platz = OH_DL_NAME - strlen(endung);
++        while (platz > 0 && ((unsigned char) s->str[platz] & 0xC0) == 0x80)
++            platz--;
++        g_string_truncate(s, platz);
++        oh_dl_hinten_kuerzen(s);
++        g_string_append(s, endung);
++    }
++    if (s->len == 0 || s->str[0] == '.')
++        g_string_prepend(s, "Download");
++    return g_string_free(s, FALSE);
++}
++
++static bool
++oh_dl_vergeben(const char *pfad)
++{
++    return g_file_test(pfad, G_FILE_TEST_EXISTS) || g_file_test(pfad, G_FILE_TEST_IS_SYMLINK);
++}
++
++/* Pfad im Ordner, den es noch nicht gibt: „Name.png“, sonst „Name (2).png“ … „Name (99).png“; NULL, wenn alle
++ * vergeben sind. Auch ein Symlink zählt als vergeben (WebKit legt die Datei ohnehin mit O_EXCL an), ebenso ein Name,
++ * zu dem es „Name.wkdownload“ schon gibt: Dorthin schreibt WebKit beim Laden, eine solche Datei ersetzte es. */
++static char *
++oh_dl_frei(const char *ordner, const char *name)
++{
++    const char *punkt = strrchr(name, '.');
++    if (punkt == name || (punkt != NULL && strlen(punkt) > OH_DL_ENDUNG))
++        punkt = NULL;
++    g_autofree char *stamm = punkt != NULL ? g_strndup(name, (gsize) (punkt - name)) : g_strdup(name);
++    for (int n = 1; n < 100; n++) {
++        g_autofree char *kandidat =
++            n == 1 ? g_strdup(name) : g_strdup_printf("%s (%d)%s", stamm, n, punkt != NULL ? punkt : "");
++        char            *pfad = g_build_filename(ordner, kandidat, NULL);
++        g_autofree char *zwischen = g_strconcat(pfad, ".wkdownload", NULL);
++        if (!oh_dl_vergeben(pfad) && !oh_dl_vergeben(zwischen))
++            return pfad;
++        g_free(pfad);
++    }
++    return NULL;
++}
++
++/* Bleiben nach `noch` Byte mindestens OH_DL_RESERVE frei? Ohne Messung: ja. */
++static bool
++oh_dl_platz(const char *ordner, guint64 noch)
++{
++    struct statvfs sv;
++    if (statvfs(ordner, &sv) != 0)
++        return true;
++    return (guint64) sv.f_bavail * (guint64) sv.f_frsize >= noch + OH_DL_RESERVE;
++}
++
++static gboolean
++oh_dl_ziel(WebKitDownload *download, const char *vorschlag, gpointer data)
++{
++    const char      *ordner = oh_dl_ordner();
++    g_autofree char *name = oh_dl_name(vorschlag);
++    g_autofree char *pfad = ordner != NULL ? oh_dl_frei(ordner, name) : NULL;
++    if (pfad == NULL) {
++        g_message("Download abgebrochen: kein Ordner oder kein freier Name (Patch 0017)");
++        webkit_download_cancel(download);
++        return TRUE;
++    }
++    WebKitURIResponse *antwort = webkit_download_get_response(download);
++    if (!oh_dl_platz(ordner, antwort != NULL ? webkit_uri_response_get_content_length(antwort) : 0)) {
++        g_message("Download abgebrochen: zu wenig Platz (Patch 0017)");
++        webkit_download_cancel(download);
++        return TRUE;
++    }
++    webkit_download_set_allow_overwrite(download, FALSE); /* vor set_destination: das schließt die Entscheidung ab */
++    webkit_download_set_destination(download, pfad);
++    return TRUE;
++}
++
++static void
++oh_dl_daten(WebKitDownload *download, guint64 laenge, gpointer data)
++{
++    static gint64 naechste = 0; /* höchstens einmal je Sekunde messen */
++    const gint64  jetzt = g_get_monotonic_time();
++    if (jetzt < naechste)
++        return;
++    naechste = jetzt + G_USEC_PER_SEC;
++    const char *ordner = oh_dl_ordner();
++    if (ordner != NULL && !oh_dl_platz(ordner, 0)) {
++        g_message("Download abgebrochen: zu wenig Platz (Patch 0017)");
++        webkit_download_cancel(download);
++    }
++}
++
++static void
++oh_dl_fehler(WebKitDownload *download, GError *fehler, gpointer data)
++{
++    g_object_set_data(G_OBJECT(download), "oh-fehler", GINT_TO_POINTER(1));
++    g_message("Download fehlgeschlagen: %s %d (Patch 0017)", fehler != NULL ? g_quark_to_string(fehler->domain) : "-",
++              fehler != NULL ? fehler->code : 0);
++}
++
++static void
++oh_dl_fertig(WebKitDownload *download, gpointer data)
++{
++    if (g_object_get_data(G_OBJECT(download), "oh-fehler") == NULL) {
++        const char      *ziel = webkit_download_get_destination(download);
++        g_autofree char *name = ziel != NULL ? g_path_get_basename(ziel) : g_strdup("?");
++        g_message("Download fertig: %s (%" G_GUINT64_FORMAT " Byte) (Patch 0017)", name,
++                  webkit_download_get_received_data_length(download));
++    }
++    g_object_unref(download); /* die Referenz aus webkit_web_view_download_uri */
++}
++
++static void
++oh_dl_starten(const char *uri, OhKmAktion a)
++{
++    if (!oh_km_http(uri) || oh_dl_ordner() == NULL || oh_km.web_view == NULL)
++        return;
++    WebKitDownload *download = webkit_web_view_download_uri(oh_km.web_view, uri);
++    if (download == NULL)
++        return;
++    g_object_set_data(G_OBJECT(download), "oh-eigen", GINT_TO_POINTER(1));
++    g_signal_connect(download, "decide-destination", G_CALLBACK(oh_dl_ziel), NULL);
++    g_signal_connect(download, "received-data", G_CALLBACK(oh_dl_daten), NULL);
++    g_signal_connect(download, "failed", G_CALLBACK(oh_dl_fehler), NULL);
++    g_signal_connect(download, "finished", G_CALLBACK(oh_dl_fertig), NULL);
++    g_message("Download gestartet: %s (Patch 0017)", oh_km_wort(a));
++}
++
++#if COG_USE_WPE2
++/* Jeder Download der Sitzung; nur die aus dem Menü (oh-eigen) dürfen weiter */
++static void
++oh_dl_gestartet(WebKitNetworkSession *sitzung, WebKitDownload *download, gpointer data)
++{
++    if (g_object_get_data(G_OBJECT(download), "oh-eigen") != NULL)
++        return;
++    g_message("Download der Seite abgelehnt (Patch 0017)");
++    webkit_download_cancel(download);
++}
++#endif
++
++static void
++oh_km_ausfuehren(int i)
++{
++    if (i < 0 || i >= oh_km.n)
++        return;
++    const OhKmAktion a = oh_km.aktion[i];
++    g_autofree char *ziel = g_strdup(oh_km.ziel[i]);
++    oh_km_schliessen(NULL);
++    g_message("Kontextmenue ausgefuehrt: %s (Patch 0017)", oh_km_wort(a));
++    if (oh_km.web_view == NULL)
++        return;
++    if (a == OH_KM_KOPIEREN)
++        webkit_web_view_execute_editing_command(oh_km.web_view, WEBKIT_EDITING_COMMAND_COPY);
++    else
++        oh_dl_starten(ziel, a);
++}
++
++/* Zeiger über dem Menü (pointer_on_enter, pointer_on_motion). true: Das Ereignis gehört dem Menü. */
++static bool
++oh_km_zeiger(struct wl_surface *flaeche, wl_fixed_t x, wl_fixed_t y)
++{
++    if (!oh_km_offen() || flaeche == NULL || flaeche != oh_km.wl_surface)
++        return false;
++    oh_km.zx = wl_fixed_to_double(x);
++    oh_km.zy = wl_fixed_to_double(y);
++    oh_km_wahl(oh_km_eintrag(oh_km.zx, oh_km.zy));
++    return true;
++}
++
++/* Zeiger verlässt eine Fläche (pointer_on_leave) */
++static void
++oh_km_zeiger_weg(struct wl_surface *flaeche)
++{
++    if (oh_km_offen() && flaeche != NULL && flaeche == oh_km.wl_surface) {
++        oh_km.gedrueckt = -1;
++        oh_km_wahl(-1);
++    }
++}
++
++/* Bewegung, die an WebKit geht (pointer_on_motion). Danach prüft WebKit, was unter dem Zeiger liegt, und meldet es,
++ * wenn es anders ist als zuletzt; sonst gilt treffer auch für die jetzige Seite. */
++static void
++oh_km_bewegt(void)
++{
++    oh_km.veraltet = false;
++}
++
++static void oh_km_anfragen(void);
++
++/* Maustaste (pointer_on_button, button wie von Wayland). true: Das Ereignis gehört cog, WebKit bekommt es nicht.
++ * Die rechte Taste über der Seite behält cog (siehe oben; nicht mit ONEHUMANITY_COG_RECHTSKLICK=seite): Ihr Drücken
++ * fragt nach dem Menü, ihr Loslassen geht nirgends hin. Ein Drücken bei offenem Menü bekommt WebKit nie, sein
++ * Loslassen auch nicht; das Loslassen einer Taste, deren Drücken WebKit bekam, bekommt WebKit immer, auch über dem
++ * Menü. */
++static bool
++oh_km_knopf(uint32_t button, uint32_t state)
++{
++    const bool druck = state == WL_POINTER_BUTTON_STATE_PRESSED;
++    if (button == BTN_RIGHT && !druck && oh_km.rechts) {
++        oh_km.rechts = false;
++        return true;
++    }
++    if (!oh_km_offen()) {
++        if (button == BTN_RIGHT && druck && !oh_km_rechts_seite() && wl_data.pointer.surface != NULL &&
++            wl_data.pointer.surface == win_data.wl_surface) {
++            oh_km.rechts = true;
++            oh_km_anfragen();
++            return true;
++        }
++        const bool schlucken = !druck && oh_km.schlucken;
++        oh_km.schlucken = false;
++        return schlucken;
++    }
++    const bool auf_menue = wl_data.pointer.surface != NULL && wl_data.pointer.surface == oh_km.wl_surface;
++    const bool taste_ok = button == BTN_LEFT || button == BTN_RIGHT;
++    if (druck) {
++        oh_km.schlucken = true;
++        if (!auf_menue)
++            oh_km_schliessen("daneben");
++        else
++            oh_km.gedrueckt = taste_ok ? oh_km_eintrag(oh_km.zx, oh_km.zy) : -1;
++        return true;
++    }
++    if (!oh_km.schlucken)
++        return false;
++    oh_km.schlucken = false;
++    const int i = auf_menue ? oh_km_eintrag(oh_km.zx, oh_km.zy) : -1;
++    const int vorher = oh_km.gedrueckt;
++    oh_km.gedrueckt = -1;
++    if (taste_ok && i >= 0 && i == vorher)
++        oh_km_ausfuehren(i);
++    return true;
++}
++
++/* Taste (handle_key_event). true: gehört dem Menü. Bei offenem Menü jedes Drücken; das Loslassen geht wie immer an
++ * WebKit. Die Taste, die das Menü schloss (Esc, Enter), wiederholt sich danach nicht in die Seite. */
++static bool
++oh_km_taste(uint32_t keysym, uint32_t state)
++{
++    const bool druck = state == WL_KEYBOARD_KEY_STATE_PRESSED;
++    if (!oh_km_offen()) {
++        if (oh_km.taste == 0 || keysym != oh_km.taste)
++            return false;
++        if (druck)
++            return true; /* Wiederholung */
++        oh_km.taste = 0;
++        return false;
++    }
++    if (!druck)
++        return false;
++    switch (keysym) {
++    case XKB_KEY_Escape:
++        oh_km.taste = keysym;
++        oh_km_schliessen("esc");
++        break;
++    case XKB_KEY_Down:
++    case XKB_KEY_Tab:
++        oh_km_wahl(oh_km.wahl < 0 ? 0 : (oh_km.wahl + 1) % oh_km.n);
++        break;
++    case XKB_KEY_Up:
++    case XKB_KEY_ISO_Left_Tab:
++        oh_km_wahl(oh_km.wahl <= 0 ? oh_km.n - 1 : oh_km.wahl - 1);
++        break;
++    case XKB_KEY_Return:
++    case XKB_KEY_KP_Enter:
++    case XKB_KEY_space:
++        if (oh_km.wahl >= 0) {
++            oh_km.taste = keysym;
++            oh_km_ausfuehren(oh_km.wahl);
++        }
++        break;
++    default:
++        break;
++    }
++    return true;
++}
++
++/* Tastatur weg (keyboard_on_leave): Ihr Loslassen kommt dann nicht mehr. Das Menü selbst schließt der Compositor
++ * (popup_done), wenn das Fenster den Fokus verliert. */
++static void
++oh_km_tastatur_weg(void)
++{
++    oh_km.taste = 0;
++}
++
++static void
++oh_km_dazu(OhKmAktion a, const char *ziel)
++{
++    if (oh_km.n >= OH_KM_MAX)
++        return;
++    oh_km.aktion[oh_km.n] = a;
++    oh_km.ziel[oh_km.n] = g_strdup(ziel);
++    oh_km.n++;
++}
++
++/* Was unter dem Zeiger liegt (Bild, Link), meldet WebKit nach einer Bewegung, wenn es sich ändert; das gilt beim
++ * nächsten Rechtsklick */
++static void
++oh_km_ziel(WebKitWebView *view, WebKitHitTestResult *treffer, guint tasten, gpointer data)
++{
++    g_set_object(&oh_km.treffer, treffer);
++    oh_km.veraltet = false;
++}
++
++/* Baut das Menü zum Rechtsklick Nummer anfrage und zeigt es; kopieren: Text ist markiert */
++static void
++oh_km_aufbauen(guint anfrage, bool kopieren)
++{
++    if (anfrage != oh_km.anfrage || oh_km_offen())
++        return; /* inzwischen ein neuer Rechtsklick oder eine neue Seite */
++    if (kopieren)
++        oh_km_dazu(OH_KM_KOPIEREN, NULL);
++    WebKitHitTestResult *treffer = oh_km.veraltet ? NULL : oh_km.treffer;
++    if (treffer != NULL && oh_dl_ordner() != NULL) {
++        if (webkit_hit_test_result_context_is_image(treffer) &&
++            oh_km_http(webkit_hit_test_result_get_image_uri(treffer)))
++            oh_km_dazu(OH_KM_BILD, webkit_hit_test_result_get_image_uri(treffer));
++        if (webkit_hit_test_result_context_is_link(treffer) &&
++            oh_km_http(webkit_hit_test_result_get_link_uri(treffer)))
++            oh_km_dazu(OH_KM_LINK, webkit_hit_test_result_get_link_uri(treffer));
++    }
++    if (oh_km.n == 0) {
++        g_message("Kontextmenue: leer (Patch 0017)");
++        return;
++    }
++    GString *liste = g_string_new(NULL);
++    for (int i = 0; i < oh_km.n; i++)
++        g_string_append_printf(liste, "%s%s", i > 0 ? "," : "", oh_km_wort(oh_km.aktion[i]));
++    g_message("Kontextmenue: %s (Patch 0017)", liste->str);
++    g_string_free(liste, TRUE);
++    oh_km_zeigen();
++}
++
++static void
++oh_km_kopieren_ok(GObject *quelle, GAsyncResult *ergebnis, gpointer data)
++{
++    g_autoptr(GError) fehler = NULL;
++    oh_km_aufbauen(GPOINTER_TO_UINT(data),
++                   webkit_web_view_can_execute_editing_command_finish(WEBKIT_WEB_VIEW(quelle), ergebnis, &fehler));
+ }
+ 
++/* Ist Text markiert? Unselect geht bei einer Auswahl oder einem Cursor in einem Feld (enabledVisibleSelection), Copy
++ * bei einer Auswahl außerhalb von Passwortfeldern, in WebKit 2.48 aber auch bei einem Cursor in Text, der nicht
++ * bearbeitbar ist (Editor::canCopy). Erst beides zusammen heißt: markierter Text, der sich kopieren lässt. */
+ static void
++oh_km_auswahl_ok(GObject *quelle, GAsyncResult *ergebnis, gpointer data)
++{
++    g_autoptr(GError) fehler = NULL;
++    if (webkit_web_view_can_execute_editing_command_finish(WEBKIT_WEB_VIEW(quelle), ergebnis, &fehler) &&
++        GPOINTER_TO_UINT(data) == oh_km.anfrage)
++        webkit_web_view_can_execute_editing_command(WEBKIT_WEB_VIEW(quelle), WEBKIT_EDITING_COMMAND_COPY, NULL,
++                                                    oh_km_kopieren_ok, data);
++    else
++        oh_km_aufbauen(GPOINTER_TO_UINT(data), false);
++}
++
++/* Rechtsklick auf die Seite: Stelle merken und WebKit fragen, ob Text markiert ist (oh_km_auswahl_ok) */
++static void
++oh_km_anfragen(void)
++{
++    oh_km.anfrage++;
++    oh_km.taste = 0;
++    destroy_popup(); /* eine offene Auswahlliste (select) */
++    if (oh_km.web_view == NULL || oh_leiste.surface != NULL || wl_data.xdg_shell == NULL ||
++        win_data.xdg_surface == NULL)
++        return; /* Ebene oder ohne xdg-shell: kein Popup */
++    oh_km.ax = CLAMP(wl_data.pointer.x, 0, MAX((int32_t) win_data.width - 1, 0));
++    oh_km.ay = CLAMP(wl_data.pointer.y, 0, MAX((int32_t) win_data.height - 1, 0));
++    oh_km.serial = wl_data.event_serial;
++    webkit_web_view_can_execute_editing_command(oh_km.web_view, "Unselect", NULL, oh_km_auswahl_ok,
++                                                GUINT_TO_POINTER(oh_km.anfrage));
++}
++
++/* Mausrad (pointer_on_axis): schließt das Menü; die Seite rollt wie sonst */
++static void
++oh_km_rad(void)
++{
++    if (oh_km_offen())
++        oh_km_schliessen("rad");
++}
++
++static void
++oh_km_laden(WebKitWebView *view, WebKitLoadEvent ereignis, gpointer data)
++{
++    if (ereignis == WEBKIT_LOAD_STARTED) {
++        oh_km.anfrage++; /* eine Antwort für die alte Seite zeigt nichts mehr */
++        oh_km_schliessen("seite");
++    } else if (ereignis == WEBKIT_LOAD_COMMITTED) {
++        oh_km.veraltet = true; /* Bild oder Link der Seite davor (siehe oh_km_bewegt) */
++    }
++}
++
++/* Für ONEHUMANITY_COG_RECHTSKLICK=seite: Die Seite bekommt den Rechtsklick, WebKit zeigt dazu nie sein Menü (siehe
++ * oben). Eigene Welt: Die Seite sieht das Skript nicht. */
++static const char oh_km_schutz_skript[] =
++    "addEventListener('contextmenu', function (e) { e.preventDefault(); }, true);\n";
++
++static void
++oh_km_web_view(WebKitWebView *view)
++{
++    oh_km.web_view = view;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_km.web_view);
++    if (oh_km_rechts_seite()) {
++        WebKitUserScript *skript =
++            webkit_user_script_new_for_world(oh_km_schutz_skript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                             WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "onehumanity-os", NULL, NULL);
++        webkit_user_content_manager_add_script(webkit_web_view_get_user_content_manager(view), skript);
++        webkit_user_script_unref(skript);
++    } else {
++        g_signal_connect(view, "mouse-target-changed", G_CALLBACK(oh_km_ziel), NULL);
++    }
++    g_signal_connect(view, "load-changed", G_CALLBACK(oh_km_laden), NULL);
++#if COG_USE_WPE2
++    static bool verbunden = false;
++    WebKitNetworkSession *sitzung = webkit_web_view_get_network_session(view);
++    if (sitzung != NULL && !verbunden) {
++        verbunden = true;
++        g_signal_connect(sitzung, "download-started", G_CALLBACK(oh_dl_gestartet), NULL);
++    }
++#endif
++}
++
++static void
+ pointer_on_enter(void *data,
+                  struct wl_pointer *pointer,
+                  uint32_t serial,
+@@ -1756,6 +2574,7 @@
+ {
+     wl_data.event_serial = serial;
+     wl_data.pointer.surface = surface;
++    oh_km_zeiger(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0017): Kontextmenü */
+ 
+ #ifdef COG_USE_WAYLAND_CURSOR
+     if (wl_data.cursor_left_ptr) {
+@@ -1788,6 +2607,7 @@
+ {
+     wl_data.event_serial = serial;
+     wl_data.pointer.surface = NULL;
++    oh_km_zeiger_weg(surface); /* One Humanity OS (Patch 0017) */
+ 
+     /*
+      * One Humanity OS: tell WebKit that the pointer left the view, as WebKitGTK does for crossing events: a motion
+@@ -1856,6 +2676,11 @@
+ static void
+ pointer_on_motion(void *data, struct wl_pointer *pointer, uint32_t time, wl_fixed_t fixed_x, wl_fixed_t fixed_y)
+ {
++    /* One Humanity OS (Patch 0017): über dem Kontextmenü nur das Menü; x und y bleiben die Stelle in der Seite */
++    if (oh_km_zeiger(wl_data.pointer.surface, fixed_x, fixed_y))
++        return;
++    oh_km_bewegt();
++
+     wl_data.pointer.x = wl_fixed_to_int(fixed_x);
+     wl_data.pointer.y = wl_fixed_to_int(fixed_y);
+ 
+@@ -2027,6 +2852,10 @@
+         return;
+     }
+ 
++    /* One Humanity OS (Patch 0017): Kontextmenü */
++    if (oh_km_knopf(button, state))
++        return;
++
+     if (button >= BTN_MOUSE)
+         button = button - BTN_MOUSE + 1;
+     else
+@@ -2106,6 +2935,8 @@
+ static void
+ pointer_on_axis(void *data, struct wl_pointer *pointer, uint32_t time, uint32_t axis, wl_fixed_t value)
+ {
++    oh_km_rad(); /* One Humanity OS (Patch 0017) */
++
+     if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+         wl_data.axis.has_delta = true;
+         wl_data.axis.time = time;
+@@ -2230,6 +3061,7 @@
+     oh_tastatur = false;
+     xkb_data.modifiers = 0;
+     oh_fokus_melden();
++    oh_km_tastatur_weg(); /* One Humanity OS (Patch 0017) */
+ }
+ 
+ static bool
+@@ -2310,6 +3142,10 @@
+ 
+     uint32_t keysym = xkb_state_key_get_one_sym (xkb_data.state, key);
+     uint32_t unicode = xkb_state_key_get_utf32 (xkb_data.state, key);
++
++    /* One Humanity OS (Patch 0017): Tasten für das offene Kontextmenü */
++    if (oh_km_taste(keysym, state))
++        return;
+ 
+     /* Capture app-level key-bindings here */
+     if (capture_app_key_bindings(self, keysym, unicode, state, xkb_data.modifiers))
+@@ -4024,6 +4860,7 @@
+ static void
+ on_show_option_menu(WebKitWebView *view, WebKitOptionMenu *menu, WebKitRectangle *rectangle, gpointer *data)
+ {
++    oh_km_schliessen("auswahl"); /* One Humanity OS (Patch 0017): Kontextmenü und Auswahlliste nie zugleich */
+     create_popup (g_object_ref (menu));
+ }
+ 
+@@ -4036,6 +4873,7 @@
+     oh_markieren_web_view(view); /* One Humanity OS: Text mit der Maus markieren */
+     oh_leiste_skalierung(); /* One Humanity OS: scale of the bar and of windows, now that the view listens */
+     oh_nav_web_view(view); /* One Humanity OS (Patch 0016): Zurück und Vor über den Anfang der Seite hinaus */
++    oh_km_web_view(view);  /* One Humanity OS (Patch 0017): Kontextmenü, Downloads */
+ }
+ 
+ static WebKitInputMethodContext *
