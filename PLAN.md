@@ -2040,6 +2040,16 @@ Deine Worte: „einen kurzen Trailer zu dem OS … in HD, dass man einfach mal f
 
 **Ungetestet:** echte Hardware mit Grafikkarte (der Trailer zeigt die VM ohne). Der ganze VM-Lauf (`make vm-test`) mit dem Umlegen in einem Schritt lief nicht, nur die Tests zu Fenstern, Leiste, Suche und Desktops. Das Halten der Leiste bei offenem Ein/Aus-Menü und am Bildschirmrand (12 px) prüft kein VM-Test eigens; die zwei Striche nebeneinander sind nur auf Bildern der VM-Tests geprüft.
 
+## 3r. Werbeblocker lädt seine Listen wieder (Befund vom 10.12.)
+
+Deine Antwort: „Ja, reparieren“. Stand 10.12.: gebaut auf Branch `werbeblocker` (von main 526ad85) und in der Test-VM geprüft, **noch nicht auf main**.
+
+- **Befund** (beim Zurücksetzen der Test-VM gesehen): Seit 8.12., 00:26 UTC schlug jede Aktualisierung fehl, in `vm-fehler` 92-mal. Die URLhaus-Liste in der Fassung für uBlock/AdGuard (`urlhaus-filter-ag-online.txt`) war auf 21 MB gewachsen, über die Grenze von 16 MiB je Liste. Weil eine Liste fehlte, lud der Werbeblocker keine neu (so gewollt: lieber die bisherige, vollständige Sperrliste); in Kraft blieb die vom 8.12. Auf einem echten Gerät wäre es genauso. Der VM-Test `test_werbeblocker` hätte es gezeigt, er lief als Netz-Test in den letzten Gesamtläufen aber nicht mit.
+- **Gemessen** (in der VM): 200 068 Zeilen, davon 197 906 Regeln mit Pfad (`||host/pfad`), 1 529 IP-Adressen und nur 627 Regeln `||domain^`. Nur die übernimmt der Werbeblocker im DNS (624 Domains). Die übrigen Listen haben höchstens 2,2 MB (EasyList).
+- **Jetzt** lädt er URLhaus in der Fassung für AdGuard Home (`urlhaus-filter-agh-online.txt`, gleicher Host): 41 KB, dieselben Regeln `||domain^`, daraus dieselben 624 Domains (in der VM verglichen). Grenze, Regeln und Ablauf bleiben (`adblock.py`, `docs/security.md`).
+- **Tests:** Unit-Tests `test_adblock.ListenTest` (2), `make test` 2444 OK. In der Test-VM: Aktualisierung in 2 s, 98 550 Domains aus 9 Listen, darunter die aus URLhaus; `test_werbeblocker` 22 von 22 grün.
+- **Bleibt:** Fällt eine Liste aus (zu groß, verschoben, Server weg), lädt er weiterhin keine neu. Das zeigt nur das Journal; der Selbsttest prüft nur, dass die Sperrliste nicht leer ist.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
