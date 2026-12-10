@@ -92,56 +92,65 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 :where(body:not(.ohne-hover)) .symbol:hover { color: var(--fg); }
 .symbol svg { width: 18px; height: 18px; }
 
-/* Adresse der aktiven Web-Kachel (7.12., statt des Suchfelds): nur Text, leise, kein Feld. Die Domain bleibt sichtbar,
-   ein zu langer Anfang fällt weg (shell.js); unverschlüsselt warnfarben mit "http · " davor. Herkunft im Tipp. */
-.adresse { display: flex; align-items: center; max-width: 220px; min-width: 0; height: 28px; padding: 0 8px;
-  color: var(--dim); cursor: default; }
+/* Aktives Fenster (10.12., PLAN.md 3p): seine Farbe, Zurück, bei Webseiten die Domain, Schließen – in einer Fläche.
+   Die Domain nur als Text, leise; bleibt sichtbar, ein zu langer Anfang fällt weg (shell.js); unverschlüsselt
+   warnfarben mit "http · " davor statt des Schlosses. Herkunft im title. */
+.adresse { display: flex; align-items: center; gap: 1px; height: 32px; padding: 0 2px; border-radius: 10px;
+  background: var(--flaeche); min-width: 0; }
+.adresse .adr-knopf { width: 28px; height: 28px; }
+.adresse .adr-knopf svg { width: 16px; height: 16px; stroke-width: 2; }
+.adr-farbe { flex: none; width: 12px; height: 12px; margin: 0 6px; border-radius: 3px; background: var(--dim); }
+.adr-farbe.farbig { background: var(--f); }
+body.leiste-hell .adr-farbe.farbig { background: var(--f-hell); }
+.adr-domain { display: flex; align-items: center; max-width: 220px; min-width: 0; height: 28px; padding: 0 4px 0 0;
+  color: var(--fg); cursor: default; }
 .adresse-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; }
-.adresse.unsicher { color: var(--warn); }
+.adresse.unsicher .adr-domain { color: var(--warn); }
 /* Schloss vor der Domain (7.12. spät): Die Adresse allein las sich wie irgendein Text; mit Schloss wie im Browser */
-.adresse .schloss { width: 13px; height: 13px; margin-right: 5px; flex: none; stroke-width: 2; }
+.adresse .schloss { width: 13px; height: 13px; margin-right: 5px; flex: none; stroke-width: 2; color: var(--dim); }
 .adresse.unsicher .schloss { display: none; }
 .adresse.unsicher .adresse-text::before { content: "http · "; opacity: .8; }
 
-/* Offene Fenster (8.12. abends): je Kachel ein Knopf mit Symbol (Farbe und Zeichen der App, sonst neutral) und Namen;
-   Desktops als Gruppen, die sichtbare hinterlegt (nur bei mehreren); Fenster auf anderen Desktops gedämpft. Das aktive
-   wie ein gedrückter Knopf, mit × zum Schließen. Breite der Namen je Stufe (eng-2 …, unten). */
-.kacheln { display: flex; align-items: center; gap: 6px; }
-.k-seite { display: flex; align-items: center; gap: 2px; border-radius: 10px; }
-.kacheln.mehrere .k-seite { padding: 2px; }
-.kacheln.mehrere .k-seite.sichtbar { background: var(--flaeche); }
-.kachel { position: relative; display: flex; align-items: center; gap: 7px; padding: 0 4px 0 5px; color: var(--fg); }
-.kachel.woanders { color: var(--dim); }
-.kachel .k-z {
-  width: 18px; height: 18px; border-radius: 5px; flex: none; display: flex; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: 700; line-height: 1; background: var(--aktiv); color: var(--fg);
-}
-.kachel .k-z.app { background: var(--app); color: var(--app-z); }
-body.leiste-hell .kachel .k-z.app { background: var(--app-hell); color: var(--app-z-hell); }
-.kachel.woanders .k-z { opacity: .55; }
-.kachel .k-t { display: block; max-width: 140px; min-width: 0; overflow: hidden; white-space: nowrap;
-  text-overflow: ellipsis; line-height: 16px; }
-/* Webseite über http: Name warnfarben, Symbol als warnfarbener Rahmen (vorher „http · “ vor dem Namen: kostete auf
-   schmalen Bildschirmen den Platz der Domain) */
-.kachel.unsicher .k-t { color: var(--warn); }
-.kachel.unsicher .k-z { background: transparent; color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
-.kachel.aktiv { background: var(--aktiv); color: var(--fg); box-shadow: var(--aktiv-schatten); }
-/* Platz für das × hat jeder Eintrag (VM-Test 8.12.: Stand es nur am aktiven, rückten beim Klick alle Einträge rechts
-   davon um 24 px weiter). Zu sehen ist es am aktiven und unter dem Zeiger. */
-.kachel .k-x { display: flex; visibility: hidden; width: 20px; height: 20px; margin-left: -2px; border-radius: 6px;
-  flex: none; align-items: center; justify-content: center; color: var(--dim); font-size: 15px; line-height: 1; }
-.kachel.aktiv .k-x, :where(body:not(.ohne-hover)) .kachel:hover .k-x { visibility: visible; }
-:where(body:not(.ohne-hover)) .kachel .k-x:hover { background: var(--hover); color: var(--fg); }
-/* Zurück (PLAN.md 3n): Platz bei jeder Kachel, die zurück kann (in der Seite oder im Feld), damit beim Wechsel des
-   Fokus nichts rückt; zu sehen und zu klicken nur am aktiven Eintrag */
-.kachel .k-zurueck { display: none; visibility: hidden; width: 20px; height: 20px; margin-right: -4px; border-radius: 6px;
-  flex: none; align-items: center; justify-content: center; color: var(--dim); font-size: 14px; line-height: 1; }
-.kachel.hat-zurueck .k-zurueck { display: flex; }
-.kachel.aktiv .k-zurueck { visibility: visible; }
-:where(body:not(.ohne-hover)) .kachel.aktiv .k-zurueck:hover { background: var(--hover); color: var(--fg); }
-/* Ziehen: Der Knopf folgt dem Zeiger, das Ziel trägt einen Ring in der Akzentfarbe */
-.kachel.zieht { z-index: 4; background: var(--aktiv); box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: none; }
-.kachel.ziel { box-shadow: inset 0 0 0 1.5px var(--akzent-leiste); }
+/* Desktops im Kleinen (10.12., PLAN.md 3p): je Desktop ein Bild seiner Aufteilung (Breite nach der Fläche, --mini-b),
+   jedes Fenster ein Feld in seiner Farbe (shell.js, renderDesktops), freie Felder blass. Der sichtbare umrandet, die
+   anderen leiser; das aktive Fenster mit Ring. Zeigt der Zeiger auf „+“: das kommende Feld gestrichelt in der
+   Akzentfarbe; käme ein Desktop dazu, ist es „+“ selbst (gleich groß wie ein Bild, die Leiste behält ihre Breite).
+   Fallen Desktops zusammen, bleiben ihre Plätze leer. Felder gleiten in ihre neue Lage (Einstellung Animationen). */
+.desktops { display: flex; align-items: center; gap: 6px; }
+.mini { position: relative; flex: none; width: var(--mini-b, 46px); height: 28px; border-radius: 6px;
+  background: var(--flaeche); box-shadow: 0 0 0 1px var(--rand); opacity: .7;
+  transition: opacity .15s ease, box-shadow .15s ease; }
+.mini.sichtbar { opacity: 1; box-shadow: 0 0 0 1.5px var(--fg); }
+.mini.leer { visibility: hidden; }
+:where(body:not(.ohne-hover)) .mini:hover { opacity: 1; }
+.feld { position: absolute; display: block; height: auto; padding: 1.5px; border-radius: 0; background: none;
+  color: var(--fg); transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+body.still .feld { transition: none; }
+.feld::before { content: ""; display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 3px;
+  background: var(--dim); }
+:where(body:not(.ohne-hover)) .feld:hover { background: none; }
+.feld.farbig { --fx: var(--f); }
+body.leiste-hell .feld.farbig { --fx: var(--f-hell); }
+.feld.farbig::before { background: var(--fx); }
+:where(body:not(.ohne-hover)) .feld[data-kachel]:hover::before { box-shadow: inset 0 0 0 1px var(--leiste); }
+.feld.aktiv::before { box-shadow: inset 0 0 0 1.5px var(--fg), inset 0 0 0 2.5px var(--leiste); }
+.feld.frei::before { background: currentColor; opacity: .16; }
+:where(body:not(.ohne-hover)) .feld.frei:not(:disabled):hover::before { opacity: .4; }
+.feld.frei:disabled { opacity: 1; }
+.feld.neu { pointer-events: none; }
+.feld.neu::before { background: transparent; border: 1.5px dashed var(--akzent-leiste); }
+/* „+“ so groß wie ein Bild; steht es für einen kommenden Desktop: gestrichelt in der Akzentfarbe, leicht gefüllt */
+#fenster { width: var(--mini-b, 46px); border-radius: 6px; }
+#fenster svg { position: relative; }
+#fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste); outline-offset: -1.5px; }
+#fenster.kommt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 6px;
+  background: var(--akzent-leiste); opacity: .2; }
+.feld:focus-visible { box-shadow: none; }
+.feld:focus-visible::before { box-shadow: 0 0 0 2px var(--dim); }
+/* Ziehen: Das Feld folgt dem Zeiger, das Ziel trägt einen Ring in der Akzentfarbe */
+.feld.zieht { z-index: 4; transition: none; }
+.feld.zieht::before { box-shadow: 0 3px 10px rgba(0, 0, 0, .45); }
+.feld.ziel::before { box-shadow: inset 0 0 0 1.5px var(--akzent-leiste); opacity: 1; }
 body.ziehen, body.ziehen * { cursor: grabbing; }
 
 /* Neue Gruppe im selben Ort (7.12.): feiner Strich davor, etwa zwischen Desktops und Raster (shell.js, GRUPPE) */
@@ -192,48 +201,39 @@ body.leiste-hell .ikon i.app { --feld: var(--app-hell); }
   border-left: 1.5px solid currentColor; border-top: 1.5px solid currentColor; rotate: 45deg;
 }
 .layout-wahl {
-  position: absolute; z-index: 3; left: -6px; top: 50%; height: 40px; margin-top: -20px;
+  position: absolute; z-index: 3; left: 0; top: 50%; height: 40px; margin-top: -20px;
   display: flex; align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; background: var(--leiste);
   box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .3);
 }
 .layout-wahl .wahl-anpassen { width: auto; padding: 0 11px; margin-left: 4px; color: var(--fg); background: var(--flaeche); }
 
-/* Desktops (7.12. nachmittags): runde Marken mit Nummer, ohne Fläche dahinter – deutlich anders als die Aufteilungen.
-   Viele Desktops (über 9) oder schmaler Bildschirm (eng-4, ab 4 Desktops): blättern (‹ 4 / 16 ›). */
-.desktops { display: flex; align-items: center; gap: 3px; }
-.desk {
-  min-width: 30px; height: 24px; padding: 0 8px; border-radius: 12px; color: var(--dim);
-  display: flex; align-items: center; justify-content: center; box-shadow: inset 0 0 0 1.5px var(--trenner);
-}
-.desktops .desk[aria-pressed="true"] { background: var(--fg); color: var(--leiste); box-shadow: none; }
-:where(body:not(.ohne-hover)) .desktops .desk.nummer:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1.5px var(--dim); }
+/* Desktops blättern: über 9 Desktops oder schmaler Bildschirm (eng-4 ab 4, eng-8 ab 2) nur der sichtbare mit
+   ‹ 4 / 16 › (zeigt der Zeiger auf „+“: der, in den das neue Fenster käme) */
+.desk { min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; color: var(--dim);
+  display: flex; align-items: center; justify-content: center; }
 .desk .nr { font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
-/* Unter jeder Nummer ein Punkt je Fenster, in der Farbe seiner App (7.12.); Fenster ohne App leise */
-.desk.nummer { position: relative; }
-.desk .punkte { position: absolute; left: 50%; bottom: -5px; translate: -50% 0; display: flex; gap: 2px;
-  pointer-events: none; }
-.desk .punkte i { display: block; width: 4px; height: 4px; border-radius: 2px; background: var(--dim); opacity: .6; }
-.desk .punkte i.app { background: var(--app); opacity: 1; }
-body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }
-.desk.pfeil { box-shadow: none; padding: 0 7px; }
 .desk.pfeil .nr { font-size: 15px; font-weight: 500; }
-.desk-stand { min-width: 46px; justify-content: center; color: var(--fg); font-size: 11px; font-weight: 600;
+:where(body:not(.ohne-hover)) .desktops .desk:hover { color: var(--fg); background: var(--hover); }
+.desk-stand { min-width: 40px; justify-content: center; color: var(--fg); font-size: 11px; font-weight: 600;
   font-variant-numeric: tabular-nums; white-space: nowrap; }
 .desktops .bl { display: none; }
-.desktops.viele .bl, body.eng-4 .desktops.etliche .bl { display: flex; }
-body.eng-4 .desktops.etliche .nummer { display: none; }
+.desktops.viele .bl, body.eng-4 .desktops.etliche .bl, body.eng-8 .desktops.mehrere .bl { display: flex; }
+.desktops.viele .mini:not(.gezeigt), body.eng-4 .desktops.etliche .mini:not(.gezeigt),
+body.eng-8 .desktops.mehrere .mini:not(.gezeigt) { display: none; }
 
-/* Favoriten und Merken: Nummern schlicht in Schriftfarbe (Webseite gefüllt, Arbeitsraum als Umriss) */
+/* Favoriten und Merken (10.12.): Farbfelder mit Nummer in der Farbe der Kachel, die sie öffnen (wie ihr Feld in den
+   Desktops); ein Arbeitsraum als Umriss. Ohne Namen (die stehen im title). */
 .favoriten { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
-.favs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.favs { display: flex; gap: 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .favs::-webkit-scrollbar { display: none; }
-.fav { display: flex; align-items: center; gap: 7px; max-width: 160px; flex: none; }
+.fav { display: flex; align-items: center; padding: 0 4px; flex: none; }
 .fav .nr {
-  flex: none; width: 18px; height: 18px; border-radius: 5px; background: var(--fg); color: var(--leiste);
+  flex: none; width: 20px; height: 20px; border-radius: 5px; background: var(--fg); color: var(--leiste);
   font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
+.fav .nr.farbig { background: var(--f); color: var(--f-z); }
+body.leiste-hell .fav .nr.farbig { background: var(--f-hell); color: var(--f-z-hell); }
 .fav.raum .nr { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1.5px var(--fg); }
-.fav .t { overflow: hidden; text-overflow: ellipsis; line-height: 16px; }
 .merken { width: 28px; flex: none; }
 :where(body:not(.ohne-hover)) .merken:not(:disabled):hover svg { fill: currentColor; }
 .merken.an { color: var(--fg); }
@@ -331,23 +331,12 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 body.versteckt #dock { translate: 0 calc(100% + 30px); }
 body.still #dock { transition: none; }
 
-/* Schmale Bildschirme (7.12., 8.12. abends): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen).
-   Gemessen wird ihre natürliche Breite (body.messen). eng-4 (Desktops) steht weiter oben. */
+/* Schmale Bildschirme (7.12., 10.12.): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen). Gemessen
+   wird ihre natürliche Breite (body.messen). eng-4 und eng-8 (Desktops blättern) stehen weiter oben. */
 body.messen #dock { width: max-content !important; max-width: none !important; }
 body.eng-1 .uhr-datum { display: none; }
-body.eng-2 .adresse { max-width: 160px; }
-body.eng-2 .fav { gap: 0; padding: 0 5px; }
-body.eng-2 .fav .t { display: none; }
-body.eng-2 .kachel .k-t { max-width: 120px; }
-body.eng-3 .kachel .k-t { max-width: 96px; }
+body.eng-2 .adr-domain { max-width: 150px; }
+body.eng-3 .adr-domain { max-width: 100px; }
 body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }
-body.eng-5 .adresse { max-width: 110px; }
-body.eng-5 .kachel .k-t { max-width: 72px; }
 body.eng-6 .favs { display: none; }
-body.eng-7 .kachel:not(.aktiv) .k-t, body.eng-7 .kachel:not(.aktiv) .k-x,
-body.eng-7 .kachel:not(.aktiv) .k-zurueck { display: none; }
-body.eng-7 .kachel:not(.aktiv) { padding: 0 5px; }
-body.eng-7 .kachel.aktiv .k-t { max-width: 80px; }
-body.eng-8 .kachel .k-t, body.eng-8 .kachel:not(.aktiv) .k-x,
-body.eng-8 .kachel:not(.aktiv) .k-zurueck { display: none; }
-body.eng-8 .kachel { padding: 0 5px; }
+body.eng-7 .adr-domain { display: none; }

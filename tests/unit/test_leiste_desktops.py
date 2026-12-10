@@ -1,8 +1,10 @@
-"""Leiste (7.12., PLAN 3l): Mit vielen Desktops lief sie über den Bildschirm hinaus (16 Desktops: Aufteilungen, „+“
-und Uhr übereinander, Ein/Aus weg). Jetzt nur Nummern in runden Marken (mit dem Symbol ihres Layouts sahen sie aus wie
-die Aufteilungen), bis 9 alle, darüber blättert sie (‹ 4 / 16 ›); auf schmalen Bildschirmen (eng-4) schon ab 4.
-Schmale Bildschirme: Stufe für Stufe kleiner, bis die Leiste passt. Der Knopf Anpassen steht immer da; ohne Teilung
-ist er blass und tut nichts."""
+"""Leiste: Desktops im Kleinen (10.12., PLAN.md 3p; deine Rückmeldung: die Leiste ergab keinen Sinn – keine Logos, die
+Farben, leicht neue Fenster, nie Überlappungen). Jeder Desktop ist ein kleines Bild seiner Aufteilung, jedes Fenster
+ein Feld in seiner Farbe; bis 9 Desktops alle, darüber blättert sie (‹ 4 / 16 ›), auf schmalen Bildschirmen (eng-4)
+schon ab 4, ganz schmal (eng-8) ab 2. „+“ zeigt, solange der Zeiger darauf liegt, wohin das nächste Fenster käme, ohne
+dass sich die Leiste verschiebt. Schmale Bildschirme: Stufe für Stufe kleiner, bis die Leiste passt. Der Knopf Anpassen
+steht immer da; ohne Teilung ist er blass und tut nichts. Geprüft am Quelltext; das Verhalten prüfen die VM-Tests
+test_leiste_ansicht.py und test_leiste_farben.py."""
 import os
 import re
 import unittest
@@ -18,89 +20,150 @@ def lesen(name):
 
 
 class Desktops(unittest.TestCase):
+    def setUp(self):
+        self.js, self.css, self.html = lesen("shell.js"), lesen("shell.css"), lesen("index.html")
+
     def test_stufen(self):
-        js = lesen("shell.js")
-        kompakt, eng = map(int, re.search(r"const DESKTOPS_KOMPAKT = (\d+), DESKTOPS_ENG = (\d+);", js).groups())
+        kompakt, eng = map(int, re.search(r"const DESKTOPS_KOMPAKT = (\d+), DESKTOPS_ENG = (\d+);", self.js).groups())
         self.assertLess(eng, kompakt)
         self.assertLess(kompakt, MAX_TILES)               # so viele Desktops kann es geben (eine Kachel je Desktop)
-        self.assertIn('"seite.zurueck"', js)
-        self.assertIn('"seite.weiter"', js)
-        css = lesen("shell.css")
-        for regel in (".desktops .bl { display: none; }", ".desktops.viele .bl, body.eng-4 .desktops.etliche .bl",
-                      "body.eng-4 .desktops.etliche .nummer { display: none; }", ".desk.pfeil", ".desk-stand"):
-            self.assertIn(regel, css)
-        # keine Layout-Symbole mehr in den Desktops
-        self.assertNotIn(".desk .ikon", css)
+        self.assertIn('"seite.zurueck"', self.js)
+        self.assertIn('"seite.weiter"', self.js)
+        for regel in (".desktops .bl { display: none; }",
+                      ".desktops.viele .bl, body.eng-4 .desktops.etliche .bl, body.eng-8 .desktops.mehrere .bl "
+                      "{ display: flex; }",
+                      ".desktops.viele .mini:not(.gezeigt), body.eng-4 .desktops.etliche .mini:not(.gezeigt),\n"
+                      "body.eng-8 .desktops.mehrere .mini:not(.gezeigt) { display: none; }",
+                      ".desk.pfeil", ".desk-stand"):
+            self.assertIn(regel, self.css)
+        # keine Nummern, Punkte und Layout-Symbole mehr in den Desktops (bis 10.12.)
+        for alt in (".desk .ikon", ".nummer", ".punkte", "PUNKTE_MAX"):
+            self.assertNotIn(alt, self.css + self.js)
+
+    def test_bilder(self):
+        # Bild im Seitenverhältnis der Fläche (ohne Leiste), so hoch wie die Knöpfe
+        self.assertIn("const MINI_H = 28;", self.js)
+        self.assertIn("return Math.round(Math.max(34, Math.min(64, MINI_H * v)));", self.js)
+        self.assertIn(".mini { position: relative; flex: none; width: var(--mini-b, 46px); height: 28px;", self.css)
+        # Felder in Bruchteilen der Fläche (dieselben wie die Aufteilung, beim Anpassen der Entwurf)
+        self.assertIn('e.style.left = (f[0] * 100) + "%";', self.js)
+        self.assertIn("if (s.entwurf && state.anpassen && Array.isArray(state.anpassen.felder)) "
+                      "return state.anpassen.felder;", self.js)
+        # der sichtbare Desktop umrandet, das aktive Fenster mit Ring, freie Felder blass
+        self.assertIn('m.classList.toggle("sichtbar", i === o.seite);', self.js)
+        self.assertIn('b.classList.toggle("aktiv", aktiv);', self.js)
+        self.assertIn(".mini.sichtbar { opacity: 1; box-shadow: 0 0 0 1.5px var(--fg); }", self.css)
+        self.assertIn(".feld.frei::before { background: currentColor; opacity: .16; }", self.css)
+        # dieselben Elemente bei jedem Neuzeichnen (Hover und Tastaturfokus bleiben)
+        self.assertIn("kinderSetzen(m, kinder.sort((a, b) => a[0] - b[0]).map((x) => x[1]));", self.js)
+        self.assertIn("kinderSetzen(box, liste);", self.js)
+
+    def test_vorschau_ohne_verschieben(self):
+        """„+“ bleibt unter dem Zeiger (Befund 10.12. in der Vorschau: kam ein Desktop dazu, rückte „+“ weg, die
+        Vorschau endete, es kam zurück …): so viele Bilder wie jetzt; einen kommenden Desktop zeigt „+“ selbst."""
+        self.assertIn("const kommt = !!vor && vor.seite >= jetzt.length;", self.js)
+        self.assertIn("const seiten = vor ? jetzt.map((_s, i) => vor.seiten[i] || null) : jetzt;", self.js)
+        self.assertIn('$("fenster").classList.toggle("kommt", kommt);', self.js)
+        self.assertIn('document.body.style.setProperty("--mini-b", breite + "px");', self.js)
+        self.assertIn("#fenster { width: var(--mini-b, 46px); border-radius: 6px; }", self.css)
+        self.assertIn("#fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste);", self.css)
+        self.assertIn(".mini.leer { visibility: hidden; }", self.css)      # zusammenfallende Desktops: Platz bleibt
+        # Vorschau nur solange Zeiger oder Tastatur auf „+“; ein Klick beendet sie und öffnet die Suche
+        self.assertIn('$("fenster").addEventListener("mouseenter", () => plusVorschau(true));', self.js)
+        self.assertIn('$("fenster").addEventListener("mouseleave", () => plusVorschau(false));', self.js)
+        self.assertRegex(self.js, r"const VORSCHAU_MS = \d+;")
+        self.assertIn('if (!f.matches(":hover") && !(document.activeElement === f && tastaturFokus(f))) {', self.js)
+        klick = re.search(r'\$\("fenster"\)\.addEventListener\("click", \(\) => \{\n(.*?)\n  \}\);', self.js, re.S)
+        self.assertLess(klick.group(1).index("plusVorschau(false);"), klick.group(1).index('"suche.neues_fenster"'))
+
+    def test_rechtsklick_waehlt_die_aufteilung(self):
+        self.assertIn('$("desktops").addEventListener("contextmenu", (e) => {', self.js)
+        self.assertIn('layoutWahl(!layoutWahlOffen, $("desktops"));', self.js)
+        # die Auswahl liegt im Dock (der Knopf „Aufteilung“ ist im Standard aus) und schließt bei einem Klick daneben
+        self.assertLess(self.html.index('<div id="z-rechts"'), self.html.index('<div id="layout-wahl"'))
+        self.assertLess(self.html.index('<div id="layout-wahl"'), self.html.index("</nav>"))
+        self.assertIn('if (layoutWahlOffen && !$("layout-wahl").contains(e.target) && !$("layouts").contains(e.target))'
+                      ' layoutWahl(false);', self.js)
 
     def test_schmal_stufen(self):
-        js = lesen("shell.js")
-        css = lesen("shell.css")
-        stufen = re.findall(r'"(eng-\d)"', re.search(r"const ENG = \[([^\]]*)\];", js).group(1))
-        self.assertEqual(stufen, ["eng-%d" % i for i in range(1, 9)])     # seit 8.12. abends acht (Fensterliste)
+        stufen = re.findall(r'"(eng-\d)"', re.search(r"const ENG = \[([^\]]*)\];", self.js).group(1))
+        self.assertEqual(stufen, ["eng-%d" % i for i in range(1, 9)])
         for s in stufen:
-            self.assertIn("body.%s " % s, css)                # jede Stufe macht etwas
-        self.assertIn("body.messen #dock { width: max-content !important; max-width: none !important; }", css)
-        # Aufteilungen: seit 8.12. abends immer ein Knopf mit der aktiven, ein Klick zeigt alle; Anpassen bleibt,
-        # solange es läuft
-        self.assertIn(".layouts > button.haupt { width: 52px;", css)
-        self.assertIn('body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }', css)
-        self.assertIn("layoutWahl(!layoutWahlOffen)", js)
+            self.assertIn("body.%s " % s, self.css)           # jede Stufe macht etwas
+        self.assertIn("body.messen #dock { width: max-content !important; max-width: none !important; }", self.css)
+        # Aufteilungen: ein Knopf mit der aktiven (im Standard aus), ein Klick zeigt alle; Anpassen bleibt, solange es
+        # läuft
+        self.assertIn(".layouts > button.haupt { width: 52px;", self.css)
+        self.assertIn('body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }', self.css)
+        self.assertIn('layoutWahl(!layoutWahlOffen, $("layouts"))', self.js)
 
     def test_messen_erst_mit_stylesheet(self):
         """Befund 8.12. (test_neuladen): Nach F5 maß einpassen() gelegentlich, bevor shell.css galt (Leiste ohne Stil
         1264 px breit), nahm die engste Stufe und blieb dabei. Gemessen wird erst mit dem Stylesheet; kommt es an,
         passt die Leiste neu ein."""
-        js = lesen("shell.js")
-        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', lesen("index.html")), ["/shell.css"])
-        self.assertIn("const stil = document.querySelector('link[rel=\"stylesheet\"]');", js)
-        self.assertIn("if (!stil || stil.sheet) return true;", js)
-        self.assertIn('if (stil) stil.addEventListener("load", neuEinpassen);', js)
-        self.assertIn("return performance.now() > stilFrist;", js)    # nie für immer warten
-        rumpf = re.search(r"\n  function einpassen\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertEqual(re.findall(r'<link rel="stylesheet" href="([^"]+)">', self.html), ["/shell.css"])
+        self.assertIn("const stil = document.querySelector('link[rel=\"stylesheet\"]');", self.js)
+        self.assertIn("if (!stil || stil.sheet) return true;", self.js)
+        self.assertIn('if (stil) stil.addEventListener("load", neuEinpassen);', self.js)
+        self.assertIn("return performance.now() > stilFrist;", self.js)    # nie für immer warten
+        rumpf = re.search(r"\n  function einpassen\(\) \{\n(.*?)\n  \}\n", self.js, re.S).group(1)
         self.assertLess(rumpf.index("if (!stilDa())"), rumpf.index("offsetWidth"))    # erst prüfen, dann messen
 
 
-class AppFarben(unittest.TestCase):
-    """Farben der Apps (7.12.): Felder der aktiven Aufteilung und Punkte unter den Desktops (Verhalten: VM-Test
-    test_leiste_farben.py). Farben nur geprüft (#rrggbb) und nur über CSSOM, Namen nur als Text."""
+class Farben(unittest.TestCase):
+    """Farben (10.12.): jedes Fenster hat eine (state tiles[].farbe, apps.farbe_des_fensters), dieselbe im Feld der
+    Desktops, beim aktiven Fenster, in den Symbolen der Aufteilungen und bei Favoriten, die es öffnen. Nur geprüft
+    (#rrggbb) und nur über CSSOM (CSP), Namen nur als Text."""
+
+    def setUp(self):
+        self.js, self.css = lesen("shell.js"), lesen("shell.css")
 
     def test_leiste(self):
-        js = lesen("shell.js")
+        js = self.js
         self.assertIn("const FARBE = /^#[0-9a-f]{6}$/i;", js)
-        self.assertIn('e.style.setProperty("--app", f.dunkel);', js)
+        self.assertIn('return f && FARBE.test(f.dunkel || "") && FARBE.test(f.hell || "") ? f : null;', js)
+        self.assertIn("return t ? farbeOk(t.farbe) || farbeOk(t.app_farbe) : null;", js)
+        for v in ('"--f", f.dunkel', '"--f-hell", f.hell', '"--f-z", schriftAuf(f.dunkel)',
+                  '"--f-z-hell", schriftAuf(f.hell)'):
+            self.assertIn("e.style.setProperty(%s);" % v, js)
+        self.assertIn('e.style.setProperty("--app", f.dunkel);', js)          # Symbole der Aufteilungen
         self.assertIn('e.style.setProperty("--app-hell", f.hell);', js)
         # aktive Aufteilung: sichtbarer Desktop in dieser Aufteilung, nicht beim Anpassen (Felder des Entwurfs)
         self.assertIn("if (!s || s.layout !== o.layout) return null;", js)
         self.assertIn(": anpassen ? null : aktive || vorschauFarben(o, name);", js)
+        self.assertIn("if (t.seite === o.seite && t.slot < farben.length) farben[t.slot] = fensterFarbe(t);", js)
         # die anderen (7.12. spät): Vorschau aus dem Zustand, freie Felder blass
         self.assertIn("const v = o && o.vorschau && o.vorschau[name];", js)
-        self.assertIn('v.map((id) => (id ? appFarbe(kachelVon(o, id)) : FREI))', js)
+        self.assertIn("v.map((id) => (id ? fensterFarbe(kachelVon(o, id)) : FREI))", js)
         self.assertIn('if (fa === FREI) x.className = "frei";', js)
         self.assertIn("layKnopf(b, name, farbenVon(name));", js)
         self.assertIn("layKnopf(layHaupt, jetzt, farbenVon(jetzt));", js)
         self.assertIn("b.replaceChildren(ikon(name, farben));", js)
         # dieselben Knöpfe bei jedem Neuzeichnen (8.12. spät, test_ausblenden): nur umhängen, was sich ändert
-        self.assertIn("kinderSetzen(lay, [layHaupt, wahl]);", js)
+        self.assertIn("kinderSetzen(lay, [layHaupt]);", js)
         self.assertIn("kinderSetzen(wahl, eintraege);", js)
         self.assertNotIn("wahl.replaceChildren(", js)
-        self.assertIn("s.kacheln.slice(0, PUNKTE_MAX)", js)
+        # Favoriten: Farbfeld mit Nummer in der Farbe der Kachel, die sie öffnen; ein Arbeitsraum ohne
+        self.assertIn("if (!raum) farbeSetzen(nr, farbeOk(fav.farbe));", js)
         self.assertNotIn(".innerHTML", js)
 
     def test_css(self):
-        css = lesen("shell.css")
-        for regel in (".ikon i.app { --feld: var(--app); }",
+        for regel in (".feld.farbig { --fx: var(--f); }", "body.leiste-hell .feld.farbig { --fx: var(--f-hell); }",
+                      ".feld.farbig::before { background: var(--fx); }",
+                      ".adr-farbe.farbig { background: var(--f); }",
+                      "body.leiste-hell .adr-farbe.farbig { background: var(--f-hell); }",
+                      ".fav .nr.farbig { background: var(--f); color: var(--f-z); }",
+                      "body.leiste-hell .fav .nr.farbig { background: var(--f-hell); color: var(--f-z-hell); }",
+                      ".ikon i.app { --feld: var(--app); }",
                       "body.leiste-hell .ikon i.app { --feld: var(--app-hell); }",
                       '.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before,\n'
                       '.layouts > button.haupt .ikon i.app::before { background: var(--feld); }',
-                      ".ikon i.frei::before { opacity: .2; }",
-                      ".desk .punkte i.app { background: var(--app); opacity: 1; }",
-                      "body.leiste-hell .desk .punkte i.app { background: var(--app-hell); }"):
-            self.assertIn(regel, css)
-        self.assertRegex(css, r"\.desk \.punkte \{[^}]*pointer-events: none;")    # Klicks gehen an den Knopf
-        self.assertIn("#dock button .ikon, #dock button svg { pointer-events: none; }", css)   # Ziel: der Knopf
+                      ".ikon i.frei::before { opacity: .2; }"):
+            self.assertIn(regel, self.css)
+        self.assertIn("#dock button .ikon, #dock button svg { pointer-events: none; }", self.css)   # Ziel: der Knopf
         # aktive Aufteilung mit Ring in der Akzentfarbe (7.12. spät); "none" darf nicht in die Schattenliste
-        self.assertIn("box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten);", css)
-        self.assertNotIn("--aktiv-schatten: none", css)
+        self.assertIn("box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten);", self.css)
+        self.assertNotIn("--aktiv-schatten: none", self.css)
 
 
 class WenigerElemente(unittest.TestCase):
@@ -111,9 +174,9 @@ class WenigerElemente(unittest.TestCase):
         self.assertIn("m.hidden = !merkbar;", js)
         self.assertIn('nb.hidden = n.art === "lan" && !!n.verbunden;', js)
 
-    def test_schloss_vor_der_adresse(self):
+    def test_schloss_vor_der_domain(self):
         html = lesen("index.html")
-        self.assertIn('<div id="adresse" class="el adresse" hidden><svg class="schloss"', html)
+        self.assertIn('<span id="adr-domain" class="adr-domain"><svg class="schloss"', html)
         self.assertIn(".adresse.unsicher .schloss { display: none; }", lesen("shell.css"))
 
 

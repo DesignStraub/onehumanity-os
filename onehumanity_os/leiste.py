@@ -23,20 +23,23 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # oder auslösen, geht auch über die Suche und die Einstellungs-Kachel. Gerätesymbole (netz, bluetooth, ton,
 # akku) erscheinen nur, wenn es das Gerät gibt (geraete.py); ein Klick öffnet den passenden Bereich der
 # Einstellungen.
-# kacheln (8.12. abends): die offenen Fenster des Bildschirms als Knöpfe mit Farbe und Namen, Desktops als Gruppen;
-# Klick holt ein Fenster nach vorn, Ziehen auf ein anderes tauscht die Plätze, × schließt.
-# adresse: Domain der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung; System-Kacheln zeigen nichts). Seit
-# 8.12. abends steht die Domain einer Web-Kachel in ihrem Knopf der Fensterliste; das Element ist deshalb aus.
+# desktops (10.12., PLAN.md 3p): jeder Desktop als kleine Ansicht, jedes Fenster als Feld in seiner Farbe (kein Logo,
+# kein Name; der steht beim Zeigen da). Klick holt ein Fenster nach vorn, Klick auf ein freies Feld öffnet dort die
+# Suche, Ziehen tauscht die Plätze, Rechtsklick wählt die Aufteilung.
+# fenster: „+“ – zeigt, solange der Zeiger darauf liegt, wohin das nächste Fenster käme (in der kleinen Ansicht und auf
+# dem Bildschirm); ein Klick öffnet die Suche genau dort.
+# adresse: das aktive Fenster – Zurück, bei Webseiten die Domain (nur als Text, Schutz vor Täuschung), Schließen.
 # anheften: Leiste anheften oder automatisch ausblenden (Schalter "ausblenden").
-ELEMENTE = [("desktops", "Desktops"), ("kacheln", "Offene Fenster"), ("fenster", "Neues Fenster"),
-            ("layouts", "Aufteilungen"), ("anpassen", "Aufteilung anpassen"), ("adresse", "Adresse der Seite"),
+ELEMENTE = [("desktops", "Desktops"), ("fenster", "Neues Fenster"),
+            ("layouts", "Aufteilungen"), ("anpassen", "Aufteilung anpassen"), ("adresse", "Aktives Fenster"),
             ("favoriten", "Favoriten"), ("netz", "Netzwerk"), ("bluetooth", "Bluetooth"), ("ton", "Lautstärke"),
             ("akku", "Akku"), ("uhr", "Uhr"), ("inbox", "Inbox"), ("anheften", "Anheften"),
             ("einstellungen", "Einstellungen"), ("energie", "Ein/Aus")]
 NAMEN = tuple(n for n, _t in ELEMENTE)
-# Bis 7.12. gab es "suche" (Suchfeld mit der Adresse; entfernt, die Adresse zeigt jetzt "adresse"). Gespeicherte
+# Bis 7.12. gab es "suche" (Suchfeld mit der Adresse; entfernt, die Adresse zeigt jetzt "adresse"), bis 10.12.
+# "kacheln" (die Fensterliste mit Namen; jetzt zeigen die Desktops jedes Fenster als Farbfeld). Gespeicherte
 # Einstellungen damit bleiben gültig: Der Eintrag fällt beim Prüfen weg.
-ALTE_NAMEN = ("suche",)
+ALTE_NAMEN = ("suche", "kacheln")
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
@@ -45,16 +48,18 @@ FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), 
 # Standard seit 7.12. spät (dein Wunsch: weniger, dafür breitere Knöpfe): "Aufteilung anpassen" und "Anheften" aus.
 # Anpassen geht weiter mit Super+R, über die Suche und im Menü der Aufteilungen, Anheften in Einstellungen › Leiste;
 # dort lassen sich beide wieder in die Leiste holen.
-# Seit 8.12. abends (deine Rückmeldung: die Leiste ergab keinen Sinn): links die offenen Fenster, dahinter Neues
-# Fenster und die Aufteilungen (ein Knopf mit Menü). Desktop-Nummern und Adresse sind aus: Die Fensterliste zeigt die
-# Desktops als Gruppen und bei Webseiten die Domain.
-STANDARD_ORTE = {"desktops": "aus", "kacheln": "links", "fenster": "links", "layouts": "links", "anpassen": "aus",
-                 "adresse": "aus", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
+# Seit 10.12. (PLAN.md 3p, deine Rückmeldung: die Leiste ergab immer noch keinen Sinn, keine Logos, die Farben, leicht
+# neue Fenster, nie Überlappungen): links die Desktops im Kleinen und „+“, in der Mitte das aktive Fenster und die
+# Favoriten, rechts das System. Die Aufteilungen wählt man per Rechtsklick auf die kleine Ansicht (oder Super+R zum
+# Anpassen); der Knopf dafür lässt sich in Einstellungen › Leiste wieder einschalten.
+STANDARD_ORTE = {"desktops": "links", "fenster": "links", "layouts": "aus", "anpassen": "aus",
+                 "adresse": "mitte", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
                  "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "aus", "einstellungen": "rechts",
                  "energie": "rechts"}
-# Fassung der gespeicherten Anordnung (elemente). 2 seit der Fensterliste (8.12. abends): Eine Anordnung von davor
-# gilt einmal nicht mehr (einstellungen.py beim Laden, angleichen); Farbe, Form und Schalter bleiben.
-FASSUNG = 2
+# Fassung der gespeicherten Anordnung (elemente). 2 seit der Fensterliste (8.12. abends), 3 seit der kleinen Ansicht
+# (10.12.): Eine Anordnung von davor gilt einmal nicht mehr (einstellungen.py beim Laden, angleichen); Farbe, Form und
+# Schalter bleiben.
+FASSUNG = 3
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
             "prozent": True, "ausblenden": False}
@@ -77,6 +82,9 @@ def pruefe_elemente(liste):
         if not isinstance(e, dict) or set(e) != {"name", "ort"}:
             raise ValueError("leiste.elemente: Einträge mit genau name und ort erwartet")
         if e["name"] in ALTE_NAMEN:
+            if e["name"] in gesehen:
+                raise ValueError("leiste.elemente: %s doppelt" % e["name"])
+            gesehen.add(e["name"])
             continue
         if not isinstance(e["name"], str) or e["name"] not in NAMEN:
             raise ValueError("leiste.elemente: unbekanntes Element %s (bekannt: %s)" % (_kurz(e["name"]), ", ".join(NAMEN)))

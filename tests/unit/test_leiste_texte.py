@@ -1,7 +1,8 @@
 """Texte der Leiste (8.12. abends, deine Rückmeldung: die Texte unten verwirrten und brachten nichts). Die Leiste zeigt
 nur noch Fehler: keine Tipps beim Zeigen (bis 8.12. eine Blase über der Leiste, PLAN 3l), keine Hinweise der Apps
 (seit 9.12. in der Suche unter der App), keine Bestätigungen. Geprüft am Quelltext: alle Texte in beiden Sprachen, jeder benutzte Text
-vorhanden, keine Tipps und Erfolgsmeldungen mehr; die Fensterliste spricht nur mit der System-API."""
+vorhanden, keine Tipps und Erfolgsmeldungen mehr; die Desktops im Kleinen (seit 10.12., statt der Fensterliste)
+sprechen nur mit der System-API."""
 import os
 import re
 import unittest
@@ -43,7 +44,7 @@ class Texte(unittest.TestCase):
         benutzt |= set(re.findall(r'data-t(?:-title|-label)?="([a-z_0-9]+\.[a-z_0-9.]+)"', lesen("index.html")))
         self.assertGreater(len(benutzt), 30)
         self.assertEqual(sorted(benutzt - set(de)), [])
-        # Namen der System-Kacheln in der Fensterliste ("system." + art)
+        # Namen der System-Kacheln (zum Vorlesen in den Desktops, "system." + art)
         for art in ("vorlage", "dateien", "einstellungen", "notizen", "rechner", "store", "inbox", "ansicht"):
             self.assertIn("system." + art, de)
 
@@ -76,36 +77,47 @@ class OhneTexte(unittest.TestCase):
         self.assertIn('document.documentElement.addEventListener("mouseleave", hoverRuhe);', self.js)
 
 
-class Fensterliste(unittest.TestCase):
+class Ansicht(unittest.TestCase):
+    """Seit 10.12. (PLAN.md 3p) keine Fensterliste mit Namen mehr: Jedes Fenster ist ein Farbfeld in den Desktops im
+    Kleinen, das aktive steht mit Farbe, Zurück, Domain und Schließen in der Mitte. Namen nur zum Vorlesen."""
+
     def setUp(self):
         self.js, self.css, self.html = lesen("shell.js"), lesen("shell.css"), lesen("index.html")
 
     def test_nur_ueber_die_system_api(self):
-        self.assertIn('befehl("kachel.zeigen", { id: id })', self.js)
-        self.assertIn('befehl("kachel.tauschen", { id: z.id, mit: mit })', self.js)
-        self.assertIn('api("DELETE", "/api/tiles/" + encodeURIComponent(id))', self.js)
+        for aufruf in ('befehl("kachel.zeigen", { id: id })', 'befehl("kachel.tauschen", { id: z.id, mit: mit })',
+                       'api("DELETE", "/api/tiles/" + encodeURIComponent(id))', 'befehl("kachel.zurueck", { id: id })',
+                       'befehl("suche.feld", { feld: nr, ausgabe: output })',
+                       'api("POST", "/api/tiles/" + encodeURIComponent(z.id) + "/move", { output: output, slot: feld })',
+                       'befehl("leiste.vorschau", { an: an ? "an" : "aus", ausgabe: output })'):
+            self.assertIn(aufruf, self.js)
         self.assertNotIn(".innerHTML", self.js)
-        self.assertIn('<div id="kacheln" class="el kacheln" role="group" data-t-label="leiste.kacheln_gruppe" hidden>',
+        self.assertNotIn('id="kacheln"', self.html)
+        self.assertIn('<div id="desktops" class="el desktops" role="group" data-t-label="leiste.desktops" hidden></div>',
                       self.html)
 
     def test_namen_nur_als_text_domain_vorne_gekuerzt(self):
-        self.assertIn("txt.textContent = info.name", self.js)
-        self.assertIn("z.textContent = info.zeichen", self.js)
-        self.assertIn('host = u.hostname.replace(/^www\\./, "");', self.js)   # Punycode wie die Adresse
-        self.assertIn('vorneKuerzen(e, e.dataset.voll || "")', self.js)
-        self.assertIn(".kachel.unsicher .k-t { color: var(--warn); }", self.css)              # http: warnfarben
-        self.assertIn('b.classList.toggle("unsicher", info.unsicher);', self.js)
+        self.assertIn('b = el("button", { type: "button", className: "feld" });', self.js)     # Feld ohne Text
+        self.assertIn('b.setAttribute("aria-label", name);', self.js)
+        self.assertIn('host = u.hostname.replace(/^www\\./, "");', self.js)   # Punycode wie früher die Adresse
+        self.assertIn('vorneKuerzen($("adresse-text"), adrText);', self.js)
+        self.assertIn('e.textContent = "…" + text.slice(lo);', self.js)
+        self.assertIn(".adresse.unsicher .adr-domain { color: var(--warn); }", self.css)        # http: warnfarben
+        self.assertIn('a.classList.toggle("unsicher", info.unsicher);', self.js)
 
     def test_ziehen(self):
         self.assertRegex(self.js, r"const ZUG_AB = \d+;")
         self.assertIn("b.setPointerCapture(e.pointerId)", self.js)
-        self.assertIn("if (kachelZug && kachelZug.aktiv) { zugEnde(null, true); return; }", self.js)   # Esc
+        self.assertIn("if (feldZug && feldZug.aktiv) { feldZugEnde(null, true); return; }", self.js)   # Esc
+        # eben gezogen: der folgende Klick holt das Fenster nicht nach vorn
+        self.assertIn("if (zugGerade) {", self.js)
 
     def test_stufen_fuer_schmale_bildschirme(self):
         stufen = re.search(r"const ENG = \[([^\]]*)\];", self.js).group(1)
         self.assertEqual(stufen.count("eng-"), 8)
-        for k in ("body.eng-2 .kachel .k-t", "body.eng-3 .kachel .k-t", "body.eng-5 .kachel .k-t",
-                  "body.eng-7 .kachel:not(.aktiv) .k-t", "body.eng-8 .kachel .k-t"):
+        for k in ("body.eng-1 .uhr-datum { display: none; }", "body.eng-2 .adr-domain { max-width: 150px; }",
+                  "body.eng-3 .adr-domain { max-width: 100px; }", "body.eng-6 .favs { display: none; }",
+                  "body.eng-7 .adr-domain { display: none; }"):
             self.assertIn(k, self.css)
 
 

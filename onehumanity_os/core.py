@@ -3285,8 +3285,8 @@ class Core(EventHandler):
         """Super+N: Suche öffnen; was sie dann öffnet, kommt als weiteres Fenster in die Ansicht – ins nächste freie
         Feld, ist keins frei, wächst die Aufteilung um eins (_wachsen). Wie Shift+Enter, nur schon beim Öffnen.
         Mit ausgabe („+“ in der Leiste eines Bildschirms): auf dieser Ausgabe. Die Suche liegt dann über ihrem
-        nächsten freien Feld (wie ein Klick auf dessen Plus), sonst über der aktiven Kachel, wenn die dort liegt,
-        sonst über der Fläche der Ausgabe."""
+        nächsten freien Feld (wie ein Klick auf dessen Plus), sonst über dem Feld, in das das Neue käme (seit 10.12.,
+        wie die Vorschau der Leiste), ist eines davon zu klein, über der Fläche der Ausgabe."""
         with self.lock:
             if ausgabe in (None, "", "focused"):
                 res = {"offen": True} if self._suche_offen() else self.open_search()

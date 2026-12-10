@@ -20,20 +20,29 @@
   <div id="z-mitte" class="zone"></div>
   <span id="t2" class="trenner" aria-hidden="true" hidden></span>
   <div id="z-rechts" class="zone"></div>
+  <!-- Aufteilungen zur Wahl: öffnet der Knopf „Aufteilung“ oder ein Rechtsklick auf die Desktops; legt sich über die Leiste -->
+  <div id="layout-wahl" class="layout-wahl" role="group" data-t-label="leiste.layout_wahl" hidden></div>
 </nav>
 <div id="vorrat" hidden>
   <div id="hinweis" class="el hinweis" role="alert" hidden><span id="hinweis-text" class="hinweis-text"></span><button id="hinweis-laden" class="hinweis-laden" type="button" data-t="leiste.zustand_laden">Letzten Zustand trotzdem laden</button></div>
+  <!-- Desktops im Kleinen (10.12., PLAN.md 3p): je Desktop ein Bild seiner Aufteilung, jedes Fenster ein Feld in seiner
+       Farbe; Klick, Ziehen, Rechtsklick: Aufteilung (shell.js, renderDesktops) -->
   <div id="desktops" class="el desktops" role="group" data-t-label="leiste.desktops" hidden></div>
-  <!-- Offene Fenster: je Kachel ein Knopf (Symbol, Name), Desktops als Gruppen; Klick, Ziehen, × (shell.js) -->
-  <div id="kacheln" class="el kacheln" role="group" data-t-label="leiste.kacheln_gruppe" hidden></div>
-  <!-- Aufteilungen: ein Knopf mit der aktiven; ein Klick zeigt alle und „Anpassen“ in #layout-wahl (über der Leiste) -->
-  <div id="layouts" class="el layouts" role="group" data-t-label="leiste.aufteilung"><div id="layout-wahl" class="layout-wahl" role="group" data-t-label="leiste.layout_wahl" hidden></div></div>
-  <!-- Ein weiteres Fenster in diese Ansicht (wie Super+N): ins nächste freie Feld, sonst wächst die Aufteilung -->
+  <!-- Aufteilungen: ein Knopf mit der aktiven (im Standard aus); ein Klick zeigt alle und „Anpassen“ in #layout-wahl -->
+  <div id="layouts" class="el layouts" role="group" data-t-label="leiste.aufteilung"></div>
+  <!-- Ein weiteres Fenster in diese Ansicht (wie Super+N): ins nächste freie Feld, sonst wächst die Aufteilung, sonst ein
+       weiterer Desktop. Zeigt der Zeiger darauf, sieht man vorher, wo es hinkommt -->
   <button id="fenster" class="el fenster symbol" type="button" data-t-title="leiste.fenster" data-t-label="leiste.fenster_kurz"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
   <!-- Aufteilung anpassen: Ränder der Felder ziehen, als eigene Aufteilung speichern -->
   <button id="anpassen" class="el anpassen symbol" type="button" data-t-title="leiste.anpassen" data-t-label="leiste.anpassen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M12 5v14M8.6 9.6L6.2 12l2.4 2.4M15.4 9.6l2.4 2.4-2.4 2.4"/></svg></button>
-  <!-- Adresse der aktiven Web-Kachel, nur als Text (Schutz vor Täuschung); bei System-Kacheln nichts -->
-  <div id="adresse" class="el adresse" hidden><svg class="schloss" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span id="adresse-text" class="adresse-text"></span></div>
+  <!-- Aktives Fenster (10.12.): seine Farbe, Zurück, bei Webseiten die Domain nur als Text (Schutz vor Täuschung),
+       Schließen -->
+  <div id="adresse" class="el adresse" role="group" data-t-label="leiste.aktiv" hidden>
+    <button id="adr-zurueck" class="adr-knopf symbol" type="button" data-t-title="leiste.zurueck" data-t-label="leiste.zurueck" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+    <span id="adr-farbe" class="adr-farbe" aria-hidden="true"></span>
+    <span id="adr-domain" class="adr-domain"><svg class="schloss" viewBox="0 0 24 24" aria-hidden="true"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2.2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg><span id="adresse-text" class="adresse-text"></span></span>
+    <button id="adr-zu" class="adr-knopf symbol" type="button" data-t-title="leiste.schliessen" data-t-label="leiste.schliessen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+  </div>
   <div id="favoriten" class="el favoriten">
     <div id="favs" class="favs" role="group" data-t-label="leiste.favoriten"></div>
     <button id="merken" class="merken symbol" type="button" data-t-title="leiste.merken" data-t-label="leiste.merken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z"/></svg></button>
