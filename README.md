@@ -72,11 +72,13 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 - Apps: Suche öffnen – ohne Suchtext zeigt sie alle Apps; oder z. B. „tabelle“ tippen.
 - Vorlagen-Kachel: in der Suche „vorlage“ tippen. „Vorlage als Kachel öffnen“ zeigt Text mit Systemvariablen ({zeit}, {datum}, {akku}, {netz}, {arbeitsraum}, {layout}, {kacheln_anzahl}), „Vorlage bearbeiten“ ändert den Text.
 - Alt halten und eine Kachel mit der Maus in ein anderes Feld ziehen: Die Kacheln tauschen den Platz.
+- Rechte Maustaste in einer Kachel: ein kleines Menü mit „Kopieren“ (wenn Text markiert ist), auf Websites „Bild herunterladen“ und „Link herunterladen“ (in Dateien › Eingang).
+- „←“ am aktiven Fenster in der Leiste (oder Alt+←): zurück, erst in der Seite, dann zu dem, was das Feld davor zeigte; blass, solange es nichts davor gibt.
 - Nach zwei gescheiterten Starts hintereinander beginnt das System mit leerem Raster; das Dock bietet „Letzten Zustand trotzdem laden“ an.
 - Tastenkürzel (vollständig in `docs/shortcuts.md`):
   - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
   - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken
-  - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+Shift+→`: anderer Bildschirm
+  - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+↑` / `↓`: ins Feld darüber/darunter; `Super+Shift+→`: anderer Bildschirm
   - `Super+Tab` / `Super+Shift+Tab`: nächster / voriger Desktop; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste
   - `Super+1`–`9` ist für Arbeitsräume reserviert
 
