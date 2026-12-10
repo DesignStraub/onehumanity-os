@@ -521,7 +521,7 @@ Geprüft:
    - FFmpeg (`gstreamer1.0-libav`, 99 Pakete) nur auf ausdrücklichen Wunsch.
 3. **Zielhardware:** Auf welchem echten Gerät soll ich später Hardware-Videodekodierung, Akku, Helligkeit und Profile prüfen (Intel- oder AMD-Laptop → VA-API; Raspberry Pi → V4L2)? Bis dahin bleibt das als ungetestet markiert.
 4. **Reihenfolge:** Der App-Store läuft gerade in einer eigenen Sitzung. Danach Stromsparen, dann Erweiterung 3 (Vorschlag)? Erweiterung 3 wartet ohnehin noch auf die Farben und baut die Sparregeln für Anzeigen dann gleich ein. Stromsparen parallel zum App-Store geht schlecht: Es ändert Kern, Kachelstart und Netzsperre, und beide brauchen dieselbe VM.
-5. **Ton in Kacheln (neu, 6.12., offen):** Ton geht nur mit `gstreamer1.0-plugins-good` (siehe Stand S3).
+5. **Ton in Kacheln (neu, 6.12., offen):** Ton geht nur mit `gstreamer1.0-plugins-good` (siehe Stand S3). Seit 10.12. stürzen Seiten mit Video oder Ton ohne die Pakete nicht mehr ab; sie spielen nur nichts ab (3o).
    - Umfang: Zusammen mit base + alsa sind das 40 Pakete, rund 31 MB installiert.
    - Darin stecken auch die Video-Bausteine (VP8/VP9 über libvpx, WebM- und MP4-Container), V4L2 für Kameras und Bibliotheken wie libpulse, libdv, libraw1394 und libcaca.
    - Dazu käme `one` in die Gruppe `audio`.
@@ -1925,6 +1925,62 @@ Stand 9.12. spät: **gebaut auf Branch `zurueck`** (Z1–Z4), noch nicht auf mai
   - Bilder: `artifacts/verlauf-1-b-kann-zurueck.png` („←“ am aktiven Fenster), `a5-1b2-notizen-im-feld-des-stores.png`, `a5-1b3-store-wieder-da.png` (mit der Suche „notiz“), `a5-1c-webseite-offen.png`, `a5-1d-webseite-daneben.png`.
 - **Nicht geprüft:** echtes Wischen (die Test-VM hat kein Touchpad; geprüft ist nur die Bindung in Sway), eine echte Maus mit Seitentasten (in der VM über den virtuellen Zeiger der Tests), „Auf GitHub“ im Feld des Stores nur im Unit-Test (derselbe Befehl wie „Öffnen“ einer Webseite, mit `ziel=github`; die Test-VM soll github.com nicht laden), Zurück zu einer Website mit Anmeldung im verschlüsselten Speicher.
 - **Grenzen:** wie im Vorschlag (Web-Kacheln laden neu, Programme bleiben außen vor). Dazu: Bei 16 offenen Kacheln lehnt die Suche weiter ab (409), statt zu ersetzen; das war schon vorher so.
+
+## 3o. Abstürze der Fenster (deine Rückmeldung vom 9.12. spät)
+
+Stand 10.12.: **gebaut auf Branch `stabil`** (auf `zurueck`), noch nicht auf main und nicht in deiner Anzeige-VM. Deine Worte: „mehrmals Fehler, dass irgendwie die Views komplett abgestürzt sind, vor allem im Zusammenhang mit den installierten Apps oder auch allein nur den geöffneten Links“.
+
+**Befund (geprüft, nicht geraten)**
+- **Speicher voll.** Journal deiner Anzeige-VM (7.–9.12., nur gelesen: eine Kopie mit `snapshot=on`, die VM selbst blieb unverändert): 29-mal beendete der Kernel einen Seitenprozess, weil der Speicher voll war (OOM, je 230–900 MB), am 7.12. 20-mal in zehn Minuten. Grund: 4 GB, keine Auslagerung, und bei 4K mit 150 % rendert WebKit in Software, jede Kachel braucht dann ein Vielfaches. In der Test-VM mit deinen acht Fenstern vom 9.12. nachgestellt (4K, 150 %): Abbruch beim siebten Fenster (`artifacts/speicher-vorher.png`).
+- **Video oder Ton.** Unabhängig vom Speicher stürzte jede Seite ab, die ein `<video>`- oder `<audio>`-Element abspielen will (yalantis.com aus dem Store, jedes Mal). Debian liefert WPE ohne GStreamer-Plugins; WebKit sucht `appsink` und den Tonausgang `autoaudiosink`, findet sie nicht und arbeitet mit dem leeren Zeiger weiter. Web Audio und Sprachausgabe stürzen nicht ab, sie bleiben nur stumm.
+
+**Gebaut**
+1. **Auslagerung in komprimierten Arbeitsspeicher (zram):** `systemd-zram-generator` aus Debian (1 Paket, 741 kB), zstd, höchstens so groß wie der Arbeitsspeicher. Nie auf die Platte. install.sh richtet es ein, cloud-init bringt das Paket mit, der Selbsttest prüft beides.
+2. **Medien aus, solange der Tonausgang fehlt:** Ohne `gstreamer1.0-plugins-good` startet cog mit `--enable-media=false` und `--enable-mediasource=false` (`tiles.medien_argumente`). Seiten mit Video oder Ton laufen dann, spielen aber nichts ab (wie bisher).
+3. **Desktop-Programme lagern nicht aus** (`memory.swap.max` 0): Sonst überschritte ein Programm mit zram seine 2 GiB, statt an der Grenze zu enden (3i S5).
+
+**Selbst entschieden** (mit Grund)
+1. **zram statt Swap-Datei:** Auf der Platte lägen Seiten der Kacheln unverschlüsselt (`docs/security.md`, Punkt 33 c). zram kostet etwas CPU, packte die Seiten der Webviews aber etwa 10 : 1 (zramctl: 640 MiB auf 61 MiB).
+2. **Größe wie bei Fedora:** so groß wie der Arbeitsspeicher, höchstens 8 GiB, unkomprimiert gezählt.
+3. **Medien aus statt Pakete zu installieren:** Pakete sind deine Entscheidung (Frage 5 in 3f); so stürzt bis dahin wenigstens nichts mehr ab. Mit den Paketen schaltet cog die Medien von selbst wieder ein.
+4. **Die Anzeige-VM bleibt bei 4 GB:** Mit zram liefen in der Test-VM alle acht Fenster bei 4K und 150 %.
+
+**Geprüft**
+- Unit-Tests: `make test` grün mit Python 3.9.6.
+- Test-VM (`vm-fehler`), einzeln: `test_medien.py` 17 von 17 (Video, Audio, Web Audio, Sprache: Die Seite läuft nach 8 s noch, kein „Seite beendet“); yalantis.com, vorher jedes Mal abgestürzt, läuft. `test_speicher.py` 14 von 14 (sechs Kacheln mit je 450 MiB, 945 MiB in zram, kein Seitenprozess beendet), zweimal. Gegenprobe mit gesperrtem zram: Der Kernel beendete einen Seitenprozess, eine Seite meldete sich nicht mehr.
+- Programme ohne Auslagerung, im Kernel nachgestellt (eigene cgroup, 300 MiB Grenze, 600 MiB belegt): mit `memory.swap.max` 0 beendet, ohne Grenze 305 MiB in zram ausgelagert. Der Daemon (`one`) darf den Wert in den cgroups seiner Kacheln setzen.
+- Nachstellung deiner Anzeige-VM (acht Fenster, 4K, 150 %): ohne zram Abbruch beim siebten Fenster, mit zram keiner (718 MiB ausgelagert). `artifacts/speicher-zram.png` ist von vor dem Medien-Fix: Links läuft die Seite, die vorher beendet wurde; rechts zeigt yalantis.com noch „Seite beendet“, das war der zweite Grund (Video). `artifacts/speicher-beide.png` (10.12., beide Fixes, dieselben acht Fenster): Alle laufen, auch yalantis.com; 1745 MiB in zram, kein Seitenprozess beendet.
+- Teillauf in der Test-VM (30 Tests, Stand 30cecba, nach einem Neustart): zram kommt nach dem Neustart allein (Generator, zstd, Selbsttest 24 von 24). 16 Tests grün, darunter `medien`, `speicher`, `absturz`, `ladefehler`, `neuladen`, `sperre` und `verlauf`. 14 scheiterten an Rechtecken, die 1,5-mal zu klein waren: Meine 4K-Nachstellung hatte in der Test-VM die Größe 150 % stehen lassen (meine Schuld, nicht die der Änderung). Größe zurück auf auto, die 14 und `programme2` noch einmal: alle grün (`oeffnen`, `ansicht`, `f5`, `f6`, `e4`, `g1`, `s1`, `s3`, `hinweis`, `a5`, `programme1` bis `programme5`). `programme5` liest `memory.swap.max` 0 aus der cgroup eines echten Programms zurück, und das Programm endete bei laufendem zram an seiner Grenze (SIGKILL bei 1856 von 1956 MiB).
+
+**Nicht geprüft:** echter Ton und echtes Video (dafür fehlen die Pakete), ein Pi 5, eine frische Installation im Profil user (cloud-init-Weg; geprüft ist install.sh in der Test-VM).
+
+**Nebenbei gefunden:** Der Werbeblocker lädt seine Listen seit einiger Zeit nicht mehr: Die Liste von urlhaus ist auf 19,6 MiB gewachsen, erlaubt sind 16 MiB je Liste (`adblock.MAX_LISTE`), und schlägt eine fehl, bleibt die alte. Eine frische Installation hätte gar keine Sperrliste. Nicht hier behoben (eigene Aufgabe).
+
+## 3p. Leiste: Ansicht im Kleinen (Vorschlag vom 10.12., deine Entscheidung)
+
+Deine Worte (9.12. spät): „dass wirklich auch der Footer, also diese Leiste unten Sinn macht … keine Logos, sondern … mit den Farben … easy neue Fenster hinzufügen … nie Überlappungen“. Noch nichts gebaut.
+
+**Befund (geprüft):** Die Leiste listet jedes Fenster mit Buchstaben-Symbol und Namen, bei Websites abgeschnitten („…plemobiletools.com“, `artifacts/speicher-vorher.png`). Wo welches Fenster liegt, sieht man nicht. Farben haben nur die mitgelieferten Apps (`apps.py`); Websites und installierte Apps sind grau mit Buchstaben. Hinzufügen gibt es schon: „+“ in der Leiste, Super+N und Umschalt+Enter in der Suche; ist kein Feld frei, wächst das Raster (Voll → Hälften → Spalten → Viertel, danach ein neuer Desktop, `core._wachsen`), Überlappung gibt es nie. Aber was „+“ tut, sieht man erst hinterher.
+
+**Wie andere es machen:**
+- Windows 11, Snap Layouts: Beim Zeigen auf den Maximieren-Knopf erscheinen kleine Raster; man wählt das Feld, bevor das Fenster dort landet (thurrott.com/windows/windows-11/252475, windowscentral.com/how-use-snap-assist-windows-11).
+- GNOME 45: Statt „Aktivitäten“ zeigt die Leiste die Desktops als Pillen ohne Namen, der aktive ist länger (release.gnome.org/45).
+- niri und PaperWM: Ein neues Fenster kommt immer in eine neue Spalte, nie über ein anderes (osnews.com/story/138514).
+- COSMIC: Fenster ordnen sich beim Öffnen selbst an (Auto-Tiling, phoronix.com, Forum 1392669).
+- iPadOS 26: Fenster ordnen über ein Menü mit kleinen Rastern (macrumors.com/2025/06/17/ipados-26-multitasking).
+- Material Shell: Desktops mit ihren Fenstern und ihrem Raster in der Leiste (linux-magazine.com, Ausgabe 244).
+
+**Vorschlag:**
+1. **Jeder Desktop ist in der Leiste eine kleine Ansicht seines Rasters**, die Felder in den Farben der Fenster. Keine Buchstaben, keine Namen. Der aktive Desktop hat einen hellen Rand, das aktive Fenster einen weißen Ring wie auf dem Bildschirm.
+2. **Klick auf ein Feld** holt dieses Fenster nach vorn, auch von einem anderen Desktop. Ziehen tauscht Fenster wie heute.
+3. **„+“ zeigt vorher, wo das Neue hinkommt:** Beim Zeigen darauf bekommen die kleine Ansicht und der Bildschirm ein gestricheltes Feld; ein Klick öffnet dort die Suche. Das Raster wächst bis vier, danach kommt ein neuer Desktop dazu. Nie Überlappung.
+4. **Jedes Fenster hat eine Farbe:** Apps ihre Farbe wie heute, Websites und installierte Apps eine feste Farbe aus ihrer Domain bzw. ihrem Namen (immer dieselbe).
+5. **Text nur, wo er schützt:** Uhrzeit und Datum, und beim aktiven Fenster, wenn es eine Website ist, ihre Domain mit Zurück und Schließen daneben. Daran erkennt man, wo man ist, und die Leiste kann keine Seite fälschen. Namen der anderen Fenster stehen nur beim Zeigen mit der Maus da.
+6. **Aufteilung:** Der eigene Knopf entfällt, das Raster folgt der Zahl der Fenster. Eine andere Anordnung (etwa übereinander statt nebeneinander) und die eigenen Layouts gibt es per Rechtsklick auf die kleine Ansicht und weiter mit Super+R.
+
+**Zum Ausprobieren:** Prototyp „Leiste: Ansicht im Kleinen (Vorschlag)“ (claude.ai, privat): „+“ zeigt die Vorschau und fügt Fenster hinzu, Klick auf ein Feld holt das Fenster nach vorn, × schließt.
+
+**Bauen (wenn du willst):** eigener Branch; Leiste (`shell.js`, `shell.css`), Farben für Websites und installierte Apps (`apps.py`, reine Funktion mit Unit-Tests), Vorschau des neuen Feldes (Befehl für den Plan des nächsten Rasters, reine Funktion), VM-Tests der Leiste angepasst (`leiste_fenster`, `leiste_farben`, `ziehen`, `a5`, `verlauf`).
 
 ## 4. Repo-Struktur (geplant)
 
