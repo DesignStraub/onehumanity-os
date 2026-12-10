@@ -292,8 +292,20 @@ body.leiste-hell .fav .nr.farbig { background: var(--f-hell); color: var(--f-z-h
 /* Ein/Aus: Menü als eigene kleine Pille neben dem Dock (Lage setzt shell.js, Klasse "daneben"), in der Form
    "breit" bündig in der freien Fläche der Leiste. Ohne Platz (sehr schmal) wie früher neben dem Knopf über der
    Leiste. Beide Arten gleich breit: shell.js misst vor dem Umschalten. Rückt das Dock dafür zur Seite
-   (transform am #dock), gleitet es über den Umbau der Leiste (bewegung.js, folgt der Einstellung Animationen). */
+   (transform am #dock), gleitet es über den Umbau der Leiste (bewegung.js, folgt der Einstellung Animationen).
+   Links vom Knopf in umgekehrter Reihenfolge ("gespiegelt"): „Sperren“ immer am Knopf, „Ausschalten“ am weitesten
+   weg (10.12., PLAN.md 3s). */
 .energie { display: flex; align-items: center; }
+.energie-menue.gespiegelt { flex-direction: row-reverse; }
+/* Über der Leiste: ein weicher Rand auf der fernen Seite. Sonst blieb ein Streifen eines halb verdeckten Elements
+   neben „Ausschalten“ stehen (das „ד des aktiven Fensters, VM 10.12.); der Rand nimmt auch dessen Klicks. */
+.energie-menue:not(.daneben)::before {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 20px;
+  background: linear-gradient(to right, transparent, var(--leiste));
+}
+.energie.nach-rechts .energie-menue:not(.daneben)::before {
+  right: auto; left: 100%; background: linear-gradient(to left, transparent, var(--leiste));
+}
 .energie-menue {
   position: absolute; z-index: 2; top: -5px; bottom: -5px; right: calc(100% + 2px);
   display: flex; align-items: center; gap: 4px; padding: 0 5px; border-radius: 10px; background: var(--leiste);

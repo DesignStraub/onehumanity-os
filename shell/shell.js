@@ -1157,14 +1157,20 @@
   // Fläche neben der Gruppe des Knopfs (zur Bildmitte hin); steht die Mitte im Weg, rückt sie so weit wie nötig zur
   // anderen Seite (7.12.: mit Adresse und Anheften reichte bei 1280 px der Platz sonst nicht). Nur wenn das alles
   // nicht passt (sehr schmaler Bildschirm), legt es sich wie früher neben dem Knopf über die Leiste. Klicks in den
-  // ersten 450 ms zählen nicht (kein versehentlicher Doppelklick). Schließt nach 8 s, mit Escape oder einem Klick
-  // daneben.
+  // ersten 450 ms zählen nicht (kein versehentlicher Doppelklick), auch nicht auf den Knopf selbst. Schließt nach 8 s,
+  // mit Escape, einem Klick daneben oder einem zweiten Klick auf den Knopf.
+  // Liegt der Zeiger beim Öffnen auf der Leiste, rückt das Dock nicht (energieFest, 10.12., PLAN.md 3s): Sonst lag
+  // danach ein Eintrag unter dem Zeiger, und ein zweiter Klick auf Ein/Aus traf ihn, ohne Rückfrage; bei 1280 Punkten
+  // Breite (Full HD mit 150 %) und acht Favoriten rückte das Dock 135 px, darunter lag „Neu starten“. Passt die Pille
+  // dann nicht daneben, liegt das Menü neben dem Knopf über der Leiste. „Sperren“ steht immer am Knopf, „Ausschalten“
+  // am weitesten weg (links davon in umgekehrter Reihenfolge, Klasse "gespiegelt").
   const SPERRE_MS = 450;
   const MENUE_LUFT = 8;          // Abstand zwischen Menü und Dock bzw. Nachbar
   const MENUE_RAND = 6;          // Mindestabstand zum Bildschirmrand
   let energieOffen = false;
   let energieTimer = 0;
   let energieSeit = 0;
+  let energieFest = false;       // geöffnet, während der Zeiger auf der Leiste lag: das Dock rückt nicht
   let energieVersatz = 0;        // wie weit das Dock gerade zur Seite gerückt ist (Form "schwebend")
   let mitteVersatz = 0;          // wie weit die Mitte gerade zur Seite gerückt ist (Form "breit")
 
@@ -1227,13 +1233,16 @@
     return m.right <= gruppe.left && s > 0 && m.left - s >= frei ? Object.assign(z, { mitte: -s }) : null;
   }
 
-  // Menü (sichtbar) an seinen Platz legen; das Dock rückt dabei, falls nötig (gleitet mit der Leiste)
+  // Menü (sichtbar) an seinen Platz legen; das Dock rückt dabei, falls nötig (gleitet mit der Leiste), außer der
+  // Zeiger lag beim Öffnen auf der Leiste
   function energiePlatz(m) {
     const e = $("energie");
-    const ziel = energieZiel(m.offsetWidth);
+    let ziel = energieZiel(m.offsetWidth);
+    if (ziel && ziel.versatz && energieFest) ziel = null;
     const k = ohneVersatz($("ein-aus").getBoundingClientRect());
     const rechts = ziel ? ziel.rechts : (k.left + k.right) / 2 < window.innerWidth / 2;   // Knopf links: nach rechts
     m.classList.toggle("daneben", !!ziel);
+    m.classList.toggle("gespiegelt", !rechts);
     e.classList.toggle("nach-rechts", !ziel && rechts);
     if (ziel) {
       m.style.left = (ziel.x - ohneVersatz(e.getBoundingClientRect()).left) + "px";
@@ -1326,6 +1335,7 @@
     $("energie").classList.toggle("offen", auf);
     if (auf) {
       m.hidden = false;
+      energieFest = zeigerDrin;
       let rechts = true;
       umbau(() => { rechts = energiePlatz(m); });
       energieSeit = performance.now();
@@ -1657,7 +1667,10 @@
   ["netz", "bluetooth", "ton", "akku"].forEach((id) => {
     $(id).addEventListener("click", () => act(() => befehl("einstellungen.oeffnen", { bereich: $(id).dataset.bereich })));
   });
-  $("ein-aus").addEventListener("click", () => energie(!energieOffen));
+  $("ein-aus").addEventListener("click", () => {
+    if (energieOffen && performance.now() - energieSeit < SPERRE_MS) return;   // Doppelklick: bleibt offen
+    energie(!energieOffen);
+  });
   $("sperren").addEventListener("click", energieBefehl("sperre.sperren"));
   $("neustart").addEventListener("click", energieBefehl("energie.neustart"));
   $("ausschalten").addEventListener("click", energieBefehl("energie.ausschalten"));

@@ -112,6 +112,26 @@ class Desktops(unittest.TestCase):
         self.assertIn("return e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || "
                       "e.clientY >= window.innerHeight;", js)
 
+    def test_ein_aus_rueckt_nicht_unter_dem_zeiger(self):
+        """Ein/Aus mit dem Zeiger auf der Leiste geöffnet: Das Dock rückt für das Menü nicht (10.12., PLAN.md 3s). Bis
+        dahin lag danach ein Eintrag unter dem Zeiger, und ein zweiter Klick auf Ein/Aus traf ihn ohne Rückfrage
+        („Neu starten“ ab 133 px Rücken). Das Verhalten prüft test_leiste_halten.py (Schritt 4) in der VM."""
+        js = self.js
+        rumpf = re.search(r"function energie\(auf\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertIn("energieFest = zeigerDrin;\n      let rechts = true;\n"
+                      "      umbau(() => { rechts = energiePlatz(m); });", rumpf)   # vorher entschieden, gilt bis zu
+        platz = re.search(r"function energiePlatz\(m\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertIn("let ziel = energieZiel(m.offsetWidth);\n"
+                      "    if (ziel && ziel.versatz && energieFest) ziel = null;", platz)   # die Mitte (breit) darf
+        # „Sperren“ immer am Knopf, „Ausschalten“ am weitesten weg
+        self.assertIn('m.classList.toggle("gespiegelt", !rechts);', platz)
+        self.assertIn(".energie-menue.gespiegelt { flex-direction: row-reverse; }", self.css)
+        self.assertLess(self.html.index('id="sperren"'), self.html.index('id="neustart"'))
+        self.assertLess(self.html.index('id="neustart"'), self.html.index('id="ausschalten"'))
+        # ein Doppelklick auf den Knopf schließt das Menü nicht gleich wieder (er bleibt ja unter dem Zeiger)
+        self.assertIn('$("ein-aus").addEventListener("click", () => {\n'
+                      '    if (energieOffen && performance.now() - energieSeit < SPERRE_MS) return;', js)
+
     def test_rechtsklick_waehlt_die_aufteilung(self):
         self.assertIn('$("desktops").addEventListener("contextmenu", (e) => {', self.js)
         self.assertIn('layoutWahl(!layoutWahlOffen, $("desktops"));', self.js)
