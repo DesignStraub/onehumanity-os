@@ -157,6 +157,7 @@ class Farben(unittest.TestCase):
                       ".ikon i.app { --feld: var(--app); }",
                       "body.leiste-hell .ikon i.app { --feld: var(--app-hell); }",
                       '.ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before,\n'
+                      '.layout-wahl button[aria-pressed="true"] .ikon i.app::before, '
                       '.layouts > button.haupt .ikon i.app::before { background: var(--feld); }',
                       ".ikon i.frei::before { opacity: .2; }"):
             self.assertIn(regel, self.css)
@@ -164,6 +165,20 @@ class Farben(unittest.TestCase):
         # aktive Aufteilung mit Ring in der Akzentfarbe (7.12. spät); "none" darf nicht in die Schattenliste
         self.assertIn("box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten);", self.css)
         self.assertNotIn("--aktiv-schatten: none", self.css)
+
+    def test_menue_wie_die_knoepfe(self):
+        # 10.12. (VM-Befund, test_leiste_farben): Das Menü der Aufteilungen liegt seit A3 nicht mehr in #layouts (es
+        # öffnet über den Desktops im Kleinen). Jede Regel für die Knöpfe muss auch dort gelten, sonst fehlt der aktiven
+        # Aufteilung ihr Ring und die Farben der Fenster sind blass.
+        html = lesen("index.html")
+        self.assertIn('<div id="layout-wahl" class="layout-wahl"', html)
+        self.assertNotIn('<div id="layout-wahl" class="layout-wahl" role="group" data-t-label="leiste.layout_wahl" '
+                         'hidden></div></div>', html)
+        css = re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)
+        teile = [t.strip() for regel in re.findall(r"([^{}]+)\{", css) for t in regel.split(",")]
+        knoepfe = [t for t in teile if ".layouts button" in t]
+        self.assertGreaterEqual(len(knoepfe), 8, knoepfe)
+        self.assertEqual([t for t in knoepfe if t.replace(".layouts button", ".layout-wahl button") not in teile], [])
 
 
 class WenigerElemente(unittest.TestCase):

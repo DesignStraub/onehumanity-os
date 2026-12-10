@@ -164,10 +164,14 @@ body.ziehen, body.ziehen * { cursor: grabbing; }
 /* Seit 7.12. spät breiter (Wunsch: breitere Knöpfe). Die aktive Aufteilung trägt einen Ring in der Akzentfarbe (vorher
    war sie nur etwas heller), beim Zeigen ein feiner Ring. */
 .layouts { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--flaeche); }
-.layouts button { width: 42px; height: 26px; padding: 0; border-radius: 7px; color: var(--dim); }
-:where(body:not(.ohne-hover)) .layouts button:hover, :where(body:not(.ohne-hover)) .desktops button:hover { color: var(--fg); background: var(--hover); }
-:where(body:not(.ohne-hover)) .layouts button:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1px var(--rand-zeigen); }
-.layouts button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg);
+/* Seit 10.12. liegt das Menü (#layout-wahl) nicht mehr in #layouts: Seine Knöpfe brauchen dieselben Regeln (sonst ohne
+   Ring für die aktive Aufteilung und mit blassen Farben, VM-Befund test_leiste_farben) */
+.layouts button, .layout-wahl button { width: 42px; height: 26px; padding: 0; border-radius: 7px; color: var(--dim); }
+:where(body:not(.ohne-hover)) .layouts button:hover, :where(body:not(.ohne-hover)) .layout-wahl button:hover,
+:where(body:not(.ohne-hover)) .desktops button:hover { color: var(--fg); background: var(--hover); }
+:where(body:not(.ohne-hover)) .layouts button:not([aria-pressed="true"]):hover,
+:where(body:not(.ohne-hover)) .layout-wahl button:not([aria-pressed="true"]):hover { box-shadow: inset 0 0 0 1px var(--rand-zeigen); }
+.layouts button[aria-pressed="true"], .layout-wahl button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg);
   box-shadow: inset 0 0 0 2px var(--akzent-leiste), var(--aktiv-schatten); }
 /* Layout-Symbol: Felder als kleine runde Flächen mit 1 px Abstand */
 .ikon { position: relative; display: block; width: 24px; height: 14px; margin: 0 auto; flex: none; }
@@ -177,20 +181,25 @@ body.ziehen, body.ziehen * { cursor: grabbing; }
 #dock button .ikon, #dock button svg { pointer-events: none; }
 .ikon i { position: absolute; display: block; padding: 0.75px; box-sizing: border-box; }
 .ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
-.layouts button[aria-pressed="true"] .ikon i::before, .layouts > button.haupt .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
+.layouts button[aria-pressed="true"] .ikon i::before, .layout-wahl button[aria-pressed="true"] .ikon i::before,
+.layouts > button.haupt .ikon i::before { opacity: 1; background: var(--akzent-leiste); }
 /* Farben der Apps (7.12.): jedes Feld in der Farbe der App darin, in der aktiven Aufteilung (sichtbarer Desktop) und
    seit 7.12. spät als Vorschau auch in den anderen (shell.js, feldFarben, vorschauFarben); je eine Farbe für dunkle
    und helle Leisten, die sich vom Grund abhebt (apps.py, auf_der_leiste). Freie Felder blass. */
 .ikon i.app { --feld: var(--app); }
 body.leiste-hell .ikon i.app { --feld: var(--app-hell); }
 .ikon i.app::before, .layouts button[aria-pressed="true"] .ikon i.app::before,
-.layouts > button.haupt .ikon i.app::before { background: var(--feld); }
+.layout-wahl button[aria-pressed="true"] .ikon i.app::before, .layouts > button.haupt .ikon i.app::before { background: var(--feld); }
 .ikon i.app::before { opacity: .85; }
 .ikon i.frei::before { opacity: .2; }
-.layouts button[aria-pressed="true"] .ikon i.app::before, .layouts > button.haupt .ikon i.app::before { opacity: 1; }
-.layouts button[aria-pressed="true"] .ikon i.frei::before, .layouts > button.haupt .ikon i.frei::before { opacity: .3; }
-:where(body:not(.ohne-hover)) .layouts button:hover .ikon i::before { opacity: 1; }
-:where(body:not(.ohne-hover)) .layouts button:hover .ikon i.frei::before { opacity: .35; }
+.layouts button[aria-pressed="true"] .ikon i.app::before, .layout-wahl button[aria-pressed="true"] .ikon i.app::before,
+.layouts > button.haupt .ikon i.app::before { opacity: 1; }
+.layouts button[aria-pressed="true"] .ikon i.frei::before, .layout-wahl button[aria-pressed="true"] .ikon i.frei::before,
+.layouts > button.haupt .ikon i.frei::before { opacity: .3; }
+:where(body:not(.ohne-hover)) .layouts button:hover .ikon i::before,
+:where(body:not(.ohne-hover)) .layout-wahl button:hover .ikon i::before { opacity: 1; }
+:where(body:not(.ohne-hover)) .layouts button:hover .ikon i.frei::before,
+:where(body:not(.ohne-hover)) .layout-wahl button:hover .ikon i.frei::before { opacity: .35; }
 /* Seit 8.12. abends immer nur die aktive Aufteilung, mit kleinem Pfeil; ein Klick zeigt alle und „Anpassen“ in einer
    Auswahl über der Leiste (#layout-wahl, zu nach der Wahl, mit Esc oder einem Klick daneben) */
 .layouts > button.haupt { width: 52px; display: flex; align-items: center; justify-content: center; gap: 5px; color: var(--fg); }
