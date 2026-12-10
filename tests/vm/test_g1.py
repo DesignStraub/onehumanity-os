@@ -8,9 +8,10 @@ Einstellungen (Rolle einstellungen): Hintergrund zwischen den Kacheln, Abstand, 
 Zeitzone über den root-Dienst; danach wieder wie vorher.
 Leiste: Einstellung und Zeitzone im Zustand; leiste.setzen nur mit der Einstellungs-Rolle (nicht der Suche);
 Form "breit" färbt die volle Breite in der gewählten Farbe; Ein/Aus öffnet sein Menü als eigene Pille neben dem
-Dock (das Dock rückt höchstens etwas zur Seite) bzw. in Form "breit" in der freien Fläche (die Mitte rückt dafür
-höchstens zur Seite) – es verdeckt nichts – und schließt nach 8 s von selbst; Rechtsklick auf die Leiste öffnet die
-Einstellungen.
+Dock (das Dock bleibt stehen: der Zeiger liegt beim Öffnen auf der Leiste, PLAN.md 3s; passt die Pille nicht daneben,
+liegt das Menü über der Leiste, das prüft test_leiste_halten) bzw. in Form "breit" in der freien Fläche (die Mitte
+rückt dafür höchstens zur Seite) – es verdeckt nichts – und schließt nach 8 s von selbst; Rechtsklick auf die Leiste
+öffnet die Einstellungen.
 "Neu starten" und "Ausschalten" werden nie gedrückt.
 """
 import json
@@ -233,9 +234,9 @@ def pruefen():
         p2 = bild()
         links2 = erstes_weiss(p2)
         v = links2 - links if links2 is not None else None
-        # Bei 1280 px reicht der Platz rechts nicht ganz: das Dock gleitet etwas nach links (nie nach rechts). Seit
-        # 7.12. stehen immer alle fünf Aufteilungen in der Leiste; das Dock ist breiter und rückt rund 90 px.
-        check("Ein/Aus: Dock rückt höchstens etwas zur Seite", v is not None and -120 <= v <= 0, v)
+        # Bis 10.12. rückte das Dock zur Seite, wenn rechts der Platz nicht reichte (7.12.: rund 90 px). Seitdem rückt
+        # es nicht, wenn der Zeiger beim Öffnen auf der Leiste liegt (PLAN.md 3s); hier reicht der Platz (seit 3p)
+        check("Ein/Aus: Dock bleibt stehen (der Zeiger liegt auf der Leiste)", v is not None and abs(v) <= 1, v)
         if v is not None:
             rechts2 = rechts + v
             check("Ein/Aus: Menü mit „Ausschalten“ (rot) rechts neben dem Dock", rote_pixel(p2, rechts2 + 1, W) > 15,
