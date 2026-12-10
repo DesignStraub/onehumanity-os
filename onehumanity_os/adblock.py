@@ -27,7 +27,10 @@ import re
 import sys
 import urllib.request
 
-# Die Standard-Auswahl von uBlock Origin 1.67 (assets.json im Debian-Paket), nur HTTPS.
+# Die Standard-Auswahl von uBlock Origin 1.67 (assets.json im Debian-Paket), nur HTTPS. URLhaus in der Fassung für
+# AdGuard Home (DNS): dieselben Regeln `||domain^`, ohne die Pfad-Regeln der Fassung für uBlock/AdGuard, die DNS nicht
+# abbildet. Gemessen am 10.12.: jene 21 MB (200 068 Zeilen, über MAX_LISTE, die Aktualisierung lief seit 8.12. nicht
+# mehr), diese 41 KB; aus beiden dieselben 624 Domains.
 LISTEN = (
     "https://ublockorigin.github.io/uAssets/filters/filters.txt",
     "https://ublockorigin.github.io/uAssets/filters/badware.txt",
@@ -36,7 +39,7 @@ LISTEN = (
     "https://ublockorigin.github.io/uAssets/filters/quick-fixes.txt",
     "https://ublockorigin.github.io/uAssets/thirdparties/easylist.txt",
     "https://ublockorigin.github.io/uAssets/thirdparties/easyprivacy.txt",
-    "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-ag-online.txt",
+    "https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-agh-online.txt",
 )
 # Peter Lowes Liste (uBlock-Katalog "plowe-0"), Hosts-Format
 HOSTS_LISTEN = (

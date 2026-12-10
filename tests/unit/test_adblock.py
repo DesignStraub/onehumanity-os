@@ -80,5 +80,23 @@ class SchreibenTest(unittest.TestCase):
             adblock.laden("http://example.com/liste.txt")
 
 
+class ListenTest(unittest.TestCase):
+    def test_feste_quellen_nur_https(self):
+        for url in adblock.LISTEN + adblock.HOSTS_LISTEN:
+            self.assertTrue(url.startswith("https://"), url)
+        self.assertEqual(len(adblock.LISTEN), 8)
+
+    def test_urlhaus_in_der_fassung_fuer_dns(self):
+        """Die Fassung für uBlock/AdGuard (-ag-) besteht fast nur aus Pfad-Regeln, die DNS nicht abbildet; am 10.12.
+        21 MB, über MAX_LISTE, und keine Liste wurde mehr aktualisiert. Die für AdGuard Home (-agh-) hat dieselben
+        Regeln ||domain^ (dieselben 624 Domains), 41 KB."""
+        urlhaus = [u for u in adblock.LISTEN if "urlhaus-filter" in u]
+        self.assertEqual(urlhaus, ["https://malware-filter.gitlab.io/urlhaus-filter/urlhaus-filter-agh-online.txt"])
+        # so sehen ihre Zeilen aus: Domains werden übernommen, IP-Adressen nicht (wie bisher)
+        self.assertEqual(adblock.domains(["! Title: Online Malicious URL Blocklist (AdGuard Home)",
+                                          "||114514shit.top^", "||1.117.74.144^", "||120fps.pages.dev^"]),
+                         ["114514shit.top", "120fps.pages.dev"])
+
+
 if __name__ == "__main__":
     unittest.main()
