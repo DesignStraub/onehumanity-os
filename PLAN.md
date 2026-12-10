@@ -2052,7 +2052,7 @@ Deine Antwort: „Ja, reparieren“. Stand 10.12.: gebaut auf Branch `werbeblock
 
 ## 3s. Leiste bei Ein/Aus und am Rand, Gesamtlauf, Wayland der Programme (10.12. abends)
 
-Deine Worte: „weiter“; entschieden habe ich selbst, die Gründe stehen hier. Stand 10.12. abends: gebaut auf Branch `leiste-rand` (von main ede2f2a) und in der Test-VM geprüft; nicht auf main, nicht in deiner Anzeige-VM.
+Deine Worte: „weiter“; entschieden habe ich selbst, die Gründe stehen hier. Stand 10.12. abends: gebaut auf Branch `leiste-rand` (von main ede2f2a) und in der Test-VM geprüft; nicht auf main. In deiner Anzeige-VM seit 10.12., 19:49 (frisch aufgebaut, siehe unten).
 
 **Gesamtlauf aller VM-Tests auf main** (10.12., 15:59–16:45, Stand ede2f2a mit 3p, 3q und 3r, Test-VM ohne Bildschirm, cog `+onehumanity16`, Anzeige-VM aus): **78 von 78 grün, 2437 Prüfungen**, darunter der echte Neustart (h3_neustart) und der Gerätestart (m7). Wie immer ohne m1, user_profil und die Tests, die echte Hosts erreichen (u2, a4, werbeblocker, sprung). m7 brauchte bis zur Shell 8,48 s (zuletzt 5,8 bis 7,9 s); der Mac lagerte dabei 2,9 GB aus, die geteilte Dev-VM lief mit.
 
@@ -2073,6 +2073,12 @@ Deine Worte: „weiter“; entschieden habe ich selbst, die Gründe stehen hier.
 - **Selbst entschieden:** cog bleibt so. Ein eigener Socket mit Sicherheitskontext ginge auch für cog (der Daemon müsste ihn wie flatpak über Wayland anlegen), brächte aber wenig, solange ein übernommener cog den Sway-IPC-Socket öffnen kann (`docs/security.md`, offener Punkt 1).
 - **Nebenbei:** Sway 1.10.1 zeigt den Sicherheitskontext nicht in `get_tree`; die Felder `sandbox_*` kennt diese Fassung noch nicht (nicht im Programm enthalten). Geprüft wird deshalb mit einer eigenen Sonde.
 - **Tests:** Sonde `tests/vm/wayland_globale.py` (nur Standardbibliothek). `test_programme4` fragt über den Socket, den mpv in seiner Sandbox sieht (als root über `/proc/<pid>/root`), mit Gegenprobe über den der Sitzung: 4 neue Prüfungen, 63 grün. `test_m4` prüft die Seitenprozesse: 1 neue Prüfung, 79 grün. Danach in der Test-VM die Desktop-Programme wieder aus, mpv und flatpak entfernt. `docs/security.md`: Zeile „Programm-Kacheln“, offene Punkte 1 und 19.
+
+**Anzeige-VM frisch aufgebaut** (10.12., 19:49; deine Worte: „das war nicht der neuste stand und resette den speicher mal von der vm“). Darin lief noch der Stand vom 8.12. mit cog `+onehumanity12` und Größe 150 %. Selbst entschieden:
+1. **Neu aufgebaut, nicht nur die Daten gelöscht:** neuer Seed aus `leiste-rand` (Profil dev, also 3p bis 3s mit cog `+onehumanity16`), leere Platte. Die alte Platte samt Seed liegt unbenutzt in `build/vm-zeigen/alt-2026-12-10/` (2,7 GB); gelöscht ist nichts.
+2. **Wie beim Trailer 8 Kerne und 6 GB** statt 4 und 4, im Vollbild ohne EDID, nach dem Start der Sitzung 1920 × 1080 @ 60 Hz. Die Test-VM ist dafür aus (Speicher des Macs).
+- **Geprüft:** 1920 × 1080, Skalierung 1, 4,9 GB frei, Selbsttest 24 von 24, kein Prozess vom Kernel beendet.
+- **Bemerkt:** Im Profil dev startet der Seed die Oberfläche nicht (das macht sonst `make vm-session`) und es gibt keine Einrichtung. Die Uhr steht deshalb auf UTC, bis man die Zeitzone in den Einstellungen wählt.
 
 **Ungetestet:** echte Hardware; das Ein/Aus-Menü mit der Tastatur geöffnet (dann rückt das Dock wie bisher); ob der weiche Rand Klicks abfängt (nach CSS ja, nicht eigens geprüft). In der Form „breit“ ändert sich nichts: Dort rückt nur die Mitte, und die liegt nicht unter dem Zeiger (`test_g1`).
 
