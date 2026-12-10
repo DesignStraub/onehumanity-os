@@ -260,7 +260,8 @@ class Seite(unittest.TestCase):
         f = _funktion(self.js, "function zeigerPruefen()")
         self.assertIn('document.documentElement.matches(":hover")', f)
         self.assertIn("zeigerVerlassen()", f)
-        self.assertIn('addEventListener("mouseleave", zeigerVerlassen)', self.js)
+        # mouseleave nur nach außen (cog-Patch 0004); WebKits eigenes nach einem Klick liegt innerhalb (3q)
+        self.assertIn("if (draussen(e)) zeigerVerlassen();", self.js)
 
 
 if __name__ == "__main__":

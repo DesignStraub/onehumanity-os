@@ -3,8 +3,9 @@ Farben, leicht neue Fenster, nie Überlappungen). Jeder Desktop ist ein kleines 
 ein Feld in seiner Farbe; bis 9 Desktops alle, darüber blättert sie (‹ 4 / 16 ›), auf schmalen Bildschirmen (eng-4)
 schon ab 4, ganz schmal (eng-8) ab 2. „+“ zeigt, solange der Zeiger darauf liegt, wohin das nächste Fenster käme, ohne
 dass sich die Leiste verschiebt. Schmale Bildschirme: Stufe für Stufe kleiner, bis die Leiste passt. Der Knopf Anpassen
-steht immer da; ohne Teilung ist er blass und tut nichts. Geprüft am Quelltext; das Verhalten prüfen die VM-Tests
-test_leiste_ansicht.py und test_leiste_farben.py."""
+steht immer da; ohne Teilung ist er blass und tut nichts. Steht der Zeiger auf der Leiste, bleibt das Element unter
+ihm stehen, wenn sie breiter oder schmaler wird (3q). Geprüft am Quelltext; das Verhalten prüfen die VM-Tests
+test_leiste_ansicht.py, test_leiste_farben.py und test_leiste_halten.py."""
 import os
 import re
 import unittest
@@ -75,6 +76,41 @@ class Desktops(unittest.TestCase):
         self.assertIn('if (!f.matches(":hover") && !(document.activeElement === f && tastaturFokus(f))) {', self.js)
         klick = re.search(r'\$\("fenster"\)\.addEventListener\("click", \(\) => \{\n(.*?)\n  \}\);', self.js, re.S)
         self.assertLess(klick.group(1).index("plusVorschau(false);"), klick.group(1).index('"suche.neues_fenster"'))
+
+    def test_lage_halten(self):
+        """Steht der Zeiger auf der Leiste, bleibt das Element unter ihm stehen, wenn das Dock breiter oder schmaler
+        wird (Befund beim Trailer 10.12.: Website gegen App 74 px, der zweite Klick traf daneben, PLAN.md 3q); erst
+        ohne Zeiger gleitet es zurück in die Mitte. Das Verhalten prüft test_leiste_halten.py in der VM."""
+        js = self.js
+        # jede Änderung läuft über umbau(): Anker, Änderung und Nachziehen im selben FLIP (nichts springt, das Übrige
+        # gleitet); den Anker erst, wenn flip laufende Bewegungen beendet hat (es zählt die Lage am Ende)
+        self.assertIn('B.flip($("dock"), AUSWAHL, () => {\n        const anker = haltAnker();\n        fn();\n'
+                      '        haltNachziehen(anker);\n      }, { hintergrund: $("dock-hg") });', js)
+        self.assertEqual(js.count("haltAnker();"), 1)                          # nur dort
+        self.assertIn("zeigerX = ev.clientX;", js)
+        # Anker: das Element unter dem Zeiger, in einer Lücke oder neben dem Dock das nächste (Abstand 0 = darauf)
+        anker = re.search(r"function haltAnker\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
+        self.assertIn('$("dock").querySelectorAll(AUSWAHL).forEach((e) => {', anker)
+        self.assertIn("const d = Math.max(r.left - zeigerX, zeigerX - r.right, 0);", anker)
+        self.assertIn('if (e.classList.contains("abbild")) return;', anker)      # Abbild eines Trennstrichs
+        # Halten und das Rücken für das Ein/Aus-Menü ergeben zusammen die Verschiebung; nur eine Stelle setzt sie
+        self.assertIn("const v = energieVersatz + haltVersatz;", js)
+        self.assertEqual(js.count('$("dock").style.transform'), 1)
+        # nur in der Form "schwebend"; das Dock bleibt im Bildschirm
+        self.assertIn('document.body.classList.contains("breit")', anker)
+        self.assertIn("if (hg.left + d < HALT_RAND) d = HALT_RAND - hg.left;", js)
+        # zurück in die Mitte erst ohne Zeiger, ohne offenes Menü und ohne Ziehen; versucht wird es bei jedem davon
+        self.assertIn("if (!haltVersatz || zeigerDrin || energieOffen || layoutWahlOffen || feldZug) return;", js)
+        for name in ("zeigerVerlassen", "energie", "layoutWahl", "feldZugEnde"):
+            rumpf = re.search(r"function %s\([^)]*\) \{\n(.*?)\n  \}\n" % name, js, re.S).group(1)
+            self.assertIn("haltLoesen();", rumpf, name)
+        # verlassen hat der Zeiger die Leiste nur nach außen (cog-Patch 0004); WebKits eigenes mouseleave nach einem
+        # Klick auf ein Feld liegt innerhalb und zählt nicht
+        self.assertIn('document.documentElement.addEventListener("mouseleave", (e) => {\n'
+                      '    if (draussen(e)) zeigerVerlassen();\n  });', js)
+        self.assertNotIn('addEventListener("mouseleave", zeigerVerlassen)', js)
+        self.assertIn("return e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || "
+                      "e.clientY >= window.innerHeight;", js)
 
     def test_rechtsklick_waehlt_die_aufteilung(self):
         self.assertIn('$("desktops").addEventListener("contextmenu", (e) => {', self.js)

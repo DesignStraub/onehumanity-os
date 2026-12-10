@@ -178,8 +178,11 @@
   let leiste = STANDARD;
   let ersterLauf = true;
   let imUmbau = false;
+  // Lage halten (haltAnker): wie weit das Dock gerade neben der Mitte steht, und wo der Zeiger zuletzt war
+  let haltVersatz = 0, zeigerX = -1;
 
-  // Jede Änderung, die Elemente zeigt, versteckt oder verschiebt, läuft hierüber: die Leiste gleitet.
+  // Jede Änderung, die Elemente zeigt, versteckt oder verschiebt, läuft hierüber: die Leiste gleitet. Steht der
+  // Zeiger auf der Leiste, bleibt dabei das Element unter ihm (oder das nächste), wo es war (haltAnker).
   function umbau(fn) {
     if (imUmbau || ersterLauf) {
       fn();
@@ -187,7 +190,15 @@
     }
     imUmbau = true;
     try {
-      B.flip($("dock"), AUSWAHL, fn, { hintergrund: $("dock-hg") });
+      // Den Anker erst hier suchen: flip hat laufende Bewegungen schon beendet (ihre Lage gemessen), es zählt, wo die
+      // Elemente am Ende stehen. Mittendrin reichte ein gerade breiter gewordenes Element (clip-path schneidet, das
+      // Rechteck nicht) unsichtbar über seinen Nachbarn: Nach einem neuen Desktop galten die Bilder als unter dem
+      // Zeiger, nicht „+“, und „+“ rückte doch weg (10.12., Schritt 3 von test_leiste_halten)
+      B.flip($("dock"), AUSWAHL, () => {
+        const anker = haltAnker();
+        fn();
+        haltNachziehen(anker);
+      }, { hintergrund: $("dock-hg") });
     } finally {
       imUmbau = false;
     }
@@ -794,6 +805,7 @@
       act(() => api("POST", "/api/tiles/" + encodeURIComponent(z.id) + "/move", { output: output, slot: feld }));
     }
     if (ausblendModus() && !zeigerDrin) verbergenBald();
+    haltLoesen();
   }
   document.addEventListener("pointerup", (e) => feldZugEnde(e, false));
   document.addEventListener("pointercancel", (e) => feldZugEnde(e, true));
@@ -914,7 +926,10 @@
     const w = $("layout-wahl");
     if (layHaupt) layHaupt.setAttribute("aria-expanded", String(auf));
     w.hidden = !auf;
-    if (!auf) return;
+    if (!auf) {
+      haltLoesen();
+      return;
+    }
     const a = (anker || $("desktops")).getBoundingClientRect();
     const d = $("dock").getBoundingClientRect();
     let x = a.left - d.left - 6;
@@ -1231,6 +1246,10 @@
     v = Math.round(v);
     if (v === energieVersatz) return;
     energieVersatz = v;
+    dockVersatzSetzen();
+  }
+  function dockVersatzSetzen() {
+    const v = energieVersatz + haltVersatz;
     $("dock").style.transform = v ? "translateX(" + v + "px)" : "";
   }
   // Form "breit": die Mitte gleitet (ihre Elemente gleiten im Umbau mit, wie beim Dock)
@@ -1239,6 +1258,60 @@
     if (v === mitteVersatz) return;
     mitteVersatz = v;
     $("z-mitte").style.transform = v ? "translateX(" + v + "px)" : "";
+  }
+
+  // Lage halten (10.12., Befund beim Trailer, PLAN.md 3q): Das Dock steht mittig. Wurde es breiter oder schmaler (die
+  // Domain einer Website statt des Farbfelds einer App, ein Desktop mehr oder weniger), rückte alles unter dem Zeiger
+  // weg, und ein zweiter Klick an derselben Stelle traf daneben (Wikipedia gegen eine App: 74 px). Solange der Zeiger
+  // auf der Leiste ist, bleibt das Element unter ihm stehen (liegt er in einer Lücke oder neben dem Dock: das nächste),
+  // das Übrige gleitet; erst wenn er sie verlässt, gleitet das Dock zurück in die Mitte (haltLoesen), wie Tabs im
+  // Browser beim Schließen.
+  // Das Rücken für das Ein/Aus-Menü (energieVersatz) bleibt davon unberührt. Nur in der Form "schwebend": In der Form
+  // "breit" stehen die Orte an den Rändern fest.
+  const HALT_RAND = 12;          // wie einpassen(): das Dock bleibt 12 px vom Rand
+  function haltAnker() {
+    if (!zeigerDrin || zeigerX < 0 || document.body.classList.contains("breit")) return null;
+    let el = null, x = 0, naechste = Infinity;
+    $("dock").querySelectorAll(AUSWAHL).forEach((e) => {
+      if (e.classList.contains("abbild")) return;                        // blendet nur noch aus (bewegung.js)
+      const r = e.getBoundingClientRect();
+      const d = Math.max(r.left - zeigerX, zeigerX - r.right, 0);         // 0: der Zeiger liegt darauf
+      if (r.width && d < naechste) {
+        naechste = d;
+        el = e;
+        x = r.left - energieVersatz;
+      }
+    });
+    return { el: el, x: x, hg: ohneVersatz($("dock-hg").getBoundingClientRect()).left };
+  }
+  function haltNachziehen(a) {
+    let d = 0;
+    if (document.body.classList.contains("breit")) {
+      d = -haltVersatz;
+    } else if (a || haltVersatz) {
+      const hg = ohneVersatz($("dock-hg").getBoundingClientRect());
+      if (a) {
+        const r = a.el && a.el.isConnected ? a.el.getBoundingClientRect() : null;
+        d = r && r.width ? a.x - (r.left - energieVersatz) : a.hg - hg.left;   // ist es weg: die linke Kante
+      }
+      // im Bildschirm bleiben, auch ohne Anker (gehalten, der Zeiger ist weg, ein Menü noch offen)
+      if (hg.left + d < HALT_RAND) d = HALT_RAND - hg.left;
+      if (hg.right + d > window.innerWidth - HALT_RAND) d = window.innerWidth - HALT_RAND - hg.right;
+    }
+    d = Math.round(d);
+    if (!d) return;
+    haltVersatz += d;
+    dockVersatzSetzen();
+    energieNachfuehren();
+  }
+  // Zurück in die Mitte, gleitend: wenn der Zeiger weg ist, kein Menü offen und kein Feld gezogen wird
+  function haltLoesen() {
+    if (!haltVersatz || zeigerDrin || energieOffen || layoutWahlOffen || feldZug) return;
+    umbau(() => {
+      haltVersatz = 0;
+      dockVersatzSetzen();
+      energieNachfuehren();
+    });
   }
 
   function energie(auf) {
@@ -1258,6 +1331,7 @@
     } else {
       B.ausblenden(m, () => { if (!energieOffen) m.hidden = true; });
       if (energieVersatz || mitteVersatz) umbau(() => { dockRuecken(0); mitteRuecken(0); });
+      haltLoesen();
     }
   }
   // Ändert sich die Leiste bei offenem Menü (Uhr, Meldung, Zustand): Platz neu bestimmen (innerhalb des Umbaus)
@@ -1400,6 +1474,7 @@
   }
   document.addEventListener("mousemove", (ev) => {
     zeigerDrin = true;
+    zeigerX = ev.clientX;
     if (!zeigerPruefer) zeigerPruefer = setTimeout(zeigerPruefen, ZEIGER_PRUEFEN_MS);
     if (!ausblendModus()) return;
     clearTimeout(verbergenTimer);
@@ -1421,8 +1496,18 @@
     clearTimeout(zeigenTimer);
     zeigenTimer = 0;
     if (ausblendModus() && !versteckt()) verbergenBald();
+    haltLoesen();
   }
-  document.documentElement.addEventListener("mouseleave", zeigerVerlassen);
+  // Nur ein Verlassen nach außen zählt: Unser cog (Patch 0004) meldet es als Bewegung knapp außerhalb der Fläche. Nach
+  // einem Klick auf ein Feld meldet WebKit selbst ein mouseleave mit einer Lage innerhalb (10.12. gemessen, der Zeiger
+  // lag still auf dem Feld); das galt als Verlassen, die Leiste glitt unter dem Zeiger zurück in die Mitte, und
+  // ausgeblendet hätte sie sich nach VERBERGEN_NACH_MS unter ihm versteckt (verbergenBald).
+  function draussen(e) {
+    return e.clientX < 0 || e.clientY < 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight;
+  }
+  document.documentElement.addEventListener("mouseleave", (e) => {
+    if (draussen(e)) zeigerVerlassen();
+  });
 
   // Anheften (Standard) oder ausblenden: nur mit unserem cog ab Patch 0009
   function renderAnheften(o) {

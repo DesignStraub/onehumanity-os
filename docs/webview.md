@@ -167,6 +167,8 @@ Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an
 
 Mit unserem cog bestanden außerdem die VM-Tests `tipps`, `dateien_ziehen`, `ziehen`, `klick`, `g1`, `neue_fenster` und `fenster` (132 Prüfungen). Die Leiste nutzt das Verlassen, wenn es kommt (`mouseleave` am Dokument beendet Hover und Tipp sofort, Branch `fehler-anzeige`); mit Debians cog kommt das Ereignis nie, dort bleibt die Ruhezeit von 4 s. `test_tipps` prüft beides je nach installiertem cog.
 
+**Nachtrag (10.12., Branch `ansicht`, PLAN.md 3q):** WebKit meldet selbst auch ein `mouseleave` am Dokument, das kein Verlassen ist: nach einem Klick auf ein Feld der Leiste, mit einer Lage innerhalb der Fläche (gemessen in der Test-VM, der Zeiger lag still auf dem Feld). Die Leiste zählt deshalb nur ein `mouseleave` mit einer Lage außerhalb (`draussen()` in `shell.js`); die Bewegung aus diesem Patch liegt immer knapp außerhalb. Geprüft mit `tests/vm/test_leiste_halten.py`.
+
 ## Gemeinsame Zwischenablage (Patch 0005, 7.12.2026)
 
 **Befund:** Jede Kachel ist ein eigener cog-Prozess, und WPE hält die Zwischenablage im Prozess (Pasteboard von libwpe; cog bindet `wl_data_device_manager` nicht). In Kachel A kopiert, kam in B nichts an. Dazu drei Fehler, die auch innerhalb einer Kachel störten:
