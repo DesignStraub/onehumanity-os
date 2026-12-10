@@ -59,12 +59,20 @@ STANDARD = {
     "thirds": [(0, 0, 4, 12), (4, 0, 8, 12)],  # 1/3 + 2/3
     "columns": [(0, 0, 4, 12), (4, 0, 4, 12), (8, 0, 4, 12)],
     "quarters": [(0, 0, 6, 6), (6, 0, 6, 6), (0, 6, 6, 6), (6, 6, 6, 6)],
+    # Mehr als vier Fenster in einer Ansicht (11.12., PLAN.md 3u): 3 × 2 und 3 × 3
+    "sixths": [(0, 0, 4, 6), (4, 0, 4, 6), (8, 0, 4, 6), (0, 6, 4, 6), (4, 6, 4, 6), (8, 6, 4, 6)],
+    "ninths": [(0, 0, 4, 4), (4, 0, 4, 4), (8, 0, 4, 4), (0, 4, 4, 4), (4, 4, 4, 4), (8, 4, 4, 4),
+               (0, 8, 4, 4), (4, 8, 4, 4), (8, 8, 4, 4)],
 }
-LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…5)
-# Ein Fenster mehr in derselben Ansicht (Super+N, Shift+Enter in der Suche): das nächstgrößere Standard-Layout.
-# Die vorhandenen Kacheln behalten ihre Felder 0..n-1, das neue Feld ist das letzte. Viertel ist das größte;
-# eigene Layouts wachsen nicht (dann kommt das Neue wie immer auf einen weiteren Desktop).
-GROESSER = {"full": "halves", "halves": "columns", "thirds": "columns", "columns": "quarters"}
+LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…7)
+# Ein Fenster mehr in derselben Ansicht (Super+N, „+“, Shift+Enter in der Suche): das nächstgrößere Standard-Layout
+# mit mindestens einem Feld mehr. Die vorhandenen Kacheln ziehen dabei in die Felder, die ihren bisherigen am meisten
+# überdecken (umziehen); das Neue kommt ins erste freie. Neuntel ist das größte; eigene Layouts wachsen nicht (dann
+# kommt das Neue wie immer auf einen weiteren Desktop). Über vier Felder hinaus wächst es nur, solange jedes Feld
+# mindestens MIN_FELD groß bleibt (groesser mit Fläche); die Stufen bis Viertel bleiben, wie sie seit 6.12. sind.
+GROESSER = {"full": "halves", "halves": "columns", "thirds": "columns", "columns": "quarters", "quarters": "sixths",
+            "sixths": "ninths"}
+MIN_FELD = (320, 200)   # kleinstes Feld beim Wachsen über vier Felder (Punkte): sonst kommt ein weiterer Desktop
 
 _eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
 _entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
@@ -251,12 +259,43 @@ def slot_count(layout):
     return len(felder(layout))
 
 
-def groesser(layout):
-    """Layout mit einem Feld mehr (GROESSER) oder None."""
+def groesser(layout, flaeche=None, gap=0):
+    """Layout mit mindestens einem Feld mehr (GROESSER) oder None. Mit flaeche (Rechteck in Punkten) über vier Felder
+    hinaus nur, wenn dort jedes Feld mindestens MIN_FELD groß bliebe."""
     neu = GROESSER.get(layout)
-    if neu is not None and slot_count(neu) != slot_count(layout) + 1:
-        raise AssertionError("GROESSER: %s -> %s ist nicht ein Feld mehr" % (layout, neu))
+    if neu is not None and slot_count(neu) <= slot_count(layout):
+        raise AssertionError("GROESSER: %s -> %s hat nicht mehr Felder" % (layout, neu))
+    if neu is not None and flaeche is not None and slot_count(neu) > 4:
+        if any(r.w < MIN_FELD[0] or r.h < MIN_FELD[1] for r in slot_rects(neu, flaeche, gap)):
+            return None
     return neu
+
+
+def umziehen(alt, neu, belegt):
+    """Wohin die Kacheln ziehen, wenn die Aufteilung von alt nach neu wechselt (Wachsen, 11.12.): jede in das freie Feld
+    von neu, das ihr bisheriges Feld am meisten überdeckt; bei Gleichstand das mit dem nächsten Mittelpunkt, dann das
+    erste. Die Kacheln wählen in der Reihenfolge ihrer Felder. So bleiben Ecken und Ränder, wo sie waren, und das Neue
+    kommt dazwischen (Spalten: links und rechts bleiben, das Neue kommt in die Mitte).
+    belegt: Felder von alt mit einer Kachel. Rückgabe: {altes Feld: neues Feld}."""
+    a, n = bruchteile(alt), bruchteile(neu)
+    if len(n) < len(belegt):
+        raise ValueError("neu hat zu wenige Felder")
+    frei = list(range(len(n)))
+    out = {}
+    for f in sorted(belegt):
+        ax0, ay0, ax1, ay1 = a[f]
+        am = ((ax0 + ax1) / 2, (ay0 + ay1) / 2)
+
+        def wert(i):
+            x0, y0, x1, y1 = n[i]
+            ueber = max(0.0, min(ax1, x1) - max(ax0, x0)) * max(0.0, min(ay1, y1) - max(ay0, y0))
+            m = ((x0 + x1) / 2, (y0 + y1) / 2)
+            abstand = (m[0] - am[0]) ** 2 + (m[1] - am[1]) ** 2
+            return (-round(ueber, 9), round(abstand, 9), i)
+        ziel = min(frei, key=wert)
+        frei.remove(ziel)
+        out[f] = ziel
+    return out
 
 
 def _check_gap(gap, area, raster=RASTER):
@@ -649,15 +688,31 @@ def ordnen(layout, eintraege):
     return [(k, feld[i]) for i, (k, _p) in enumerate(eintraege)]
 
 
-def naechstes(layout, eintraege, wachsen=True):
+def gewachsen(layout, eintraege, flaeche=None, gap=0):
+    """Ein Feld mehr für ein weiteres Fenster (Kern: _wachsen; Vorschau: naechstes). Nur, wenn kein Feld frei ist, alle
+    auf einen Desktop passen und es ein größeres Standard-Layout gibt (groesser, mit flaeche nur mit Feldern ab
+    MIN_FELD). Die Einträge ziehen dabei um (umziehen). eintraege: [(kennung, position)] wie bei anordnen.
+    Rückgabe: (Layout, Einträge) danach – oder None, wenn es nicht wächst."""
+    eintraege = ordnen(layout, list(eintraege))
+    if len(eintraege) != slot_count(layout):
+        return None
+    neu = groesser(layout, flaeche, gap)
+    if neu is None:
+        return None
+    felder = umziehen(layout, neu, [p for _k, p in eintraege])
+    return neu, [(k, felder[p]) for k, p in eintraege]
+
+
+def naechstes(layout, eintraege, wachsen=True, flaeche=None, gap=0):
     """Wohin ein weiteres Fenster käme (Vorschau zu „+“ in der Leiste, 10.12.; PLAN.md 3p). Dieselben Regeln wie der
     Kern (core.neues_fenster, _feld_aus_suche, _wachsen, open_tile): Das Neue kommt ins erste freie Feld. Ist keins
-    frei und passen alle auf einen Desktop, bekommt die Aufteilung ein Feld mehr (groesser), und das Neue kommt ins
-    neue, letzte Feld – nicht, wenn wachsen falsch ist (die Aufteilung wird gerade angepasst). Sonst kommt es hinten
-    an: auf einen weiteren Desktop (seiten). Nie über ein anderes Fenster.
+    frei und passen alle auf einen Desktop, bekommt die Aufteilung mehr Felder (gewachsen: die Fenster ziehen um), und
+    das Neue kommt ins erste freie – nicht, wenn wachsen falsch ist (die Aufteilung wird gerade angepasst). Sonst kommt
+    es hinten an: auf einen weiteren Desktop (seiten). Nie über ein anderes Fenster.
     eintraege: [(kennung, position)] in Reihenfolge wie bei anordnen. Rückgabe: (Layout danach, Einträge danach mit
     NEU als letztem) – mit anordnen ergibt das Feld, Rechteck und Desktop des Neuen."""
     eintraege = ordnen(layout, list(eintraege))
-    if wachsen and len(eintraege) == slot_count(layout):
-        layout = groesser(layout) or layout
+    g = gewachsen(layout, eintraege, flaeche, gap) if wachsen else None
+    if g is not None:
+        layout, eintraege = g
     return layout, ordnen(layout, eintraege + [(NEU, None)])

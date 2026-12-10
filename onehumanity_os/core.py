@@ -86,9 +86,6 @@ VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste verste
 # Vorschlag 5 (ablegen.py): Meldet die Dateien-Seite beim Ziehen so lange nichts mehr (hängt, geschlossen), endet die
 # Hervorhebung des Ziels. Steht der Zeiger still, meldet sie jede Sekunde dieselbe Lage.
 ABLAGE_S = 3.0
-# „+“ in der Leiste (10.12., PLAN.md 3p): Solange der Zeiger darauf liegt, meldet die Leiste das alle paar Sekunden
-# (leiste.vorschau); kommt so lange nichts mehr (Verlassen nicht gemeldet, Leiste hängt), endet die Vorschau.
-NEU_VORSCHAU_S = 6.0
 
 
 class ApiError(Exception):
@@ -245,9 +242,7 @@ class Core(EventHandler):
         self._ablage = None          # Datei aus Dateien gezogen (Vorschlag 5): Ziel unter dem Zeiger (ablegen.ziel)
         self._ablage_bis = 0.0       # ohne neue Meldung bis dahin endet die Hervorhebung (ABLAGE_S)
         self._ablage_timer = None
-        self._neu_vorschau = None    # Ausgabe, deren Leiste auf „+“ zeigt: die Ebene hebt das kommende Feld hervor
-        self._neu_vorschau_bis = 0.0
-        self._neu_vorschau_timer = None
+        self._vorlaeufig = None      # „+“ (11.12.): Ansicht vorläufig gewachsen, wie sie vorher war (_vorlaeufig_wachsen)
         self._vor_allein = {}        # Ausgabe -> Layout vor "kachel.allein" (Super+F schaltet zurück)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
         # Ohne Ebene zeichnet Sway einen eckigen Rahmen um die Kacheln (rahmen=True).
@@ -380,10 +375,6 @@ class Core(EventHandler):
             ab = self._ablage
             if ab is not None and o.x <= ab["rect"][0] < o.x + o.w and o.y <= ab["rect"][1] < o.y + o.h:
                 ausgaben[o.name]["ablage"] = lokal(ab["rect"])      # Datei wird gezogen: hier fällt sie hin
-            if self._neu_vorschau == o.name:
-                v = self._vorschau_rect(o)
-                if v is not None:
-                    ausgaben[o.name]["vorschau"] = lokal(v)      # Zeiger auf „+“: hier käme das nächste Fenster hin
             if loecher:
                 ausgaben[o.name]["loecher"] = loecher
             if self._vorhang_zu():
@@ -863,17 +854,63 @@ class Core(EventHandler):
 
     def _wachsen(self, name):
         """Ein Fenster mehr in derselben Ansicht: Ist auf der Ausgabe kein Feld frei und passen alle Kacheln auf
-        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel, L.groesser); das
-        neue Feld ist das letzte. Sonst (eigenes Layout, Viertel voll, schon mehrere Desktops, Anpassen läuft)
-        bleibt alles, und das Neue kommt wie immer auf einen weiteren Desktop."""
+        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel → Sechstel → Neuntel,
+        L.gewachsen; über Viertel hinaus nur mit Feldern ab L.MIN_FELD). Die Kacheln ziehen dabei in die Felder, die
+        ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. Sonst (eigenes Layout, Neuntel
+        voll, zu klein, schon mehrere Desktops, Anpassen läuft) bleibt alles, und das Neue kommt wie immer auf einen
+        weiteren Desktop. Rückgabe: True, wenn die Aufteilung gewachsen ist."""
         a = self.anpassen
         if (a is not None and a["ausgabe"] == name) or self._freie_felder(name):
+            return False
+        self._ordnen(name)
+        reihe = self._reihe(name)
+        g = L.gewachsen(self.layouts[name], [(t.id, t.slot) for t in reihe], self._area(self._get_output(name)),
+                        self.gap)
+        if g is None:
+            return False
+        self.layouts[name], eintraege = g
+        felder = dict(eintraege)
+        for t in reihe:
+            t.slot = felder[t.id]
+        self._vor_allein.pop(name, None)
+        return True
+
+    def _vorlaeufig_wachsen(self, name):
+        """„+“ und Super+N (11.12., PLAN.md 3u: „gleich so tun, als wäre das Fenster da“): Die Aufteilung wächst sofort,
+        die Fenster rücken, und die Suche liegt im neuen Feld. Merkt sich, wie es vorher war: Schließt die Suche, ohne
+        etwas dorthin zu öffnen, wird es wieder so (_vorlaeufig_ende). Rückgabe: das neue freie Feld oder None."""
+        reihe = self._reihe(name)
+        vorher = {"ausgabe": name, "layout": self.layouts[name], "slots": {t.id: t.slot for t in reihe},
+                  "vor_allein": self._vor_allein.get(name)}
+        if not self._wachsen(name):
+            return None
+        belegt = set(t.slot for t in reihe)
+        feld = min(i for i in range(L.slot_count(self.layouts[name])) if i not in belegt)
+        self._vorlaeufig = dict(vorher, neu=self.layouts[name], feld=feld)
+        log.info("Ansicht wächst vorläufig: %s -> %s (Feld %d)", vorher["layout"], self.layouts[name], feld)
+        self._apply(name)
+        return feld
+
+    def _vorlaeufig_ende(self):
+        """Die Suche ist zu. Liegt im vorläufigen Feld (_vorlaeufig_wachsen) kein Fenster, wird die Aufteilung wieder wie
+        vorher, mit denselben Feldern. Hat sich inzwischen etwas geändert (anderes Layout, ein Fenster mehr oder weniger,
+        eins im Feld), bleibt es, wie es ist. Aufrufer hält das Lock."""
+        v, self._vorlaeufig = self._vorlaeufig, None
+        if v is None:
             return
-        _place, teile, _seite = self._plan(name)
-        neu = L.groesser(self.layouts[name])
-        if len(teile) == 1 and neu is not None:
-            self.layouts[name] = neu
-            self._vor_allein.pop(name, None)
+        name = v["ausgabe"]
+        if self.layouts.get(name) != v["neu"] or (self.anpassen is not None and self.anpassen["ausgabe"] == name):
+            return
+        reihe = self._reihe(name)
+        if {t.id for t in reihe} != set(v["slots"]) or any(t.slot == v["feld"] for t in reihe):
+            return
+        self.layouts[name] = v["layout"]
+        for t in reihe:
+            t.slot = v["slots"][t.id]
+        if v["vor_allein"] is not None:
+            self._vor_allein[name] = v["vor_allein"]
+        log.info("Ansicht wie vorher: %s", v["layout"])
+        self._apply(name)
 
     def _comp_fokus(self, win):
         """Tastaturfokus über Sway. Hält eine Leiste als Ebene die Tastatur, gibt sie sie zuerst ab."""
@@ -1220,6 +1257,7 @@ class Core(EventHandler):
         self.suche_seq += 1  # auch Schließen weckt die Such-Seite (sie leert sich dann)
         if v.win is not None:
             self.comp.hide(v.win)
+        self._vorlaeufig_ende()          # „+“ ohne Wahl: die Ansicht wird wieder wie vorher
         if refocus and self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
             self._fenster_fokus(self.tiles[self.focused_tile].win)
         self._bump()
@@ -2382,66 +2420,25 @@ class Core(EventHandler):
         o = self._get_output(name)
         a = self.anpassen
         wachsen = a is None or a["ausgabe"] != name
-        lay, eintraege = L.naechstes(self._layout(name), [(t.id, t.slot) for t in self._reihe(name)], wachsen)
+        lay, eintraege = L.naechstes(self._layout(name), [(t.id, t.slot) for t in self._reihe(name)], wachsen,
+                                     self._area(o), self.gap)
         place, teile, _seite = L.anordnen(lay, self._area(o), eintraege, 0, self.gap)
         return lay, place[L.NEU], teile, eintraege
 
     def _neu_zustand(self, name):
         """Für die Leiste: die Desktops, wie sie mit einem weiteren Fenster aussähen (Kennungen, None = das neue), dazu
-        dessen Desktop und Feld. Sie zeigt das in ihrer kleinen Ansicht, solange der Zeiger auf „+“ liegt."""
+        dessen Desktop und Feld. Sie zeigt das in ihrer kleinen Ansicht, solange der Zeiger auf „+“ liegt. Bei einem
+        Desktop steht dazu das Feld jeder Kennung (felder): Wächst die Aufteilung, ziehen die Fenster um (L.umziehen)."""
         lay, platz, teile, eintraege = self._naechstes(name)
         basis = self.layouts[name]
-        return {"seite": platz.seite, "feld": platz.slot, "seiten": [
-            {"layout": basis if sl == L.ENTWURF else sl,
-             "kacheln": [None if eintraege[i][0] == L.NEU else eintraege[i][0] for i in pos]} for sl, pos in teile]}
-
-    def _vorschau_rect(self, o):
-        """Rechteck des kommenden Fensters auf dem Bildschirm, wenn es auf dem sichtbaren Desktop läge (ein freies Feld
-        oder ein Feld mehr in derselben Aufteilung); kommt ein weiterer Desktop, zeigt das nur die Leiste. Nicht beim
-        Anpassen und nicht unter der offenen Suche oder einem Dateidialog (die Ebene läge darüber)."""
-        a = self.anpassen
-        if (a is not None and a["ausgabe"] == o.name) or self._vorhang_zu():
-            return None
-        _lay, platz, teile, _e = self._naechstes(o.name)
-        _p, jetzt, seite = self._plan(o.name)
-        if len(teile) != len(jetzt) or platz.seite != seite or not self._frei_von(platz.rect, self._ueber_feldern(o.name)):
-            return None
-        return platz.rect
-
-    def neu_vorschau(self, ausgabe, an):
-        """leiste.vorschau: Der Zeiger liegt auf „+“ in der Leiste dieser Ausgabe (an) oder nicht mehr (aus). Die Ebene
-        hebt dann das Feld hervor, in das das nächste Fenster käme; ohne neue Meldung endet das nach NEU_VORSCHAU_S."""
-        with self.lock:
-            name = self._resolve_output(ausgabe)
-            if an:
-                self._neu_vorschau_bis = time.monotonic() + NEU_VORSCHAU_S
-                if self._neu_vorschau_timer is None and not self.shutting_down:
-                    self._neu_vorschau_timer_starten(NEU_VORSCHAU_S)
-            if an and self._neu_vorschau != name:
-                self._neu_vorschau = name
-                self._ebene_senden()
-            elif not an and self._neu_vorschau == name:
-                self._neu_vorschau = None
-                self._ebene_senden()
-            return {"ausgabe": name, "an": self._neu_vorschau == name}
-
-    def _neu_vorschau_timer_starten(self, sekunden):
-        timer = threading.Timer(sekunden, self._neu_vorschau_ablauf)
-        timer.daemon = True
-        timer.start()
-        self._neu_vorschau_timer = timer
-
-    def _neu_vorschau_ablauf(self):
-        with self.lock:
-            self._neu_vorschau_timer = None
-            if self._neu_vorschau is None or self.shutting_down:
-                return
-            rest = self._neu_vorschau_bis - time.monotonic()
-            if rest > 0:
-                self._neu_vorschau_timer_starten(rest + 0.05)
-                return
-            self._neu_vorschau = None
-            self._ebene_senden()
+        seiten = []
+        for sl, pos in teile:
+            s = {"layout": basis if sl == L.ENTWURF else sl,
+                 "kacheln": [None if eintraege[i][0] == L.NEU else eintraege[i][0] for i in pos]}
+            if len(teile) == 1:
+                s["felder"] = [eintraege[i][1] for i in pos]
+            seiten.append(s)
+        return {"seite": platz.seite, "feld": platz.slot, "seiten": seiten}
 
     def _anpassbar(self, name, sichtbar):
         if sichtbar == L.ENTWURF:
@@ -3296,7 +3293,6 @@ class Core(EventHandler):
         self.comp.show(v.win, rect)
         self._comp_fokus(v.win)
         v.offen = True
-        self._neu_vorschau = None        # „+“ geklickt: die Suche liegt jetzt dort
         self._suche_lage = tuple(rect)
         self._suche_ziel = ziel
         self._suche_frei = False
@@ -3334,31 +3330,44 @@ class Core(EventHandler):
             return {"offen": False, "geschlossen": self._close_suche()}
 
     def neues_fenster(self, ausgabe=None):
-        """Super+N: Suche öffnen; was sie dann öffnet, kommt als weiteres Fenster in die Ansicht – ins nächste freie
-        Feld, ist keins frei, wächst die Aufteilung um eins (_wachsen). Wie Shift+Enter, nur schon beim Öffnen.
-        Mit ausgabe („+“ in der Leiste eines Bildschirms): auf dieser Ausgabe. Die Suche liegt dann über ihrem
-        nächsten freien Feld (wie ein Klick auf dessen Plus), sonst über dem Feld, in das das Neue käme (seit 10.12.,
-        wie die Vorschau der Leiste), ist eines davon zu klein, über der Fläche der Ausgabe."""
+        """Super+N und „+“ in der Leiste: ein weiteres Fenster in dieser Ansicht (ohne Ausgabe: auf der mit dem Fokus).
+        Die Suche liegt gleich dort, wo es hinkommt: über dem nächsten freien Feld. Ist keins frei, wächst die
+        Aufteilung sofort (11.12., PLAN.md 3u, deine Worte: „gleich so tun, als wäre das Fenster da“): Die Fenster
+        rücken, und die Suche liegt im neuen Feld. Schließt sie, ohne etwas dorthin zu öffnen, wird die Ansicht wieder
+        wie vorher (_vorlaeufig_ende). Kann sie nicht wachsen (eigenes Layout, Neuntel voll oder zu klein, schon
+        mehrere Desktops, Anpassen läuft), liegt die Suche über der Fläche des weiteren Desktops, auf den das Neue
+        käme. Ist das Feld zu klein für die Suche (unter SUCHE_MIN), liegt sie über der Fläche der Ausgabe."""
         with self.lock:
-            if ausgabe in (None, "", "focused"):
-                res = {"offen": True} if self._suche_offen() else self.open_search()
-                self._suche_frei = True
-                return dict(res, frei=True)
             self._nicht_gesperrt()
-            o = self._get_output(ausgabe)
+            name = self._resolve_output(ausgabe)
+            o = self._get_output(name)
+            if self.suche is None or self.suche.win is None:
+                raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")     # vor dem Wachsen
+            if self._vorlaeufig is not None and self._vorlaeufig["ausgabe"] != name:
+                self._vorlaeufig_ende()      # „+“ auf einem anderen Bildschirm: der erste wird wieder wie vorher
+            v = self._vorlaeufig
             a = self.anpassen
-            frei = [] if a is not None and a["ausgabe"] == ausgabe else self._freie_felder(ausgabe)
+            frei = [] if a is not None and a["ausgabe"] == name else self._freie_felder(name)
+            if v is not None and v["ausgabe"] == name and self._suche_offen():
+                frei = [f for f in frei if f[0] == v["feld"]] or frei     # schon gewachsen: dasselbe Feld
+            if not frei and (a is None or a["ausgabe"] != name):
+                feld = self._vorlaeufig_wachsen(name)
+                frei = [f for f in self._freie_felder(name) if f[0] == feld] if feld is not None else []
             if frei:
                 feld, r = frei[0]
                 gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
-                res = self._suche_zeigen(r if gross else self._area(o), (ausgabe, feld))
+                try:
+                    res = self._suche_zeigen(r if gross else self._area(o), (name, feld))
+                except Exception:
+                    self._vorlaeufig_ende()   # ohne Suche kein leeres Feld
+                    raise
                 res["feld"] = feld
             else:
-                # Kein Feld frei (10.12.): über dem Feld, in das das Neue kommt – ein Feld mehr in dieser Aufteilung
-                # oder ein weiterer Desktop (_naechstes, wie die Vorschau der Leiste); ist es zu klein, über der Fläche
-                r = self._naechstes(ausgabe)[1].rect
+                # Kein Feld frei und kein Wachsen: über dem Feld, in das das Neue kommt – auf einem weiteren Desktop
+                # (_naechstes, wie die kleine Ansicht der Leiste); ist es zu klein, über der Fläche
+                r = self._naechstes(name)[1].rect
                 gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
-                res = self._suche_zeigen(r if gross else self._area(o), (ausgabe, None))
+                res = self._suche_zeigen(r if gross else self._area(o), (name, None))
             self._suche_frei = True          # die Suche zeigt „als neues Fenster öffnen“ (suche/zustand)
             self._suche_aus_der_leiste()
             return dict(res, frei=True)

@@ -366,10 +366,6 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, True))
     reg.register("leiste.verbergen", "Ausgeblendete Leiste wieder verbergen (ihre Seite, wenn der Zeiger sie "
                  "verlassen hat).", [ausgabe], lambda ausgabe=None: core.leiste_zeigen(ausgabe, False))
-    reg.register("leiste.vorschau", "Der Zeiger liegt auf „+“ in der Leiste (an) oder nicht mehr (aus): Die Ebene hebt "
-                 "das Feld hervor, in das das nächste Fenster käme. Ohne neue Meldung endet das nach wenigen Sekunden.",
-                 [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],
-                 lambda an, ausgabe=None: core.neu_vorschau(ausgabe, an == "an"))
     reg.register("leiste.tipp", "Ein Tipp steht über der Leiste (an) oder ist weg (aus): Die angeheftete Leiste "
                  "liegt dafür über den Fenstern.",
                  [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],

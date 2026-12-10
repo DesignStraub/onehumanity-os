@@ -88,9 +88,9 @@ class Ansicht(unittest.TestCase):
         for aufruf in ('befehl("kachel.zeigen", { id: id })', 'befehl("kachel.tauschen", { id: z.id, mit: mit })',
                        'api("DELETE", "/api/tiles/" + encodeURIComponent(id))', 'befehl("kachel.zurueck", { id: id })',
                        'befehl("suche.feld", { feld: nr, ausgabe: output })',
-                       'api("POST", "/api/tiles/" + encodeURIComponent(z.id) + "/move", { output: output, slot: feld })',
-                       'befehl("leiste.vorschau", { an: an ? "an" : "aus", ausgabe: output })'):
+                       'api("POST", "/api/tiles/" + encodeURIComponent(z.id) + "/move", { output: output, slot: feld })'):
             self.assertIn(aufruf, self.js)
+        self.assertNotIn("leiste.vorschau", self.js)     # seit 11.12. keine Vorschau auf dem Bildschirm (PLAN.md 3u)
         self.assertNotIn(".innerHTML", self.js)
         self.assertNotIn('id="kacheln"', self.html)
         self.assertIn('<div id="desktops" class="el desktops" role="group" data-t-label="leiste.desktops" hidden></div>',

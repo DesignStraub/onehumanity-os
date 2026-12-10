@@ -187,28 +187,41 @@ class SucheFeld(Base):
         self.assertEqual(self.comp.closed, [])
 
     def test_shift_ohne_freies_feld_waechst_die_ansicht(self):
-        # [A B] voll: die Ansicht bekommt ein Feld dazu (Hälften -> Spalten), N kommt ins neue, letzte Feld
+        # [A B] voll: die Ansicht bekommt ein Feld dazu (Hälften -> Spalten). A bleibt links, B rechts, N kommt in die
+        # Lücke dazwischen (L.umziehen, 11.12.)
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(a)
         n = self.aus_der_suche("https://n.example/", frei=True)
-        self.assertEqual(self.desktops(), (0, [[a, b, n]]))
+        self.assertEqual(self.desktops(), (0, [[a, n, b]]))
         self.assertEqual(self.core.layouts["OUT-1"], "columns")
-        self.assertEqual([self.rect(x) for x in (a, b, n)],
+        self.assertEqual([self.rect(x) for x in (a, n, b)],
                          [(0, 0, 426, 748), (426, 0, 427, 748), (853, 0, 427, 748)])
         self.assertEqual(self.core.focused_tile, n)
         self.assertEqual(self.comp.closed, [])
 
-    def test_wachsen_bis_viertel_dann_weiterer_desktop(self):
+    def test_wachsen_bis_neuntel_dann_weiterer_desktop(self):
         self.core.set_layout("OUT-1", "full")
-        ids = [self.open("https://a.example/")]
-        for name, layout in (("b", "halves"), ("c", "columns"), ("d", "quarters")):
-            ids.append(self.aus_der_suche("https://%s.example/" % name, frei=True))
-            self.assertEqual(self.core.layouts["OUT-1"], layout)
-            self.assertEqual(self.desktops(), (0, [ids]))
-        e = self.aus_der_suche("https://e.example/", frei=True)      # Viertel ist das größte
-        self.assertEqual(self.core.layouts["OUT-1"], "quarters")
-        self.assertEqual(self.desktops(), (1, [ids, [e]]))
+        a = self.open("https://a.example/")
+        b = self.aus_der_suche("https://b.example/", frei=True)
+        c = self.aus_der_suche("https://c.example/", frei=True)
+        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("columns", (0, [[a, c, b]])))
+        d = self.aus_der_suche("https://d.example/", frei=True)
+        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("quarters", (0, [[a, c, d, b]])))
+        e = self.aus_der_suche("https://e.example/", frei=True)      # Ecken bleiben, das Neue oben in die Mitte
+        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("sixths", (0, [[a, e, c, d, b]])))
+        self.assertEqual(self.core._eff(self.core.tiles[b]), 5)
+        ids = [a, b, c, d, e]
+        for i, layout in enumerate(("sixths", "ninths", "ninths", "ninths")):
+            ids.append(self.aus_der_suche("https://f%d.example/" % i, frei=True))
+            self.assertEqual((self.core.layouts["OUT-1"], self.desktops()[0]), (layout, 0), i)
+            rects = [self.rect(x) for x in ids]
+            self.assertEqual(len(set(rects)), len(ids), i)            # kein Feld doppelt
+        z = self.aus_der_suche("https://z.example/", frei=True)      # Neuntel ist das größte
+        self.assertEqual(self.core.layouts["OUT-1"], "ninths")
+        self.assertEqual(self.desktops()[0], 1)
+        self.assertEqual(self.desktops()[1][1], [z])
+        self.assertEqual(self.comp.closed, [])
 
     def test_drittel_waechst_zu_spalten(self):
         self.core.set_layout("OUT-1", "thirds")
@@ -251,7 +264,7 @@ class SucheFeld(Base):
         self.assertEqual((r["offen"], r["frei"]), (True, True))
         self.assertEqual(self.core.wait_search(-1, timeout=0)["frei"], True)
         n = self.open("https://n.example/")
-        self.assertEqual(self.desktops(), (0, [[a, b, n]]))
+        self.assertEqual(self.desktops(), (0, [[a, n, b]]))
         self.assertEqual(self.comp.closed, [])
 
     def test_neues_fenster_bei_offener_suche(self):
@@ -328,14 +341,16 @@ class PlusInDerLeiste(Base):
         self.assertEqual(self.comp.closed, [])
 
     def test_ohne_freies_feld_waechst_die_ansicht(self):
+        # Sofort (11.12.): A und B rücken an den Rand, die Suche liegt im neuen Feld in der Mitte
         a = self.open("https://a.example/", output="OUT-1")
         b = self.open("https://b.example/", output="OUT-1")
         r = self.core.neues_fenster("OUT-1")
-        self.assertNotIn("feld", r)
-        self.assertEqual(self.core._suche_lage, (853, 0, 427, 748))  # über dem dritten Feld, das jetzt dazukommt
+        self.assertEqual(r["feld"], 1)
+        self.assertEqual(self.core._suche_lage, (426, 0, 427, 748))
+        self.assertEqual((self.rect(a), self.rect(b)), ((0, 0, 426, 748), (853, 0, 427, 748)))
         n = self.open("https://n.example/")
-        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, b, n]]))
-        self.assertEqual(self.rect(n), (853, 0, 427, 748))
+        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, n, b]]))
+        self.assertEqual(self.rect(n), (426, 0, 427, 748))
         self.assertEqual(self.comp.closed, [])
 
     def test_auf_der_ausgabe_der_leiste(self):
@@ -355,7 +370,7 @@ class PlusInDerLeiste(Base):
         r = self.core.neues_fenster("OUT-2")
         self.assertEqual(r["rect"][0] >= 1280, True)                # über der Fläche des zweiten Bildschirms
         n = self.open("https://n.example/")
-        self.assertEqual(self.seiten("OUT-2"), ("columns", [[b, c, n]]))
+        self.assertEqual(self.seiten("OUT-2"), ("columns", [[b, n, c]]))
         self.assertEqual(self.seiten("OUT-1"), ("halves", [[a]]))
         self.assertEqual(self.comp.closed, [])
 
@@ -364,7 +379,7 @@ class PlusInDerLeiste(Base):
         b = self.open("https://b.example/", output="OUT-1")
         self.core.neues_fenster("focused")
         n = self.open("https://n.example/")
-        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, b, n]]))
+        self.assertEqual(self.seiten("OUT-1"), ("columns", [[a, n, b]]))
 
     def test_unbekannte_ausgabe(self):
         with self.assertRaises(ApiError) as cm:

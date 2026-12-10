@@ -146,7 +146,8 @@ class Kern(Base):
         web = [k for k in self.core.tiles.values() if k.art == "web"]
         self.assertEqual([k.url for k in web], ["https://example.org/info"])
         self.assertEqual(self.core.snapshot()["outputs"][0]["layout"], "columns")
-        self.assertEqual([self.rect(i)[0] for i in (d, r["id"], web[0].id)], sorted(self.rect(i)[0] for i in
+        # Dateien bleibt links, die Ansicht rechts, der Link kommt dazwischen (L.umziehen, 11.12.)
+        self.assertEqual([self.rect(i)[0] for i in (d, web[0].id, r["id"])], sorted(self.rect(i)[0] for i in
                                                                                    (d, r["id"], web[0].id)))
         self.assertEqual(self.core.focused_tile, web[0].id)
         # Die Ansicht startet neu, sobald ihr alter Prozess beendet ist: dieselbe Datei, derselbe Platz
@@ -160,7 +161,7 @@ class Kern(Base):
         self.assertEqual([k for k, _f in self.filter], ["sys-ansicht-" + r["id"], "sys-ansicht-%s-2" % r["id"]])
         self.assertFalse(self.core.tiles[r["id"]].neustart)
         self.assertEqual(self.core.focused_tile, web[0].id)    # der Fokus bleibt beim Link
-        self.assertEqual(self.rect(r["id"])[0], sorted(self.rect(i)[0] for i in self.core.tiles)[1])
+        self.assertEqual(self.rect(r["id"])[0], sorted(self.rect(i)[0] for i in self.core.tiles)[2])   # derselbe Platz
         # auch der neue Prozess meldet Links
         neu.on_url(neu, "https://example.org/zwei")
         self.assertEqual(sorted(k.url for k in self.core.tiles.values() if k.art == "web"),

@@ -34,6 +34,8 @@ LAYOUT_NAMEN = {
     "thirds": "Drittel (1/3 + 2/3)",
     "columns": "Spalten (3 × 1/3)",
     "quarters": "Viertel (2 × 2)",
+    "sixths": "Sechstel (3 × 2)",
+    "ninths": "Neuntel (3 × 3)",
 }
 
 # Systembefehle, die die Suche anbietet: (Titel, Stichwörter, Befehl, Argumente)

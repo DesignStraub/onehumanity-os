@@ -2,7 +2,7 @@
 
 Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste unten (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
 
-- Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2)
+- Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2), `sixths` (3 × 2), `ninths` (3 × 3)
 - Mehr Kacheln als Felder: Sie liegen auf weiteren **Desktops** (je volle Gruppe ein Desktop im gewählten Layout, ein Rest je Kachel ein Einzel-Desktop). `Super+Tab` wechselt, die Leiste zeigt alle Desktops.
 - Zwei Bildschirme: Jede Ausgabe hat ihr eigenes Layout und ihre eigene Shell.
 - Arbeitsräume speichern URL und Feld jeder Kachel als JSON (mit Schema-Prüfung).

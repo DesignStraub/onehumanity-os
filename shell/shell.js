@@ -64,6 +64,7 @@
     "leiste.anpassen_menue": "Anpassen",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
+    "layout.sixths": "Sechstel (3 × 2)", "layout.ninths": "Neuntel (3 × 3)",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
     "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
     "system.store": "App-Store", "system.inbox": "Inbox", "system.ansicht": "Datei · {name}",
@@ -128,6 +129,7 @@
     "leiste.arbeitsraum": "Workspace {name}",
     "layout.full": "Full", "layout.halves": "Halves", "layout.thirds": "Thirds (1/3 + 2/3)",
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
+    "layout.sixths": "Sixths (3 × 2)", "layout.ninths": "Ninths (3 × 3)",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
     "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
     "system.store": "App Store", "system.inbox": "Inbox", "system.ansicht": "File · {name}",
@@ -697,9 +699,11 @@
       const kinder = [], belegt = new Set();
       // Feld: Passen alle auf einen Desktop, ist es die Position der Kachel (Lücken möglich), das neue Fenster kommt
       // ins vorhergesagte; sonst zählt die Reihenfolge auf dem Desktop (layout.anordnen)
+      // Vorschau zu „+“ mit einem Desktop: das Feld danach (felder; wächst die Aufteilung, ziehen die Fenster um)
+      const felder = vor && Array.isArray(s.felder) && s.felder.length === s.kacheln.length ? s.felder : null;
       s.kacheln.forEach((id, j) => {
         const t = id === null ? null : kachelVon(o, id);
-        const f = !einzeln ? j : id === null ? vor.feld : t ? t.slot : j;
+        const f = !einzeln ? j : felder ? felder[j] : id === null ? vor.feld : t ? t.slot : j;
         if (!(f >= 0 && f < lagen.length) || belegt.has(f) || (id !== null && !t)) return;
         belegt.add(f);
         if (id === null) {
@@ -818,10 +822,9 @@
   document.addEventListener("pointercancel", (e) => feldZugEnde(e, true));
 
   // „+“ (10.12.): Solange der Zeiger darauf liegt oder die Tastatur (Tab), zeigen die Desktops, wohin das nächste
-  // Fenster käme, und die Ebene hebt das Feld auf dem Bildschirm hervor (leiste.vorschau). Die Leiste meldet sich alle
-  // VORSCHAU_MS; ohne Meldung endet es im Daemon nach 6 s (NEU_VORSCHAU_S). Debians cog meldet das Verlassen der Leiste
-  // nicht immer: Vor jeder Meldung sieht sie nach, ob der Zeiger noch darauf liegt. Ein Klick öffnet die Suche genau
-  // über dem Feld (suche.neues_fenster); die Vorschau endet dann.
+  // Fenster käme. Auf dem Bildschirm gibt es dafür keine Vorschau mehr (11.12., PLAN.md 3u): Ein Klick legt die Ansicht
+  // gleich um, und die Suche liegt im neuen Feld (suche.neues_fenster). Debians cog meldet das Verlassen der Leiste
+  // nicht immer: Alle VORSCHAU_MS sieht sie nach, ob der Zeiger noch darauf liegt.
   const VORSCHAU_MS = 2000;
   let vorschauTimer = 0;
   function plusVorschau(an) {
@@ -830,7 +833,6 @@
     if (an === plusZeigt) return;
     plusZeigt = an;
     if (state) umbau(() => { renderDesktops(ausgabe()); zonenPflegen(); einpassen(); energieNachfuehren(); });
-    befehl("leiste.vorschau", { an: an ? "an" : "aus", ausgabe: output }).catch(() => {});
     if (an) vorschauTimer = setTimeout(nochmalVorschau, VORSCHAU_MS);
   }
   function nochmalVorschau() {
@@ -841,7 +843,6 @@
       plusVorschau(false);
       return;
     }
-    befehl("leiste.vorschau", { an: "an", ausgabe: output }).catch(() => {});
     vorschauTimer = setTimeout(nochmalVorschau, VORSCHAU_MS);
   }
 

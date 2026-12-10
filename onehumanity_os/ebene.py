@@ -30,7 +30,6 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
                                   "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
                                   "laden": [[x,y,w,h],...],                                    (nur wenn welche)
                                   "ablage": [x,y,w,h],          (Datei aus Dateien gezogen: Ziel, Vorschlag 5)
-                                  "vorschau": [x,y,w,h],        (Zeiger auf „+“ der Leiste: hier käme das Nächste hin)
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
@@ -85,7 +84,6 @@ KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % gr
 PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
 PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
 HELL_AB = 128        # ab dieser Helligkeit gilt der Hintergrund als hell (wie die Leiste, shell.js)
-VORSCHAU_ABDECKEN = 0.72   # „+“ (10.12.): so weit tritt zurück, was unter dem Feld des nächsten Fensters liegt
 # Hand-Zeiger über einem Plus: "#" schwarz, "." weiß, sonst durchsichtig; Spitze des Zeigefingers = Hotspot
 HAND = (
     "     ##         ",
@@ -393,17 +391,6 @@ def ablage_von(a):
         return None
 
 
-def vorschau_von(a):
-    """Feld des nächsten Fensters (Zeiger auf „+“ in der Leiste, 10.12.) – geprüft; ungültig oder keins: None."""
-    roh = a.get("vorschau") if isinstance(a, dict) else None
-    if roh is None:
-        return None
-    try:
-        return _rect(roh)
-    except ValueError:
-        return None
-
-
 def plus_bei(felder, x, y):
     """Index des Plus-Feldes, in dem (x, y) liegt, sonst None."""
     for i, (fx, fy, fw, fh) in enumerate(felder):
@@ -442,23 +429,6 @@ def _plus(lw, f, radius, hell_bg, zustand=None):
     lw.zeilen(x + w // 2 - n // 2, y + h // 2 - n // 2, n, zeilen)
 
 
-def _vorschau(lw, f, radius, bg, akzent):
-    """Feld, in das das nächste Fenster käme (der Zeiger liegt auf „+“ in der Leiste, 10.12., PLAN.md 3p): Was darunter
-    liegt, tritt zurück (Hintergrundfarbe zu VORSCHAU_ABDECKEN), in der Mitte ein Kreis mit Plus wie bei einem freien
-    Feld unter dem Zeiger, außen ein Ring in der Akzentfarbe wie beim Ziehen eines Fensters. Kreis und Plus werden
-    gemischt (formen), nicht gesetzt: die Abdeckung darunter bleibt."""
-    x, y, w, h = f
-    lw.flaeche(f, radius, bg, VORSCHAU_ABDECKEN)
-    vorne = (29, 29, 31) if hell(bg) else (245, 245, 247)
-    d = min(KREIS * 1.06, w - 16, h - 16)
-    if d >= 24:
-        cx, cy = x + w / 2.0, y + h / 2.0
-        lw.formen([((cx - d / 2.0, cy - d / 2.0, d, d), d / 2.0)], vorne, 0.16)
-        arm, r = PLUS_ARM, PLUS_DICKE / 2.0
-        lw.formen([((cx - arm, cy - r, 2 * arm, PLUS_DICKE), r), ((cx - r, cy - arm, PLUS_DICKE, 2 * arm), r)], vorne, 1.0)
-    lw.ring(f, radius, 0.0 - RING_BREITE, RING_BREITE, akzent, 0.9)
-
-
 def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
     """Malt den Zustand einer Ausgabe (_zeichne). Gedimmt (Leerlauf, S0, ohne Hintergrundbeleuchtung): dasselbe Bild
     und Schwarz mit DIMM_ALPHA darüber – runde Ecken, Rahmen und Plus bleiben, nur dunkler. Die Eingabe-Region bleibt,
@@ -479,13 +449,11 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
     akzent = farbe(bild.get("akzent", "#ffffff"))
     radius = float(bild.get("radius", 10))
     a = bild.get("ausgaben", {}).get(ausgabe) or {}
-    vs = vorschau_von(a)
     lw.leeren()
     if not ohne_plus and ziel is None and quelle is None:
         hb = hell(bg)
         for i, f in enumerate(plus_von(a)):
-            if f != vs:                  # das Feld der Vorschau zeichnet _vorschau (unten)
-                _plus(lw, f, radius, hb, plus[1] if plus is not None and plus[0] == i else None)
+            _plus(lw, f, radius, hb, plus[1] if plus is not None and plus[0] == i else None)
         for f in laden_von(a):
             _rand(lw, f, radius, hb)
     for k in a.get("kacheln", []):
@@ -508,8 +476,6 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
         lw.ring(ab, radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
     if a.get("fokus"):
         lw.ring(_rect(a["fokus"]), radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
-    if vs is not None:
-        _vorschau(lw, vs, radius, bg, akzent)
     griffe = griffe_von(a)
     if not griffe:
         return

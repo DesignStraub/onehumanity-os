@@ -6,7 +6,7 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 
 | Kürzel | Ersatz | Befehl |
 |---|---|---|
-| Super+Strg+1 … 5 | Strg+Alt+1 … 5 | `layout.setzen` full, halves, thirds, columns, quarters |
+| Super+Strg+1 … 7 | Strg+Alt+1 … 7 | `layout.setzen` full, halves, thirds, columns, quarters, sixths, ninths |
 | Super+Shift+1 … 9 | Strg+Alt+Shift+1 … 9 | `favorit.oeffnen` 1 … 9 |
 | Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |

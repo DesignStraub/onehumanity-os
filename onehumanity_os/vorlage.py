@@ -31,7 +31,8 @@ FEHLT = "–"
 MAX_TEXT = 2000
 STANDARD_TEXT = "Es ist {zeit}. Akku: {akku}. Netz: {netz}. Raum: {arbeitsraum}"
 _PLATZHALTER = re.compile(r"\{([A-Za-z0-9_]{1,32})\}")
-LAYOUT_TITEL = {"full": "Voll", "halves": "Hälften", "thirds": "Drittel", "columns": "Spalten", "quarters": "Viertel"}
+LAYOUT_TITEL = {"full": "Voll", "halves": "Hälften", "thirds": "Drittel", "columns": "Spalten", "quarters": "Viertel",
+                "sixths": "Sechstel", "ninths": "Neuntel"}
 
 
 def zerlegen(text):

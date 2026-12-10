@@ -22,7 +22,7 @@ class SlotRects(unittest.TestCase):
     def test_slot_counts(self):
         self.assertEqual(
             {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
-            {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4},
+            {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4, "sixths": 6, "ninths": 9},
         )
 
     def test_cover_without_overlap(self):
@@ -312,7 +312,8 @@ class Arrange(unittest.TestCase):
 
 
 class Groesser(unittest.TestCase):
-    """Ein Fenster mehr in derselben Ansicht: Voll → Hälften → Spalten → Viertel, je genau ein Feld mehr."""
+    """Ein Fenster mehr in derselben Ansicht: Voll → Hälften → Spalten → Viertel → Sechstel → Neuntel (11.12.), über
+    Viertel hinaus nur mit Feldern ab MIN_FELD."""
 
     def test_kette(self):
         from onehumanity_os import layout as L
@@ -320,21 +321,74 @@ class Groesser(unittest.TestCase):
         while lay is not None:
             kette.append(lay)
             lay = L.groesser(lay)
-        self.assertEqual(kette, ["full", "halves", "columns", "quarters"])
+        self.assertEqual(kette, ["full", "halves", "columns", "quarters", "sixths", "ninths"])
         self.assertEqual(L.groesser("thirds"), "columns")
 
-    def test_ein_feld_mehr(self):
+    def test_mehr_felder(self):
         from onehumanity_os import layout as L
         for alt, neu in L.GROESSER.items():
-            self.assertEqual(L.slot_count(neu), L.slot_count(alt) + 1, alt)
+            self.assertGreater(L.slot_count(neu), L.slot_count(alt), alt)
 
     def test_eigene_und_unbekannte_wachsen_nicht(self):
         from onehumanity_os import layout as L
         L.registrieren("Breit", [(0, 0, 8, 12), (8, 0, 4, 12)])
         self.addCleanup(L.entfernen, "Breit")
         self.assertIsNone(L.groesser("Breit"))
-        self.assertIsNone(L.groesser("quarters"))
+        self.assertIsNone(L.groesser("ninths"))
         self.assertIsNone(L.groesser("gibtsnicht"))
+
+    def test_mindestgroesse_erst_ueber_vier(self):
+        """Bis Viertel wächst es wie bisher (auch auf kleinen Bildschirmen); Sechstel und Neuntel nur, wenn jedes Feld
+        mindestens MIN_FELD groß bliebe (sonst ein weiterer Desktop)."""
+        from onehumanity_os import layout as L
+        gross, hd, klein = Rect(0, 0, 1280, 748), Rect(0, 0, 1920, 1028), Rect(0, 0, 900, 500)
+        for lay in ("full", "halves", "columns"):
+            self.assertEqual(L.groesser(lay, klein, 12), L.GROESSER[lay])
+        self.assertIsNone(L.groesser("quarters", klein, 12))
+        self.assertEqual(L.groesser("quarters", gross, 12), "sixths")
+        self.assertEqual(L.groesser("sixths", hd, 12), "ninths")
+        self.assertEqual(L.groesser("sixths", gross, 12), "ninths")       # 410 × 233: gerade noch
+        self.assertIsNone(L.groesser("sixths", Rect(0, 0, 1280, 600), 12))  # Felder unter 200 hoch
+        for r in L.slot_rects("ninths", gross, 12):
+            self.assertGreaterEqual((r.w, r.h), L.MIN_FELD)
+
+
+class Umziehen(unittest.TestCase):
+    """Wächst die Aufteilung, ziehen die Fenster in die Felder, die ihre bisherigen am meisten überdecken; das Neue
+    kommt dazwischen, nicht immer ans Ende (11.12.)."""
+
+    def test_stufen(self):
+        from onehumanity_os import layout as L
+        self.assertEqual(L.umziehen("full", "halves", [0]), {0: 0})                    # das alte bleibt links
+        self.assertEqual(L.umziehen("halves", "columns", [0, 1]), {0: 0, 1: 2})        # das Neue in die Mitte
+        self.assertEqual(L.umziehen("thirds", "columns", [0, 1]), {0: 0, 1: 1})
+        self.assertEqual(L.umziehen("columns", "quarters", [0, 1, 2]), {0: 0, 1: 1, 2: 3})
+        self.assertEqual(L.umziehen("quarters", "sixths", [0, 1, 2, 3]), {0: 0, 1: 2, 2: 3, 3: 5})   # Ecken bleiben
+        self.assertEqual(L.umziehen("sixths", "ninths", list(range(6))),
+                         {0: 0, 1: 1, 2: 2, 3: 6, 4: 7, 5: 8})                          # die Mitte wird frei
+
+    def test_jedes_feld_hoechstens_einmal(self):
+        from onehumanity_os import layout as L
+        for alt, neu in L.GROESSER.items():
+            for n in range(1, L.slot_count(alt) + 1):
+                belegt = list(range(n))
+                ziel = L.umziehen(alt, neu, belegt)
+                self.assertEqual(sorted(ziel), belegt)
+                self.assertEqual(len(set(ziel.values())), n, (alt, neu, n))
+
+    def test_zu_wenige_felder(self):
+        from onehumanity_os import layout as L
+        with self.assertRaises(ValueError):
+            L.umziehen("quarters", "halves", [0, 1, 2])
+
+    def test_gewachsen(self):
+        from onehumanity_os import layout as L
+        self.assertEqual(L.gewachsen("quarters", [("a", 0), ("b", 1), ("c", 2), ("d", 3)]),
+                         ("sixths", [("a", 0), ("b", 2), ("c", 3), ("d", 5)]))
+        self.assertIsNone(L.gewachsen("quarters", [("a", 0), ("b", 1), ("c", 2)]))          # ein Feld ist frei
+        self.assertIsNone(L.gewachsen("halves", [("a", 0), ("b", 1), ("c", 2)]))            # schon zwei Desktops
+        self.assertIsNone(L.gewachsen("ninths", [(str(i), i) for i in range(9)]))           # größer geht nicht
+        self.assertIsNone(L.gewachsen("quarters", [(str(i), i) for i in range(4)], Rect(0, 0, 900, 500), 12))
 
 
 if __name__ == "__main__":
