@@ -1879,7 +1879,7 @@ Stand 9.12.: auf main per Fast-Forward („nur mergen“, `make test` 2101 grün
 
 ## 3n. Zurück in Kacheln und Öffnen im selben Feld (deine Rückmeldung vom 9.12. abends)
 
-Stand 9.12. spät: **gebaut auf Branch `zurueck`** (Z1–Z4), noch nicht auf main und nicht in deiner Anzeige-VM. Der Vorschlag unten ist so umgesetzt; was ich dabei selbst entschieden habe, steht unter „Gebaut“ am Ende des Abschnitts. Deine Worte: „zurück navigieren in Tabs … eine smarte Lösung“; Apps aus dem Store „sollte in derselben Ansicht bleiben … wenn es nicht gefällt, navigiert man wieder zurück“.
+Stand 10.12.: **auf main** per Fast-Forward, zusammen mit 3o („Nur auf main“, `make test` 2374 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht. Stand 9.12. spät: **gebaut auf Branch `zurueck`** (Z1–Z4). Der Vorschlag unten ist so umgesetzt; was ich dabei selbst entschieden habe, steht unter „Gebaut“ am Ende des Abschnitts. Deine Worte: „zurück navigieren in Tabs … eine smarte Lösung“; Apps aus dem Store „sollte in derselben Ansicht bleiben … wenn es nicht gefällt, navigiert man wieder zurück“.
 
 **Geprüft (nicht geraten), 9.12.**
 - Deine Anzeige-VM lief mit dem Stand vom 7.12. (0.1.0). Dort hatte der Store noch kein „Öffnen“ für Webseiten und mitgelieferte Apps; das kam am 8.12. (3m). Auf main öffnet „Öffnen“ beides, aber **im Feld daneben**, der Store bleibt (`tests/vm/test_a5.py`, im Gesamtlauf vom 9.12. grün). „Auf GitHub“ öffnet die Seite des Repos ebenso daneben.
@@ -1928,7 +1928,7 @@ Stand 9.12. spät: **gebaut auf Branch `zurueck`** (Z1–Z4), noch nicht auf mai
 
 ## 3o. Abstürze der Fenster (deine Rückmeldung vom 9.12. spät)
 
-Stand 10.12.: **gebaut auf Branch `stabil`** (auf `zurueck`), noch nicht auf main und nicht in deiner Anzeige-VM. Deine Worte: „mehrmals Fehler, dass irgendwie die Views komplett abgestürzt sind, vor allem im Zusammenhang mit den installierten Apps oder auch allein nur den geöffneten Links“.
+Stand 10.12.: **gebaut auf Branch `stabil`** (auf `zurueck`) und **auf main** per Fast-Forward („Nur auf main“, `make test` 2374 grün, 3 übersprungen); in deiner Anzeige-VM noch nicht, dort fehlen zram und das Abschalten der Medien also noch. Deine Worte: „mehrmals Fehler, dass irgendwie die Views komplett abgestürzt sind, vor allem im Zusammenhang mit den installierten Apps oder auch allein nur den geöffneten Links“.
 
 **Befund (geprüft, nicht geraten)**
 - **Speicher voll.** Journal deiner Anzeige-VM (7.–9.12., nur gelesen: eine Kopie mit `snapshot=on`, die VM selbst blieb unverändert): 29-mal beendete der Kernel einen Seitenprozess, weil der Speicher voll war (OOM, je 230–900 MB), am 7.12. 20-mal in zehn Minuten. Grund: 4 GB, keine Auslagerung, und bei 4K mit 150 % rendert WebKit in Software, jede Kachel braucht dann ein Vielfaches. In der Test-VM mit deinen acht Fenstern vom 9.12. nachgestellt (4K, 150 %): Abbruch beim siebten Fenster (`artifacts/speicher-vorher.png`).
