@@ -212,6 +212,13 @@ def pruefen():
     screenshot("g1-leiste")
 
     # --- Leiste: Ein/Aus (Form schwebend) --------------------------------------
+    # Seit 3t (10.12.) steht „←“ immer in der Leiste: Das Dock wurde hier 30 px breiter (320–960 → 305–975), und der
+    # Pille rechts daneben fehlten 7 px; das Menü lag dann neben dem Knopf über der Leiste (so gewollt seit 3s, das
+    # prüft test_leiste_halten, Fall 4). Ohne Datum hat die Pille wieder Platz: Hier geht es um sie.
+    rc, r = ctl("befehl", "leiste.setzen", "datum=aus")
+    check("ohne Datum (Platz für die Pille neben dem Dock)", rc == 0 and wait_until(
+        lambda: (state().get("leiste") or {}).get("datum") is False, 5), r)
+    time.sleep(0.6)
     bg = hex_rgb(state()["darstellung"]["bg"])
     p = bild()
     check("Form schwebend: Leiste nicht über die volle Breite", p(3, DOCK_Y) == bg, p(3, DOCK_Y))
@@ -251,6 +258,9 @@ def pruefen():
         check("Ein/Aus: Menü schließt nach 8 s von selbst, das Dock kehrt an seinen Platz zurück",
               rote_pixel(p3, rechts + 1, W) == 0 and erstes_weiss(p3) == links, (erstes_weiss(p3), links))
         check("  (nichts ausgelöst: Daemon läuft, Kacheln da)", len(tiles()) == 3, tiles())
+
+    ctl("befehl", "leiste.setzen", "datum=an")          # der Rest wie vor 3t
+    wait_until(lambda: (state().get("leiste") or {}).get("datum") is True, 5)
 
     # --- Leiste: Form, Farbe, Elemente ---------------------------------------------
     # Ohne Ungelesenes zeigt die Leiste kein Inbox-Symbol (U6b); sonst fehlte rechts der Platz für das Ein/Aus-Menü
