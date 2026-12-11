@@ -527,11 +527,11 @@
 
   // Super+N (suche.neues_fenster): Was die Suche öffnet, kommt als weiteres Fenster in die Ansicht. Das sagen
   // Platzhalter und Fußzeile; Enter wirkt dann wie Shift+Enter (der Daemon kennt den Modus schon).
-  // In schmalen Feldern (Neuntel, kleinstes Feld 320 × 200) wären die langen Platzhalter abgeschnitten: dann die kurzen
-  // (Punkt 2). Grenzen nach den Bildern der Probe: Der lange Text braucht rund 400 px Fensterbreite, der für Super+N
-  // geschätzt 460.
+  // In schmalen Feldern wären die langen Platzhalter abgeschnitten: dann die kurzen (Punkt 2, PLAN 3x). Grenzen nach
+  // den Bildern der Probe (tests/vm/probe_responsiv.py): Der lange Text passt im Neuntel (410 px), im kleinsten Feld
+  // (320 px) nicht. Der für Super+N braucht rund 460 px und passt erst im Viertel.
   const FELD_TEXT = q.placeholder;      // Platzhalter des Suchfelds wie im HTML
-  const schmal = matchMedia("(max-width: 419px)"), schmalFrei = matchMedia("(max-width: 479px)");
+  const schmal = matchMedia("(max-width: 399px)"), schmalFrei = matchMedia("(max-width: 479px)");
   let freiJetzt = false;
   function modus(frei) {
     freiJetzt = !!frei;
