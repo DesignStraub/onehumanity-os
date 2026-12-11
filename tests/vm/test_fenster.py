@@ -18,7 +18,7 @@ HALF_L = (12, 12, 622, 724)
 HALF_R = (646, 12, 622, 724)
 COLUMNS = [(12, 12, 410, 724), (434, 12, 411, 724), (857, 12, 411, 724)]
 FULL = (12, 12, 1256, 724)
-VIERTEL_3 = (646, 380, 622, 356)   # Viertel, Feld 3 (rechts unten)
+VIERTEL_2 = (12, 380, 622, 356)    # Viertel, Feld 2 (links unten)
 
 
 def ausgabe():
@@ -83,11 +83,12 @@ def main():
     c = c[0] if c else None
     check("Enter öffnet C, A und B bleiben", c and a in tiles() and b in tiles(), tiles())
     o = ausgabe()
-    check("  die Ansicht wächst: Hälften werden Spalten, ein Desktop",
-          o["layout"] == "columns" and [s["kacheln"] for s in o["seiten"]] == [[a, b, c]],
+    # Seit 11.12. (PLAN.md 3u, layout.umziehen): A und B bleiben am Rand, das Neue kommt in die Mitte
+    check("  die Ansicht wächst: Hälften werden Spalten, C in der Mitte, ein Desktop",
+          o["layout"] == "columns" and [s["kacheln"] for s in o["seiten"]] == [[a, c, b]],
           (o["layout"], [s["kacheln"] for s in o["seiten"]]))
-    check("  A, B, C nebeneinander", c and all(wait_tile_rect(t, r) for t, r in zip((a, b, c), COLUMNS)),
-          [(window_of_tile(t) or {}).get("rect") for t in (a, b, c) if t])
+    check("  A, C, B nebeneinander", c and all(wait_tile_rect(t, r) for t, r in zip((a, c, b), COLUMNS)),
+          [(window_of_tile(t) or {}).get("rect") for t in (a, c, b) if t])
     check("  Inhalt füllt die Felder", wait_painted(), None)
     screenshot("fenster-2-drei-spalten")
 
@@ -99,8 +100,8 @@ def main():
           and wait_tile_rect(b, FULL), ausgabe()["layout"])
     check("  A und C nicht sichtbar", wait_until(lambda: not sichtbar(a) and not sichtbar(c), 5))
     tasten("-M", "logo", "-k", "f", "-m", "logo")
-    check("Super+F noch einmal: wieder Spalten, B im mittleren Feld",
-          wait_until(lambda: ausgabe()["layout"] == "columns", 5) and wait_tile_rect(b, COLUMNS[1]),
+    check("Super+F noch einmal: wieder Spalten, B im rechten Feld",
+          wait_until(lambda: ausgabe()["layout"] == "columns", 5) and wait_tile_rect(b, COLUMNS[2]),
           ausgabe()["layout"])
     check("  B behält den Fokus", fokus() == b, fokus())
 
@@ -109,25 +110,28 @@ def main():
     erg = (r or {}).get("ergebnis") or {} if isinstance(r, dict) else {}
     check("Knopf „+“ (Befehl mit dem Token der Leiste): Suche offen im Modus „neues Fenster“",
           st == 200 and erg.get("frei") is True and wait_until(lambda: suche_offen(), 5), (st, r))
-    # Seit 10.12. (PLAN.md 3p) liegt die Suche über dem Feld, in das D käme: drei Spalten wachsen zu Vierteln, D rechts
-    # unten (wie die Vorschau zu „+“ in der Leiste); vorher über der ganzen Fläche
+    # Seit 11.12. (PLAN.md 3u) wächst die Ansicht gleich: drei Spalten werden Viertel, A links oben, C rechts oben,
+    # B rechts unten (layout.umziehen); die Suche liegt im freien Feld links unten, wo D hinkommt (seit 10.12. über
+    # diesem Feld, PLAN.md 3p; vorher über der ganzen Fläche)
     lage = tuple((suche_window() or {}).get("rect") or ())
-    check("  die Suche liegt über dem Feld, in das das Neue käme (Viertel rechts unten)",
-          len(lage) == 4 and all(abs(p - q) <= 2 for p, q in zip(lage, VIERTEL_3)), lage)
+    check("  die Ansicht ist schon Viertel, die Suche liegt im freien Feld (links unten)",
+          ausgabe()["layout"] == "quarters" and len(lage) == 4 and
+          all(abs(p - q) <= 2 for p, q in zip(lage, VIERTEL_2)), (ausgabe()["layout"], lage))
     time.sleep(0.5)
     tasten(TEST + "/D.html")
     time.sleep(0.8)
     screenshot("fenster-3-plus")
     # Solange die Suche offen ist, malt die Ebene keinen Fokusrahmen: Der Rahmen um B (2 px links neben B) kreuzte
     # vorher ihre Karte (Befund vom 6.12.)
-    zeilen = rahmen_zeilen(COLUMNS[1][0] - 3, COLUMNS[1][0] - 8, 20, 720)
+    rb = (tiles().get(b) or {}).get("rect") or {"x": 646, "y": 380, "h": 356}        # B jetzt rechts unten
+    zeilen = rahmen_zeilen(rb["x"] - 3, rb["x"] - 8, rb["y"] + 8, rb["y"] + rb["h"] - 8)
     check("  kein Fokusrahmen, solange die Suche offen ist", not zeilen, "%d Zeilen" % len(zeilen))
     tasten("-k", "Return")
     d = wait_until(lambda: [t["id"] for t in tiles().values() if t["url"].endswith("/D.html")], 10)
     d = d[0] if d else None
     o = ausgabe()
     check("  Enter: D kommt dazu, Spalten werden Viertel, ein Desktop, nichts geschlossen",
-          d and o["layout"] == "quarters" and [s["kacheln"] for s in o["seiten"]] == [[a, b, c, d]],
+          d and o["layout"] == "quarters" and [s["kacheln"] for s in o["seiten"]] == [[a, c, d, b]],
           (o["layout"], [s["kacheln"] for s in o["seiten"]]))
 
     # --- Super+E, Super+I --------------------------------------------------------------------------

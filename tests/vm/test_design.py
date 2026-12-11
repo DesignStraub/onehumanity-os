@@ -37,8 +37,9 @@ def main():
     info("Fenster: %s" % [(x["id"], x["rect"], x["scratch"]) for x in windows()])
     # Punkte in den Abständen: Rand links/unten, zwischen Kachel 1 und 2, unter der Leiste.
     # Sway meldet die neue Lage sofort, zeichnet sie aber erst, wenn die Kachel in der
-    # neuen Größe neu gezeichnet hat – daher kurz warten.
-    punkte = (("Rand links", (5, 400)), ("Rand oben", (640, 5)),
+    # neuen Größe neu gezeichnet hat – daher kurz warten. Oben nicht über der Mitte einer Kachel: Dort zeichnet die
+    # Ebene seit 11.12. den Griff der Kopfleiste (PLAN.md 3u, 36 × 4 px, beim Zeigen 52 px)
+    punkte = (("Rand links", (5, 400)), ("Rand oben", (330, 5)),
               ("zwischen Kacheln", (428, 400)), ("über der Leiste", (640, 744)))
     shot = {}
 

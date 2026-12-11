@@ -87,7 +87,8 @@ def main():
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
     # --- Shift+Enter: als neues Fenster in die Ansicht, die aktive Kachel bleibt --------
-    # [A D] in Hälften, kein Feld frei: Die Ansicht wächst auf Spalten, die neue Kachel kommt ins dritte Feld (6.12.).
+    # [A D] in Hälften, kein Feld frei: Die Ansicht wächst auf Spalten (6.12.). Die neue Kachel kommt seit 11.12. in die
+    # Mitte, A und D bleiben am Rand (PLAN.md 3u, layout.umziehen); vorher kam sie ins dritte Feld.
     vorher = set(tiles())
     key("-M", "logo", "-k", "space", "-m", "logo")
     check("Suche wieder offen", suche_bereit())
@@ -100,8 +101,9 @@ def main():
     if f:
         o = state()["outputs"][0]
         seiten = [x["kacheln"] for x in o["seiten"]]
-        check("  in derselben Ansicht: Hälften werden Spalten, die neue im letzten Feld",
-              o["layout"] == "columns" and len(seiten) == 1 and seiten[0][-1] == f[0]["id"], (o["layout"], seiten))
+        check("  in derselben Ansicht: Hälften werden Spalten, die neue in der Mitte",
+              o["layout"] == "columns" and len(seiten) == 1 and len(seiten[0]) == 3 and seiten[0][1] == f[0]["id"],
+              (o["layout"], seiten))
     check("danach ist die Suche zu", wait_until(lambda: not offen(), 5))
 
     # --- Favorit finden und öffnen -------------------------------------------

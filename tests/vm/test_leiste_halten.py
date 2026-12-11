@@ -206,7 +206,18 @@ def wechsel(ids, farben, ziel, pos, schritt):
 
 def main():
     print("Leiste: Lage halten, solange der Zeiger auf ihr ist (10.12.)")
+    try:
+        return pruefen()
+    finally:
+        ctl("befehl", "leiste.zuruecksetzen")
+
+
+def pruefen():
     restart_service()
+    # Das aktive Fenster unten in der Leiste ist seit 11.12. standardmäßig aus (PLAN.md 3u). Hier geprüft wird, wie die
+    # Leiste ihre Lage hält, wenn sie breiter und schmaler wird; mit der Domain der Website (wie bis 3u) wird sie so
+    # breit, dass rechts neben ihr kein Platz für das Menü von Ein/Aus bleibt (Teil 4). Darum für den Test an.
+    ctl("befehl", "leiste.setzen", "elemente=adresse:mitte")
     start_probe_server()
     ctl("layout", "halves", "--output", "HEADLESS-1")
     ctl("open", TEST + "/A.html", "--output", "HEADLESS-1")

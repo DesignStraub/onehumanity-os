@@ -65,6 +65,17 @@ def main():
     print("F3 – Popups und Dateiauswahl")
     start_probe_server()
     restart_service()
+    # Die Adresse unten in der Leiste ist seit 11.12. standardmäßig aus (PLAN.md 3u: Die Kopfleiste am Fenster zeigt die
+    # Domain); hier geprüft wird weiter, dass sie nach window.open der neuen Seite folgt. Darum für den Test an.
+    ctl("befehl", "leiste.setzen", "elemente=adresse:mitte")
+    try:
+        pruefen()
+    finally:
+        ctl("befehl", "leiste.zuruecksetzen")
+    finish()
+
+
+def pruefen():
     ctl("befehl", "layout.setzen", "full")
     ctl("open", TEST + "/popup.html")
     check("Popup-Testseite offen", wait_until(kachel, 10), tiles())
@@ -117,7 +128,6 @@ def main():
     check("Dateiauswahl öffnet kein Fenster", fenster() == f1, (f1, fenster()))
     screenshot("f3-2-datei")
     restart_service()
-    finish()
 
 
 if __name__ == "__main__":

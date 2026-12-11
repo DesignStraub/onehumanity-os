@@ -87,7 +87,9 @@ def main():
     start_probe_server()
     restart_service()
     s = state()
-    check("Standard-Layouts unverändert", s["layouts"] == ["full", "halves", "thirds", "columns", "quarters"], s["layouts"])
+    # Sechstel und Neuntel seit 11.12. (PLAN.md 3u)
+    check("Standard-Layouts unverändert", s["layouts"] == ["full", "halves", "thirds", "columns", "quarters", "sixths",
+                                                           "ninths"], s["layouts"])
     check("layout_felder aus Einheiten/12", s["layout_felder"]["thirds"] == [[0, 0, 1 / 3, 1], [1 / 3, 0, 1, 1]],
           s["layout_felder"]["thirds"])
 

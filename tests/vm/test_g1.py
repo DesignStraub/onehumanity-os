@@ -33,7 +33,8 @@ GRAU_BG = "#e8e8ed"              # Hintergrund, falls eingestellt Weiß ist (die
 # Standard der Leiste ist Schwarz auf schwarzem Grund. Für die Pixelprüfungen färbt der Test sie weiß.
 # seit Updater U6b mit der Inbox, seit 6.12. mit „+“ (neues Fenster), seit 7.12. Adresse statt Suchfeld und Anheften
 ELEMENTE = 15                    # seit 10.12. ohne die Fensterliste (kacheln): die Desktops zeigen die Fenster
-EINGESCHALTET = 12               # Standard ohne Aufteilungen, Anpassen und Anheften (leiste.STANDARD_ORTE)
+EINGESCHALTET = 11               # Standard ohne Aufteilungen, Anpassen, Anheften und (seit 11.12., PLAN.md 3u) das
+#                                  aktive Fenster (leiste.STANDARD_ORTE)
 
 
 def zeiger(art, x, y):
