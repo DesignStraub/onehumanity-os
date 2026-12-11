@@ -16,6 +16,9 @@
 /zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
 /ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
+/export.html        Probe WebKitGTK (PLAN.md 3v): Knopf „Export“ mit Fokus; Klick oder Leertaste lädt export.txt
+                    (Blob, <a download>) herunter; ?selbst: dasselbe 1,5 s nach dem Laden ohne Klick
+/start.html?name=X  Probe WebKitGTK: meldet beim load-Ereignis name und Date.now() (Startzeit einer Kachel)
 /last.html          S4: Dauer-Animation (requestAnimationFrame, je Bild 10 ms Rechenarbeit); meldet jede Sekunde die
                     Zahl der Bilder und einen 250-ms-Zähler
 /skala.html         Skalierung: Text, 1-px-Linien, 200 x 100 CSS-px; meldet jede Sekunde devicePixelRatio und Größe
@@ -542,6 +545,30 @@ feld.addEventListener("cancel", () => { stand.textContent = "abgebrochen"; melde
 feld.focus();
 melden({ereignis: "geladen", fokus: String(document.activeElement === feld)});
 """
+EXPORT_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>export</title>
+<script src="/export.js" defer></script></head><body style="margin:0;background:#fff;font:32px sans-serif">
+<button id="export" style="display:block;width:100vw;height:100vh;font:48px sans-serif">Export</button></body></html>"""
+EXPORT_JS = """const knopf = document.getElementById("export");
+const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "export"}, d)));
+const speichern = (wie) => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["EXPORT-INHALT\\n"], {type: "text/plain"}));
+  a.download = "export.txt";
+  document.body.appendChild(a);
+  a.click();
+  melden({ereignis: wie});
+};
+knopf.addEventListener("click", () => speichern("klick"));
+if (new URLSearchParams(location.search).has("selbst")) setTimeout(() => speichern("selbst"), 1500);
+knopf.focus();
+melden({ereignis: "geladen", fokus: String(document.activeElement === knopf)});
+"""
+START_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>start</title><script src="/start.js"></script>
+</head><body style="margin:0;background:#f6c560;font:32px sans-serif"><h1 style="margin:20px">Start</h1>
+<p style="margin:20px">Eine einfache Seite mit etwas Text, wie der Anfang einer Website.</p></body></html>"""
+START_JS = """addEventListener("load", () => fetch("/report?" + new URLSearchParams({seite: "start",
+  name: new URLSearchParams(location.search).get("name") || "", t: String(Date.now())})));
+"""
 MAX_POST = 1 << 20
 
 KONTO_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>konto</title><script src="/konto.js"></script>
@@ -732,6 +759,14 @@ class H(BaseHTTPRequestHandler):
             self._send(200, UPLOAD_HTML, "text/html")
         elif u.path == "/upload.js":
             self._send(200, UPLOAD_JS, "text/javascript")
+        elif u.path == "/export.html":
+            self._send(200, EXPORT_HTML, "text/html")
+        elif u.path == "/export.js":
+            self._send(200, EXPORT_JS, "text/javascript")
+        elif u.path == "/start.html":
+            self._send(200, START_HTML, "text/html")
+        elif u.path == "/start.js":
+            self._send(200, START_JS, "text/javascript")
         elif u.path == "/last.html":
             self._send(200, LAST_HTML, "text/html")
         elif u.path == "/last.js":
