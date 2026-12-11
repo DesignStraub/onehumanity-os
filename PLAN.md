@@ -2296,6 +2296,37 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 
 **Als Nächstes:** 3. Ort der Leiste, 4. Felder teilen per Klick, 5. Demo im Browser.
 
+## 3y. Ort der Leiste: unten oder oben (Punkt 3, 11.12. abends)
+
+**Auftrag:** Punkt 3 aus 3v. Deine Worte: „Die Fußleiste hat immer weniger Funktion: Ort in den Einstellungen wählbar (links, rechts, oben, unten).“ Unten und oben zuerst; links und rechts brauchen eine eigene, senkrechte Leiste.
+
+**Gebaut**
+- **Einstellungen › Leiste › Position: Unten | Oben** (Standard unten; Befehl `leiste.setzen rand=oben`). Die Vorschau in Einstellungen › Darstellung zeigt die Leiste oben.
+- **Oben:** Die Kacheln beginnen unter der Leiste, mit demselben Abstand wie unten. Der Hinweis „Was ist neu?“ steht unter ihr. Die Leiste ist gespiegelt: schwebend 10 px unter dem Rand, „Volle Breite“ mit dem feinen Strich unten.
+- **Ausblenden oben:** Die Leiste gleitet nach oben weg. Ruht der Zeiger am oberen Rand, kommt sie; Super+Enter holt sie wie unten.
+- **Wechsel:** Die Kacheln rücken sofort, die Leiste startet neu (in der Test-VM nach 0,3 s wieder zu sehen, grob gemessen). Nach einem Neustart kommt sie gleich oben.
+- **Suche:** „Leiste oben“ und „Position“ führen zu Einstellungen › Leiste.
+- **cog-Patch 0020, Paket `+onehumanity20`:** cog verankert die Leiste oben und zählt ihre Eingabe von oben (Einzelheiten in `docs/webview.md`, „Leiste am oberen Rand“). Mit älterem cog bleibt sie unten, und die Wahl fehlt in den Einstellungen.
+
+**Befund in der VM, behoben:** Ausgeblendet lag oben der Griff der Kopfleiste über dem oberen Fenster auf derselben Ebene wie die Leiste; über der geholten Leiste stand ein Griff. Jetzt lassen die Griffe ihr den Streifen am Rand frei und fallen weg, solange sie geholt ist.
+
+**Warum nicht links und rechts:** Eine senkrechte Leiste ist eine eigene Seite: Elemente untereinander, Bilder der Desktops hochkant, Menüs zur Seite, dazu Breite statt Höhe in cog und im Kern. Das ist ein eigener Schritt; ich gehe ihn nur auf deinen Wunsch an.
+
+**Abwägung oben:** Die Leiste liegt dort, wo man den Zeiger hinwirft, um die Kopfleiste eines Fensters der oberen Reihe zu holen. Der Griff liegt dann zwischen Leiste und Fenster (12 px); die Oberkante des Fensters zeigt die Kopfleiste wie bisher.
+
+**Geprüft**
+- `make test` 2578 grün (Endstand), neu `tests/unit/test_leiste_rand.py` (19 Tests), in `test_suche` zwei Anfragen mehr.
+- Test-VM mit `+onehumanity20`, neuer `tests/vm/test_leiste_oben.py` 38/38: Wechsel mit Neustart der Leiste, Kachel darunter, Klicks in die Leiste oben (Menü der Aufteilungen), Klick in den Raum unter ihr trifft die Kachel, Griff der Kopfleiste unter der Leiste, Ausblenden und Holen am oberen Rand (nicht beim Vorbeifahren), kein Griff über der geholten Leiste, Super+Enter und Esc, „Volle Breite“, Neustart des Daemons, zurück nach unten.
+- Die bestehenden VM-Tests der Leiste mit dem neuen cog, alle grün: `test_leiste_ebene` 30/30, `test_ausblenden` 35/35, `test_leiste_halten` 23/23, `test_leiste_ansicht` 24/24, `test_leiste_farben` 13/13, `test_kopfleiste` 25/25, `test_hinweis` 20/20.
+- Bilder: `artifacts/leiste-oben-1.png` (oben, schwebend), `leiste-oben-1b-breit.png`, `leiste-oben-2-verborgen.png`, `leiste-oben-3-geholt.png`, `leiste-oben-4-einstellungen.png` (Wahl „Position“), `leiste-oben-4b-darstellung.png` (Vorschau; beide nur im Bild geprüft), `leiste-oben-5-wieder-unten.png`.
+
+**Ungetestet**
+- Der Hinweis „Was ist neu?“ unter der oberen Leiste: nur im Unit-Test.
+- Zwei Bildschirme, echte Hardware, Berührung.
+- Die Anzeige-VM hat diesen Stand noch nicht.
+
+**Als Nächstes:** 4. Felder teilen per Klick, 5. Demo im Browser.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
