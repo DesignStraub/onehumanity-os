@@ -52,6 +52,11 @@ VERLAUF_AB = 16
 # (sonst nähme WPE 2.48 nach einem Rechtsklick keinen Mausklick mehr an); nur Leiste und Dateien mit eigenem
 # Rechtsklickmenü bekommen sie (ONEHUMANITY_COG_RECHTSKLICK=seite, WebviewProcess.rechtsklick_seite).
 DOWNLOADS_AB = 17
+# Downloads der Seite nach einem Klick (PLAN.md 3v, Patch 0019): Export-Knöpfe, <a download>, Anhänge, je Eingabe in die
+# Seite einer, innerhalb von 5 s. Web-Kacheln: http(s), blob:, data:. Apps bekommen den Ordner nur mit diesem cog und
+# ONEHUMANITY_COG_DOWNLOADS_APP=1 (nur blob: und data:, kein Download im Menü): Älteres cog kennt die Variable nicht und
+# böte der App im Menü Downloads am Inhaltsfilter vorbei an.
+KLICK_DOWNLOADS_AB = 19
 # Kopfleiste am Fenster (PLAN.md 3u, Patch 0018): Über dem oberen Rand einer Kachel zeichnet cog Zurück, Vor, Neu
 # laden, die Domain (oder einen Namen) und Schließen; Ziehen an ihr verschiebt die Kachel. Ab +onehumanity18 (braucht
 # die Pipe aus Patch 0016); älteres cog kennt die Variablen nicht und zeigt keine Leiste.
@@ -346,6 +351,8 @@ class WebviewProcess:
         # der Kern vor start(), nur für Web-Kacheln. Ohne Ordner bietet cog im Kontextmenü nur „Kopieren“.
         self.downloads = None
         self.on_download = None
+        # App-Kachel (Patch 0019): Downloads nur von blob: und data: nach einem Klick, keiner im Menü
+        self.downloads_app = False
         # Rechte Maustaste (PLAN.md 3t, cog ab Patch 0017): Sonst behält cog sie und zeigt sein Menü (WPE 2.48 nähme
         # nach einem Rechtsklick keinen Mausklick mehr an). True für Seiten des Daemons mit eigenem Rechtsklickmenü
         # (Leiste, Dateien), setzt der Kern vor start(): ONEHUMANITY_COG_RECHTSKLICK=seite, die Seite bekommt sie.
@@ -435,6 +442,8 @@ class WebviewProcess:
             env["ONEHUMANITY_COG_SPRACHE"] = self.sprache
         if self.downloads:
             env["ONEHUMANITY_COG_DOWNLOADS"] = self.downloads
+            if self.downloads_app:
+                env["ONEHUMANITY_COG_DOWNLOADS_APP"] = "1"
         if self.rechtsklick_seite:
             env["ONEHUMANITY_COG_RECHTSKLICK"] = "seite"
         args = list(WEBVIEW) + medien_argumente()

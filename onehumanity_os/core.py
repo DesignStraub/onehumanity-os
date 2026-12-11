@@ -315,6 +315,9 @@ class Core(EventHandler):
         # und die Suche laden neu). Beides setzt __main__; ohne Ordner bietet das Menü nur „Kopieren“.
         self.downloads_ordner = None
         self.downloads_geaendert = None
+        # Unser cog ab Patch 0019 (tiles.KLICK_DOWNLOADS_AB): Downloads der Seite nach einem Klick, in Apps nur blob: und
+        # data:. Erst dann bekommen auch App-Kacheln den Ordner; setzt __main__.
+        self.klick_downloads_cog = False
         # Dateiauswahl (PLAN.md 3k, K4, cog ab Patch 0001, tiles.DATEIWAHL_AB): dateiwahl_cog und die Upload-Ordner
         # (dateiwahl.Hochladen) setzt __main__, ebenso dateiwahl_url(nr, mehrfach, endungen, fuer) -> Adresse der
         # Dateien-Seite zum Wählen mit eigenem Token (Rolle "dateiwahl"). dateiwahl: die offene Auswahl (Dateiwahl).
@@ -1394,16 +1397,21 @@ class Core(EventHandler):
     def _proc_starten(self, t):
         """Startet den Prozess der Kachel in der Größe ihres Feldes (Startgröße, PLAN 3l; wirkt mit unserem cog). Eine
         Webview meldet dazu ihren Verlauf, wenn unser cog das kann (verlauf_cog, Patch 0016, _on_nav); Programme nie.
-        Nur Web-Kacheln bekommen den Ordner für Downloads (Patch 0017, _on_download): Apps nicht, ein Download ginge
-        an ihrem Inhaltsfilter vorbei (jede Adresse, die die App als Link zeigt); Ansichten und System-Kacheln nie.
+        Web-Kacheln bekommen den Ordner für Downloads (Patch 0017, _on_download). Apps nur mit cog ab Patch 0019 und
+        nur für Downloads der Seite aus blob: und data: (downloads_app): Ein Download übers Netz ginge an ihrem
+        Inhaltsfilter vorbei (jede Adresse, die die App als Link zeigt). Ansichten und System-Kacheln nie.
         Die rechte Maustaste bekommt nur die Dateien-Kachel selbst (eigenes Rechtsklickmenü); sonst behält sie cog."""
         t.proc.startgroesse = self._startgroesse(t)
         if self.verlauf_cog and hasattr(t.proc, "on_nav"):
             t.proc.on_nav = self._on_nav
         if hasattr(t.proc, "downloads"):
             web = t.art == "web" and bool(self.downloads_ordner)
-            t.proc.downloads = self.downloads_ordner if web else None
-            t.proc.on_download = self._on_download if web else None
+            app = (t.art == "app" and bool(self.downloads_ordner) and self.klick_downloads_cog
+                   and hasattr(t.proc, "downloads_app"))
+            t.proc.downloads = self.downloads_ordner if web or app else None
+            t.proc.on_download = self._on_download if web or app else None
+            if hasattr(t.proc, "downloads_app"):
+                t.proc.downloads_app = app
         if hasattr(t.proc, "rechtsklick_seite"):
             t.proc.rechtsklick_seite = t.art == "dateien"
         if hasattr(t.proc, "kopf"):

@@ -49,7 +49,7 @@ class Zeilen(unittest.TestCase):
 
 
 class Prozess(unittest.TestCase):
-    def starten(self, downloads=None, melden=True, stderr=b"", rechtsklick=False):
+    def starten(self, downloads=None, melden=True, stderr=b"", rechtsklick=False, app=False):
         tmp = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, tmp, True)
         gesehen = {}
@@ -70,6 +70,7 @@ class Prozess(unittest.TestCase):
         p = tiles.WebviewProcess("tile-t1", "https://a.example/", os.path.join(tmp, "p"), {})
         self.meldungen = []
         p.downloads = downloads
+        p.downloads_app = app
         p.rechtsklick_seite = rechtsklick
         if melden:
             p.on_download = lambda proc, byte: self.meldungen.append((proc.key, byte))
@@ -82,6 +83,15 @@ class Prozess(unittest.TestCase):
         self.assertNotIn("ONEHUMANITY_COG_DOWNLOADS", g["env"])
         _p, g, _e = self.starten(downloads=EINGANG)
         self.assertEqual(g["env"]["ONEHUMANITY_COG_DOWNLOADS"], EINGANG)
+        self.assertNotIn("ONEHUMANITY_COG_DOWNLOADS_APP", g["env"])
+
+    def test_app_nur_mit_ordner(self):
+        _p, g, _e = self.starten(downloads=EINGANG, app=True)
+        self.assertEqual(g["env"]["ONEHUMANITY_COG_DOWNLOADS"], EINGANG)
+        self.assertEqual(g["env"]["ONEHUMANITY_COG_DOWNLOADS_APP"], "1")
+        _p, g, _e = self.starten(app=True)                 # ohne Ordner gar nichts
+        self.assertNotIn("ONEHUMANITY_COG_DOWNLOADS", g["env"])
+        self.assertNotIn("ONEHUMANITY_COG_DOWNLOADS_APP", g["env"])
 
     def test_rechte_taste_nur_wenn_gesetzt(self):
         _p, g, _e = self.starten()
@@ -126,6 +136,7 @@ class DlProc(NavProc):
         NavProc.__init__(self, *args)
         self.downloads = None
         self.on_download = None
+        self.downloads_app = False
         self.rechtsklick_seite = False
 
 
@@ -159,6 +170,46 @@ class Kern(KernBasis):
         self.assertEqual(self.core.tiles[app].art, "app")
         for tid in (web, store, app, notizen):           # die rechte Maustaste behält cog (eigenes Menü)
             self.assertFalse(self.proc(tid).rechtsklick_seite, self.core.tiles[tid].art)
+            self.assertFalse(self.proc(tid).downloads_app, self.core.tiles[tid].art)
+
+    def test_apps_erst_mit_klick_downloads(self):
+        """Apps bekommen den Ordner erst mit cog ab Patch 0019 und dann nur mit ONEHUMANITY_COG_DOWNLOADS_APP (nur
+        blob: und data:, kein Download im Menü). Älteres cog böte der App sonst Downloads am Inhaltsfilter vorbei an."""
+        self.core.klick_downloads_cog = True
+        app = A.oeffnen(self.core, "rechner2")["id"]
+        web = self.open("https://a.example/")
+        store = self.core.open_tile(None, art="store")["id"]
+        self.map_all()
+        self.assertEqual(self.core.tiles[app].art, "app")
+        self.assertEqual(self.proc(app).downloads, EINGANG)
+        self.assertTrue(self.proc(app).downloads_app)
+        self.assertIsNotNone(self.proc(app).on_download)
+        self.assertEqual(self.proc(web).downloads, EINGANG)
+        self.assertFalse(self.proc(web).downloads_app)
+        self.assertIsNone(self.proc(store).downloads)
+        self.assertFalse(self.proc(store).downloads_app)
+
+    def test_app_ohne_ordner(self):
+        self.core.klick_downloads_cog = True
+        self.core.downloads_ordner = None
+        app = A.oeffnen(self.core, "rechner2")["id"]
+        self.map_all()
+        self.assertIsNone(self.proc(app).downloads)
+        self.assertFalse(self.proc(app).downloads_app)
+
+    def test_app_ohne_merkmal_im_prozess(self):
+        """Ein Prozess ohne downloads_app (etwa ein anderer Starter) bekommt in Apps keinen Ordner."""
+        self.core.klick_downloads_cog = True
+        alt = self.core.make_process
+
+        def make(*a, **kw):
+            p = alt(*a, **kw)
+            del p.downloads_app
+            return p
+        self.core.make_process = make
+        app = A.oeffnen(self.core, "rechner2")["id"]
+        self.map_all()
+        self.assertIsNone(self.proc(app).downloads)
 
     def test_rechte_taste_bekommt_die_dateien_kachel(self):
         self.core.dateien_url = lambda: "http://127.0.0.1:7777/dateien#token=d"

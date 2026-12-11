@@ -463,9 +463,13 @@ def main():
     log.info("Kopfleiste am Fenster: %s", "an" if core.kopf_cog else "aus (älteres cog)")
     # Dateiauswahl (PLAN.md 3k, K4): nur mit unserem cog (Patch 0001, DATEIWAHL_AB); Debians cog kennt die Optionen
     # nicht. Ohne bricht ein Klick auf ein Dateifeld gleich ab.
-    from .tiles import DATEIWAHL_AB
+    from .tiles import DATEIWAHL_AB, KLICK_DOWNLOADS_AB
     core.dateiwahl_cog = cog_stufe(cog) >= DATEIWAHL_AB
     log.info("Dateiauswahl in Kacheln: %s", "an" if core.dateiwahl_cog else "aus (älteres cog)")
+    # Downloads der Seite nach einem Klick (PLAN.md 3v): unser cog ab Patch 0019; erst dann auch in Apps (blob:, data:)
+    core.klick_downloads_cog = cog_stufe(cog) >= KLICK_DOWNLOADS_AB
+    log.info("Downloads der Seite nach einem Klick: %s", "an, auch in Apps" if core.klick_downloads_cog
+             else "aus (älteres cog)")
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
     from .meine_apps import InstallierteApps
     core.apps = InstallierteApps(state_dir)

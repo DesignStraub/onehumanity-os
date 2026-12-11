@@ -1,0 +1,170 @@
+Description: Downloads der Seite nach einem Klick (One Humanity OS)
+ Seit Patch 0017 lehnte cog jeden Download ab, den eine Seite selbst anstößt: Export-Knöpfe von Web-Apps
+ (<a download> mit einem blob:), Anhänge, Weiterleitungen auf eine Datei. Speichern ging nur über das Kontextmenü.
+ Jetzt geht ein solcher Download nach einer Eingabe in die Seite (Klick, Berührung oder Taste, die WebKit bekommt;
+ nicht Kopfleiste, Kontextmenü, Auswahlliste, Tasten von cog, Zusatztasten und Esc). Die Eingabe gilt 5 Sekunden, wie
+ die „transiente Aktivierung“ in Chromium und Firefox, und für genau einen Download. Erlaubt sind http(s), blob: und
+ data:. Apps (ONEHUMANITY_COG_DOWNLOADS_APP=1) nur blob: und data:, die nicht übers Netz gehen, also nicht am
+ Inhaltsfilter der App vorbei; das Menü bietet Apps weiter keinen Download an. Ziel, Name, Platz und Meldungen wie bei
+ den Downloads aus dem Menü (Patch 0017). Neue Zeilen auf stderr: „Download gestartet: seite <Schema>“ und vor der
+ alten Zeile „Download der Seite abgelehnt“ der Grund („Download der Seite: ohne Klick|Schema|kein Ordner“).
+ Plan und Befund: PLAN.md 3v (11.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-11
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -2094,9 +2094,41 @@
+ #else
+     return NULL; /* Downloads nur mit der Schnittstelle von WPE 2 (WebKitNetworkSession) */
+ #endif
++}
++
++/*
++ * One Humanity OS (Patch 0019, PLAN.md 3v): Downloads, die die Seite selbst anstößt (Export-Knopf mit <a download>,
++ * Anhang, Weiterleitung auf eine Datei), gehen jetzt auch, aber nur nach einer Eingabe in die Seite: Klick, Berührung
++ * oder Taste, die WebKit bekommt (nicht Kopfleiste, Kontextmenü, Auswahlliste und Tasten von cog; keine Zusatztaste,
++ * nicht Esc). Sie gilt OH_DL_KLICK lang, wie die „transiente Aktivierung“ in Chromium und Firefox, und für genau einen
++ * Download. So geht auch ein Export, der erst rechnet (await, toBlob), aber keine Flut von Downloads und keiner ohne
++ * Zutun. Nur http(s), blob: und data:. Apps (ONEHUMANITY_COG_DOWNLOADS_APP=1) nur blob: und data:: Die gehen nicht
++ * übers Netz, also nicht am Inhaltsfilter der App vorbei; das Menü bietet Apps weiterhin keinen Download an.
++ */
++#define OH_DL_KLICK (5 * G_USEC_PER_SEC)
++
++static gint64 oh_dl_klick_bis = 0;
++
++static void
++oh_dl_eingabe(void)
++{
++    oh_dl_klick_bis = g_get_monotonic_time() + OH_DL_KLICK;
+ }
+ 
+ static bool
++oh_dl_app(void)
++{
++    return g_strcmp0(g_getenv("ONEHUMANITY_COG_DOWNLOADS_APP"), "1") == 0;
++}
++
++/* Downloads aus dem Menü: mit Ordner und nicht in Apps */
++static bool
++oh_dl_menue(void)
++{
++    return oh_dl_ordner() != NULL && !oh_dl_app();
++}
++
++static bool
+ oh_dl_zeichen_ok(gunichar c)
+ {
+     switch (g_unichar_type(c)) {
+@@ -2253,13 +2285,14 @@
+         g_message("Download fertig: %s (%" G_GUINT64_FORMAT " Byte) (Patch 0017)", name,
+                   webkit_download_get_received_data_length(download));
+     }
+-    g_object_unref(download); /* die Referenz aus webkit_web_view_download_uri */
++    if (g_object_get_data(G_OBJECT(download), "oh-eigen") != NULL)
++        g_object_unref(download); /* die Referenz aus webkit_web_view_download_uri; die der Seite hält die Sitzung */
+ }
+ 
+ static void
+ oh_dl_starten(const char *uri, OhKmAktion a)
+ {
+-    if (!oh_km_http(uri) || oh_dl_ordner() == NULL || oh_km.web_view == NULL)
++    if (!oh_km_http(uri) || !oh_dl_menue() || oh_km.web_view == NULL)
+         return;
+     WebKitDownload *download = webkit_web_view_download_uri(oh_km.web_view, uri);
+     if (download == NULL)
+@@ -2273,14 +2306,51 @@
+ }
+ 
+ #if COG_USE_WPE2
+-/* Jeder Download der Sitzung; nur die aus dem Menü (oh-eigen) dürfen weiter */
++/* Schema eines Downloads der Seite, wenn es erlaubt ist (Patch 0019), sonst NULL */
++static const char *
++oh_dl_seite_schema(WebKitDownload *download)
++{
++    WebKitURIRequest *anfrage = webkit_download_get_request(download);
++    const char       *uri = anfrage != NULL ? webkit_uri_request_get_uri(anfrage) : NULL;
++    if (uri == NULL)
++        return NULL;
++    if (g_ascii_strncasecmp(uri, "blob:", 5) == 0)
++        return "blob";
++    if (g_ascii_strncasecmp(uri, "data:", 5) == 0)
++        return "data";
++    if (oh_dl_app())
++        return NULL;
++    if (g_ascii_strncasecmp(uri, "https://", 8) == 0)
++        return "https";
++    if (g_ascii_strncasecmp(uri, "http://", 7) == 0)
++        return "http";
++    return NULL;
++}
++
++/* Jeder Download der Sitzung. Die aus dem Menü (oh-eigen) dürfen weiter, die der Seite nur nach einer Eingabe in die
++ * Seite und je Eingabe einer (Patch 0019). Abgelehnt bleibt die Zeile von Patch 0017, davor steht der Grund. */
+ static void
+ oh_dl_gestartet(WebKitNetworkSession *sitzung, WebKitDownload *download, gpointer data)
+ {
+     if (g_object_get_data(G_OBJECT(download), "oh-eigen") != NULL)
+         return;
+-    g_message("Download der Seite abgelehnt (Patch 0017)");
+-    webkit_download_cancel(download);
++    const char *schema = oh_dl_seite_schema(download);
++    const char *grund = oh_dl_ordner() == NULL                       ? "kein Ordner"
++                        : g_get_monotonic_time() > oh_dl_klick_bis ? "ohne Klick"
++                        : schema == NULL                             ? "Schema"
++                                                                     : NULL;
++    if (grund != NULL) {
++        g_message("Download der Seite: %s (Patch 0019)", grund);
++        g_message("Download der Seite abgelehnt (Patch 0017)");
++        webkit_download_cancel(download);
++        return;
++    }
++    oh_dl_klick_bis = 0; /* je Eingabe ein Download */
++    g_signal_connect(download, "decide-destination", G_CALLBACK(oh_dl_ziel), NULL);
++    g_signal_connect(download, "received-data", G_CALLBACK(oh_dl_daten), NULL);
++    g_signal_connect(download, "failed", G_CALLBACK(oh_dl_fehler), NULL);
++    g_signal_connect(download, "finished", G_CALLBACK(oh_dl_fertig), NULL);
++    g_message("Download gestartet: seite %s (Patch 0019)", schema);
+ }
+ #endif
+ 
+@@ -2457,7 +2527,7 @@
+     if (kopieren)
+         oh_km_dazu(OH_KM_KOPIEREN, NULL);
+     WebKitHitTestResult *treffer = oh_km.veraltet ? NULL : oh_km.treffer;
+-    if (treffer != NULL && oh_dl_ordner() != NULL) {
++    if (treffer != NULL && oh_dl_menue()) {
+         if (webkit_hit_test_result_context_is_image(treffer) &&
+             oh_km_http(webkit_hit_test_result_get_image_uri(treffer)))
+             oh_km_dazu(OH_KM_BILD, webkit_hit_test_result_get_image_uri(treffer));
+@@ -3649,6 +3719,8 @@
+         }
+     }
+ 
++    if (state == WL_POINTER_BUTTON_STATE_PRESSED)
++        oh_dl_eingabe(); /* One Humanity OS (Patch 0019) */
+     wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
+ }
+ 
+@@ -3930,6 +4002,12 @@
+ 
+     struct wpe_input_keyboard_event event = {time, keysym, key, state == true, xkb_data.modifiers};
+ 
++    /* One Humanity OS (Patch 0019): eine Taste zählt als Eingabe, nicht aber Zusatztasten und Esc */
++    if (state == WL_KEYBOARD_KEY_STATE_PRESSED && keysym != XKB_KEY_Escape &&
++        !(keysym >= XKB_KEY_Shift_L && keysym <= XKB_KEY_Hyper_R) &&
++        !(keysym >= XKB_KEY_ISO_Lock && keysym <= XKB_KEY_ISO_Level5_Lock) && keysym != XKB_KEY_Mode_switch &&
++        keysym != XKB_KEY_Num_Lock)
++        oh_dl_eingabe();
+     wpe_view_backend_dispatch_keyboard_event (wpe_view_data.backend, &event);
+ }
+ 
+@@ -4112,6 +4190,7 @@
+         raw_event.time
+     };
+ 
++    oh_dl_eingabe(); /* One Humanity OS (Patch 0019) */
+     wpe_view_backend_dispatch_touch_event (wpe_view_data.backend, &event);
+ }
+ 
