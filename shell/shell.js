@@ -1,8 +1,9 @@
 "use strict";
-// One-Humanity-Leiste unten – selbst eine Webview. Elemente nach Einstellung (state.leiste) an drei Orten:
-// Desktops (im Kleinen), Neues Fenster, Aufteilungen, Anpassen, Aktives Fenster, Favoriten, Netz, Bluetooth, Ton, Akku,
-// Uhr, Inbox, Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole erscheinen nur, wenn es das
-// Gerät gibt (state.geraete). Gruppen (Ansicht | Aktives Fenster | Favoriten | System) trennt ein feiner Strich.
+// One-Humanity-Leiste unten oder oben (PLAN.md 3y) – selbst eine Webview. Elemente nach Einstellung (state.leiste) an
+// drei Orten: Desktops (im Kleinen), Neues Fenster, Aufteilungen, Anpassen, Aktives Fenster, Favoriten, Netz,
+// Bluetooth, Ton, Akku, Uhr, Inbox, Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole
+// erscheinen nur, wenn es das Gerät gibt (state.geraete). Gruppen (Ansicht | Aktives Fenster | Favoriten | System)
+// trennt ein feiner Strich.
 // Seit 10.12. (PLAN.md 3p): Fenster nur als Farben, keine Logos und keine Namen in der Leiste.
 // Texte zeigt die Leiste nur bei Fehlern (8.12. abends: keine Tipps, keine Hinweise der Apps, keine Bestätigungen).
 // Mit unserem cog ab Patch 0009 (outputs[].leiste_plus) ist die Seite höher als die Leiste (der Raum darüber ist
@@ -1399,11 +1400,12 @@
 
   // --- Ausblenden (7.12.): Leiste weg, Kacheln mit ganzer Höhe ---------------------------------------------------
   // Mit state.leiste.ausblenden (Knopf „Anheften“) und unserem cog ab Patch 0009 (outputs[].leiste_aus): Die Leiste
-  // gleitet nach unten weg, nur ein Streifen am unteren Rand (2 px) nimmt den Zeiger an. Ruht er dort ZEIGEN_NACH_MS
-  // (fährt er weiter als ZEIGEN_SPIEL px, beginnt die Wartezeit neu: Vorbeifahren holt sie nicht), kommt sie
-  // (leiste.zeigen); verlässt er sie, geht sie nach VERBERGEN_NACH_MS wieder (leiste.verbergen), außer etwas
-  // in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Fehler, Ziehen eines Fensters, Tastatur). Super+Enter holt sie mit der Tastatur (Daemon),
-  // Meldungen holen sie auch. wunsch: eigene Absicht, bis der Zustand des Daemons sie zeigt (sonst flackert sie).
+  // gleitet an ihren Rand weg, nur ein Streifen an diesem Rand (2 px, unten oder oben) nimmt den Zeiger an. Ruht er
+  // dort ZEIGEN_NACH_MS (fährt er weiter als ZEIGEN_SPIEL px, beginnt die Wartezeit neu: Vorbeifahren holt sie nicht),
+  // kommt sie (leiste.zeigen); verlässt er sie, geht sie nach VERBERGEN_NACH_MS wieder (leiste.verbergen), außer
+  // etwas in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Fehler, Ziehen eines Fensters, Tastatur). Super+Enter holt sie
+  // mit der Tastatur (Daemon), Meldungen holen sie auch. wunsch: eigene Absicht, bis der Zustand des Daemons sie zeigt
+  // (sonst flackert sie).
   const ZEIGEN_NACH_MS = 600, VERBERGEN_NACH_MS = 900, ZEIGEN_SPIEL = 24;
   let zeigenTimer = 0, zeigenAb = null, verbergenTimer = 0, wunsch = null, wunschSeit = 0, zeigerDrin = false;
   let warAus = false;
@@ -1422,6 +1424,8 @@
         performance.now() - wunschSeit > 3000)) wunsch = null;
     const aus = ausblendModus();
     document.body.classList.toggle("ausblenden", aus);
+    // Leiste oben (PLAN.md 3y, cog ab Patch 0020): so, wie der Daemon dieses cog gestartet hat (shell.css spiegelt)
+    document.body.classList.toggle("oben", !!(o && o.leiste_oben));
     const v = versteckt();
     if (document.body.classList.contains("versteckt") !== v) {
       document.body.classList.toggle("versteckt", v);

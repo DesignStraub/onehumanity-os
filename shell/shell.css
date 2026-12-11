@@ -44,6 +44,7 @@ body { background: var(--bg); }
    durchsichtig (Tipps, Klicks gehen durch), unten der Grund wie bisher. Blendet sich die Leiste aus, liegt sie über
    den Kacheln: dann ganz durchsichtig. */
 body.plus { background: linear-gradient(to top, var(--bg) var(--h), transparent var(--h)); }
+body.plus.oben { background: linear-gradient(to bottom, var(--bg) var(--h), transparent var(--h)); }
 body.plus.ausblenden { background: transparent; }
 
 /* Form "schwebend": eine runde Leiste mittig unten, 4 px Luft oben (zur Kachel), 10 px unten */
@@ -73,6 +74,12 @@ body.breit .zone.leer { display: flex; }
 body.breit #z-links { flex: 1 1 0; min-width: max-content; justify-content: flex-start; }
 body.breit #z-mitte { flex: 0 1 auto; justify-content: center; }
 body.breit #z-rechts { flex: 1 1 0; min-width: max-content; justify-content: flex-end; }
+
+/* Leiste oben (PLAN.md 3y, cog ab Patch 0020, outputs[].leiste_oben): alles gespiegelt. Der Raum für Tipps liegt unter
+   der Leiste, die schwebende hat 10 px Luft zum oberen Rand und 4 px zur Kachel, die breite den feinen Strich unten. */
+body.oben { align-items: flex-start; padding-bottom: 0; padding-top: 10px; }
+body.breit.oben { padding-top: 0; }
+body.breit.oben #dock-hg { box-shadow: 0 1px 0 var(--rand); }
 
 button {
   font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 8px;
@@ -347,9 +354,11 @@ body.breit .energie-menue.daneben { border-radius: 0; box-shadow: none; }
 .hinweis-laden { background: var(--fg); color: var(--leiste); }
 :where(body:not(.ohne-hover)) .hinweis-laden:hover { background: var(--fg); opacity: .88; }
 
-/* Ausblenden (7.12.): Die Leiste gleitet nach unten weg; ruht der Zeiger am unteren Rand, kommt sie (shell.js) */
+/* Ausblenden (7.12.): Die Leiste gleitet an ihren Rand weg (unten nach unten, oben nach oben); ruht der Zeiger dort,
+   kommt sie (shell.js) */
 #dock { transition: translate .22s ease; }
 body.versteckt #dock { translate: 0 calc(100% + 30px); }
+body.versteckt.oben #dock { translate: 0 calc(-100% - 30px); }
 body.still #dock { transition: none; }
 
 /* Schmale Bildschirme (7.12., 10.12.): Stufe für Stufe kleiner, bis die Leiste passt (shell.js, einpassen). Gemessen

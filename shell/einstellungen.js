@@ -48,9 +48,10 @@
     "darst.auto": "Automatisch", "darst.auto_wert": "Automatisch ({p} %)", "darst.groesse_neustart": "Noch nicht angewendet",
     "darst.groesse_anwenden": "Jetzt anwenden",
     "darst.groesse_wechsel": "Jetzt {jetzt} %, danach {dann} %", "darst.groesse_wechsel_von": "{name}: jetzt {jetzt} %, danach {dann} %",
-    "leiste.text": "Farbe, Form und was die Leiste unten zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
+    "leiste.text": "Farbe, Form, Position und was die Leiste zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
+    "leiste.rand": "Position", "rand.unten": "Unten", "rand.oben": "Oben",
     "leiste.ausblenden": "Leiste automatisch ausblenden",
-    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz am unteren Rand ruht. Fenster nutzen die ganze Höhe.",
+    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz an ihrem Rand ruht. Fenster nutzen die ganze Höhe.",
     "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
     "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
@@ -220,10 +221,11 @@
     "darst.auto": "Automatic", "darst.auto_wert": "Automatic ({p} %)", "darst.groesse_neustart": "Not applied yet",
     "darst.groesse_anwenden": "Apply now",
     "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
-    "leiste.text": "Colour, shape and what the bar at the bottom shows", "leiste.farbe": "Colour",
+    "leiste.text": "Colour, shape, position and what the bar shows", "leiste.farbe": "Colour",
     "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
+    "leiste.rand": "Position", "rand.unten": "Bottom", "rand.oben": "Top",
     "leiste.ausblenden": "Hide the bar automatically",
-    "leiste.ausblenden_text": "It comes back when the pointer rests at the bottom edge. Windows use the full height.",
+    "leiste.ausblenden_text": "It comes back when the pointer rests at its edge. Windows use the full height.",
     "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
     "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
     "leiste.zurueckgesetzt": "Bar reset",
@@ -378,7 +380,8 @@
     ton: "ton lautstärke stumm sound volume mute audio",
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit größe groesse skalierung zoom schrift " +
       "background colour color accent focus gap brightness size scale scaling text",
-    leiste: "leiste dock uhr datum symbole elemente akku bar clock date icons items battery",
+    leiste: "leiste dock uhr datum symbole elemente akku position oben unten rand bar clock date icons items battery " +
+      "top bottom edge",
     sperre: "sperren sperrbildschirm hintergrundbild bild automatisch lock wallpaper image automatic",
     konto: "konto passwort ändern entfernen account password change remove abmelden anmeldungen cookies logout sign out",
     energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
@@ -751,6 +754,7 @@
     v.style.setProperty("--vorschau-akzent", d.akzent);
     v.style.setProperty("--vorschau-leiste", (z.leiste || {}).farbe || "#000000");
     v.style.setProperty("--abstand", Math.max(0, d.abstand / 2) + "px");
+    v.classList.toggle("oben", (z.leiste || {}).rand === "oben" && !!(z.leiste || {}).rand_moeglich);   // PLAN.md 3y
   }
   // Größe der Anzeige (Skalierung): Die Automatik nennt ihren Wert, wenn es nur einen Bildschirm gibt. Eine Änderung
   // gilt sofort; wechselt sie zwischen 100 % und mehr, lädt der Daemon alle Fenster neu, diese Seite kommt bei
@@ -885,6 +889,12 @@
       l.farbe, farbknopf, (e) => setzeLeiste({ farbe: e.wert }, T("bereich.leiste") + ": " + e.titel));
     knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: name("form." + x.name, x.titel) })), l.form,
       textknopf, (e) => setzeLeiste({ form: e.wert }, T("bereich.leiste") + ": " + e.titel));
+    // Position (PLAN.md 3y): oben braucht als Ebene unser cog ab Patch 0020 (sonst gibt es die Wahl nicht)
+    $("leiste-rand-zeile").hidden = !l.rand_moeglich || !l.raender;
+    if (l.raender) {
+      knopfgruppe("leiste-raender", l.raender.map((x) => ({ wert: x.name, titel: name("rand." + x.name, x.titel) })),
+        l.rand, textknopf, (e) => setzeLeiste({ rand: e.wert }, T("bereich.leiste") + ": " + e.titel));
+    }
     SCHALTER_LEISTE.forEach((k) => schalter("leiste-" + k, l[k]));
     // Ausblenden braucht unser cog ab Patch 0009 (sonst gibt es den Schalter nicht)
     $("leiste-ausblenden-zeile").hidden = !l.ausblenden_moeglich;
