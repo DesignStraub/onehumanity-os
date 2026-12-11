@@ -136,11 +136,12 @@ Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an
 - Ohne die neuen Optionen, mit dem eigenen Paket: Klicks (`test_klick`) 7 von 7, M4 78 von 78.
 
 **Geprüft am 11.12. mit dem Daemon (K4, Test-VM, `+onehumanity19`):** `tests/vm/test_dateiwahl.py`, echte Klicks mit dem virtuellen Zeiger:
-- Klick in das Dateifeld einer Web-Kachel: Die Dateien-Seite zum Wählen erscheint im Teilbereich der Kachel (rechts 800 px, die Kachel links daneben, 12 px Abstand wie zwischen Feldern) und hat den Fokus. Doppelklick auf eine Datei: Die Seite liest genau sie (Name, Größe, Inhalt mit Umlauten und €) und schickt sie als Formular, der Server bekommt sie. Im Upload-Ordner liegt ein harter Link mit demselben Inode in einem eigenen Unterordner; sonst ist in `~/Dateien` nichts neu oder geändert. Danach ist die Auswahl zu, die Kachel wieder ganz da und hat den Fokus.
+- Klick in das Dateifeld einer Web-Kachel: Die Dateien-Seite zum Wählen erscheint genau auf dem Feld der Kachel (die Kachel ist so lange versteckt), ihr cog startet gleich in dieser Größe, und sie hat den Fokus. Doppelklick auf eine Datei: Die Seite liest genau sie (Name, Größe, Inhalt mit Umlauten und €) und schickt sie als Formular, der Server bekommt sie. Im Upload-Ordner liegt ein harter Link mit demselben Inode in einem eigenen Unterordner; sonst ist in `~/Dateien` nichts neu oder geändert. Danach ist die Auswahl zu, die Kachel wieder ganz da und hat den Fokus.
 - Esc: Die Seite bekommt `cancel` und keine Datei, der Upload-Ordner bleibt leer.
 - Mehrfachauswahl mit `accept="image/png,text/plain,.txt"`: WebKit meldet `image/png,text/plain`. In „Bilder“ zeigt die Auswahl nur die beiden PNG, nicht die PDF; Strg+A und Enter: beide kommen an.
 - Schließen der Kachel nimmt ihren Upload-Ordner mit; das Original bleibt.
-Bilder: `artifacts/dateiwahl-1-auswahl.png` (Auswahl neben der Seite), `dateiwahl-2-angekommen.png`, `dateiwahl-3-mehrfach.png` (nur passende Dateien), `dateiwahl-4-mehrfach-angekommen.png`.
+- Kleinere Felder (halbes, Viertel, Sechstel, Neuntel bei 1280 × 800): ebenso genau auf dem Feld. Die Seite passt sich an (schmal ohne Seitenleiste, der Hinweis „für wen“ bleibt). In Full HD (Größe auto, 125 % und 150 %; ganzes, halbes, Sechstel- und Neuntel-Feld) ebenso, geprüft mit einer Probe, nicht mit einem festen Test.
+Bilder: `artifacts/dateiwahl-1-auswahl.png` (Auswahl auf dem Feld der Kachel), `dateiwahl-2-angekommen.png`, `dateiwahl-3-mehrfach.png` (nur passende Dateien), `dateiwahl-4-mehrfach-angekommen.png`, `dateiwahl-8-halb.png`, `dateiwahl-9-neuntel.png`.
 
 ## Bildpuffer per memfd (Patch 0002, 6.12.2026)
 

@@ -8,15 +8,17 @@ Lage in der Auswahl (dateien.css, wie test_dateien_neu): Seitenleiste 210 px, Ze
 rot.png, plan.pdf), Eingang/, notiz.txt, zweite.txt.
 
 Geprüft:
-- Klick in ein Dateifeld einer Web-Kachel: Die Auswahl erscheint im Teilbereich der Kachel (rechts 800 px, die Kachel
-  links daneben, dazwischen 12 px wie zwischen Feldern) und hat den Fokus. Doppelklick auf notiz.txt: Die Seite liest genau diese Datei (Name, Größe, Inhalt
-  mit Umlauten und €) und schickt sie als Formular ab; beim Server kommt sie an. Im Upload-Ordner der Kachel liegt ein
-  harter Link (gleicher Inode, eigener Unterordner), sonst ist in ~/Dateien nichts neu. Danach ist die Auswahl zu, die
-  Kachel wieder ganz da und hat den Fokus.
+- Klick in ein Dateifeld einer Web-Kachel: Die Auswahl erscheint genau auf dem Feld der Kachel (die Kachel ist so lange
+  versteckt), ihr cog startet gleich in dieser Größe, und sie hat den Fokus. Doppelklick auf notiz.txt: Die Seite liest
+  genau diese Datei (Name, Größe, Inhalt mit Umlauten und €) und schickt sie als Formular ab; beim Server kommt sie an.
+  Im Upload-Ordner der Kachel liegt ein harter Link (gleicher Inode, eigener Unterordner), sonst ist in ~/Dateien nichts
+  neu. Danach ist die Auswahl zu, die Kachel wieder ganz da und hat den Fokus.
 - Esc in der Auswahl: Die Seite bekommt „cancel“ und keine Datei.
 - Mehrfachauswahl mit accept (png, txt): In Bilder nur blau.png und rot.png (die PDF nicht), Strg+A und Enter: beide
   kommen an.
 - Schließen der Kachel nimmt ihren Upload-Ordner mit.
+- Kleinere Felder (halbes, Viertel, Sechstel, Neuntel): Die Auswahl liegt genau auf dem Feld (nur unter 320 × 200
+  etwas größer), Bilder vom halben Feld und vom Neuntel.
 - Downloads der Seite (Web-Kachel): Export-Knopf (Blob) nach Klick und nach Leertaste: Datei im Eingang, gleiche
   Bytes. Ohne Klick: abgelehnt, nichts Neues. Je Klick einer (der zweite: abgelehnt). Export 2 s nach dem Klick: geht,
   7 s danach: abgelehnt. Anhang über http nach Klick: geht. data: geht.
@@ -52,7 +54,8 @@ EXPORT = b"EXPORT-INHALT\n"
 LISTE_X = 210 + 200
 ZEILE_Y = 147
 FELD_Y = 230                    # im Dateifeld von /upload.html?gross (oben 24 px Rand und die Überschrift)
-LUECKE = 12                     # Abstand zwischen Kachel und Auswahl (layout.popup_teilung: wie zwischen Feldern)
+FELD_Y_KLEIN = 130              # auch in einem Neuntel noch im Dateifeld (es beginnt rund 96 px unter dem Rand)
+WAHL_MIN = (320, 200)           # layout.WAHL_MIN: kleinere Felder überragt die Auswahl um ihre Mitte
 
 APP = "k4-test-app"
 PAKETE = "/var/tmp/k4-pakete"
@@ -199,18 +202,42 @@ def schliessen(tid):
     wait_until(lambda: tid not in tiles(), 10)
 
 
+def start_groesse(pid):
+    """(Breite, Höhe) aus ONEHUMANITY_COG_START_WIDTH/HEIGHT des Prozesses (Patch 0003); None ohne."""
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            env = dict(e.split(b"=", 1) for e in f.read().split(b"\0") if b"=" in e)
+        return int(env[b"ONEHUMANITY_COG_START_WIDTH"]), int(env[b"ONEHUMANITY_COG_START_HEIGHT"])
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def platz(voll):
+    """Wo die Auswahl liegen soll: das Feld; nur ein Feld unter WAHL_MIN überragt sie um dessen Mitte."""
+    x, y, w, h = voll
+    if w >= WAHL_MIN[0] and h >= WAHL_MIN[1]:
+        return voll
+    return None
+
+
 def auswahl_zeigt(tid, voll):
-    """Wartet auf die Auswahl für tid; prüft Lage und Fokus. Gibt ihr Fenster zurück (oder None)."""
+    """Wartet auf die Auswahl für tid; prüft Lage, Startgröße und Fokus. Gibt ihr Fenster zurück (oder None)."""
     if not check("Auswahl offen und gezeigt", wait_until(lambda: stand().get("gezeigt"), 10), stand()):
         return None
     s = stand()
     check("  für diese Kachel", s.get("kachel") == tid, s)
     f = wait_until(wahl_fenster, 10)
-    x, y, w, h = voll
-    check("  Fenster der Auswahl rechts im Feld der Kachel (800 px breit)",
-          f and f["rect"] == (x + w - 800, y, 800, h), f and f["rect"])
-    check("  die Kachel links daneben (dazwischen 12 px wie zwischen Feldern)",
-          wait_until(lambda: rect(tid) == (x, y, w - 800 - LUECKE, h), 5), rect(tid))
+    r = f and f["rect"]
+    if platz(voll) is not None:
+        check("  genau auf dem Feld der Kachel", r == voll, r)
+    else:
+        mx, my = voll[0] + voll[2] // 2, voll[1] + voll[3] // 2
+        check("  Feld kleiner als %d × %d: so groß, über der Mitte des Feldes" % WAHL_MIN,
+              r and (r[2], r[3]) == (max(voll[2], WAHL_MIN[0]), max(voll[3], WAHL_MIN[1]))
+              and r[0] <= mx <= r[0] + r[2] and r[1] <= my <= r[1] + r[3], (voll, r))
+    check("  die Kachel so lange versteckt", wait_until(lambda: rect(tid) is None, 5), rect(tid))
+    check("  cog der Auswahl startet in dieser Größe (wie sein Inhalt im Fenster)",
+          bool(f) and start_groesse(f["pid"]) == f["inhalt"], f and (f["inhalt"], start_groesse(f["pid"])))
     check("  Fokus in der Auswahl", wait_until(lambda: (wahl_fenster() or {}).get("focused"), 5))
     time.sleep(1.2)                                  # Seite gezeichnet (die Auswahl meldet kein „bereit“)
     return wahl_fenster()
@@ -220,6 +247,32 @@ def auswahl_zu(tid, voll):
     check("Auswahl zu", wait_until(lambda: not stand().get("offen") and not wahl_fenster(), 10), stand())
     check("  die Kachel wieder im ganzen Feld", wait_until(lambda: rect(tid) == voll, 5), rect(tid))
     check("  Fokus wieder in der Kachel", wait_until(lambda: (fenster_der_kachel(tid) or {}).get("focused"), 5))
+
+
+# --- Kleinere Felder -------------------------------------------------------------------------------------------
+def kleine_felder():
+    print("Auswahl in kleineren Feldern: genau auf dem Feld der Kachel, die Seite passt sich an")
+    for layout, bild in (("halves", "dateiwahl-8-halb"), ("quarters", None), ("sixths", None),
+                         ("ninths", "dateiwahl-9-neuntel")):
+        ctl("layout", layout, "--output", "HEADLESS-1")
+        tid = oeffnen(TEST + "/upload.html?gross&nicht_senden")
+        if not tid:
+            continue
+        try:
+            time.sleep(1.0)
+            voll = rect(tid)
+            info("%s: Feld der Kachel %s" % (layout, voll))
+            if not voll:
+                continue
+            zeiger("klick", voll[0] + voll[2] // 2, voll[1] + FELD_Y_KLEIN)
+            if auswahl_zeigt(tid, voll) and bild:
+                screenshot(bild)
+            tasten("-k", "Escape")
+            auswahl_zu(tid, voll)
+        finally:
+            if tid in tiles():
+                schliessen(tid)
+    ctl("layout", "full", "--output", "HEADLESS-1")
 
 
 # --- Hochladen -------------------------------------------------------------------------------------------------
@@ -331,6 +384,9 @@ def mehrfach_in(tid, n):
     check("  mehrere Dateien, Typen aus accept", s.get("mehrfach") is True and "image/png" in (s.get("typen") or []),
           s)
     if f:
+        # Das Fenster ist da, bevor die Seite ihre Liste hat (es kommt jetzt gleich in seiner Größe): erst warten. Ein
+        # Klick ins Leere und einer auf „Bilder“ wäre nur ein Klick (11.12.: „Bilder“ gewählt, aber nicht offen).
+        time.sleep(1.5)
         zeiger("doppelklick", f["rect"][0] + LISTE_X, f["rect"][1] + ZEILE_Y)            # Bilder
         time.sleep(1.0)
         screenshot("dateiwahl-3-mehrfach")
@@ -539,6 +595,7 @@ def main():
         hochladen()
         abbrechen()
         mehrfach()
+        kleine_felder()
         downloads()
         app()
         _rc, journal, _e = sh(["journalctl", "-u", SERVICE, "--since", "@%d" % int(start), "-o", "cat",

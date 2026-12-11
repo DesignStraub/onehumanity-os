@@ -180,7 +180,8 @@ def swaymsg(*args):
 
 
 def windows():
-    """[{id, pid, output, rect, scratch}] aller Client-Fenster."""
+    """[{id, pid, output, rect, scratch, focused, inhalt}] aller Client-Fenster. inhalt: (Breite, Höhe) des Inhalts
+    im Rahmen (window_rect), so groß zeichnet der Client."""
     out = []
 
     def walk(n, output, scratch):
@@ -189,8 +190,10 @@ def windows():
             scratch = output == "__i3"
         if n.get("pid"):
             r = n["rect"]
+            wr = n.get("window_rect") or r
             out.append({"id": n["id"], "pid": n["pid"], "output": output, "scratch": scratch,
-                        "rect": (r["x"], r["y"], r["width"], r["height"]), "focused": n.get("focused")})
+                        "rect": (r["x"], r["y"], r["width"], r["height"]), "focused": n.get("focused"),
+                        "inhalt": (wr["width"], wr["height"])})
         for c in n.get("nodes", []) + n.get("floating_nodes", []):
             walk(c, output, scratch)
 
