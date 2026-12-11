@@ -8,7 +8,8 @@ Bedient wird die echte Seite in ihrer Kachel – mit der Tastatur (wtype), gepr�
   Web-Kachel im Feld des Stores (9.12., PLAN.md 3n: wie ein Link im selben Tab), kachel.zurueck holt den Store wieder;
   mit Shift daneben, der Store bleibt
 - Mitgeliefert (8.12.): passende mitgelieferte Apps stehen über den Treffern; „Öffnen“ startet sie (hier Notizen) im
-  Feld des Stores; „←“ in der Leiste holt den Store mit derselben Suche wieder
+  Feld des Stores; „←“ in der Kopfleiste der Notizen (seit 11.12., PLAN.md 3u; davor in der Leiste) holt den Store mit
+  derselben Suche wieder, beim Store ist er dann blass
 - Repo direkt (ohne Topic): unbekannte Quelle; HTML in der Beschreibung bleibt Text (kein Bild nachgeladen)
 - Installieren: Enter öffnet die Bestätigung, deren Standard „Abbrechen“ ist; erst Tab + Enter installiert;
   danach öffnet Enter auf „Öffnen“ die App
@@ -22,19 +23,13 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (DOCK_Y, PORT, SERVICE, STATE_DIR, aktives_fenster, check, ctl, fenster_rgb, finish,  # noqa: E402
-                 http, info, log_von, restart_service, screenshot, sh, stop_service, suche_token, tasten, tiles,
-                 wait_until, wayland_display, zurueck_staerke, zurueck_x)
+from lib import (PORT, SERVICE, STATE_DIR, check, ctl, finish, http, info, kopf_knopf,  # noqa: E402
+                 kopf_pfeil_staerke, kopf_zeigen, log_von, restart_service, screenshot, sh, stop_service, suche_token,
+                 tasten, tiles, wait_until, zeiger_pfad)
 from test_a3 import (RECHNER, TESTSERVER, UNIT, aufraeumen, dropin, gemeldet, kachel, server_starten,  # noqa: E402
                      steuer)
 
 SHIFT_TAB = ["-M", "shift", "-k", "Tab", "-m", "shift"]
-HERE = os.path.dirname(os.path.abspath(__file__))
-
-
-def zeiger(art, x, y):
-    sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
-        os.path.join(HERE, "zeiger.py"), art, str(x), str(y), "1280", "800"], check_rc=True)
 
 
 def store_pid():
@@ -56,6 +51,18 @@ def feld(tid):
 def cog_hoert(tid, timeout=10):
     """Hat das cog der Kachel seinen Verlauf gemeldet (Patch 0016)? Erst dann nimmt es Zurück an."""
     return wait_until(lambda: "Verlauf zurueck=" in (log_von("tile-" + tid) + log_von("sys-store-" + tid)), timeout)
+
+
+def pfeil_messen(rect, key, weiter=()):
+    """Zeiger an die Oberkante der Kachel rect, bis ihre Kopfleiste steht (cog meldet es im Log key), dann die Stärke
+    von „←“ (lib.kopf_pfeil_staerke), danach weiter auf dem Weg (etwa ein Klick). None: keine Kopfleiste."""
+    vorher = log_von(key).count("Kopfleiste an")
+    p = zeiger_pfad(*kopf_zeigen(rect, 1800) + tuple(weiter), warten=False)
+    da = wait_until(lambda: log_von(key).count("Kopfleiste an") > vorher, 5)
+    time.sleep(0.3)
+    staerke = kopf_pfeil_staerke(rect) if da else None
+    p.wait(30)
+    return staerke
 
 
 def abfragen(teil):
@@ -128,26 +135,21 @@ def pruefen():
     check("  Notizen kann zurück (state: zurueck)", (tiles().get(n_id) or {}).get("zurueck") is True, tiles().get(n_id))
     time.sleep(1.5)
     screenshot("a5-1b2-notizen-im-feld-des-stores")
-    # „←“ in der Leiste: beim aktiven Fenster links vom Farbfeld der Notizen (gelb; seit 10.12., PLAN.md 3p, vorher am
-    # Eintrag der Fensterliste). Lage aus dem Bild (lib.aktives_fenster, lib.zurueck_x)
-    zeiger("bewegen", 640, 200)
-    chip = wait_until(lambda: aktives_fenster(fenster_rgb(n_id)), 5)
-    check("Leiste: Farbfeld der Notizen beim aktiven Fenster gefunden", chip is not None, chip)
-    hell = zurueck_staerke(chip) if chip is not None else None
-    if chip is not None:
-        zeiger("klick", zurueck_x(chip), DOCK_Y)
+    # „←“ in der Kopfleiste der Notizen (seit 11.12., PLAN.md 3u; davor in der Leiste beim aktiven Fenster): an die
+    # Oberkante zeigen, den Pfeil messen (hell: Notizen kann zurück), dann klicken
+    hell = pfeil_messen(feld(n_id), "sys-notizen-" + n_id, kopf_knopf(feld(n_id), "zurueck") + (-800,))
+    check("Kopfleiste der Notizen: „←“ hell", hell is not None and hell >= 60, hell)
     s2 = wait_until(store_kachel, 10)
-    check("„←“ in der Leiste: der Store kommt im selben Feld wieder, Notizen ist zu", s2 and feld(s2["id"]) == s_feld
-          and wait_until(lambda: n_id not in tiles(), 5), tiles())
+    check("„←“ in der Kopfleiste: der Store kommt im selben Feld wieder, Notizen ist zu",
+          s2 and feld(s2["id"]) == s_feld and wait_until(lambda: n_id not in tiles(), 5), tiles())
     check("  … mit seiner Suche („notiz“)", wait_until(
         lambda: "Store kommt wieder, mit seiner Suche" in journal_seit(start), 5))
-    # „←“ bleibt stehen (10.12. abends, PLAN.md 3t): Vor dem Store gibt es nichts, der Pfeil ist blass statt weg
-    zeiger("bewegen", 640, 200)
-    s_chip = wait_until(lambda: aktives_fenster(fenster_rgb(s2["id"])), 5) if s2 else None
-    blass = zurueck_staerke(s_chip) if s_chip else None
-    check("„←“ bleibt beim Store stehen, aber blass (nichts davor); bei Notizen war er hell",
+    # „←“ bleibt stehen (seit 10.12. abends, PLAN.md 3t): Vor dem Store gibt es nichts, der Pfeil ist blass statt weg
+    time.sleep(1.0)
+    blass = pfeil_messen(feld(s2["id"]), "sys-store-" + s2["id"]) if s2 else None
+    check("„←“ steht beim Store, aber blass (nichts davor); bei Notizen war er hell",
           s2 is not None and (tiles().get(s2["id"]) or {}).get("zurueck") is False and blass is not None
-          and hell is not None and 10 <= blass <= 0.7 * hell, (hell, blass, s_chip))
+          and hell is not None and 10 <= blass <= 0.7 * hell, (hell, blass))
     time.sleep(1.5)
     screenshot("a5-1b3-store-wieder-da")
 

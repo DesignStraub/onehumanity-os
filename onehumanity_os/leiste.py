@@ -29,6 +29,8 @@ FARBE_RE = re.compile(r"^#[0-9a-f]{6}$")
 # fenster: „+“ – zeigt, solange der Zeiger darauf liegt, wohin das nächste Fenster käme (in der kleinen Ansicht und auf
 # dem Bildschirm); ein Klick öffnet die Suche genau dort.
 # adresse: das aktive Fenster – Zurück, bei Webseiten die Domain (nur als Text, Schutz vor Täuschung), Schließen.
+# Seit 11.12. (PLAN.md 3u) Standard aus: Das hat jetzt jedes Fenster selbst in seiner Kopfleiste (cog-Patch 0018), wo
+# man es braucht; unten war es auf großen Bildschirmen weit weg (deine Rückmeldung: überflüssig).
 # anheften: Leiste anheften oder automatisch ausblenden (Schalter "ausblenden").
 ELEMENTE = [("desktops", "Desktops"), ("fenster", "Neues Fenster"),
             ("layouts", "Aufteilungen"), ("anpassen", "Aufteilung anpassen"), ("adresse", "Aktives Fenster"),
@@ -53,13 +55,14 @@ FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), 
 # Favoriten, rechts das System. Die Aufteilungen wählt man per Rechtsklick auf die kleine Ansicht (oder Super+R zum
 # Anpassen); der Knopf dafür lässt sich in Einstellungen › Leiste wieder einschalten.
 STANDARD_ORTE = {"desktops": "links", "fenster": "links", "layouts": "aus", "anpassen": "aus",
-                 "adresse": "mitte", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
+                 "adresse": "aus", "favoriten": "mitte", "netz": "rechts", "bluetooth": "rechts", "ton": "rechts",
                  "akku": "rechts", "uhr": "rechts", "inbox": "rechts", "anheften": "aus", "einstellungen": "rechts",
                  "energie": "rechts"}
 # Fassung der gespeicherten Anordnung (elemente). 2 seit der Fensterliste (8.12. abends), 3 seit der kleinen Ansicht
 # (10.12.): Eine Anordnung von davor gilt einmal nicht mehr (einstellungen.py beim Laden, angleichen); Farbe, Form und
-# Schalter bleiben.
-FASSUNG = 3
+# Schalter bleiben. 4 seit der Kopfleiste (11.12., PLAN.md 3u): Eine Anordnung der Fassung 3 bleibt, nur das aktive
+# Fenster geht einmal aus.
+FASSUNG = 4
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
             "prozent": True, "ausblenden": False}
@@ -130,10 +133,15 @@ def pruefe(obj):
 
 
 def angleichen(gespeichert):
-    """Gespeicherte Einstellung einer älteren Fassung (geprüft): Ihre Anordnung der Elemente gilt nicht mehr, der
-    Rest bleibt. Rückgabe: angeglichene Kopie, ohne Änderung dieselben Werte."""
+    """Gespeicherte Einstellung einer älteren Fassung (geprüft). Bis Fassung 2 gilt ihre Anordnung der Elemente nicht
+    mehr, der Rest bleibt. Fassung 3: Die Anordnung bleibt, nur "adresse" kommt aus (seit 3u). Rückgabe: angeglichene
+    Kopie, ohne Änderung dieselben Werte."""
     if not gespeichert or "elemente" not in gespeichert or gespeichert.get("fassung", 1) >= FASSUNG:
         return gespeichert
+    if gespeichert.get("fassung", 1) == 3:
+        return dict(gespeichert, fassung=FASSUNG,
+                    elemente=[dict(e, ort="aus") if e["name"] == "adresse" else dict(e)
+                              for e in gespeichert["elemente"]])
     return {k: v for k, v in gespeichert.items() if k not in ("elemente", "fassung")}
 
 

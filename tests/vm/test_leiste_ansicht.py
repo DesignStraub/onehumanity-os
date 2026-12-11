@@ -2,13 +2,15 @@
 """Leiste: Ansicht im Kleinen (10.12., PLAN.md 3p; deine Rückmeldung: die Leiste ergab keinen Sinn – keine Logos, die
 Farben, leicht neue Fenster, nie Überlappungen). Links je Desktop ein kleines Bild seiner Aufteilung, jedes Fenster ein
 Feld in seiner Farbe; „+“ daneben zeigt, solange der Zeiger darauf liegt, wohin das nächste Fenster käme (im Bild und
-auf dem Bildschirm), ein Klick öffnet die Suche genau dort; in der Mitte das aktive Fenster mit Farbe und „×“.
+auf dem Bildschirm), ein Klick öffnet die Suche genau dort. Das aktive Fenster mit Farbe und „×“ in der Mitte ist
+seit 11.12. (PLAN.md 3u) standardmäßig aus; Schließen hat jedes Fenster in seiner Kopfleiste.
 Ersetzt test_leiste_fenster.py (die Fensterliste mit Namen ist weg).
 
 Geprüft mit einem virtuellen Zeiger: Felder in der Reihenfolge der Plätze; Klick holt ein Fenster nach vorn; Ziehen
-tauscht; „+“: Vorschau auf dem Bildschirm (Ebene) und im Bild, endet mit dem Zeiger; Klick: Suche über dem kommenden
-Feld; Rechtsklick: Menü der Aufteilungen (nicht die Einstellungen); Klick auf ein freies Feld: Suche dort; mittlere
-Taste schließt; „×“ schließt das aktive Fenster; keine Texte über der Leiste.
+tauscht; „+“: Vorschau im Bild (auf dem Bildschirm seit 11.12. keine mehr), endet mit dem Zeiger; Klick: gleich die
+neue Aufteilung, die Suche im freien Feld, Esc wie vorher; Rechtsklick: Menü der Aufteilungen (nicht die
+Einstellungen); Klick auf ein freies Feld: Suche dort; mittlere Taste schließt; „×“ in der Kopfleiste schließt; keine
+Texte über der Leiste.
 
 Als root in der VM (Profil dev), 1280 x 800, Form der Leiste: schwebend (Standard). Die Lage der Felder liest der Test
 aus dem Bild: Die System-Kacheln tragen die Farbe ihrer App (Notizen gelb, Dateien blau, Inbox türkis)."""
@@ -19,9 +21,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (BILD_UNTEN_Y, DOCK_Y, MINI_B, _pixels, aktives_fenster, bilder_links, check, ctl,  # noqa: E402
-                 felder_im_bild, fenster_rgb, finish, info, menue_eintrag_x, nahe, plus_x, restart_service, rgb,
-                 schliessen_x, screenshot, sh, state, suche_window, tasten, tiles, wait_painted, wait_until,
-                 wayland_display)
+                 felder_im_bild, fenster_rgb, finish, info, kopf_knopf, kopf_zeigen, menue_eintrag_x, nahe, plus_x,
+                 restart_service, rgb, screenshot, sh, state, suche_window, tasten, tiles, wait_painted, wait_until,
+                 wayland_display, zeiger_pfad)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
@@ -30,6 +32,7 @@ W, H = 1280, 800
 SPALT_Y = (DOCK_Y - 30, DOCK_Y - 20)
 ARTEN = ("notizen", "dateien", "inbox")
 VIERTEL_3 = (646, 380, 622, 356)        # Feld 3 der Viertel (rechts unten), Abstand 12 (layout.anordnen)
+VIERTEL = ((12, 12, 622, 356), (646, 12, 622, 356), (12, 380, 622, 356), VIERTEL_3)
 WEG = (640, 200)                        # Zeiger über den Kacheln: nichts in der Leiste hat Hover
 
 
@@ -112,7 +115,7 @@ def nah_rect(a, b, d=2):
 
 
 def main():
-    print("Leiste: Ansicht im Kleinen – Felder, Klick, Ziehen, „+“ mit Vorschau, Menü, freies Feld, Schließen (10.12.)")
+    print("Leiste: Ansicht im Kleinen – Felder, Klick, Ziehen, „+“, Menü, freies Feld, Schließen (10.12., 11.12.)")
     restart_service()
     ctl("layout", "columns", "--output", "HEADLESS-1")
     for art in ARTEN:
@@ -157,7 +160,7 @@ def main():
     check("  Felder bleiben, wo sie sind", reihenfolge(pos1) == list(ARTEN) and
           all(abs(pos1[a][0] - pos[a][0]) <= 3 for a in ARTEN), (pos, pos1))
     chip = aktives_fenster(f["dateien"])
-    check("  das aktive Fenster in der Mitte trägt die Farbe von Dateien", chip is not None, chip)
+    check("  kein aktives Fenster mehr in der Mitte (seit 11.12., PLAN.md 3u: Standard aus)", chip is None, chip)
 
     # Ziehen: Notizen auf Inbox tauscht die Plätze
     slots = {a: tiles()[k]["slot"] for a, k in ids.items()}
@@ -173,8 +176,8 @@ def main():
     check("  Bild folgt: Inbox, Dateien, Notizen", reihenfolge(pos2) == ["inbox", "dateien", "notizen"], pos2)
     screenshot("leiste-ansicht-2-getauscht")
 
-    # „+“: Zeiger darauf zeigt, wohin das nächste Fenster käme. Drei Spalten wachsen zu Vierteln, das Neue rechts unten
-    # (VIERTEL_3): die Ebene hebt das Feld auf dem Bildschirm hervor, das Bild zeigt schon die Viertel
+    # „+“: Zeiger darauf zeigt im Bild, wohin das nächste Fenster käme (drei Spalten wachsen zu Vierteln). Auf dem
+    # Bildschirm gibt es dafür seit 11.12. (PLAN.md 3u) keine Vorschau mehr: Ein Klick legt die Ansicht gleich um
     px = plus_x(links)
     bg = rgb(state()["darstellung"]["bg"])
     time.sleep(0.5)
@@ -184,26 +187,37 @@ def main():
     raw = _pixels()
     anteil = zurueckgetreten(vorher, stichproben(raw), bg)
     pos3 = felder_im_bild(f, raw)
-    screenshot("leiste-ansicht-3-vorschau")
+    screenshot("leiste-ansicht-3-plus-unter-dem-zeiger")
     z.wait()
-    check("„+“ unter dem Zeiger: Was im kommenden Feld (rechts unten) liegt, tritt auf dem Bildschirm zurück",
-          anteil is not None and anteil >= 0.8, anteil)
+    check("„+“ unter dem Zeiger: auf dem Bildschirm keine Vorschau mehr (seit 11.12.), nichts tritt zurück",
+          anteil is not None and anteil <= 0.2, anteil)
     check("  im Bild schon die Viertel (ein Feld unten)", any(p[1] == BILD_UNTEN_Y for p in pos3.values()), pos3)
     check("  dabei bleibt alles offen, wie es war (nur eine Vorschau)", sorted(kennungen()) == sorted(ARTEN) and
           state()["outputs"][0]["layout"] == "columns", (kennungen(), state()["outputs"][0]["layout"]))
     zeiger("bewegen", *WEG)
-    check("Zeiger weg: die Vorschau endet", wait_until(
-        lambda: (zurueckgetreten(vorher, stichproben(), bg) or 0) <= 0.2, 5), zurueckgetreten(vorher, stichproben(), bg))
 
-    # Klick auf „+“: die Suche liegt genau über dem kommenden Feld
+    # Klick auf „+“ (seit 11.12., PLAN.md 3u): gleich Viertel; die Fenster ziehen in die Felder, die ihre bisherigen am
+    # meisten überdecken (layout.umziehen), die Suche liegt im freien Feld. Esc: wieder drei Spalten wie vorher
+    plaetze = {k: tiles()[k]["slot"] for k in ids.values()}
     zeiger("klick", px, DOCK_Y)
-    offen = wait_until(lambda: state().get("suche_offen") and nah_rect(suche_rect(), VIERTEL_3), 5)
-    check("Klick auf „+“: Suche über dem kommenden Feld (rechts unten)", offen, (state().get("suche_offen"), suche_rect()))
+
+    def frei_mit_suche():
+        o = state()["outputs"][0]
+        frei = sorted(set(range(4)) - {t["slot"] for t in o["tiles"] if t.get("visible")})
+        if state().get("suche_offen") and o["layout"] == "quarters" and len(frei) == 1 and \
+                nah_rect(suche_rect(), VIERTEL[frei[0]]):
+            return frei
+        return None
+    offen = wait_until(frei_mit_suche, 5)
+    check("Klick auf „+“: gleich Viertel, die Suche liegt über dem freien Feld", offen,
+          (state().get("suche_offen"), state()["outputs"][0]["layout"], suche_rect()))
     time.sleep(0.6)
     screenshot("leiste-ansicht-4-plus")
     tasten("-k", "Escape")
-    check("  Esc schließt sie, nichts geöffnet", wait_until(lambda: not state().get("suche_offen"), 5) and
-          sorted(kennungen()) == sorted(ARTEN), tiles())
+    check("  Esc schließt sie, nichts geöffnet, wieder drei Spalten wie vorher", wait_until(
+        lambda: not state().get("suche_offen") and state()["outputs"][0]["layout"] == "columns" and
+        {k: tiles()[k]["slot"] for k in ids.values()} == plaetze, 5) and sorted(kennungen()) == sorted(ARTEN),
+        (state()["outputs"][0]["layout"], tiles()))
     zeiger("bewegen", *WEG)
     time.sleep(0.8)
 
@@ -240,18 +254,15 @@ def main():
     else:
         check("Feld der Inbox gefunden (Viertel)", False, pos4)
 
-    # „×“ beim aktiven Fenster schließt es
+    # „×“ in der Kopfleiste der Notizen schließt sie (seit 11.12., PLAN.md 3u; davor „×“ beim aktiven Fenster)
     ctl("befehl", "kachel.zeigen", "id=" + ids["notizen"])
     wait_until(lambda: state()["focused_tile"] == ids["notizen"], 5)
-    zeiger("bewegen", *WEG)
-    time.sleep(1.0)
-    chip = wait_until(lambda: aktives_fenster(f["notizen"]), 5)
-    check("Aktives Fenster: Farbfeld von Notizen", chip is not None, chip)
-    if chip:
-        zeiger("klick", schliessen_x(chip), DOCK_Y)
-        check("„×“ beim aktiven Fenster schließt Notizen", wait_until(lambda: ids["notizen"] not in tiles(), 8),
-              sorted(kennungen()))
-        check("  Dateien bleibt offen", sorted(kennungen()) == ["dateien"], sorted(kennungen()))
+    r = tiles()[ids["notizen"]]["rect"]
+    r = (r["x"], r["y"], r["w"], r["h"])
+    zeiger_pfad(*kopf_zeigen(r) + kopf_knopf(r, "schliessen") + (-800,))
+    check("„×“ in der Kopfleiste schließt Notizen", wait_until(lambda: ids["notizen"] not in tiles(), 8),
+          sorted(kennungen()))
+    check("  Dateien bleibt offen", sorted(kennungen()) == ["dateien"], sorted(kennungen()))
     zeiger("bewegen", *WEG)
     time.sleep(0.8)
     n = ueber_der_leiste()

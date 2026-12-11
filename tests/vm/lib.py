@@ -553,6 +553,54 @@ def schliessen_x(chip):
     return chip[1] + 22
 
 
+# --- Kopfleiste am Fenster (cog-Patch 0018, PLAN.md 3u, 11.12.) ------------------------------------------------------
+# Seit 3u ist das aktive Fenster unten in der Leiste (aktives_fenster, zurueck_x, schliessen_x) standardmäßig aus;
+# Zurück, Vor, Neu laden und Schließen hat jedes Fenster in seiner Kopfleiste.
+KOPF_H = 32
+
+
+def zeiger_pfad(*punkte, warten=True, breite=1280, hoehe=800):
+    """zeiger.py pfad als one, ein Gerät für den ganzen Weg. Punkte je (x, y, halten); halten negativ: dort klicken,
+    "d…": linke Taste drücken, "u…": loslassen. warten=False: im Hintergrund (Popen), etwa für ein Bild unterwegs."""
+    cmd = ["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
+           os.path.join(os.path.dirname(os.path.abspath(__file__)), "zeiger.py"), "pfad", str(breite), str(hoehe)]
+    cmd += [str(p) for p in punkte]
+    if not warten:
+        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    sh(cmd, check_rc=True)
+    return None
+
+
+def kopf_zeigen(rect, halten=800):
+    """Punkte für zeiger_pfad: aus der Seite der Kachel rect (x, y, b, h) an ihre Oberkante und dort halten; nach
+    180 ms zeigt cog die Kopfleiste."""
+    x, y, w, _h = rect
+    return (x + w // 2, y + 200, 150, x + w // 2, y + 3, halten)
+
+
+def kopf_knopf(rect, welcher):
+    """Mitte eines Knopfs der Kopfleiste der Kachel rect: zurueck, vor, neu (je 28 x 24 px, links ab 6 px) oder
+    schliessen (rechts)."""
+    x, y, w, _h = rect
+    return {"zurueck": (x + 20, y + 16), "vor": (x + 50, y + 16), "neu": (x + 80, y + 16),
+            "schliessen": (x + w - 20, y + 16)}[welcher]
+
+
+def kopf_pfeil_staerke(rect, raw=None):
+    """Wie deutlich „←“ in der stehenden Kopfleiste der Kachel rect zu sehen ist: größter Abstand (0..255) eines Pixels
+    um seine Mitte zum Grund der Leiste rechts von „↻“. Blass (es geht nicht zurück, 30 %) deutlich weniger als hell;
+    der Zeiger darf nicht darauf liegen (Hover)."""
+    w, _h, px = _pixels() if raw is None else raw
+    cx, cy = kopf_knopf(rect, "zurueck")
+
+    def p(x, y):
+        i = (y * w + x) * 3
+        return tuple(px[i:i + 3])
+    grund = p(rect[0] + 104, cy)
+    return max(max(abs(a - b) for a, b in zip(p(x, y), grund))
+               for x in range(cx - 8, cx + 9) for y in range(cy - 8, cy + 9))
+
+
 # --- Screenshots -----------------------------------------------------------
 def wayland_display():
     return sorted(glob.glob(RT + "/wayland-[0-9]"))[0]

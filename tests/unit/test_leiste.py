@@ -24,13 +24,15 @@ class Rein(unittest.TestCase):
         # Akku, Bluetooth, Ton, Netz rechts neben der Uhr
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
         self.assertEqual(rechts, ["netz", "bluetooth", "ton", "akku", "uhr", "inbox", "einstellungen", "energie"])
-        # Seit 10.12. (PLAN.md 3p): links die Desktops im Kleinen und „+“, in der Mitte das aktive Fenster und die
-        # Favoriten
+        # Seit 10.12. (PLAN.md 3p): links die Desktops im Kleinen und „+“, in der Mitte die Favoriten (bis 11.12. davor
+        # das aktive Fenster)
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "fenster"])
-        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["adresse", "favoriten"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["favoriten"])
         # Aus: der Knopf der Aufteilungen (Rechtsklick auf die Desktops), Anpassen (Super+R, Suche, Menü der
-        # Aufteilungen) und Anheften (Einstellungen)
-        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "aus"], ["layouts", "anpassen", "anheften"])
+        # Aufteilungen), das aktive Fenster (seit 11.12., PLAN.md 3u: Zurück, Domain und Schließen hat die Kopfleiste
+        # jedes Fensters) und Anheften (Einstellungen)
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "aus"],
+                         ["layouts", "anpassen", "adresse", "anheften"])
         self.assertEqual(L.wirksam({}), L.wirksam(None))
         self.assertEqual(set(L.STANDARD_ORTE), set(L.NAMEN))
         for _t, f in L.FARBEN:
@@ -41,8 +43,8 @@ class Rein(unittest.TestCase):
         # desktops vor energie (Nachfolger am selben Ort), fenster hinter desktops, layouts und anpassen vor uhr (aus),
         # anheften hinter uhr; der Rest der Reihe nach
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "desktops:links,fenster:links,energie:links,layouts:aus,anpassen:aus,uhr:aus,anheften:aus,"
-                         "adresse:mitte,favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,"
+                         "desktops:links,fenster:links,energie:links,layouts:aus,anpassen:aus,adresse:aus,uhr:aus,"
+                         "anheften:aus,favoriten:mitte,netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,"
                          "inbox:rechts,einstellungen:rechts")
         self.assertEqual(len(w["elemente"]), len(L.NAMEN))
 
@@ -51,12 +53,12 @@ class Rein(unittest.TestCase):
         alt = L.elemente_aus_text("suche:links,desktops:links,layouts:links,favoriten:mitte,uhr:rechts,"
                                   "einstellungen:rechts,energie:rechts")
         w = L.wirksam({"elemente": alt})
-        # das Suchfeld (bis 7.12.) fällt weg; Neues Fenster kommt hinter die Desktops, das aktive Fenster vor die
-        # Favoriten, Anpassen und Anheften kommen aus
+        # das Suchfeld (bis 7.12.) fällt weg; Neues Fenster kommt hinter die Desktops; Anpassen, das aktive Fenster
+        # (seit 11.12.) und Anheften kommen aus
         self.assertEqual(L.elemente_als_text(w["elemente"]),
-                         "desktops:links,fenster:links,layouts:links,adresse:mitte,favoriten:mitte,"
+                         "desktops:links,fenster:links,layouts:links,favoriten:mitte,"
                          "netz:rechts,bluetooth:rechts,ton:rechts,akku:rechts,uhr:rechts,inbox:rechts,"
-                         "einstellungen:rechts,energie:rechts,anpassen:aus,anheften:aus")
+                         "einstellungen:rechts,energie:rechts,anpassen:aus,adresse:aus,anheften:aus")
         # Uhr nach links verschoben: neue Symbole trotzdem rechts, vor den Einstellungen
         w = L.wirksam({"elemente": [dict(e, ort="links") if e["name"] == "uhr" else e for e in alt]})
         rechts = [e["name"] for e in w["elemente"] if e["ort"] == "rechts"]
@@ -107,6 +109,25 @@ class Rein(unittest.TestCase):
         self.assertEqual(L.angleichen({"farbe": "#ffffff"}), {"farbe": "#ffffff"})     # ohne Anordnung: nichts
         self.assertEqual(L.angleichen({}), {})
         self.assertIn("elemente", alt)                                                 # Eingabe unverändert
+
+    def test_angleichen_fassung_3(self):
+        """Fassung 3 (10.12. bis zur Kopfleiste, 11.12.): Die Anordnung bleibt, nur das aktive Fenster geht aus; danach
+        Fassung 4. Wer es wieder einschaltet, behält es (gespeichert mit Fassung 4)."""
+        el = [{"name": "uhr", "ort": "links"}, {"name": "adresse", "ort": "rechts"}, {"name": "favoriten", "ort": "mitte"}]
+        alt = {"farbe": "#ffffff", "elemente": el, "fassung": 3}
+        neu = L.angleichen(alt)
+        self.assertEqual(neu, {"farbe": "#ffffff", "fassung": L.FASSUNG,
+                               "elemente": [{"name": "uhr", "ort": "links"}, {"name": "adresse", "ort": "aus"},
+                                            {"name": "favoriten", "ort": "mitte"}]})
+        self.assertEqual(el[1]["ort"], "rechts")                                       # Eingabe unverändert
+        self.assertEqual(L.angleichen(neu), neu)
+        self.assertEqual(L.pruefe(neu), neu)
+        # ohne adresse in der Liste: nur die Fassung
+        self.assertEqual(L.angleichen({"elemente": el[:1], "fassung": 3}),
+                         {"elemente": el[:1], "fassung": L.FASSUNG})
+        # wieder eingeschaltet (Fassung 4): bleibt
+        wieder = {"elemente": [{"name": "adresse", "ort": "mitte"}], "fassung": L.FASSUNG}
+        self.assertEqual(L.angleichen(wieder), wieder)
 
     def test_textform(self):
         liste = L.elemente_aus_text(" desktops:links, uhr : rechts ,energie:aus,")
@@ -201,7 +222,7 @@ class MitEinstellungen(Base):
     def test_elemente(self):
         r = self.reg.call("leiste.setzen", {"elemente": "energie:links,favoriten:aus"})["ergebnis"]
         self.assertTrue(L.elemente_als_text(r["elemente"]).startswith(
-            "desktops:links,fenster:links,energie:links,layouts:aus,anpassen:aus,favoriten:aus,"))
+            "desktops:links,fenster:links,energie:links,layouts:aus,anpassen:aus,adresse:aus,favoriten:aus,"))
         self.assertNotIn("fassung", r)
         self.assertEqual(self.gespeichert()["leiste"]["fassung"], L.FASSUNG)   # Anordnung dieser Fassung
         self.assertIn({"name": "favoriten", "ort": "aus"}, r["elemente"])
@@ -266,6 +287,14 @@ class MitEinstellungen(Base):
             json.dump({"leiste": {"elemente": alt, "fassung": L.FASSUNG}}, f)
         w = Einstellungen(self.core, self.tmp).leiste()
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "layouts", "fenster"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["adresse", "favoriten"])
+        # Mit Fassung 3 (vor der Kopfleiste, 11.12.) auch, nur das aktive Fenster ist aus
+        with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
+            json.dump({"leiste": {"elemente": alt, "fassung": 3}}, f)
+        w = Einstellungen(self.core, self.tmp).leiste()
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "layouts", "fenster"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["favoriten"])
+        self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}["adresse"], "aus")
 
     def test_zu_grosse_datei(self):
         with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:

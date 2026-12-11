@@ -172,7 +172,7 @@
   // Ohne Einstellung im Zustand (älterer Daemon): eine schlichte Leiste
   const STANDARD = { farbe: "#000000", form: "schwebend", datum: true, sekunden: false, animationen: true,
     prozent: true, ausblenden: false,
-    elemente: [{ name: "desktops", ort: "links" }, { name: "fenster", ort: "links" }, { name: "adresse", ort: "mitte" },
+    elemente: [{ name: "desktops", ort: "links" }, { name: "fenster", ort: "links" },
       { name: "favoriten", ort: "mitte" }] };
   const LEISTE_H = 52;          // = BAR_HEIGHT in core.py; darüber (Patch 0009) ein durchsichtiger Raum
   // Was beim Umbau gleitet: die Elemente in den Orten und die Trennstriche (nie Kinder davon: doppelte Bewegung)

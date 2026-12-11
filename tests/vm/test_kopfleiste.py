@@ -20,48 +20,24 @@ Screenshots: kopfleiste-*.png.
 """
 import json
 import os
-import subprocess
 import sys
 import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, _pixels, check, cog_nr, ctl, finish, info, log_von, restart_service, screenshot,  # noqa: E402
-                 sh, start_probe_server, state, suche_window, tastatur_halten, tasten, tiles, wait_painted,
-                 wait_until, wayland_display)
+from lib import (KOPF_H, TEST, _pixels, check, cog_nr, ctl, finish, info, kopf_knopf, kopf_zeigen,  # noqa: E402
+                 log_von, restart_service, screenshot, sh, start_probe_server, state, suche_window, tastatur_halten,
+                 tasten, tiles, wait_painted, wait_until, wayland_display, zeiger_pfad)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
 DUNKEL = 70                   # Kopfleiste: #1c1c1e zu 92 % über der Seite, jeder Kanal darunter
-KOPF_H = 32
+pfad, zeigen, knopf = zeiger_pfad, kopf_zeigen, kopf_knopf
 
 
 def zeiger(*args):
     sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
         os.path.join(HERE, "zeiger.py")] + [str(a) for a in args + (W, H)], check_rc=True)
-
-
-def pfad(*punkte, warten=True):
-    """zeiger.py pfad: Punkte je (x, y, halten); halten negativ: dort klicken, "d…": drücken, "u…": loslassen."""
-    cmd = ["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
-           os.path.join(HERE, "zeiger.py"), "pfad", str(W), str(H)] + [str(p) for p in punkte]
-    if not warten:
-        return subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    sh(cmd, check_rc=True)
-    return None
-
-
-def zeigen(r):
-    """Punkte für pfad: aus der Seite an ihre Oberkante, bis die Kopfleiste steht (verweilen 180 ms)."""
-    x, y, w, _h = r
-    return (x + w // 2, y + 200, 150, x + w // 2, y + 3, 800)
-
-
-def knopf(r, welcher):
-    """Mitte eines Knopfs der Kopfleiste (Patch 0018: je 28 x 24 px; ←, →, ↻ links ab 6 px, × rechts)."""
-    x, y, w, _h = r
-    return {"zurueck": (x + 20, y + 16), "vor": (x + 50, y + 16), "neu": (x + 80, y + 16),
-            "schliessen": (x + w - 20, y + 16)}[welcher]
 
 
 def kopf(key):

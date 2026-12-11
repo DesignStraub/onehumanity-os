@@ -2,8 +2,8 @@
 """Farben in der Leiste (10.12., PLAN.md 3p; deine Rückmeldung: keine Logos, die Farben). Jedes Fenster hat eine Farbe
 (state tiles[].farbe, apps.farbe_des_fensters): mitgelieferte Apps ihre eigene (Notizen gelb), Webseiten je Website
 eine aus zwölf festen (apps.PALETTE), Desktop-Programme und installierte Apps je Kennung. Dieselbe Farbe trägt sein
-Feld in den Desktops im Kleinen, das Farbfeld des aktiven Fensters, sein Feld im Symbol der Aufteilungen (Menü) und
-ein Favorit, der es öffnet. Auf der hellen Leiste gilt die Variante „hell“ (genug Abstand zum hellen Grund).
+Feld in den Desktops im Kleinen, das Farbfeld des aktiven Fensters (seit 11.12., PLAN.md 3u, standardmäßig aus; der
+Test schaltet es ein), sein Feld im Symbol der Aufteilungen (Menü) und ein Favorit, der es öffnet. Auf der hellen Leiste gilt die Variante „hell“ (genug Abstand zum hellen Grund).
 Ersetzt die Prüfung vom 7.12. (Fensterliste, Knopf der Aufteilung, Punkte unter den Desktops).
 
 Als root in der VM (Profil dev), 1280 x 800, Form der Leiste: schwebend, Testserver auf 8099. Die Lage liest der Test
@@ -50,6 +50,7 @@ def main():
     start_probe_server()
     restart_service()
     ctl("befehl", "leiste.zuruecksetzen")
+    ctl("befehl", "leiste.setzen", "elemente=adresse:mitte")       # das aktive Fenster, seit 3u standardmäßig aus
     n_fav = len(favoriten())
     try:
         ablauf(n_fav)
