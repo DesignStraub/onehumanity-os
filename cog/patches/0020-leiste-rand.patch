@@ -1,0 +1,59 @@
+Description: Leiste am oberen Rand (One Humanity OS)
+ Mit ONEHUMANITY_COG_LEISTE_RAND=oben verankert cog die Leiste (Ebene von wlr-layer-shell, Patch 0006) am oberen
+ statt am unteren Rand ihrer Ausgabe. Der Raum für Tipps (Patch 0009) liegt dann unter der Leiste, und die
+ Eingabe-Region zählt von oben: die oberen <Leiste> Pixel, ausgeblendet der Streifen am oberen Rand. Ohne die
+ Variable oder mit „unten“ bleibt alles wie bisher; jeder andere Wert gilt als „unten“ (mit Warnung).
+ Der Rand gilt ab dem Anlegen der Ebene; zum Wechseln startet der Daemon die Leiste neu.
+ Die Zeile „Leiste: Eingabe unten|oben <n> px, versteckt <n> px“ nennt jetzt den Rand.
+ Plan und Befund: PLAN.md 3y (Ort der Leiste, 11.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-11
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -353,6 +353,7 @@ static struct {
+     int32_t                       leiste_h; /* input: the bar at the bottom edge (ONEHUMANITY_COG_LEISTE_EINGABE) */
+     int32_t                       streifen; /* input when hidden: a strip at the bottom edge */
+     int32_t                       eingabe;  /* input region now: leiste_h or streifen; 0: whole surface */
++    bool                          rand_oben; /* top edge instead of bottom (ONEHUMANITY_COG_LEISTE_RAND=oben) */
+ } oh_leiste;
+ 
+ /* Name of the output from ONEHUMANITY_COG_LEISTE, or NULL: no bar, a normal window. */
+@@ -1221,7 +1222,8 @@ oh_leiste_eingabe_setzen(void)
+         return;
+     int32_t           h = MIN(oh_leiste.eingabe, win_data.height);
+     struct wl_region *region = wl_compositor_create_region(wl_data.compositor);
+-    wl_region_add(region, 0, win_data.height - h, 16384, h);
++    /* One Humanity OS (Patch 0020): at the top edge the bar (and the strip when hidden) counts from the top */
++    wl_region_add(region, 0, oh_leiste.rand_oben ? 0 : win_data.height - h, 16384, h);
+     wl_surface_set_input_region(win_data.wl_surface, region);
+     wl_region_destroy(region);
+ }
+@@ -1377,7 +1379,14 @@ oh_leiste_anlegen(void)
+                                                               ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, "onehumanity-os-leiste");
+     g_assert(oh_leiste.surface);
+     zwlr_layer_surface_v1_add_listener(oh_leiste.surface, &oh_leiste_listener, NULL);
+-    zwlr_layer_surface_v1_set_anchor(oh_leiste.surface, ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM |
++    /* One Humanity OS (Patch 0020): ONEHUMANITY_COG_LEISTE_RAND=oben anchors the bar to the top edge; the room for
++     * tips (Patch 0009) is then below it. Missing or "unten": the bottom edge, as before. */
++    const char *rand_text = g_getenv("ONEHUMANITY_COG_LEISTE_RAND");
++    oh_leiste.rand_oben = g_strcmp0(rand_text, "oben") == 0;
++    if (rand_text != NULL && !oh_leiste.rand_oben && g_strcmp0(rand_text, "unten") != 0)
++        g_warning("Leiste: ONEHUMANITY_COG_LEISTE_RAND ungültig, unten");
++    zwlr_layer_surface_v1_set_anchor(oh_leiste.surface, (oh_leiste.rand_oben ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP
++                                                                              : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) |
+                                                             ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+                                                             ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+     zwlr_layer_surface_v1_set_size(oh_leiste.surface, 0, (uint32_t) win_data.height);
+@@ -1398,8 +1407,8 @@ oh_leiste_anlegen(void)
+     g_message("Leiste als Ebene auf %s, %" PRId32 " px hoch", output ? ausgabe : "(Wahl des Compositors)",
+               win_data.height);
+     if (oh_leiste.leiste_h > 0)
+-        g_message("Leiste: Eingabe unten %" PRId32 " px, versteckt %" PRId32 " px", oh_leiste.leiste_h,
+-                  oh_leiste.streifen);
++        g_message("Leiste: Eingabe %s %" PRId32 " px, versteckt %" PRId32 " px", oh_leiste.rand_oben ? "oben" : "unten",
++                  oh_leiste.leiste_h, oh_leiste.streifen);
+     return true;
+ }
+ 
