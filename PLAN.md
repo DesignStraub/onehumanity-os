@@ -2253,6 +2253,49 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 
 **Als Nächstes** (Reihenfolge aus 3v): 2. alles responsive prüfen (dabei das Suchfeld von Dateien), 3. Ort der Leiste, 4. Felder teilen per Klick, 5. Demo im Browser (Projektseite wartet auf dein OK).
 
+## 3x. Alles responsive: System-Seiten in kleinen Feldern (Punkt 2, 11.12. abends)
+
+**Auftrag:** Punkt 2 aus 3v („Erst Punkt 2“): jede System-Seite im kleinsten Feld (320 × 200), im Neuntel und im Viertel prüfen, mit Bildern; zu breite Websites einpassen.
+
+**Geprüft wie:** Probe `tests/vm/probe_responsiv.py` in der Test-VM, 25 Ansichten:
+- Vorlage, Dateien, Notizen, Rechner, Store und Inbox.
+- Die Einstellungen mit Start und allen 14 Bereichen.
+- Die Ansicht (Text, Bild) und die Suche: über einer Kachel und mit Super+N über dem nächsten freien Feld.
+
+Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (410 × 233) und kleinstes Feld (320 × 200; Ausgabe 1008 × 700 im Neuntel). Dazu kommt einmal ein schmales, hohes Feld (320 × 624). Daran sieht man, ob weiter unten etwas seitlich übersteht. Die Aufnahmen liegen als Übersichtsblätter in `artifacts/responsiv-*.png`: Viertel 7 Blätter, Neuntel 5, kleinstes Feld 5, Spalte 5. Die Reihenfolge der Ansichten gibt die Probe aus.
+
+**Befunde, behoben**
+- **Dateien:**
+  - Vorher: Im kleinsten Feld blieb vom Ordnernamen nur „D“, im Neuntel „Datei…“. Der Platzhalter der Suche war bis 639 px Breite abgeschnitten („Alle Dateien du“).
+  - Jetzt: Der Platzhalter heißt dort „Suchen“. Bis 399 px fällt der Umschalter Liste/Symbole weg, und die Suche wird schmaler.
+  - Ein einzelner Pfadteil darf die ganze Breite nehmen. Eine alte Regel kappte ihn auf 60 %.
+- **Notizen:** In schmalen, niedrigen Feldern war das Suchfeld flach gedrückt. Jetzt stehen Kopf und Suche in einer Zeile, und das Feld schrumpft nie.
+- **Einstellungen:** Im Neuntel und im kleinsten Feld nahmen die Reihen der Bereiche und der Kopf fast das ganze Feld ein; keine Einstellung war zu sehen. Jetzt sind die Bereiche dort kleiner, und der Satz unter der Überschrift fällt weg. Die erste Einstellung ist zu sehen.
+- **Suche:** Im kleinsten Feld war der Platzhalter abgeschnitten („… oder B“). Bis 399 px Breite heißt er jetzt „Suchen oder Adresse …“; im Neuntel (410 px) passt der lange noch. Mit Super+N heißt er bis 479 px „Neues Fenster: suchen …“: Der lange braucht rund 460 px und passt erst im Viertel.
+
+**In Ordnung ohne Änderung:** Vorlage, Rechner (seit 3u), Store, Inbox und Ansicht (Text bricht um, Bild passt sich ein). Alle Einstellungs-Bereiche brechen auch bei 320 px Breite sauber um; nichts steht seitlich über.
+
+**Befunde ohne Änderung**
+- Die Inbox zeigt im kleinsten Feld einen Scrollbalken, weil ihr Inhalt dort etwas höher als 200 px ist. Das ist richtig so.
+- Store und Bild-Ansicht waren in je einem Lauf noch nicht gezeichnet, als die Probe aufnahm (schwarzes Feld). Im nächsten Lauf waren sie da. Jetzt wartet die Probe auf das Fenster.
+
+**Geprüft:** `make test` 2559 grün; geändert sind nur CSS und JS, die JS-Syntax ist geprüft. Nach den Änderungen lief die Probe noch einmal in allen vier Größen. Die Blätter der geänderten Seiten habe ich alle angesehen.
+
+**Ungetestet:**
+- Echte Hardware und Berührung.
+- Felder unter 320 × 200: Ein Neuntel bei Größe 200 % in Full HD wäre 304 × 146.
+- Die Anzeige-VM hat diesen Stand noch nicht.
+
+**Offen: zu breite Websites einpassen** (der zweite Teil von Punkt 2)
+- Websites mit fester Mindestbreite (etwa 1100 px) schneidet cog heute rechts ab (3u). Laut 3u entscheidest du das, weil die Schrift dabei kleiner wird.
+- **Vorschlag:** cog verkleinert eine Seite, die breiter ist als ihr Fenster, nach dem Laden und bei jeder neuen Größe so weit, dass sie hineinpasst. Untergrenze sind 50 %; darunter bleibt der Scrollbalken wie heute.
+  - Eine Seite mit 1100 px erscheint im Viertel (622 px) mit 57 % und passt. Im Neuntel (410 px) bleibt es bei 50 %, und rechts fehlt noch ein Viertel der Seite.
+  - Seiten, die sich selbst anpassen, bleiben bei 100 %.
+  - Ein Schalter in Einstellungen › Browser & Suche (Standard an) schaltet das Einpassen ab.
+- **Aufwand:** ein neuer cog-Patch (0020) und ein neues Paket (Bau in der Bau-VM), geschätzt einige Stunden samt Test.
+
+**Als Nächstes:** deine Entscheidung zu den breiten Websites, dann 3. Ort der Leiste, 4. Felder teilen per Klick, 5. Demo im Browser.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
