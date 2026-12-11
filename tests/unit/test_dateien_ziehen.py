@@ -24,7 +24,10 @@ class Ziehen(unittest.TestCase):
         # jeder Befehlsname im Skript (auch die, die bewegen() je nach Art wählt) gehört zur Rolle
         namen = set(re.findall(r'"((?:datei|ordner|papierkorb)\.[a-z]+)"', self.js))
         self.assertLessEqual(namen, server.DATEIEN_BEFEHLE)
-        self.assertEqual(set(re.findall(r'befehl\("([a-z_.]+)"', self.js)), namen)
+        # im Modus Auswählen (Dateiauswahl, K4, Rolle "dateiwahl") nur deren Befehle
+        wahl = set(re.findall(r'"(dateiwahl\.[a-z]+)"', self.js))
+        self.assertEqual(wahl, server.DATEIWAHL_BEFEHLE)
+        self.assertEqual(set(re.findall(r'befehl\("([a-z_.]+)"', self.js)), namen | wahl)
         # der Zug selbst ruft direkt nur das Hinausziehen (Vorschlag 5); Verschieben und Löschen gehen über
         # dieselben Wege wie die Knöpfe
         self.assertEqual(set(re.findall(r'befehl\("([a-z_.]+)"', self.teil)), {"datei.ziehen", "datei.ablegen"})

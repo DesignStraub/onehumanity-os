@@ -196,6 +196,20 @@ class SystemView:
         self.neustart = False        # nach dem Ende sofort neu starten (Größe wechselt die ganze Stufe, skalen_neu)
 
 
+class Dateiwahl:
+    """Eine Dateiauswahl (PLAN.md 3k, K4): Die Seite einer Web- oder App-Kachel fragt nach Dateien (cog, Patch 0001),
+    die Dateien-Seite zum Wählen (view) liegt solange als Dialog im Teilbereich der Kachel."""
+
+    def __init__(self, nr, tile_id, proc, kennung, mehrfach, typen):
+        self.nr = nr                 # fortlaufend; steht in der Adresse der Seite, Antworten gelten nur dafür
+        self.tile_id = tile_id
+        self.proc = proc             # Prozess der Kachel: bekommt die Antwort (dateiwahl_antwort)
+        self.kennung = kennung       # Kennung der Anfrage bei cog
+        self.mehrfach = mehrfach
+        self.typen = typen           # MIME-Typen aus accept (nur Hinweis für den Filter der Seite)
+        self.view = SystemView("dateiwahl")
+
+
 class Dialog:
     """Fenster eines Dateidialogs (3i S3, portale.py) oder ein weiteres Fenster eines Programms (S4, eigen). Es gehört
     zur Kachel, die beim Erscheinen gewählt war (eigenes Fenster: zu der des Programms), und liegt in deren Teilbereich
@@ -301,6 +315,14 @@ class Core(EventHandler):
         # und die Suche laden neu). Beides setzt __main__; ohne Ordner bietet das Menü nur „Kopieren“.
         self.downloads_ordner = None
         self.downloads_geaendert = None
+        # Dateiauswahl (PLAN.md 3k, K4, cog ab Patch 0001, tiles.DATEIWAHL_AB): dateiwahl_cog und die Upload-Ordner
+        # (dateiwahl.Hochladen) setzt __main__, ebenso dateiwahl_url(nr, mehrfach, endungen, fuer) -> Adresse der
+        # Dateien-Seite zum Wählen mit eigenem Token (Rolle "dateiwahl"). dateiwahl: die offene Auswahl (Dateiwahl).
+        self.dateiwahl_cog = False
+        self.hochladen = None
+        self.dateiwahl_url = None
+        self.dateiwahl = None
+        self._wahl_nr = 0
         self._auto_fokus_bis = 0.0   # kurz nach dem Schließen eines Fensters: Fokuswechsel kommt von Sway
         # Leiste als Ebene (Vorschlag 8): setzt __main__, wenn unser cog sie kann (tiles.LEISTE_EBENE_AB).
         self.leiste_ebene = False
@@ -856,6 +878,142 @@ class Core(EventHandler):
                 self.comp.hide(d.win)
             self.comp.close(d.win)
 
+    # ------------------------------------------------------------------
+    # Dateiauswahl der Web- und App-Kacheln (PLAN.md 3k, K4)
+    # ------------------------------------------------------------------
+    def _on_dateiwahl(self, proc, kennung, mehrfach, typen):
+        """cog meldet (eigener Thread, Patch 0001): Die Seite der Kachel will Dateien, nach einem Klick auf ein
+        Dateifeld. Die Dateien-Seite zum Wählen startet und erscheint im Teilbereich der Kachel wie der Dateidialog
+        eines Desktop-Programms (3i S3, _dateiwahl_fenster). Immer nur eine Auswahl zugleich: Jede weitere Anfrage
+        bricht gleich ab (die Seite bekommt keine Datei; ein neuer Klick fragt wieder)."""
+        from . import dateiwahl as W
+        with self.lock:
+            t = next((x for x in self.tiles.values() if x.proc is proc), None)
+            grund = None
+            if t is None or proc.stopping or self.shutting_down:
+                grund = "Kachel geht zu"
+            elif self.dateiwahl is not None:
+                grund = "schon eine Auswahl offen"
+            elif self.dateiwahl_url is None:
+                grund = "keine Auswahl-Seite"
+            else:
+                self._wahl_nr += 1
+                w = Dateiwahl(self._wahl_nr, t.id, proc, kennung, mehrfach, typen)
+                url = self.dateiwahl_url(w.nr, mehrfach, W.endungen(typen), self._wahl_fuer(t))
+                w.view.proc = self.make_process("dateiwahl", url, self.bg, self._on_process_exit)
+                if hasattr(w.view.proc, "rechtsklick_seite"):
+                    w.view.proc.rechtsklick_seite = True     # kein Menü von cog (Neu laden verlöre das Token)
+                try:
+                    w.view.proc.start()
+                except Exception as e:
+                    grund = "Auswahl-Seite startet nicht (%s)" % e
+                else:
+                    self.dateiwahl = w
+                    log.info("Dateiauswahl %d für Kachel %s (%s, %s)", w.nr, t.id, "mehrere" if mehrfach else "eine",
+                             ",".join(typen) or "alle Typen")
+                    return
+            log.info("Dateiauswahl der Kachel %s abgebrochen: %s", t.id if t is not None else "?", grund)
+        proc.dateiwahl_antwort(kennung, None)
+
+    def _wahl_fuer(self, t):
+        """Wer fragt (nur als Text auf der Auswahl-Seite): bei Web-Kacheln die Domain der Seite, bei Apps ihr Name."""
+        if t.art == "app":
+            return (self.apps.titel(t.app) if self.apps is not None else None) or t.app or ""
+        from urllib.parse import urlsplit
+        try:
+            return urlsplit(t.current_url or t.url or "").hostname or ""
+        except ValueError:
+            return ""
+
+    def _dateiwahl_fenster(self, w, win, pid):
+        """Das Fenster der Auswahl-Seite ist da: ein Dialog ihrer Kachel im Teilbereich (layout.popup_teilung; reicht
+        das Feld nicht, liegt er darauf). Die Kachel ist die gewählte, die Tastatur geht in die Auswahl (_fenster_fokus
+        leitet auf den Dialog um). Verdeckt oder gesperrt wartet er versteckt wie jeder Dialog."""
+        w.view.win = win
+        t = self.tiles.get(w.tile_id)
+        if t is None:
+            self._dateiwahl_ende("Kachel weg")
+            return
+        d = Dialog(win, pid, t.id)
+        self.dialoge[win] = d
+        log.info("Dateiauswahl %d im Teilbereich der Kachel %s (Fenster %s)", w.nr, t.id, win)
+        if self.focused_tile != t.id and not self._vorhang_zu():
+            self.focused_tile = t.id
+            self.focus_pending = None
+            entdrosseln(t.proc, "Fokus")
+        self._apply(t.output)
+        if d.applied is not None and t.win is not None and self.focused_tile == t.id:
+            self._fenster_fokus(t.win)
+        self._bump()
+
+    def _dateiwahl_ende(self, grund, pfade=None):
+        """Die Auswahl ist vorbei (Aufrufer hält das Lock): Antwort an cog (pfade oder Abbruch), ihr Fenster aus dem
+        Teilbereich, ihre Seite beenden. Die Kachel bekommt wieder das ganze Feld und, wenn sie gewählt ist, die
+        Tastatur."""
+        w, self.dateiwahl = self.dateiwahl, None
+        if w is None:
+            return
+        w.proc.dateiwahl_antwort(w.kennung, pfade)
+        if pfade:
+            log.info("Dateiauswahl %d: %d Datei(en) an Kachel %s", w.nr, len(pfade), w.tile_id)
+        else:
+            log.info("Dateiauswahl %d abgebrochen: %s", w.nr, grund)
+        d = self.dialoge.pop(w.view.win, None) if w.view.win is not None else None
+        if d is not None:
+            if d.applied is not None:
+                self.comp.hide(d.win)
+            t = self.tiles.get(d.kachel)
+            if t is not None and not self.shutting_down:
+                t.applied = None
+                self._apply(t.output)
+                if self.focused_tile == t.id and t.win is not None:
+                    self._fenster_fokus(t.win)
+        if w.view.proc is not None and not w.view.proc.stopping:
+            w.view.proc.stop()
+        self._bump()
+
+    def _offene_wahl(self, anfrage):
+        w = self.dateiwahl
+        if w is None or w.nr != anfrage:
+            raise ApiError(409, "selection_closed", "Diese Auswahl ist nicht mehr offen")
+        return w
+
+    def dateiwahl_ziel(self, anfrage, anzahl):
+        """dateiwahl.waehlen, bevor der Daemon die Dateien ablegt: Ist die Auswahl anfrage noch offen, und passt die
+        Zahl (bei Einzelauswahl genau eine)? -> Upload-Ordner der Kachel."""
+        with self.lock:
+            w = self._offene_wahl(anfrage)
+            if anzahl != 1 and not w.mehrfach:
+                raise ApiError(400, "single_file", "Hier geht nur eine Datei")
+            ordner = getattr(w.proc, "dateiwahl_ordner", None)
+            if not ordner or self.hochladen is None:
+                raise ApiError(409, "no_upload_dir", "Die Kachel hat keinen Upload-Ordner")
+            return ordner
+
+    def dateiwahl_fertig(self, anfrage, pfade):
+        """Die gewählten Dateien liegen im Upload-Ordner: Pfade an cog, die Auswahl geht zu."""
+        with self.lock:
+            self._offene_wahl(anfrage)
+            self._dateiwahl_ende("gewählt", list(pfade))
+            return {"dateien": len(pfade)}
+
+    def dateiwahl_abbrechen(self, anfrage):
+        """Abbrechen auf der Auswahl-Seite (oder Esc): Die Kachel bekommt keine Datei."""
+        with self.lock:
+            self._offene_wahl(anfrage)
+            self._dateiwahl_ende("Abbrechen")
+            return {"abgebrochen": True}
+
+    def dateiwahl_stand(self):
+        """Die offene Auswahl (für onectl und Tests): Nummer, Kachel, mehrfach, Typen, ob sie zu sehen ist."""
+        with self.lock:
+            w = self.dateiwahl
+            if w is None:
+                return {"offen": False}
+            d = self.dialoge.get(w.view.win) if w.view.win is not None else None
+            return {"offen": True, "anfrage": w.nr, "kachel": w.tile_id, "mehrfach": w.mehrfach,
+                    "typen": list(w.typen), "gezeigt": d is not None and d.applied is not None}
+
     def _dialog_ausgabe(self, d):
         t = self.tiles.get(d.kachel)
         return t.output if t is not None else d.ausgabe
@@ -1252,6 +1410,11 @@ class Core(EventHandler):
             kopf = self.kopf_cog and getattr(t.proc, "on_nav", None) is not None
             t.proc.kopf = self._kopf_name(t) if kopf else None
             t.proc.on_kopf = self._on_kopf if kopf else None
+        if hasattr(t.proc, "on_dateiwahl"):
+            # Dateiauswahl (K4): Web- und App-Kacheln. Ansichten und System-Kacheln nie (Seiten des Daemons).
+            wahl = self.dateiwahl_cog and self.hochladen is not None and t.art in ("web", "app")
+            t.proc.hochladen = self.hochladen if wahl else None
+            t.proc.on_dateiwahl = self._on_dateiwahl if wahl else None
         t.proc.start()
 
     def _kopf_name(self, t):
@@ -1797,6 +1960,11 @@ class Core(EventHandler):
         with self.lock:
             if self.shutting_down:
                 return
+            w = self.dateiwahl
+            if w is not None and (w.view.proc is proc or w.proc is proc):
+                self._dateiwahl_ende("Auswahl-Seite beendet" if w.view.proc is proc else "Kachel beendet")
+                if w.view.proc is proc:
+                    return
             for t in list(self.tiles.values()):
                 if t.proc is proc:
                     if t.neustart:
@@ -1951,6 +2119,8 @@ class Core(EventHandler):
 
     def _remove_tile(self, t, refocus=True):
         self.tiles.pop(t.id, None)
+        if self.dateiwahl is not None and self.dateiwahl.tile_id == t.id:
+            self._dateiwahl_ende("Kachel zu")
         self._dialoge_schliessen(t.id)
         if t.art == "app" and self.eingang is not None and not any(o.art == "app" and o.app == t.app
                                                                    for o in self.tiles.values()):
@@ -2158,6 +2328,10 @@ class Core(EventHandler):
                 log.info("Hinweis „Was ist neu?“ gezeigt (%s)", platz[0])
                 self._bump()
                 return
+            w = self.dateiwahl
+            if w is not None and w.view.proc is not None and w.view.proc.pid == pid and w.view.win is None:
+                self._dateiwahl_fenster(w, win, pid)
+                return
             if self.ist_dialog is not None and self.ist_dialog(pid):
                 self._dialog_neu(win, pid)
                 return
@@ -2191,6 +2365,8 @@ class Core(EventHandler):
                 self.einrichtung_view.applied = None
             if self.hinweis_view is not None and self.hinweis_view.win == win:
                 self._hinweis_weg()
+            if self.dateiwahl is not None and self.dateiwahl.view.win == win:
+                self._dateiwahl_ende("Fenster zu")
             d = self.dialoge.pop(win, None)
             if d is not None:
                 log.info("Dateidialog %s ist zu", win)
@@ -3987,7 +4163,8 @@ class Core(EventHandler):
                 self._desktop_timer.cancel()
                 self._desktop_timer = None
             ansichten = list(self.tiles.values()) + list(self.shells.values())
-            ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view, self.hinweis_view)
+            ansichten += [v for v in (self.suche, self.sperre_view, self.einrichtung_view, self.hinweis_view,
+                                      self.dateiwahl.view if self.dateiwahl is not None else None)
                           if v is not None]
             prozesse = []
             for v in ansichten:

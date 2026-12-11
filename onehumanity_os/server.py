@@ -9,7 +9,8 @@ TCP (Shell):  Host-Header muss exakt 127.0.0.1:PORT sein (gegen DNS-Rebinding).
               ihr Bild und sperre.entsperren), "store" (App-Store: installierte Apps, ihre Symbole, die Anfrage
               aus store.oeffnen und nur die Befehle aus STORE_BEFEHLE), "inbox" (nur die Befehle aus
               INBOX_BEFEHLE), "hinweis" (Hinweis „Was ist neu?“: nur inbox.oeffnen), "ansicht" (nur die Datei
-              einer offenen Ansicht lesen, über deren Kennung; keine Befehle).
+              einer offenen Ansicht lesen, über deren Kennung; keine Befehle), "dateiwahl" (Dateien-Seite zum Wählen
+              für eine Kachel: Dateiliste, Vorschau und nur DATEIWAHL_BEFEHLE).
 Gesperrt:     Nur lesen (GET), sperre.entsperren und sperre.sperren (gleich: system.sperren) – alles andere 423,
               auch über den Socket.
               Kein CORS: Anfragen fremder Seiten (Kacheln) scheitern.
@@ -61,6 +62,7 @@ STATIC = {
     "/vorlage.js": ("vorlage.js", "text/javascript; charset=utf-8"),
     "/vorlage.css": ("vorlage.css", "text/css; charset=utf-8"),
     "/dateien": ("dateien.html", "text/html; charset=utf-8"),
+    "/dateiwahl": ("dateien.html", "text/html; charset=utf-8"),     # Dateiauswahl (K4): dieselbe Seite zum Wählen
     "/dateien.js": ("dateien.js", "text/javascript; charset=utf-8"),
     "/dateien.css": ("dateien.css", "text/css; charset=utf-8"),
     "/einstellungen": ("einstellungen.html", "text/html; charset=utf-8"),
@@ -99,10 +101,10 @@ _CSP_BLOB = CSP.replace("img-src 'self'", "img-src 'self' blob:")
 # style-src 'self' bliebe er 300 x 150 px klein (in der VM geprüft). Skripte bleiben 'self'; die Seite setzt Inhalte
 # nur mit textContent, nie als HTML.
 _CSP_ANSICHT = _CSP_BLOB.replace("style-src 'self'", "style-src 'self' 'unsafe-inline'")
-CSP_SEITE = {"/dateien": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB,
+CSP_SEITE = {"/dateien": _CSP_BLOB, "/dateiwahl": _CSP_BLOB, "/sperre": _CSP_BLOB, "/einstellungen": _CSP_BLOB, "/suche": _CSP_BLOB,
              "/store": _CSP_BLOB, "/ansicht": _CSP_ANSICHT}
 ROLES = ("shell", "suche", "vorlage", "dateien", "einstellungen", "notizen", "rechner", "sperre", "einrichtung",
-         "store", "inbox", "hinweis", "ansicht")
+         "store", "inbox", "hinweis", "ansicht", "dateiwahl")
 # Gesperrt nimmt der Daemon nur diese Befehle an (und GET-Anfragen); alles andere: 423.
 OHNE_ENTSPERREN = frozenset(["sperre.entsperren", "sperre.sperren", "system.sperren"])
 SPERRE_BEFEHLE = frozenset(["sperre.entsperren"])
@@ -132,6 +134,8 @@ DATEIEN_BEFEHLE = frozenset(["ordner.anlegen", "datei.umbenennen", "datei.versch
                              "datei.wiederherstellen", "datei.oeffnen", "datei.ziehen", "datei.ablegen",
                              "datei.kopieren", "ordner.umbenennen", "ordner.verschieben", "ordner.kopieren",
                              "ordner.loeschen", "papierkorb.entfernen", "papierkorb.leeren"])
+# Dateiauswahl (K4): Die Dateien-Seite zum Wählen darf nur lesen und die Wahl zurückgeben oder abbrechen.
+DATEIWAHL_BEFEHLE = frozenset(["dateiwahl.waehlen", "dateiwahl.abbrechen"])
 # Nur diese Befehle darf die Einstellungs-Kachel ausführen.
 EINSTELLUNGEN_BEFEHLE = frozenset(["ton.setzen", "ton.stumm", "helligkeit.setzen", "wlan.verbinden", "wlan.trennen",
                                    "energie.neustart", "energie.ausschalten", "energieprofil.setzen",
@@ -234,11 +238,12 @@ class Api:
             "inbox": (self.run_command, self.post_bereit),
             "hinweis": (self.run_command,),
             "ansicht": (self.get_ansicht, self.get_ansicht_inhalt, self.post_bereit),
+            "dateiwahl": (self.get_dateien, self.get_datei_inhalt, self.run_command),   # kein bereit: ein Dialog
         }
         self.role_befehle = {"suche": suche.BEFEHLE, "dateien": DATEIEN_BEFEHLE,
                              "einstellungen": EINSTELLUNGEN_BEFEHLE, "notizen": NOTIZEN_BEFEHLE,
                              "sperre": SPERRE_BEFEHLE, "einrichtung": EINRICHTUNG_BEFEHLE, "store": STORE_BEFEHLE,
-                             "inbox": INBOX_BEFEHLE, "hinweis": HINWEIS_BEFEHLE}
+                             "inbox": INBOX_BEFEHLE, "hinweis": HINWEIS_BEFEHLE, "dateiwahl": DATEIWAHL_BEFEHLE}
 
     def handle(self, method, path, query, body, role="admin"):
         allowed = False

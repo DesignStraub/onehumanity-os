@@ -465,6 +465,33 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     reg.register("papierkorb.leeren", "Leert den Papierkorb: alles darin wird endgültig gelöscht.", [],
                  lambda: dat().leeren())
 
+    # Dateiauswahl (PLAN.md 3k, K4): Klick auf ein Dateifeld in einer Web- oder App-Kachel. Die Dateien-Seite zum
+    # Wählen (Rolle "dateiwahl") gibt die Wahl hierüber zurück; die Kachel bekommt genau diese Dateien (dateiwahl.py).
+    anfrage = Param("anfrage", "zahl", "Nummer der offenen Auswahl (aus dateiwahl.stand)", min=1, max=2 ** 31 - 1)
+
+    def dateiwahl_waehlen(anfrage, dateien):
+        from . import dateiwahl as W
+        d = dat()
+        liste = W.auswahl_lesen(dateien)               # Pfade geprüft wie in Dateien
+        ordner = core.dateiwahl_ziel(anfrage, len(liste))
+        quellen = []
+        try:
+            for o, name in liste:
+                quellen.append((d.lesen(o, name), name))    # reguläre Datei, kein Symlink, Pfad geprüft
+            pfade = core.hochladen.ablegen(ordner, quellen)
+        finally:
+            for f, _name in quellen:
+                f.close()
+        return core.dateiwahl_fertig(anfrage, pfade)
+    reg.register("dateiwahl.waehlen", "Gibt der Kachel, die nach Dateien fragt, die gewählten Dateien: je Zeile der "
+                 "Pfad einer Datei in Dateien, z. B. Bilder/Urlaub.png. Die Auswahl geht danach zu.",
+                 [anfrage, Param("dateien", "text", "Pfade der Dateien, je Zeile einer", max_len=64 * 1024,
+                                 zeilen=True)], dateiwahl_waehlen)
+    reg.register("dateiwahl.abbrechen", "Bricht die offene Dateiauswahl ab; die Kachel bekommt keine Datei.",
+                 [anfrage], lambda anfrage: core.dateiwahl_abbrechen(anfrage))
+    reg.register("dateiwahl.stand", "Zeigt die offene Dateiauswahl einer Kachel: Nummer, Kachel, ob mehrere "
+                 "Dateien gehen, erwünschte Typen.", [], lambda: core.dateiwahl_stand())
+
     # Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py). Nur für die Dateien-Seite.
     lage = [Param("x", "zahl", "Zeiger waagrecht in Zehntausendsteln der Dateien-Seite (0 bis 10000: innerhalb)",
                   min=-AB.GRENZE, max=AB.GRENZE),

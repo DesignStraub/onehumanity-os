@@ -18,12 +18,14 @@ import os
 import re
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
 import time
 
 from . import app_eingang, webprofil as webprofil_mod
+from .dateiwahl import antwort as wahl_antwort, parse_choose
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA
 from .webcache import ordner_name
@@ -54,6 +56,11 @@ DOWNLOADS_AB = 17
 # laden, die Domain (oder einen Namen) und Schließen; Ziehen an ihr verschiebt die Kachel. Ab +onehumanity18 (braucht
 # die Pipe aus Patch 0016); älteres cog kennt die Variablen nicht und zeigt keine Leiste.
 KOPF_AB = 18
+# Dateiauswahl (PLAN.md 3k, K4, Patch 0001): Ein Klick auf ein Dateifeld fragt den Daemon über ein Socket-Paar
+# (--file-chooser-fd), die gewählten Dateien liegen im Upload-Ordner der Kachel (--file-chooser-dir, nur lesend in der
+# Sandbox). Ab +onehumanity1; Debians cog kennt die Optionen nicht und startete mit ihnen gar nicht.
+DATEIWAHL_AB = 1
+WAHL_ZEILE = 8192        # Zeilen von cog auf dem Kanal: längere fallen ganz weg (cog schreibt höchstens rund 4 KB)
 
 # Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
 # der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
@@ -343,6 +350,15 @@ class WebviewProcess:
         # nach einem Rechtsklick keinen Mausklick mehr an). True für Seiten des Daemons mit eigenem Rechtsklickmenü
         # (Leiste, Dateien), setzt der Kern vor start(): ONEHUMANITY_COG_RECHTSKLICK=seite, die Seite bekommt sie.
         self.rechtsklick_seite = False
+        # Dateiauswahl (PLAN.md 3k, K4, cog ab Patch 0001): on_dateiwahl(proc, kennung, mehrfach, typen) und die
+        # Upload-Ordner (dateiwahl.Hochladen); setzt der Kern vor start(), nur für Web- und App-Kacheln. Dann legt
+        # start() den Upload-Ordner dieses Prozesses an (dateiwahl_ordner, geht mit ihm) und gibt cog ein Socket-Paar.
+        # Ohne beides bricht cog jeden Klick auf ein Dateifeld gleich ab.
+        self.on_dateiwahl = None
+        self.hochladen = None
+        self.dateiwahl_ordner = None
+        self._wahl = None               # unser Ende des Socket-Paars
+        self._wahl_lock = threading.Lock()
         # Kopfleiste (PLAN.md 3u, cog ab Patch 0018): kopf = True (die Domain der Seite) oder ein fester Name (Apps,
         # System-Kacheln, Ansichten), on_kopf(proc, ereignis) mit Ereignissen aus parse_kopf_line; setzt der Kern vor
         # start(), nur mit on_nav (die Pipe aus Patch 0016 trägt die Befehle B/b, F/f und K). cog bekommt dann das
@@ -440,7 +456,7 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
-        leiste_r = nav_r = kopf_r = kopf_w = None
+        leiste_r = nav_r = kopf_r = kopf_w = wahl_cog = None
         self.steuerbar = self.kann_zurueck = self.kann_vor = False     # neuer Prozess: meldet sich neu
         self._feld_bits = None
         try:
@@ -468,6 +484,15 @@ class WebviewProcess:
                 env["ONEHUMANITY_COG_LEISTE_FD"] = str(leiste_r)
                 if self.leiste_eingabe:
                     env["ONEHUMANITY_COG_LEISTE_EINGABE"] = self.leiste_eingabe
+            if self.on_dateiwahl is not None and self.hochladen is not None:
+                # Dateiauswahl (Patch 0001): ein Ende des Socket-Paars für cog (er setzt close-on-exec, kein
+                # WebKit-Prozess erbt es), unseres liest _read_wahl. Die Optionen vor der Adresse (letztes Argument).
+                self.dateiwahl_ordner = self.hochladen.neu()
+                hier, wahl_cog = socket.socketpair()
+                with self._wahl_lock:
+                    self._wahl = hier
+                args[-1:-1] = ["--file-chooser-fd=%d" % wahl_cog.fileno(),
+                               "--file-chooser-dir=" + self.dateiwahl_ordner]
             if self.cgroup_dir:
                 # Eigene cgroup je Kachel (S2): cgexec.py tritt ein, erst dann startet cog (fail-closed)
                 self.gruppe = KachelGruppe(self.cgroup_dir, self.key)
@@ -476,7 +501,8 @@ class WebviewProcess:
             self.proc = subprocess.Popen(
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
-                pass_fds=tuple(fd for fd in (leiste_r, nav_r, kopf_w) if fd is not None),
+                pass_fds=tuple(fd for fd in (leiste_r, nav_r, kopf_w) if fd is not None) +
+                ((wahl_cog.fileno(),) if wahl_cog is not None else ()),
             )
         except BaseException:
             log.close()
@@ -484,6 +510,9 @@ class WebviewProcess:
             self._leiste_schliessen()
             if kopf_r is not None:
                 os.close(kopf_r)
+            self._wahl_schliessen()
+            if self.dateiwahl_ordner:
+                self.hochladen.entfernen(self.dateiwahl_ordner)
             if self.gruppe is not None:
                 self.gruppe.entfernen(warten=0.0)
             raise
@@ -491,9 +520,14 @@ class WebviewProcess:
             for fd in (leiste_r, nav_r, kopf_w):
                 if fd is not None:
                     os.close(fd)
+            if wahl_cog is not None:
+                wahl_cog.close()
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         if kopf_r is not None:
             threading.Thread(target=self._read_kopf, args=(kopf_r,), name="kopf-%s" % self.key, daemon=True).start()
+        if self._wahl is not None:
+            threading.Thread(target=self._read_wahl, args=(self._wahl,), name="wahl-%s" % self.key,
+                             daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
     def leiste_befehl(self, holen):
@@ -576,6 +610,77 @@ class WebviewProcess:
                     rest, verwerfen = b"", True
         finally:
             os.close(fd)
+
+    def _read_wahl(self, sock):
+        """Anfragen der Dateiauswahl (Patch 0001) lesen, bis cog endet (eigener Thread), und dem Kern melden. Zu lange
+        Zeilen fallen ganz weg. Danach ist der Kanal zu: cog bricht dann selbst jede Anfrage ab."""
+        rest, verwerfen = b"", False
+        try:
+            while True:
+                try:
+                    daten = sock.recv(4096)
+                except OSError:
+                    return
+                if not daten:
+                    return
+                zeilen = (rest + daten).split(b"\n")
+                rest = zeilen.pop()
+                for z in zeilen:
+                    if verwerfen:
+                        verwerfen = False           # Ende einer zu langen Zeile
+                        continue
+                    self._wahl_melden(z)
+                if len(rest) > WAHL_ZEILE:
+                    rest, verwerfen = b"", True
+        finally:
+            with self._wahl_lock:
+                if self._wahl is sock:
+                    self._wahl = None
+            sock.close()
+
+    def _wahl_melden(self, zeile):
+        anfrage = parse_choose(zeile)
+        if anfrage is None:
+            log.warning("Kachel %s: unverständliche Zeile auf dem Kanal der Dateiauswahl", self.key)
+            return
+        kennung, mehrfach, typen = anfrage
+        if self.stopping or self.on_dateiwahl is None:
+            self.dateiwahl_antwort(kennung, None)
+            return
+        try:
+            self.on_dateiwahl(self, kennung, mehrfach, typen)
+        except Exception:  # Meldung darf den Leser nie beenden; die Seite bekommt dann einen Abbruch
+            log.exception("Kachel %s: Dateiauswahl", self.key)
+            self.dateiwahl_antwort(kennung, None)
+
+    def dateiwahl_antwort(self, kennung, pfade=None):
+        """Antwort an cog (Patch 0001): pfade (absolut, im Upload-Ordner dieses Prozesses) oder None = Abbruch, die
+        Seite bekommt keine Datei. Nie blockierend: Geht die Zeile nicht ganz hinaus, ist der Kanal zu (cog bricht dann
+        selbst ab). -> True, wenn gesendet."""
+        zeile = wahl_antwort(kennung, pfade)
+        with self._wahl_lock:
+            s = self._wahl
+            if s is None:
+                return False
+            try:
+                rest = memoryview(zeile)
+                while rest:
+                    rest = rest[s.send(rest, socket.MSG_DONTWAIT):]
+                return True
+            except OSError as e:
+                log.warning("Kachel %s: Antwort der Dateiauswahl nicht gesendet (%s), Kanal zu", self.key, e)
+                try:
+                    s.shutdown(socket.SHUT_RDWR)      # weckt _read_wahl, das ihn schließt
+                except OSError:
+                    pass
+                return False
+
+    def _wahl_schliessen(self):
+        """Nur wenn start() scheitert: unser Ende des Socket-Paars schließen (sonst tut es _read_wahl)."""
+        with self._wahl_lock:
+            s, self._wahl = self._wahl, None
+        if s is not None:
+            s.close()
 
     def _kopf_melden(self, zeile):
         ereignis = parse_kopf_line(zeile)
@@ -673,6 +778,8 @@ class WebviewProcess:
                 self.gruppe.entfernen()
             self._profil_loeschen()
             self._cache_frei()
+            if self.dateiwahl_ordner and self.hochladen is not None:
+                self.hochladen.entfernen(self.dateiwahl_ordner)    # Upload-Ordner (K4): die Originale bleiben
         except Exception:  # Aufräumen darf das Melden des Endes nie verhindern
             log.exception("Kachel %s: Aufräumen nach dem Ende fehlgeschlagen", self.key)
         finally:

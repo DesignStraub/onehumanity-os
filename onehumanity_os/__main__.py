@@ -350,6 +350,8 @@ def main():
     hinweis_token = secrets.token_urlsafe(32)      # Hinweis „Was ist neu?“: darf nur inbox.oeffnen
     # Ansicht (7.12.): nur die Datei einer offenen Ansicht lesen (über deren Kennung im Fragment), keine Befehle.
     ansicht_token = secrets.token_urlsafe(32)
+    # Dateiauswahl (K4): die Dateien-Seite zum Wählen für eine Kachel, nur lesen und server.DATEIWAHL_BEFEHLE.
+    dateiwahl_token = secrets.token_urlsafe(32)
 
     from .core import AKZENT, DESKTOP_BG
     from .einstellungen import gespeicherte_farben
@@ -459,6 +461,11 @@ def main():
     # Kopfleiste am Fenster (PLAN.md 3u): nur mit unserem cog ab Patch 0018 (KOPF_AB), braucht den Verlauf
     core.kopf_cog = core.verlauf_cog and cog_stufe(cog) >= KOPF_AB
     log.info("Kopfleiste am Fenster: %s", "an" if core.kopf_cog else "aus (älteres cog)")
+    # Dateiauswahl (PLAN.md 3k, K4): nur mit unserem cog (Patch 0001, DATEIWAHL_AB); Debians cog kennt die Optionen
+    # nicht. Ohne bricht ein Klick auf ein Dateifeld gleich ab.
+    from .tiles import DATEIWAHL_AB
+    core.dateiwahl_cog = cog_stufe(cog) >= DATEIWAHL_AB
+    log.info("Dateiauswahl in Kacheln: %s", "an" if core.dateiwahl_cog else "aus (älteres cog)")
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
     from .meine_apps import InstallierteApps
     core.apps = InstallierteApps(state_dir)
@@ -476,6 +483,18 @@ def main():
     except OSError as e:
         log.error("Eingang der Apps nicht aufgeräumt: %s", e)
     core.oeffnen = OeffnenMit(state_dir, core.apps)
+    # Dateiauswahl (K4): Upload-Ordner der Kacheln im selben Mount (harte Links, dateiwahl.py), versteckt wie der
+    # Eingang. Die Seite zum Wählen bekommt Nummer, Einzel- oder Mehrfachauswahl, Endungen für den Filter und wer
+    # fragt (nur Text) im Fragment.
+    from .dateiwahl import ORDNER as HOCHLADEN_ORDNER, Hochladen
+    core.hochladen = Hochladen(os.path.join(dateien_wurzel, HOCHLADEN_ORDNER))
+    try:
+        core.hochladen.aufraeumen()
+    except OSError as e:
+        log.error("Upload-Ordner nicht aufgeräumt: %s", e)
+    core.dateiwahl_url = lambda nr, mehrfach, endungen, fuer: seite(
+        "/dateiwahl", dateiwahl_token, "&anfrage=%d&mehrfach=%d&endungen=%s&fuer=%s"
+        % (nr, 1 if mehrfach else 0, quote(",".join(endungen or ()), safe=""), quote(fuer, safe="")))
     # App-Store: nur der Daemon spricht mit GitHub (im Profil dev wahlweise mit einem Testserver)
     from .github import GitHub, testbasis
     from .store import Store
@@ -692,7 +711,7 @@ def main():
                            "einstellungen": einstellungen_token, "notizen": notizen_token,
                            "rechner": rechner_token, "sperre": sperre_token,
                            "einrichtung": einrichtung_token, "store": store_token, "inbox": inbox_token,
-                           "hinweis": hinweis_token, "ansicht": ansicht_token}, api,
+                           "hinweis": hinweis_token, "ansicht": ansicht_token, "dateiwahl": dateiwahl_token}, api,
                     shell_dir)
     unix = UnixServer(os.path.join(rt, "onehumanity-os.sock"), api)
     for srv in (tcp, unix):

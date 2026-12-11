@@ -182,35 +182,7 @@ class AppEingang:
         return dict(eintrag)
 
     def _ablegen(self, quelle, efd, datei):
-        fd = quelle.fileno()
-        groesse = os.fstat(fd).st_size
-        try:
-            # Harter Link auf genau diese Datei (AT_SYMLINK_FOLLOW folgt nur dem Verweis von /proc auf das offene fd)
-            os.link("/proc/self/fd/%d" % fd, datei, dst_dir_fd=efd)
-            return groesse
-        except OSError as e:
-            if e.errno == errno.EEXIST:
-                raise
-        if groesse > self.max_kopie:
-            raise ApiError(413, "too_large", "Die Datei ist zu groß für eine Kopie (höchstens %d MB)"
-                           % (self.max_kopie // (1024 * 1024)))
-        zfd = os.open(datei, _O_NEU, 0o600, dir_fd=efd)
-        try:
-            n = 0
-            with os.fdopen(zfd, "wb") as ziel:
-                while True:
-                    teil = quelle.read(1024 * 1024)
-                    if not teil:
-                        break
-                    n += len(teil)
-                    if n > self.max_kopie:          # wächst gerade
-                        raise ApiError(413, "too_large", "Die Datei ist zu groß für eine Kopie (höchstens %d MB)"
-                                       % (self.max_kopie // (1024 * 1024)))
-                    ziel.write(teil)
-            return n
-        except BaseException:
-            _unlink(datei, efd)
-            raise
+        return ablegen(quelle, efd, datei, self.max_kopie)
 
     @staticmethod
     def _liste_schreiben(efd, st):
@@ -237,3 +209,38 @@ def _unlink(name, dfd):
         os.unlink(name, dir_fd=dfd)
     except FileNotFoundError:
         pass
+
+
+def ablegen(quelle, dfd, datei, max_kopie=MAX_KOPIE):
+    """Legt die zum Lesen geöffnete, geprüfte Datei quelle als datei in den Ordner dfd: ein harter Link auf genau
+    diese Datei, geht der nicht, eine Kopie bis max_kopie (sonst 413). -> Größe in Byte. Auch für die Upload-Ordner der
+    Kacheln (dateiwahl)."""
+    fd = quelle.fileno()
+    groesse = os.fstat(fd).st_size
+    try:
+        # Harter Link auf genau diese Datei (AT_SYMLINK_FOLLOW folgt nur dem Verweis von /proc auf das offene fd)
+        os.link("/proc/self/fd/%d" % fd, datei, dst_dir_fd=dfd)
+        return groesse
+    except OSError as e:
+        if e.errno == errno.EEXIST:
+            raise
+    if groesse > max_kopie:
+        raise ApiError(413, "too_large", "Die Datei ist zu groß für eine Kopie (höchstens %d MB)"
+                       % (max_kopie // (1024 * 1024)))
+    zfd = os.open(datei, _O_NEU, 0o600, dir_fd=dfd)
+    try:
+        n = 0
+        with os.fdopen(zfd, "wb") as ziel:
+            while True:
+                teil = quelle.read(1024 * 1024)
+                if not teil:
+                    break
+                n += len(teil)
+                if n > max_kopie:              # wächst gerade
+                    raise ApiError(413, "too_large", "Die Datei ist zu groß für eine Kopie (höchstens %d MB)"
+                                   % (max_kopie // (1024 * 1024)))
+                ziel.write(teil)
+        return n
+    except BaseException:
+        _unlink(datei, dfd)
+        raise

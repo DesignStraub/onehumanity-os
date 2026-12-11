@@ -115,6 +115,12 @@ svg.voll { fill: currentColor; stroke: none; }
 #werkzeuge .zahl { color: var(--dim); font-size: 12px; margin-right: 4px; white-space: nowrap; }
 #werkzeuge .raum { flex: 1; }
 #werkzeuge .hinweis { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Dateiauswahl (K4): Öffnen als Hauptknopf, auch in der Leiste */
+#werkzeuge button.haupt, #werkzeuge button.haupt:hover { color: #fff; }
+#werkzeuge button.haupt { background: var(--accent); }
+#werkzeuge button.haupt:hover { background: #0077ed; }
+#werkzeuge button.haupt svg { color: #fff; }
+#werkzeuge button.haupt:disabled { background: var(--accent); opacity: .45; }
 
 /* --- Liste und Symbole --- */
 #inhalt { flex: 1; min-height: 0; display: flex; }
@@ -290,6 +296,8 @@ body.draussen .geist { visibility: hidden; }
   #werkzeuge button .wort { display: none; }
   #werkzeuge button { width: 32px; padding: 0; justify-content: center; }
   #werkzeuge .hinweis { display: none; }
+  #werkzeuge button.wahl { width: auto; padding: 0 12px; }        /* Dateiauswahl: Abbrechen und Öffnen mit Wort */
+  #werkzeuge button.wahl .wort { display: inline; }
 }
 @media (max-width: 639px) {
   #seite { position: absolute; z-index: 25; left: 0; top: 0; bottom: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .2);

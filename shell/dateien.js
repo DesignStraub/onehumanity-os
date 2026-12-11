@@ -6,9 +6,21 @@
 // der Zeile, Schnellansicht mit der Leertaste.
 // Eigenes Token (Rolle "dateien"): nur Liste und Vorschau lesen und die Befehle aus DATEIEN_BEFEHLE. Namen und
 // Pfade prüft der Daemon. Alles wird mit textContent gesetzt, nie als HTML. Meldungen nur bei Fehlern.
+// Dateiauswahl (K4, Adresse /dateiwahl, Rolle "dateiwahl"): dieselbe Seite zum Wählen für eine Kachel, die nach Dateien
+// fragt. Nur lesen: kein Papierkorb, kein Ändern, kein Ziehen, kein Kontextmenü. Doppelklick, Enter oder „Öffnen“
+// geben die Wahl zurück, Esc oder „Abbrechen“ brechen ab. Nummer, Einzel- oder Mehrfachauswahl, Endungen für den Filter
+// und wer fragt (nur Text) stehen im Fragment; Rolle, Pfade und Anzahl prüft der Daemon selbst.
 (function () {
-  const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  history.replaceState({ schritt: 0 }, "", "/dateien");   // Token aus der Adresse entfernen; Verlauf: siehe popstate
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  const token = fragment.get("token");
+  const WAHL = location.pathname === "/dateiwahl";
+  const wahl = WAHL ? { anfrage: Number(fragment.get("anfrage")) || 0, mehrfach: fragment.get("mehrfach") === "1",
+    endungen: (fragment.get("endungen") || "").split(",").filter(Boolean), fuer: fragment.get("fuer") || "" } : null;
+  let alleTypen = !(WAHL && wahl.endungen.length);   // Filter aus accept der Seite; „Alle Dateien“ zeigt jede
+  let wahlLaeuft = false;      // Wahl gesendet, Antwort steht aus
+  // Token aus der Adresse entfernen; Verlauf: siehe popstate
+  history.replaceState({ schritt: 0 }, "", WAHL ? "/dateiwahl" : "/dateien");
+  if (WAHL) document.title = wahl.mehrfach ? "Dateien wählen" : "Datei wählen";
   const $ = (id) => document.getElementById(id);
   const KORB = "\u0000korb", ZULETZT = "\u0000zuletzt";   // Orte, die kein gültiger Ordnerpfad sein können
   const ZULETZT_ANZAHL = 50;
@@ -70,6 +82,8 @@
     stift: "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4",
     kopieren: "M9 9h11v11H9zM5 15H4V4h11v1",
     verschieben: "M3 7.5A1.5 1.5 0 0 1 4.5 6h4.4l2 2h8.6A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM9 13.5h6M12.5 11l2.5 2.5-2.5 2.5",
+    schliessen: "M6 6l12 12M18 6L6 18",
+    filter: "M4 5h16l-6 8v5l-4 2v-7z",
     wiederherstellen: "M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-3",
   };
   function svg(name, voll) {
@@ -201,7 +215,13 @@
       const k = kinder.get(ort) || { ordner: [], dateien: [] };
       l = k.ordner.map((p) => alle.get("o:" + p)).concat(k.dateien.map((d) => alle.get(dateiKey(d))));
     }
-    return sortieren(l.filter(Boolean), sortierungen[a], a !== "korb");
+    l = l.filter(Boolean);
+    if (!alleTypen) l = l.filter((e) => e.art === "ordner" || wahl.endungen.includes(endungVon(e.name)));
+    return sortieren(l, sortierungen[a], a !== "korb");
+  }
+  function endungVon(name) {
+    const i = name.lastIndexOf(".");
+    return i > 0 ? name.slice(i).toLowerCase() : "";
   }
   function sortieren(l, s, ordnerZuerst) {
     const f = s.auf ? 1 : -1;
@@ -289,8 +309,8 @@
 
   function zeichneSeite() {
     const orte = $("orte");
-    orte.replaceChildren(ortZeile(ZULETZT, "Zuletzt", "zuletzt"), ortZeile("", "Dateien", "dateien"),
-      ortZeile(KORB, "Papierkorb", "korb", daten.papierkorb.length));
+    orte.replaceChildren(ortZeile(ZULETZT, "Zuletzt", "zuletzt"), ortZeile("", "Dateien", "dateien"));
+    if (!WAHL) orte.appendChild(ortZeile(KORB, "Papierkorb", "korb", daten.papierkorb.length));
     const baum = $("baum");
     baum.replaceChildren();
     (kinder.get("") || { ordner: [] }).ordner.forEach((p) => baumZeile(baum, p, 0));
@@ -454,6 +474,7 @@
     return b;
   }
   function zeichneWerkzeuge() {
+    if (WAHL) { zeichneWahl(); return; }
     const w = $("werkzeuge"), a = artDerAnsicht(), sel = auswahl();
     w.replaceChildren();
     const k = (sym, wort, f, opt) => w.appendChild(knopf(sym, wort, f, opt));
@@ -490,6 +511,47 @@
     w.appendChild(zahl());
     fokusZurueck();
   }
+  // Dateiauswahl: wer fragt, Filter, Abbrechen und Öffnen. Öffnen gibt die gewählten Dateien zurück (bei
+  // Einzelauswahl genau eine); ist genau ein Ordner gewählt, geht es hinein.
+  function zeichneWahl() {
+    const w = $("werkzeuge"), sel = auswahl(), dateien = sel.filter((e) => e.art !== "ordner");
+    const ordner = sel.length === 1 && sel[0].art === "ordner";
+    const gueltig = ordner || (dateien.length > 0 && dateien.length === sel.length &&
+      (wahl.mehrfach || dateien.length === 1));
+    w.replaceChildren();
+    const was = wahl.mehrfach ? "Dateien" : "Datei";
+    w.appendChild(el("span", { className: "hinweis", title: wahl.fuer },
+      [wahl.fuer ? was + " für " + wahl.fuer : was + " wählen"]));
+    w.appendChild(el("span", { className: "raum" }));
+    if (sel.length) w.appendChild(el("span", { className: "zahl" }, [sel.length + " ausgewählt"]));
+    if (wahl.endungen.length) {
+      w.appendChild(knopf("filter", alleTypen ? "Nur passende" : "Alle Dateien", () => { alleTypen = !alleTypen; render(); },
+        { titel: alleTypen ? "Nur Dateien zeigen, die die Seite erwartet (" + wahl.endungen.join(" ") + ")"
+          : "Auch Dateien anderer Typen zeigen" }));
+    }
+    const ab = knopf("schliessen", "Abbrechen", abbrechen, { titel: "Abbrechen (Esc)" });
+    ab.classList.add("wahl");
+    w.appendChild(ab);
+    const ok = knopf("oeffnen", "Öffnen", () => (ordner ? gehe(sel[0].pfad) : waehlen(sel)),
+      { aus: !gueltig || wahlLaeuft, titel: wahl.mehrfach ? "Öffnen (Enter); mehrere mit Strg oder Umschalt" : "Öffnen (Enter)" });
+    ok.classList.add("haupt", "wahl");
+    w.appendChild(ok);
+    fokusZurueck();
+  }
+  async function waehlen(liste) {
+    const dateien = (liste || []).filter((e) => e && e.art !== "ordner" && e.art !== "korb");
+    if (wahlLaeuft || !dateien.length || dateien.length !== liste.length) return;
+    if (!wahl.mehrfach && dateien.length !== 1) { melden("Hier geht nur eine Datei"); return; }
+    wahlLaeuft = true;
+    zeichneWerkzeuge();
+    const r = await tun(() => befehl("dateiwahl.waehlen",
+      { anfrage: wahl.anfrage, dateien: dateien.map((e) => verbinden(e.ordner, e.name)).join("\n") }));
+    if (r === undefined) { wahlLaeuft = false; zeichneWerkzeuge(); }    // Fehler gemeldet, die Auswahl bleibt offen
+  }
+  function abbrechen() {
+    tun(() => befehl("dateiwahl.abbrechen", { anfrage: wahl.anfrage }));
+  }
+
   // Ein Knopf der Leiste hatte den Fokus und ist neu gezeichnet: zurück auf die Liste (sonst bliebe die Auswahl blass)
   function fokusZurueck() {
     if (document.activeElement === document.body && !umbenennen && $("dialog-hg").hidden && $("menue").hidden &&
@@ -498,6 +560,7 @@
 
   function oeffnen(e) {
     if (!e || e.art === "korb") return;
+    if (WAHL && e.art !== "ordner") { waehlen([e]); return; }     // Doppelklick in der Auswahl: diese Datei
     if (e.art === "ordner") { gehe(e.pfad); return; }
     // in einer eigenen Kachel daneben: Ansicht oder die App aus Einstellungen → Dateien; sonst sagt der Daemon, was fehlt
     tun(() => befehl("datei.oeffnen", { ordner: e.ordner, name: e.name }));
@@ -808,6 +871,7 @@
 
   // --- Kontextmenü -------------------------------------------------------------------
   function menue(x, y, punkte) {
+    if (WAHL) return;                // Dateiauswahl: kein Kontextmenü (nur lesen)
     const m = $("menue");
     m.replaceChildren();
     punkte = punkte.filter((p, i) => p !== "-" || (i > 0 && i < punkte.length - 1 && punkte[i - 1] !== "-"));
@@ -1155,6 +1219,15 @@
     }
     const sel = auswahl(), a = artDerAnsicht();
     const spalten = spaltenImRaster();
+    if (WAHL) {                       // Dateiauswahl: Esc bricht ab, Enter wählt; Ändern geht hier nicht
+      if (e.key === "Escape") { e.preventDefault(); abbrechen(); return; }
+      if (e.key === "Enter" && sel.length && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        if (sel.length === 1 && sel[0].art === "ordner") gehe(sel[0].pfad); else waehlen(sel);
+        return;
+      }
+      if (e.key === "Delete" || e.key === "F2" || (strg && /^[ncxvdNCXVD]$/.test(e.key))) { e.preventDefault(); return; }
+    }
     if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); zurueck(); }
     else if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); vor(); }
     else if ((e.altKey && e.key === "ArrowUp") || e.key === "Backspace") { e.preventDefault(); hoch(); }
@@ -1192,7 +1265,7 @@
   // öffnet. Esc bricht ab. Im Papierkorb lässt sich nichts ziehen (dafür gibt es Wiederherstellen).
   const ZUG_AB_PX = 6;
   function zugStart(e, key) {
-    if (e.button !== 0 || e.pointerType === "touch") return;
+    if (WAHL || e.button !== 0 || e.pointerType === "touch") return;      // Dateiauswahl: nichts ziehen
     zug = { key: key, x: e.clientX, y: e.clientY, id: e.pointerId, geist: null, ziel: null, liste: null, kopie: false };
   }
   // Ein Ordner als Ziel: nicht einer, der selbst mitgeht (oder darin liegt), und nicht der, in dem schon alles liegt
@@ -1344,7 +1417,7 @@
           ablage.keys = new Set(ablage.eintraege.map((x) => x.key));
           if (!ablage.eintraege.length) ablage = null;
         }
-        const a = d.auswahl;
+        const a = WAHL ? null : d.auswahl;      // die Dateiauswahl folgt der Suche nicht
         if (a && JSON.stringify(a) !== JSON.stringify(letzteAuswahl)) {
           letzteAuswahl = a;                 // Auswahl aus der Suche: in ihren Ordner und die Datei zeigen
           if (umbenennen) umbenennen.ende(false);
@@ -1355,10 +1428,10 @@
           render();
           liste.scrollTop = oben;
         }
-        window.Bereit.melden();             // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
+        if (!WAHL) window.Bereit.melden();  // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
       } catch (e) {
         melden("Verbindung: " + e.message);
-        window.Bereit.melden();
+        if (!WAHL) window.Bereit.melden();
         await new Promise((r) => setTimeout(r, 1500));
       }
     }

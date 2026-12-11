@@ -112,6 +112,8 @@ Entscheidung C (6.12.): cog bleibt, ein eigener Patch reicht die Dateiauswahl an
 - `--file-chooser-dir=PATH`: der Upload-Ordner der Kachel. cog gibt ihn vor dem ersten Web-Prozess mit `webkit_web_context_add_path_to_sandbox` nur lesend für die Sandbox frei.
 - Nur beide zusammen; sonst, oder wenn FD kein offener Socket bzw. PATH kein Ordner ist, bricht cog mit Meldung ab.
 
+**Im Daemon (K4, 11.12.):** `tiles.WebviewProcess` setzt beide Optionen für Web- und App-Kacheln, wenn das cog sie kennt (`DATEIWAHL_AB`): ein Socket-Paar je Prozess und als Upload-Ordner `~/Dateien/.hochladen/<zufall>` (`dateiwahl.Hochladen`, kanonischer Pfad). Abweichung vom Plantext (Kopie im Profil auf tmpfs): Der Daemon legt harte Links auf die gewählten Dateien hinein, je Datei in einem eigenen Unterordner mit zufälligem Namen (gleiche Namen aus verschiedenen Ordnern stören sich nicht). Das kostet weder RAM noch Zeit, auch bei großen Dateien. Auswahl und Ablauf: `docs/api.md`, „Dateiauswahl in Kacheln“.
+
 **Kanal (je eine Zeile, UTF-8, Ende `\n`):**
 
 | Richtung | Zeile |
