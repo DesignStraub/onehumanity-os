@@ -211,18 +211,21 @@ class Dateiwahl:
 
 
 class Dialog:
-    """Fenster eines Dateidialogs (3i S3, portale.py) oder ein weiteres Fenster eines Programms (S4, eigen). Es gehört
-    zur Kachel, die beim Erscheinen gewählt war (eigenes Fenster: zu der des Programms), und liegt in deren Teilbereich
-    (layout.popup_teilung); ohne Kachel mittig auf einer Ausgabe."""
+    """Fenster eines Dateidialogs (3i S3, portale.py), ein weiteres Fenster eines Programms (S4, eigen) oder die
+    Dateiauswahl einer Web- oder App-Kachel (K4, seite). Es gehört zur Kachel, die beim Erscheinen gewählt war (eigenes
+    Fenster: zu der des Programms), und liegt in deren Teilbereich (layout.popup_teilung); die Dateiauswahl genau auf
+    deren Feld, solange ist die Kachel versteckt. Ohne Kachel mittig auf einer Ausgabe."""
 
-    def __init__(self, win, pid, kachel, eigen=False):
+    def __init__(self, win, pid, kachel, eigen=False, seite=False):
         self.win = win
         self.pid = pid
         self.kachel = kachel         # Kachel-ID oder None
         self.eigen = eigen           # Fenster des Programms selbst (S4): wird seine Kachel, wenn deren Fenster geht
+        self.seite = seite           # Seite des Daemons (Dateiauswahl, K4): passt sich jeder Größe an
         self.ausgabe = None          # ohne Kachel: die Ausgabe, auf der er liegt
         self.applied = None          # zuletzt an den Compositor gegebenes Rechteck; None = versteckt
-        self.mindest = tuple(L.POPUP_MIN)   # wächst, wenn er sich selbst größer macht (nachpruefen)
+        # Mindestmaß: wächst, wenn ein GTK-Dialog sich selbst größer macht (nachpruefen); die Dateiauswahl nie
+        self.mindest = tuple(L.WAHL_MIN if seite else L.POPUP_MIN)
 
 
 class Core(EventHandler):
@@ -721,7 +724,8 @@ class Core(EventHandler):
         # Vorhang (gesperrt, Einrichtung): alle verstecken (danach legt _apply sie wieder an).
         # Dateidialog einer sichtbaren Kachel (3i S3): Er bekommt einen Teil ihres Feldes, die Kachel den Rest
         # (layout.popup_teilung). Reicht das Feld nicht, liegt er auf dem ganzen Feld und ihr Fenster ist so lange
-        # versteckt (Reiter-Fallback). Er kommt nach ihr: scratchpad show gibt ihm den Fokus.
+        # versteckt (Reiter-Fallback). Er kommt nach ihr: scratchpad show gibt ihm den Fokus. Die Dateiauswahl (K4,
+        # Dialog.seite) liegt immer so auf dem ganzen Feld: Die Seite passt sich an, wie die Kachel selbst.
         gezeigt = set()
         if not self._vorhang_zu():
             for t in tiles:
@@ -733,7 +737,7 @@ class Core(EventHandler):
                 if sichtbar:
                     d = self._dialog_der_kachel(t.id)
                 if d is not None:
-                    rect, d_rect = L.popup_teilung(p.rect, self.gap, d.mindest)
+                    rect, d_rect = (None, None) if d.seite else L.popup_teilung(p.rect, self.gap, d.mindest)
                     if rect is None:
                         d_rect = L.popup_reiter(p.rect, self._area(self._get_output(name)), d.mindest, self.gap)
                 if rect is None:
@@ -886,9 +890,10 @@ class Core(EventHandler):
     # ------------------------------------------------------------------
     def _on_dateiwahl(self, proc, kennung, mehrfach, typen):
         """cog meldet (eigener Thread, Patch 0001): Die Seite der Kachel will Dateien, nach einem Klick auf ein
-        Dateifeld. Die Dateien-Seite zum Wählen startet und erscheint im Teilbereich der Kachel wie der Dateidialog
-        eines Desktop-Programms (3i S3, _dateiwahl_fenster). Immer nur eine Auswahl zugleich: Jede weitere Anfrage
-        bricht gleich ab (die Seite bekommt keine Datei; ein neuer Klick fragt wieder)."""
+        Dateifeld. Die Dateien-Seite zum Wählen startet gleich in der Größe ihres Platzes (_wahl_rect, Startgröße wie
+        bei Kacheln) und erscheint genau auf dem Feld der Kachel (_dateiwahl_fenster). Immer nur eine Auswahl
+        zugleich: Jede weitere Anfrage bricht gleich ab (die Seite bekommt keine Datei; ein neuer Klick fragt
+        wieder)."""
         from . import dateiwahl as W
         with self.lock:
             t = next((x for x in self.tiles.values() if x.proc is proc), None)
@@ -904,6 +909,10 @@ class Core(EventHandler):
                 w = Dateiwahl(self._wahl_nr, t.id, proc, kennung, mehrfach, typen)
                 url = self.dateiwahl_url(w.nr, mehrfach, W.endungen(typen), self._wahl_fuer(t))
                 w.view.proc = self.make_process("dateiwahl", url, self.bg, self._on_process_exit)
+                # Ohne Startgröße zeichnete cog erst mit 1024 × 768; bei einem schwebenden Fenster übernimmt Sway das,
+                # wenn das Bild vor der neuen Größe kommt (Befund 11.12. in Full HD)
+                r = self._wahl_rect(t)
+                w.view.proc.startgroesse = self.comp.inhalt(r, frame=self.rahmen) if r is not None else None
                 if hasattr(w.view.proc, "rechtsklick_seite"):
                     w.view.proc.rechtsklick_seite = True     # kein Menü von cog (Neu laden verlöre das Token)
                 try:
@@ -918,6 +927,16 @@ class Core(EventHandler):
             log.info("Dateiauswahl der Kachel %s abgebrochen: %s", t.id if t is not None else "?", grund)
         proc.dateiwahl_antwort(kennung, None)
 
+    def _wahl_rect(self, t):
+        """Platz der Dateiauswahl wie in _apply (Dialog.seite): das Feld der Kachel, in sehr kleinen Feldern etwas
+        größer (layout.WAHL_MIN); None, wenn die Kachel noch kein Feld hat."""
+        try:
+            r = self._plan(t.output)[0][t.id].rect
+            bereich = self._area(self._get_output(t.output))
+        except (ApiError, KeyError):
+            return None
+        return L.popup_reiter(r, bereich, L.WAHL_MIN, self.gap)
+
     def _wahl_fuer(self, t):
         """Wer fragt (nur als Text auf der Auswahl-Seite): bei Web-Kacheln die Domain der Seite, bei Apps ihr Name."""
         if t.art == "app":
@@ -929,17 +948,17 @@ class Core(EventHandler):
             return ""
 
     def _dateiwahl_fenster(self, w, win, pid):
-        """Das Fenster der Auswahl-Seite ist da: ein Dialog ihrer Kachel im Teilbereich (layout.popup_teilung; reicht
-        das Feld nicht, liegt er darauf). Die Kachel ist die gewählte, die Tastatur geht in die Auswahl (_fenster_fokus
+        """Das Fenster der Auswahl-Seite ist da: ein Dialog ihrer Kachel genau auf deren Feld (Dialog.seite; die
+        Kachel ist so lange versteckt). Die Kachel ist die gewählte, die Tastatur geht in die Auswahl (_fenster_fokus
         leitet auf den Dialog um). Verdeckt oder gesperrt wartet er versteckt wie jeder Dialog."""
         w.view.win = win
         t = self.tiles.get(w.tile_id)
         if t is None:
             self._dateiwahl_ende("Kachel weg")
             return
-        d = Dialog(win, pid, t.id)
+        d = Dialog(win, pid, t.id, seite=True)
         self.dialoge[win] = d
-        log.info("Dateiauswahl %d im Teilbereich der Kachel %s (Fenster %s)", w.nr, t.id, win)
+        log.info("Dateiauswahl %d auf dem Feld der Kachel %s (Fenster %s)", w.nr, t.id, win)
         if self.focused_tile != t.id and not self._vorhang_zu():
             self.focused_tile = t.id
             self.focus_pending = None
@@ -950,8 +969,8 @@ class Core(EventHandler):
         self._bump()
 
     def _dateiwahl_ende(self, grund, pfade=None):
-        """Die Auswahl ist vorbei (Aufrufer hält das Lock): Antwort an cog (pfade oder Abbruch), ihr Fenster aus dem
-        Teilbereich, ihre Seite beenden. Die Kachel bekommt wieder das ganze Feld und, wenn sie gewählt ist, die
+        """Die Auswahl ist vorbei (Aufrufer hält das Lock): Antwort an cog (pfade oder Abbruch), ihr Fenster weg, ihre
+        Seite beenden. Die Kachel ist wieder auf ihrem Feld zu sehen und bekommt, wenn sie gewählt ist, die
         Tastatur."""
         w, self.dateiwahl = self.dateiwahl, None
         if w is None:
@@ -2200,12 +2219,13 @@ class Core(EventHandler):
                 ziel = tuple(int(v) for v in (obj.applied[0] if isinstance(obj, Tile) else obj.applied))
                 if win not in geo or geo[win] == ziel:
                     continue                # passt (oder Fenster gerade weg)
-                if isinstance(obj, Dialog) and geo[win] is not None and (geo[win][2] > ziel[2]
-                                                                         or geo[win][3] > ziel[3]):
+                if isinstance(obj, Dialog) and not obj.seite and geo[win] is not None and (geo[win][2] > ziel[2]
+                                                                                       or geo[win][3] > ziel[3]):
                     # GTK zeichnet einen Dialog nie kleiner als seine kleinste Größe. Übernimmt Sway eine größere Größe
                     # des Clients (bei einem schwebenden Fenster, wenn er seine Geometrie ändert), ist das sein
                     # Mindestmaß. Schneidet Sway stattdessen ab, sieht man das hier nicht: Dafür hat layout.POPUP_MIN
-                    # Reserve (3i S3, Befund 1).
+                    # Reserve (3i S3, Befund 1). Die Dateiauswahl (K4) passt sich an: Bei ihr war das nur ein Bild in
+                    # alter Größe, sie wird nur neu angelegt.
                     neu = (max(obj.mindest[0], geo[win][2]), max(obj.mindest[1], geo[win][3]))
                     if neu != obj.mindest:
                         log.info("Dateidialog %s braucht mindestens %d x %d", win, neu[0], neu[1])

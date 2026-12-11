@@ -1,5 +1,5 @@
 """Dateiauswahl der Web- und App-Kacheln (PLAN.md 3k, K4): Kanal zu cog (Patch 0001), Upload-Ordner mit harten
-Links, die Auswahl als Dialog im Teilbereich ihrer Kachel und die Befehle der Auswahl-Seite."""
+Links, die Auswahl als Dialog genau auf dem Feld ihrer Kachel und die Befehle der Auswahl-Seite."""
 import errno
 import os
 import shutil
@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 from onehumanity_os import app_eingang, commands, tiles
+from onehumanity_os import layout as L
 from onehumanity_os import dateiwahl as W
 from onehumanity_os.core import ApiError
 from onehumanity_os.dateien import Dateien
@@ -388,7 +389,9 @@ class Kern(WahlBasis):
         self.assertIsNone(self.proc(b).on_dateiwahl)
         self.assertIsNone(self.proc(b).dateiwahl_ordner)
 
-    def test_auswahl_im_teilbereich(self):
+    def test_auswahl_auf_dem_feld_der_kachel(self):
+        """Die Auswahl liegt genau auf dem Feld ihrer Kachel, die Kachel ist so lange versteckt (Rückmeldung vom
+        11.12.: nicht daneben in eigener Größe). cog startet gleich in dieser Größe (Startgröße wie bei Kacheln)."""
         a = self.open("https://a.example/seite")
         self.core.set_layout("OUT-1", "full")
         self.frage(a, typen=("image/png",))
@@ -398,11 +401,58 @@ class Kern(WahlBasis):
         self.assertIsNone(v.proc.on_dateiwahl)                       # die Auswahl selbst fragt nie
         self.assertTrue(v.proc.url.startswith(WURL + "&anfrage=1&mehrfach=0&endungen=.png&fuer=a.example"))
         self.assertEqual(self.core.dialoge[v.win].kachel, a)
-        self.assertEqual(self.rect(a), (0, 0, 480, 748))             # Inhalt links …
-        self.assertEqual(self.comp.shown[v.win], (480, 0, 800, 748))  # … die Auswahl rechts (layout.POPUP_MIN)
+        self.assertTrue(self.core.dialoge[v.win].seite)
+        self.assertEqual(self.comp.shown[v.win], (0, 0, 1280, 748))  # das ganze Feld …
+        self.assertIsNone(self.rect(a))                              # … die Kachel so lange versteckt
+        self.assertEqual(v.proc.startgroesse, (1280, 748))           # cog beginnt in dieser Größe
         self.assertEqual(self.comp.focused, v.win)
         self.assertEqual(self.offen(), {"offen": True, "anfrage": 1, "kachel": a, "mehrfach": False,
                                         "typen": ["image/png"], "gezeigt": True})
+
+    def test_auswahl_im_halben_feld(self):
+        """Hochkant: auch hier genau das Feld der Kachel. Vorher lag die Auswahl als niedriger Streifen unter der
+        Kachel oder, mit 800 px Mindestbreite, über die Nachbarin hinaus."""
+        a = self.open("https://a.example/")
+        b = self.open("https://b.example/")
+        self.core.set_layout("OUT-1", "halves")
+        feld, nachbarin = self.rect(a), self.rect(b)
+        self.frage(a)
+        v = self.seite()
+        self.assertEqual(self.comp.shown[v.win], feld)
+        self.assertIsNone(self.rect(a))
+        self.assertEqual(self.rect(b), nachbarin)                    # die Nachbarin bleibt, wie sie ist
+        self.assertEqual(v.proc.startgroesse, (feld[2], feld[3]))
+        self.core.dateiwahl_abbrechen(1)
+        self.assertEqual(self.rect(a), feld)                         # danach wieder die Kachel
+
+    def test_auswahl_im_sehr_kleinen_feld(self):
+        """Kleiner als layout.WAHL_MIN: Die Auswahl wächst um die Mitte des Feldes und bleibt auf dem Bildschirm;
+        cog startet in genau dieser Größe."""
+        with mock.patch.object(L, "WAHL_MIN", (500, 300)):
+            a = self.open("https://a.example/")
+            self.core.set_layout("OUT-1", "ninths")
+            feld = self.rect(a)
+            self.assertLess(feld[2], 500)
+            self.frage(a)
+            v = self.seite()
+            soll = L.popup_reiter(feld, (0, 0, 1280, 748), (500, 300), self.core.gap)
+            self.assertEqual(self.comp.shown[v.win], tuple(soll))
+            self.assertEqual((soll[2], soll[3]), (500, 300))
+            self.assertEqual(v.proc.startgroesse, (500, 300))
+
+    def test_bild_in_alter_groesse_kein_neues_mindestmass(self):
+        """Übernimmt Sway ein Bild in alter Größe (schwebendes Fenster), legt nachpruefen die Auswahl neu an. Anders
+        als ein GTK-Dialog bekommt sie davon kein größeres Mindestmaß: Ihre Seite passt sich an."""
+        a = self.open("https://a.example/")
+        self.core.set_layout("OUT-1", "halves")
+        feld = self.rect(a)
+        self.frage(a)
+        v = self.seite()
+        self.comp.shown[v.win] = (0, 0, 1024, 768)
+        self.assertEqual(self.core.nachpruefen(), 1)
+        self.assertEqual(self.core.dialoge[v.win].mindest, L.WAHL_MIN)
+        self.assertEqual(self.comp.shown[v.win], feld)
+        self.assertEqual(self.core.nachpruefen(), 0)
 
     def test_fokus_auf_die_kachel_geht_in_die_auswahl(self):
         a = self.open("https://a.example/")

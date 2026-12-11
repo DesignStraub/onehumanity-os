@@ -1,9 +1,9 @@
 """Dateiauswahl für Web- und App-Kacheln (PLAN.md 3k, K4).
 
 Klickt man in einer Kachel auf ein Dateifeld (<input type="file">), fragt unser cog den Daemon über einen eigenen Kanal
-(Patch 0001, docs/webview.md „Dateiauswahl im eigenen cog“): "choose <kennung> <mehrfach 0/1> <MIME-Typen oder ->".
-Der Kern zeigt dann die Dateien-Seite zum Wählen im Teilbereich der Kachel, wie den Dateidialog eines Desktop-Programms
-(3i S3). Wählt man dort, legt der Daemon genau die gewählten Dateien in den Upload-Ordner der Kachel und antwortet
+(Patch 0001, docs/webview.md „Dateiauswahl im eigenen cog“): "choose <kennung> <mehrfach 0/1> <MIME-Typen oder ->". Der
+Kern zeigt dann die Dateien-Seite zum Wählen genau auf dem Feld der Kachel (die Kachel ist so lange versteckt; Kern,
+Dialog.seite). Wählt man dort, legt der Daemon genau die gewählten Dateien in den Upload-Ordner der Kachel und antwortet
 "select <kennung> <pfad>[<TAB><pfad>…]", sonst "cancel <kennung>". Die Seite bekommt nur, was man gewählt hat.
 
 Upload-Ordner: je Prozess einer Kachel einer unter ~/Dateien/.hochladen/<zufall> (Hochladen.neu). cog gibt ihn der

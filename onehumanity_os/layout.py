@@ -347,6 +347,10 @@ POPUP_MIN = (800, 380)      # … mindestens aber so viel (Breite, Höhe in Punk
                             # am 9.12.). Kleiner zeichnet GTK ihn nicht, Sway schneidet ihn dann ab: Der Knopf
                             # „Speichern“ fehlte. Braucht ein Dialog mehr, merkt sich das der Kern (core.Dialog.mindest).
 INHALT_MIN = F(1, 3)        # dem Inhalt bleibt mindestens ein Drittel der längeren Seite, sonst Reiter
+WAHL_MIN = (320, 200)       # Dateiauswahl der Kacheln (K4): eine Seite des Daemons, die sich jeder Größe anpasst. Sie
+                            # liegt genau auf dem Feld ihrer Kachel (popup_reiter), auch in einem Neuntel (bei
+                            # 1280 × 800 rund 410 × 233); nur in noch kleineren Feldern wächst sie um dessen Mitte.
+                            # Kein Teilbereich mit eigener Mindestgröße (Rückmeldung vom 11.12.).
 
 
 def popup_teilung(rect, gap=0, mindest=POPUP_MIN):
