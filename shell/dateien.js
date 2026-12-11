@@ -520,7 +520,7 @@
       (wahl.mehrfach || dateien.length === 1));
     w.replaceChildren();
     const was = wahl.mehrfach ? "Dateien" : "Datei";
-    w.appendChild(el("span", { className: "hinweis", title: wahl.fuer },
+    w.appendChild(el("span", { className: "hinweis fuer", title: wahl.fuer },        // bleibt auch schmal (CSS)
       [wahl.fuer ? was + " für " + wahl.fuer : was + " wählen"]));
     w.appendChild(el("span", { className: "raum" }));
     if (sel.length) w.appendChild(el("span", { className: "zahl" }, [sel.length + " ausgewählt"]));

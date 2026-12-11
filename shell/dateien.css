@@ -296,6 +296,7 @@ body.draussen .geist { visibility: hidden; }
   #werkzeuge button .wort { display: none; }
   #werkzeuge button { width: 32px; padding: 0; justify-content: center; }
   #werkzeuge .hinweis { display: none; }
+  #werkzeuge .hinweis.fuer { display: block; }      /* Dateiauswahl: für wen man wählt, auch schmal (gekürzt) */
   #werkzeuge button.wahl { width: auto; padding: 0 12px; }        /* Dateiauswahl: Abbrechen und Öffnen mit Wort */
   #werkzeuge button.wahl .wort { display: inline; }
 }
