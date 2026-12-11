@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Probe (PLAN.md 3x, Punkt 2 aus 3v): jede System-Seite im Viertel (622 x 356), im Neuntel (410 x 233) und im kleinsten
 Feld (320 x 200: Ausgabe 1008 x 700, Neuntel), auf Wunsch schmal und hoch (320 x 624, Spalten). 25 Ansichten: Vorlage,
-Dateien, Notizen, Rechner, Store, Inbox, Einstellungen mit allen Bereichen, Ansicht (Text, Bild), Suche. Nimmt nur das
-Feld auf (grim -g) und legt die Aufnahmen je Größe zu Übersichtsblättern zusammen: artifacts/responsiv-<größe>-<n>.png
-(ohne Beschriftung, die Reihenfolge steht in der Ausgabe). Kein Test mit Prüfungen: Die Blätter schaut man an.
+Dateien, Notizen, Rechner, Store, Inbox, Einstellungen mit allen Bereichen, Ansicht (Text, Bild), Suche (auch mit
+Super+N, dann über dem nächsten freien Feld). Nimmt nur das Feld auf (grim -g) und legt die Aufnahmen je Größe zu
+Übersichtsblättern zusammen: artifacts/responsiv-<größe>-<n>.png (ohne Beschriftung, die Reihenfolge steht in der
+Ausgabe). Kein Test mit Prüfungen: Die Blätter schaut man an.
 Als root in der VM (Profil dev), nie in der Anzeige-VM:
   python3 /usr/local/lib/onehumanity-os-tests/probe_responsiv.py [viertel] [neuntel] [kleinst] [spalte]
 Ohne Angabe die ersten drei. Am Ende: Kacheln zu, Probe-Dateien weg, Layout full, Dienst neu (Ausgabe 1280 x 800)."""
@@ -27,7 +28,7 @@ ANSICHTEN = ([("vorlage", ["vorlage.oeffnen"]), ("dateien", ["dateien.oeffnen"])
                 for b in EINST]
              + [("ansicht-text", ["datei.oeffnen", "ordner=", "name=probe-text.txt"]),
                 ("ansicht-bild", ["datei.oeffnen", "ordner=", "name=probe-bild.png"]),
-                ("suche", None)])
+                ("suche", None), ("suche-neu", None)])
 GROESSEN = [("viertel", "1280x800", "quarters", 2, 4), ("neuntel", "1280x800", "ninths", 3, 6),
             ("kleinst", "1008x700", "ninths", 4, 6),
             # schmal und hoch (320 x 624): zeigt, ob weiter unten etwas seitlich übersteht
@@ -132,12 +133,12 @@ def eine_groesse(gname, aufloesung, layout, spalten, je_blatt, nur_diese=None):
     for name, befehl in ANSICHTEN:
         if nur_diese is not None and name not in nur_diese:
             continue
-        if befehl is None:                                  # Suche über der aktiven Kachel (Vorlage)
+        if befehl is None:          # Suche über der Vorlage (suche) oder mit Super+N über dem nächsten freien Feld
             alle_zu()
             ctl("befehl", "vorlage.oeffnen")
             wait_until(lambda: tiles(), 10)
             time.sleep(1.5)
-            ctl("befehl", "suche.oeffnen")
+            ctl("befehl", "suche.neues_fenster" if name == "suche-neu" else "suche.oeffnen")
             time.sleep(1.5)
         else:
             if not name.startswith("einst-") or name == "einst-start" or not any(
@@ -154,14 +155,17 @@ def eine_groesse(gname, aufloesung, layout, spalten, je_blatt, nur_diese=None):
         r = f["rect"] if f else None
         if feld is None and r is not None and name == "vorlage":
             feld = r
-        if r is None or feld is None or r != feld:
-            print("   %s: Fenster mit Fokus %s, Feld %s" % (name, r, feld))
-        rect = feld or r
+        if name == "suche-neu":
+            rect = r                                        # die Suche selbst, über dem nächsten freien Feld
+        else:
+            if r is None or feld is None or r != feld:
+                print("   %s: Fenster mit Fokus %s, Feld %s" % (name, r, feld))
+            rect = feld or r
         if rect is None:
             continue
         bilder.append(aufnahme(rect))
         legende.append(name)
-        if name == "suche":
+        if name in ("suche", "suche-neu"):
             tasten("-k", "Escape")
             time.sleep(0.5)
     for i in range(0, len(bilder), je_blatt):
