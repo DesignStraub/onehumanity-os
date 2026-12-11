@@ -1,4 +1,4 @@
-"""Leiste unten: Elemente und ihr Ort, Form, Farbe, Uhr – Katalog, Standard und Prüfung.
+"""Leiste: Elemente und ihr Ort, Rand, Form, Farbe, Uhr – Katalog, Standard und Prüfung.
 
 Reine Funktionen, kennen weder Sway noch HTTP (Unit-Tests: tests/unit/test_leiste.py).
 Die Leiste ist selbst eine Webview (shell/index.html). Sie liest ihre Einstellung aus dem Zustand
@@ -11,8 +11,12 @@ gilt die Reihenfolge der Liste. Form "schwebend": eine runde Leiste mittig, die 
 Trennstrich. Form "breit": volle Breite, links am linken Rand, mitte in der Mitte, rechts am rechten Rand.
 
 Ausblenden (7.12.): Mit "ausblenden" bekommen die Kacheln die ganze Höhe, die Leiste verschwindet und kommt, wenn
-der Zeiger eine Weile am unteren Rand ruht. Das kann nur die Leiste als Ebene mit unserem cog ab Patch 0009
+der Zeiger eine Weile an ihrem Rand ruht. Das kann nur die Leiste als Ebene mit unserem cog ab Patch 0009
 (cog_lage, tiles.LEISTE_PLUS_AB); sonst bleibt sie stehen.
+
+Rand (11.12., PLAN.md 3y): Die Leiste liegt unten (Standard) oder oben. Als Ebene kann das nur unser cog ab Patch 0020
+(tiles.LEISTE_RAND_AB), als Fenster (älteres cog) immer; sonst bleibt sie unten. Links und rechts bräuchten eine eigene
+senkrechte Leiste (noch nicht).
 """
 from __future__ import annotations
 
@@ -44,6 +48,7 @@ NAMEN = tuple(n for n, _t in ELEMENTE)
 ALTE_NAMEN = ("suche", "kacheln")
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
+RAENDER = [("unten", "Unten"), ("oben", "Oben")]
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
@@ -64,8 +69,8 @@ STANDARD_ORTE = {"desktops": "links", "fenster": "links", "layouts": "aus", "anp
 # Fenster geht einmal aus.
 FASSUNG = 4
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
-STANDARD = {"farbe": "#000000", "form": "schwebend", "datum": True, "sekunden": False, "animationen": True,
-            "prozent": True, "ausblenden": False}
+STANDARD = {"farbe": "#000000", "form": "schwebend", "rand": "unten", "datum": True, "sekunden": False,
+            "animationen": True, "prozent": True, "ausblenden": False}
 SCHALTER = ("datum", "sekunden", "animationen", "prozent", "ausblenden")
 SCHLUESSEL = tuple(STANDARD) + ("elemente", "fassung")
 MAX_TEXT = 300                  # Länge der Textform von "elemente" (onectl, Befehl leiste.setzen)
@@ -117,6 +122,10 @@ def pruefe(obj):
         if not isinstance(obj["form"], str) or obj["form"] not in dict(FORMEN):
             raise ValueError("leiste.form: eine von %s" % ", ".join(dict(FORMEN)))
         aus["form"] = obj["form"]
+    if "rand" in obj:
+        if not isinstance(obj["rand"], str) or obj["rand"] not in dict(RAENDER):
+            raise ValueError("leiste.rand: einer von %s" % ", ".join(dict(RAENDER)))
+        aus["rand"] = obj["rand"]
     for k in SCHALTER:
         if k in obj:
             if not isinstance(obj[k], bool):
@@ -206,7 +215,7 @@ def elemente_als_text(liste):
 def cog_lage(ausblenden, sichtbar, tipp, verdeckt):
     """Was die Leiste als Ebene (cog ab Patch 0009) sein soll, als Befehlsbytes für ihr cog: (Ebene, Eingabe).
     Ebene b"o": über den Fenstern, b"u": darunter. Eingabe b"z": die Leiste nimmt Zeiger und Klicks an, b"v": nur ein
-    Streifen am unteren Rand (ausgeblendet: ruht der Zeiger dort, holt die Seite die Leiste).
+    Streifen an ihrem Rand, unten oder oben (ausgeblendet: ruht der Zeiger dort, holt die Seite die Leiste).
     Verdeckt (gesperrt, Einrichtung): immer unter den Fenstern, also unter der Sperr-Seite. Ausblenden: immer über den
     Fenstern (die Kacheln haben die ganze Höhe). Angeheftet: darunter, nur für einen Tipp darüber (er steht über der
     Leiste, also über dem unteren Rand der Kacheln)."""
@@ -218,8 +227,9 @@ def cog_lage(ausblenden, sichtbar, tipp, verdeckt):
 
 
 def katalog():
-    """Für die Einstellungs-Kachel: Elemente, Orte, Formen und Farbvorschläge."""
+    """Für die Einstellungs-Kachel: Elemente, Orte, Formen, Ränder und Farbvorschläge."""
     return {"katalog": [{"name": n, "titel": t} for n, t in ELEMENTE],
             "orte": list(ORTE),
             "formen": [{"name": n, "titel": t} for n, t in FORMEN],
+            "raender": [{"name": n, "titel": t} for n, t in RAENDER],
             "farben": [{"name": f, "titel": t} for t, f in FARBEN]}

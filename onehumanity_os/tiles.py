@@ -43,6 +43,9 @@ WEBVIEW = ["cog", "-P", "wl", "--set-permissions=none"]
 LEISTE_EBENE_AB = 8
 # Raum für Tipps über der Leiste und Ausblenden (Patch 0009: Eingabe nur unten, Befehle o/u und z/v): ab +onehumanity9.
 LEISTE_PLUS_AB = 9
+# Leiste am oberen Rand (PLAN.md 3y, Patch 0020: ONEHUMANITY_COG_LEISTE_RAND=oben verankert die Ebene oben, die Eingabe
+# zählt von oben): ab +onehumanity20. Mit älterem cog bleibt die Leiste als Ebene unten.
+LEISTE_RAND_AB = 20
 # Verlauf über den Anfang der Seite hinaus (PLAN.md 3n, Patch 0016: Pipe ONEHUMANITY_COG_NAV_FD, Meldungen auf stderr):
 # ab +onehumanity16. Älteres cog bekäme die Pipe vererbt, ohne sie zu kennen; dann geht Zurück nur im Feld.
 VERLAUF_AB = 16
@@ -336,7 +339,8 @@ class WebviewProcess:
         # (Patch 0006) legt die Leiste dann als Fläche von wlr-layer-shell an statt als Fenster und liest Befehle
         # aus einer Pipe (leiste_befehl). Keine Signale: WebKit nutzt SIGUSR1 und SIGUSR2 selbst.
         self.leiste = None
-        self.leiste_eingabe = None      # "<Leiste>,<Streifen>" (px, Patch 0009): nur dieser Teil unten nimmt Eingaben
+        self.leiste_eingabe = None      # "<Leiste>,<Streifen>" (px, Patch 0009): nur dieser Teil nimmt Eingaben
+        self.leiste_rand = None         # "oben" (Patch 0020): Ebene am oberen Rand, Eingabe von oben; sonst unten
         self._leiste_w = None           # Schreib-Ende der Pipe zu cog
         self._leiste_lock = threading.Lock()
         # Verlauf (PLAN.md 3n, cog ab Patch 0016): on_nav(proc, "verlauf" | "anfang" | "ende") setzt der Kern vor
@@ -493,6 +497,8 @@ class WebviewProcess:
                 env["ONEHUMANITY_COG_LEISTE_FD"] = str(leiste_r)
                 if self.leiste_eingabe:
                     env["ONEHUMANITY_COG_LEISTE_EINGABE"] = self.leiste_eingabe
+                if self.leiste_rand:
+                    env["ONEHUMANITY_COG_LEISTE_RAND"] = self.leiste_rand
             if self.on_dateiwahl is not None and self.hochladen is not None:
                 # Dateiauswahl (Patch 0001): ein Ende des Socket-Paars für cog (er setzt close-on-exec, kein
                 # WebKit-Prozess erbt es), unseres liest _read_wahl. Die Optionen vor der Adresse (letztes Argument).

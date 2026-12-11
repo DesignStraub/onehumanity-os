@@ -449,10 +449,12 @@ def main():
     # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0008 (LEISTE_EBENE_AB), sonst Fenster.
     # Raum für Tipps und Ausblenden ab Patch 0009 (LEISTE_PLUS_AB).
     from .selbsttest import cog_stufe
-    from .tiles import KOPF_AB, LEISTE_EBENE_AB, LEISTE_PLUS_AB, VERLAUF_AB, cog_version
+    from .tiles import KOPF_AB, LEISTE_EBENE_AB, LEISTE_PLUS_AB, LEISTE_RAND_AB, VERLAUF_AB, cog_version
     cog = cog_version()
     core.leiste_ebene = cog_stufe(cog) >= LEISTE_EBENE_AB
     core.leiste_plus = core.leiste_ebene and cog_stufe(cog) >= LEISTE_PLUS_AB
+    # Leiste am oberen Rand als Ebene ab Patch 0020 (LEISTE_RAND_AB, PLAN.md 3y); als Fenster geht es immer
+    core.leiste_oben_cog = core.leiste_ebene and cog_stufe(cog) >= LEISTE_RAND_AB
     log.info("cog %s: Leiste als %s", cog or "unbekannt",
              "Ebene mit Tipps und Ausblenden" if core.leiste_plus else "Ebene" if core.leiste_ebene else "Fenster")
     # Verlauf (PLAN.md 3n): Zurück erst in der Seite, dann im Feld, nur mit unserem cog ab Patch 0016 (VERLAUF_AB)

@@ -407,6 +407,7 @@ class Einstellungen:
         self.core.bildschirm_aus_setzen(60 * bildschirm_aus_wirksam(self.bildschirm_aus, self.stark))
         self.core.helligkeit_dimmen = self.helligkeit_dimmen
         self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
+        self.core.leiste_rand_setzen(self.leiste()["rand"])
         threading.Thread(target=self._start_energie, name="energie", daemon=True).start()
 
     def _start_energie(self):
@@ -694,16 +695,21 @@ class Einstellungen:
         """Wirksame Einstellung der Leiste (Standard + gespeicherte Werte); Teil von GET /api/state."""
         return LEISTE.wirksam(self.werte.get("leiste"))
 
+    def _rand_moeglich(self):
+        """Kann die Leiste oben liegen (PLAN.md 3y)? Als Ebene nur mit unserem cog ab Patch 0020, als Fenster immer."""
+        c = self.core
+        return bool(getattr(c, "leiste_oben_cog", False) or not getattr(c, "leiste_ebene", False))
+
     def uhr(self):
         """Für die Uhr der Leiste (Teil von GET /api/state)."""
         return {"zeitzone": zeitzone_lokal()}
 
     def leiste_setzen(self, **teile):
-        """Teilweise ändern: farbe, form, elemente (Liste), datum, sekunden, animationen, prozent, ausblenden.
+        """Teilweise ändern: farbe, form, rand, elemente (Liste), datum, sekunden, animationen, prozent, ausblenden.
         Gespeichert werden nur die geänderten Schlüssel; der Rest bleibt Standard."""
         teile = {k: v for k, v in teile.items() if v is not None}
         if not teile:
-            raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, elemente, datum, "
+            raise ApiError(400, "bad_params", "mindestens einen Wert angeben (farbe, form, rand, elemente, datum, "
                                               "sekunden, animationen, prozent, ausblenden)")
         if "elemente" in teile:
             teile["fassung"] = LEISTE.FASSUNG          # Anordnung dieser Fassung (leiste.angleichen)
@@ -717,6 +723,7 @@ class Einstellungen:
             self.werte["leiste"] = neu
             self._schreiben()
         self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
+        self.core.leiste_rand_setzen(self.leiste()["rand"])
         self.core.notify()
         return self.leiste()
 
@@ -725,6 +732,7 @@ class Einstellungen:
             if self.werte.pop("leiste", None) is not None:
                 self._schreiben()
         self.core.leiste_ausblenden_setzen(self.leiste()["ausblenden"])
+        self.core.leiste_rand_setzen(self.leiste()["rand"])
         self.core.notify()
         return self.leiste()
 
@@ -810,7 +818,7 @@ class Einstellungen:
                 "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
                 "sprache": self.sprache, "sprachen": liste(SPRACHEN),
                 "leiste": dict(self.leiste(), ausblenden_moeglich=bool(getattr(self.core, "leiste_plus", False)),
-                               **LEISTE.katalog()),
+                               rand_moeglich=self._rand_moeglich(), **LEISTE.katalog()),
                 "geraete_status": self.geraete.wert(),
                 "cache": self.cache_zustand(),
                 "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),

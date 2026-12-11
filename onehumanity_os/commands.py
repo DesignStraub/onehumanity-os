@@ -693,7 +693,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     from . import leiste as LEISTE
     an_aus = ["an", "aus"]
 
-    def leiste_setzen(farbe=None, form=None, elemente=None, datum=None, sekunden=None, animationen=None,
+    def leiste_setzen(farbe=None, form=None, rand=None, elemente=None, datum=None, sekunden=None, animationen=None,
                       prozent=None, ausblenden=None):
         if elemente is not None:
             try:
@@ -704,13 +704,16 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                                                 ("animationen", animationen), ("prozent", prozent),
                                                 ("ausblenden", ausblenden))
                     if v is not None}
-        return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, elemente=elemente,
+        return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, rand=rand, elemente=elemente,
                                    **schalter)
-    reg.register("leiste.setzen", "Stellt die Leiste unten ein: Farbe, Form, welche Elemente wo stehen, Uhr und "
-                 "Animationen, Akku in Prozent. Nur angegebene Werte ändern sich.",
+    reg.register("leiste.setzen", "Stellt die Leiste ein: Farbe, Form, Rand (unten oder oben), welche Elemente wo "
+                 "stehen, Uhr und Animationen, Akku in Prozent. Nur angegebene Werte ändern sich.",
                  [Param("farbe", "text", farbe, pflicht=False, max_len=7),
                   Param("form", "wahl", "schwebend (rund, mittig) oder breit (volle Breite)", pflicht=False,
                         werte=[n for n, _t in LEISTE.FORMEN]),
+                  Param("rand", "wahl", "Position: unten oder oben am Bildschirm. Oben braucht unser cog ab "
+                        "Patch 0020; sonst bleibt die Leiste unten. Die Leiste startet dabei neu.", pflicht=False,
+                        werte=[n for n, _t in LEISTE.RAENDER]),
                   Param("elemente", "text", "Reihenfolge und Ort, z. B. desktops:links,uhr:rechts,energie:aus "
                         "(Orte: links, mitte, rechts, aus; Elemente: %s). Nicht genannte stehen an ihrem "
                         "Standardort." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
@@ -721,7 +724,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                   Param("prozent", "wahl", "Ladezustand des Akkus als Zahl neben dem Symbol", pflicht=False,
                         werte=an_aus),
                   Param("ausblenden", "wahl", "Leiste ausblenden: Die Kacheln bekommen die ganze Höhe, die Leiste "
-                        "kommt, wenn der Zeiger am unteren Rand ruht (nur mit unserem cog ab Patch 0009)",
+                        "kommt, wenn der Zeiger an ihrem Rand ruht (nur mit unserem cog ab Patch 0009)",
                         pflicht=False, werte=an_aus)],
                  leiste_setzen)
     reg.register("leiste.zuruecksetzen", "Setzt die Leiste auf den Standard zurück.", [],
