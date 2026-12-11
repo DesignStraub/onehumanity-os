@@ -91,10 +91,10 @@ def zeile_ist(y, farbe):
     return all(nah(pixel(raw, w, x, y), farbe) for x in range(40, W - 40, 40))
 
 
-def leiste_raender(bg):
-    """Ränder der Leiste in Höhe DOCK_Y: erste und letzte Stelle, die anders ist als der Grund (bg)."""
+def leiste_raender(bg, y=DOCK_Y):
+    """Ränder der Leiste in Höhe y: erste und letzte Stelle, die anders ist als der Grund (bg)."""
     w, _h, raw = _pixels()
-    xs = [x for x in range(0, W) if not nah(pixel(raw, w, x, DOCK_Y), bg, 5)]
+    xs = [x for x in range(0, W) if not nah(pixel(raw, w, x, y), bg, 5)]
     return (min(xs), max(xs)) if xs else (None, None)
 
 
@@ -121,6 +121,7 @@ def wechsel(wo, abstand):
     """leiste.setzen rand=wo: Die Leiste startet neu, mit diesem Rand; die Kachel liegt danach neben ihr."""
     alt = (leiste() or {}).get("pid")
     n = eingabe_zeilen(wo)
+    t0 = time.monotonic()
     rc, r = ctl("befehl", "leiste.setzen", "rand=" + wo)
     check("leiste.setzen rand=%s" % wo, rc == 0 and rand() == wo, r)
     neu = wait_until(lambda: (leiste() or {}).get("pid") not in (None, alt) and
@@ -130,6 +131,14 @@ def wechsel(wo, abstand):
           (alt, pid, pid and leiste_rand_von(pid), ausgabe().get("leiste_oben")))
     check("  cog legt sie %s an (Log: Eingabe %s)" % (wo, wo), wait_until(lambda: eingabe_zeilen(wo) > n, 10),
           [z for z in log_von(LOG).splitlines() if "Leiste:" in z][-3:])
+    bg = tuple(int(state()["darstellung"]["bg"][i:i + 2], 16) for i in (1, 3, 5))
+
+    def schwebend_da():                                  # die Leiste in der Mitte, daneben der Grund (keine Kachel)
+        links, rechts = leiste_raender(bg, DOCK_Y if wo == "oben" else H - DOCK_Y)
+        return links is not None and links > 100 and rechts < W - 100
+    da = wait_until(schwebend_da, 10, 0.1)
+    info("neue Leiste %s zu sehen nach %.1f s (gemessen mit Bildschirmfotos, grob)" %
+         (wo, time.monotonic() - t0) if da else "neue Leiste %s nach 10 s nicht zu sehen" % wo)
     y = LEISTE_H + abstand if wo == "oben" else abstand
     soll = (abstand, y, W - 2 * abstand, H - LEISTE_H - 2 * abstand)
     check("  Kachel %s" % ("unter der Leiste, bis unten" if wo == "oben" else "oben, über der Leiste"),
