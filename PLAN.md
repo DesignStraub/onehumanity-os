@@ -2154,13 +2154,62 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 **Der eigentliche Schwachpunkt der Basis: Sicherheitsupdates** (Debian Security Tracker und packages.debian.org, gelesen am 11.12.)
 - `wpewebkit`: trixie 2.48.3-1, keine Zeile für trixie-security; viele Lücken mit „vulnerable (no DSA, ignored)“, grob 176 (aus der Seite gezählt, nicht genau). Bekannt seit dem 6.12. (`docs/security.md`, Punkt 29), damals bewusst in Kauf genommen.
 - `webkit2gtk` (dieselbe Engine): trixie-security 2.54.3-1~deb13u1. `chromium`: trixie-security 156.0.8078.149-1~deb13u1.
-- `gtk4-layer-shell` 1.0.4-2 gibt es in trixie (`libgtk4-layer-shell0`, `gir1.2-gtk4layershell-1.0`); nur auf packages.debian.org nachgesehen, nicht in der VM.
+- `gtk4-layer-shell` 1.0.4-2 gibt es in trixie (`libgtk4-layer-shell0`, `gir1.2-gtk4layershell-1.0`); in der Probe unten in der VM installiert und geprüft.
 
 **Möglichkeiten**
 - **A – bei cog bleiben:** K4 und Downloads nach einem Klick bauen, geschätzt etwa 2 Tage. Die Engine bleibt ohne Sicherheitsupdates.
-- **B – eigener Starter mit WebKitGTK statt cog:** dieselbe Engine, mit Updates von Debian. GTK bringt Dateiauswahl, Downloads, Popups, Zwischenablage und Skalierung mit; viele der 18 Patches (rund 4000 Zeilen C) fallen weg. Leiste, Ebene und Suche über gtk4-layer-shell, die Kopfleiste als GTK-Leiste über der Seite. Geschätzt 1–2 Wochen für die Fensterschicht samt Tests. RAM und Tempo ohne GPU sind nicht gemessen.
+- **B – eigener Starter mit WebKitGTK statt cog:** dieselbe Engine, mit Updates von Debian. GTK bringt Dateiauswahl, Downloads, Popups, Zwischenablage und Skalierung mit; viele der 18 Patches (rund 4000 Zeilen C) fallen weg. Leiste, Ebene und Suche über gtk4-layer-shell, die Kopfleiste als GTK-Leiste über der Seite. Geschätzt 1½–2 Wochen samt K4 und Tests. RAM und Tempo ohne GPU: in der Probe unten gemessen.
 - **C – Chromium für Web-Kacheln:** Updates und die beste Verträglichkeit mit Web-Apps, aber zwei Engines (System-Seiten und Apps bleiben auf WebKit), kein Layer-Shell, die Kopfleiste müsste die Ebene zeichnen. Je Kachel ein Profil kostet laut H1 etwa so viel RAM wie cog. Der größte Umbau.
-- **Vorschlag:** erst eine Probe für B (etwa 1 Tag): eine Kachel mit WebKitGTK in unserer Sitzung; RAM, Startzeit, Bild, Hochladen über die Dateien-Seite, Speichern, eine Leiste per Layer-Shell. Danach entscheidest du. Bis dahin keine neuen cog-Patches. **Offen: deine Entscheidung.**
+- **Probe für B:** von dir gewählt („Erst WebKitGTK-Probe“), am Nachmittag gemacht, Ergebnis gleich unten. Bis zur Entscheidung keine neuen cog-Patches.
+
+**Probe B: WebKitGTK statt cog** (11.12. nachmittags, Test-VM; Skript `tests/vm/probe_webkitgtk.py`, Probe-Starter `tests/vm/probe_gtk_kachel.py`; Rohdaten `artifacts/webkitgtk-probe.txt`; Bilder `artifacts/gtk-probe-1-kachel.png`, `-2-leiste.png`, `-3-kopfleiste.png`)
+- **Aufbau:** Test-VM mit Debian 13, 4 Kernen und 3,9 GB, ohne GPU (Sway mit pixman wie in der Anzeige-VM). Eine eigene Sway-Instanz mit 1920 × 1080 läuft als `one`, die Sitzung ist dafür angehalten. Jede Kachel ist wie heute ein eigener Prozess mit eigenem Profil.
+  - Verglichen: cog `0.18.5-1+onehumanity18` (WPE 2.48.3) mit WebKitGTK 2.54.3-1~deb13u1 aus trixie-security und GTK 4.18.6.
+  - WebKitGTK startet ein Probe-Starter in Python (PyGObject, 246 Zeilen).
+  - Dafür kamen vorübergehend 88 Pakete mit 225 MB dazu: `python3-gi`, `gir1.2-webkit-6.0`, `gir1.2-gtk4layershell-1.0`, `libgtk4-layer-shell0` und Abhängigkeiten. Genau diese 88 sind wieder entfernt: Liste aus der apt-Historie, Probelauf deckungsgleich, danach wieder 493 Pakete ohne Reste.
+- **Geprüft, 22 von 22 grün:**
+  - Kachel: eigenes Fenster mit eigener app_id; eigener Web- und Netzwerk-Prozess; Web-Prozess in bwrap. Die Sandbox zeigt dieselben Pfade wie die von cog, also weder `/home/one` noch einen fremden Ordner neben dem Profil.
+  - Hochladen: Die Seite fragt nach einer Datei, und der Starter bekommt die Anfrage (`run-file-chooser`). Er antwortet mit einem Pfad, die Seite liest die Datei und schickt sie ab; Abbrechen geht auch. Bei cog leistet das Patch 0001. In beiden Fällen fehlt nur unser Teil im Daemon (K4).
+  - Speichern: Ein Export nach Taste oder Klick landet im Ordner. WebKitGTK sagt dazu, ob der Nutzer geklickt hat (`is_user_gesture`). Ohne Klick lehnt der Starter ab, beim Blob-Download nach 1,5 s ebenso wie beim Anhang nach einer Weiterleitung. cog kann das heute nicht.
+  - Leiste als Ebene über gtk4-layer-shell: 52 px unten, die Kachel bekommt den Rest. Bei cog stecken dafür rund 680 Zeilen in den Patches 0006, 0008, 0009 und 0010.
+  - Kopfleiste aus GTK-Knöpfen über der Seite (←, →, ↻, Domain, ×): im Starter 62 Zeilen. Bei cog ist es Patch 0018 mit rund 730 Zeilen, selbst gezeichnet.
+  - Gegenprobe: Auch eine Datei außerhalb des freigegebenen Ordners kam bei der Seite an. Der Netzwerk-Prozess läuft ohne bwrap und liest sie wohl. Die Grenze ist also nicht die Sandbox, sondern allein die Antwort des Starters: nur Dateien, die der Nutzer in Dateien gewählt hat, und nur als Kopie im Upload-Ordner (so ist K4 geplant). Bei cog nicht nachgeprüft.
+- **RAM** (PSS aller Prozesse der Kacheln, 25 s nach dem letzten Fenster; Testseiten vom Probe-Server, Websites wie in H1):
+
+| Kacheln | cog | WebKitGTK, Starter in Python | dasselbe, GTK zeichnet mit cairo | Starter in C (MiniBrowser), cairo |
+|---|---|---|---|---|
+| 1 Testseite | 306 MiB | 460 MiB (+50 %) | 415 MiB (+36 %) | 394 MiB (+29 %) |
+| 3 Testseiten | 625 MiB | 943 MiB (+51 %) | – | – |
+| 6 Testseiten | 1056 MiB | 1697 MiB (+61 %) | 1497 MiB (+42 %) | 1451 MiB (+37 %) |
+| 6 Websites | 1786 MiB | 2653 MiB (+49 %) | – | – |
+
+- **Woher der Mehrbedarf kommt** (je Kachel bei sechs Kacheln):
+  - Der Prozess um die Seite (cog bzw. der Starter) braucht bei cog 35 MiB. Mit GTK sind es 121 MiB (Python, OpenGL), 88 MiB (Python, cairo) und 78 MiB (C, cairo). Python kostet also rund 10 MiB, GTK selbst gut 40 MiB. MiniBrowser hat mehr Oberfläche als unser Starter; ein eigener Starter in C läge eher etwas darunter.
+  - Der Web-Prozess ist in WebKit 2.54 größer als in WPE 2.48: 135 statt 114 MiB je Testseite (+19 %), 284 statt 224 MiB je Website (+27 %). Das ist der Preis der neueren Engine und fiele mit jeder aktuellen WebKit an.
+  - Der Netzwerk-Prozess ist gleich groß (26–37 MiB).
+- **Start bis zum Laden der Seite** (Median aus 3): cog 156 ms, WebKitGTK mit Python-Starter 239 ms. MiniBrowser braucht 929 ms, er baut eine ganze Browser-Oberfläche.
+- **Zeichnen ohne GPU** (Canvas-Animation mit 10 ms Rechenarbeit je Bild, Kachel 1920 × 1080): cog schafft 57 Bilder pro Sekunde bei 2,4 von 4 Kernen. WebKitGTK schafft 60, bei 1,6 Kernen mit OpenGL über Mesa und bei 1,2 Kernen mit cairo. Es zeichnet also flüssiger und braucht ein Drittel bis die Hälfte weniger CPU. Sway brauchte headless keine Rechenzeit; das Zusammensetzen auf einem echten Bildschirm ist nicht gemessen.
+- **Pakete:** B bringt 88 Pakete (225 MB, mit `python3-gi`). Ohne cog fielen 17 weg (149 MB). Unter dem Strich sind es rund 75 MB mehr.
+- **Nicht geprüft:** Zwischenablage, Markieren mit der Maus, Skalierung, Rechtsklickmenü, `oneapp://` (`register_uri_scheme`, dieselbe API wie in WPE), Inhaltsfilter, Medien aus, Abwehr von Berechtigungen (der Starter lehnt jede ab, die Testseiten fragen keine an). Für all das hat WebKitGTK eine API oder GTK bringt es mit; geprüft wird es erst mit dem echten Starter.
+- **Zum Vergleich H1** (5.12., anderer Tag, aber ebenfalls gegen cog im selben Lauf): Chromium mit einem Profil je Kachel lag etwa gleichauf mit cog (6 Testseiten +1 %, 6 Websites −10 %). Beim RAM der Web-Kacheln wäre C also günstiger als B.
+
+**Was mit B von den 18 cog-Patches bleibt**
+- Entfällt, weil GTK es selbst kann (nicht einzeln geprüft): 0002, 0004, 0005 (Zwischenablage), 0007, 0008, 0010, 0011 (Markieren), 0012 und 0013, zusammen rund 900 Zeilen.
+- Wird zu kurzem Code im Starter: 0001 (Dateiauswahl), 0003 (Startgröße), 0006 und 0009 (Leiste als Ebene), 0014 und 0015 (eigene Seiten bei Absturz und Ladefehler), 0016 (Verlauf), 0017 (Rechtsklickmenü) und 0018 (Kopfleiste).
+- Dazu kommt, was wir von cog selbst nutzen: `--dir-handler` für `oneapp://`, `--content-filter`, Medien aus, Hintergrundfarbe und Ende beim Absturz. Außerdem die Schnittstellen `ONEHUMANITY_COG_*` (11 Variablen und Pipes).
+
+**Bewertung und Empfehlung**
+- **A** spart RAM, aber die Engine bleibt ohne Sicherheitsupdates. Für ein System, das fast nur Websites zeigt, wiegt das am schwersten. WebKit selbst zu bauen scheidet aus: Die Regel verbietet es, und jede Sicherheitsversion wäre ein langer Bau.
+- **B** löst Updates, Hochladen, Speichern, Leiste und Kopfleiste mit derselben Engine und wenig Code; ohne GPU zeichnet es sogar besser. Der Preis ist mehr RAM: gemessen +50 bis +61 % mit OpenGL, +36 bis +42 % mit cairo.
+  - cairo statt OpenGL spart messbar rund 33 MiB je Kachel, wenn keine GPU da ist; ein Starter in C noch einmal rund 10 MiB.
+  - Nicht gemessen: Leiste, Ebene und Suche zeigen nur unsere eigenen Seiten und könnten sich einen GTK-Prozess teilen.
+- **C** braucht für Web-Kacheln weniger RAM als B (laut H1 etwa wie cog) und versteht sich am besten mit Web-Apps (etwa File System Access, laut H1 auch Passkeys).
+  - Dafür gäbe es zwei Engines: System-Seiten und Leiste blieben bei WebKit.
+  - Dateiauswahl, Downloads, Kopfleiste, installierte Apps (`oneapp://`) und Inhaltsfilter bräuchten je einen neuen Weg. Grob geschätzt 3–4 Wochen.
+- **Empfehlung: B** mit einem Starter in Python, cairo ohne GPU und K4 gleich dazu.
+  - Der Starter wäre kein Teil des Daemons und bräuchte `python3-gi` (Debian-Paket); der Daemon bleibt bei „nur Standardbibliothek“.
+  - Geschätzt 1½–2 Wochen: Starter mit den heutigen Schnittstellen (3–4 Tage), Umbau im Daemon samt K4 (2–3 Tage), Unit- und VM-Tests anpassen (2–3 Tage), Pakete, Selbsttest und Doku (1 Tag).
+  - Bis zur Entscheidung keine neuen cog-Patches. **Offen: deine Entscheidung (A, B oder C).**
 
 **Die anderen Wünsche** (Reihenfolge als Vorschlag, nach der Entscheidung)
 1. Dateien öffnen und speichern in Web-Apps. Den Teil des Daemons (K4) braucht es mit A und mit B.
