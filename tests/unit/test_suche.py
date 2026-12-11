@@ -66,7 +66,8 @@ class Vorschlaege(unittest.TestCase):
         # jeder Bereich der Einstellungen genau einmal, mit dem Namen, den einstellungen.oeffnen annimmt
         self.assertEqual([b for _t, _s, b in S.EINSTELLUNGS_BEREICHE], list(BEREICHE))
         for anfrage, bereich in (("wlan", "netz"), ("bluetooth", "bluetooth"), ("lautstärke", "ton"),
-                                 ("sperrbildschirm", "sperre"), ("zeitzone", "sprache"), ("akku", "energie")):
+                                 ("sperrbildschirm", "sperre"), ("zeitzone", "sprache"), ("akku", "energie"),
+                                 ("leiste oben", "leiste"), ("position", "leiste")):
             v = S.vorschlaege(anfrage, QUELLEN)
             self.assertEqual(befehle(v)[0], ("einstellungen.oeffnen", {"bereich": bereich}), anfrage)
         self.assertNotIn("einstellungen.oeffnen", [x["befehl"] for x in S.vorschlaege("", QUELLEN)])
