@@ -2286,15 +2286,15 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 - Felder unter 320 × 200: Ein Neuntel bei Größe 200 % in Full HD wäre 304 × 146.
 - Die Anzeige-VM hat diesen Stand noch nicht.
 
-**Offen: zu breite Websites einpassen** (der zweite Teil von Punkt 2)
-- Websites mit fester Mindestbreite (etwa 1100 px) schneidet cog heute rechts ab (3u). Laut 3u entscheidest du das, weil die Schrift dabei kleiner wird.
-- **Vorschlag:** cog verkleinert eine Seite, die breiter ist als ihr Fenster, nach dem Laden und bei jeder neuen Größe so weit, dass sie hineinpasst. Untergrenze sind 50 %; darunter bleibt der Scrollbalken wie heute.
+**Zu breite Websites einpassen: nein** (der zweite Teil von Punkt 2; deine Entscheidung am 11.12. abends: „Nein, so lassen“)
+- Websites mit fester Mindestbreite (etwa 1100 px) schneidet cog weiter rechts ab, mit Scrollbalken (3u). Laut 3u entscheidest du das, weil die Schrift beim Einpassen kleiner wird.
+- **Vorschlag, abgelehnt:** cog verkleinert eine Seite, die breiter ist als ihr Fenster, nach dem Laden und bei jeder neuen Größe so weit, dass sie hineinpasst. Untergrenze sind 50 %; darunter bleibt der Scrollbalken wie heute.
   - Eine Seite mit 1100 px erscheint im Viertel (622 px) mit 57 % und passt. Im Neuntel (410 px) bleibt es bei 50 %, und rechts fehlt noch ein Viertel der Seite.
   - Seiten, die sich selbst anpassen, bleiben bei 100 %.
   - Ein Schalter in Einstellungen › Browser & Suche (Standard an) schaltet das Einpassen ab.
 - **Aufwand:** ein neuer cog-Patch (0020) und ein neues Paket (Bau in der Bau-VM), geschätzt einige Stunden samt Test.
 
-**Als Nächstes:** deine Entscheidung zu den breiten Websites, dann 3. Ort der Leiste, 4. Felder teilen per Klick, 5. Demo im Browser.
+**Als Nächstes:** 3. Ort der Leiste, 4. Felder teilen per Klick, 5. Demo im Browser.
 
 ## 4. Repo-Struktur (geplant)
 
