@@ -1,0 +1,888 @@
+Description: Kopfleiste am Fenster: Zurück, Vor, Neu laden, Domain, Schließen, Ziehen (One Humanity OS)
+ Ruht der Zeiger kurz (180 ms) an der Oberkante der Seite (6 px) oder schickt der Daemon 'K' über die Pipe aus Patch
+ 0016 (der Zeiger ruht auf dem Griff der Ebene über der Kachel), legt cog eine 32 px hohe Leiste über den oberen Rand
+ der Seite: eine eigene wl_subsurface (desync), cairo in einen shm-Puffer, dunkel wie das Kontextmenü. Links Zurück,
+ Vor und Neu laden, rechts Schließen, in der Mitte die Domain der Seite (Host der http(s)-Adresse, nur druckbares
+ ASCII, ohne „www.“, vorne gekürzt; bei http dazu „unverschlüsselt“) oder der Name aus ONEHUMANITY_COG_KOPF_NAME
+ (gültiges UTF-8, höchstens 80 Byte, ohne Steuer- und Formatzeichen). In schmalen Fenstern nur Zurück und Schließen,
+ in sehr kleinen keine Leiste. Die Leiste zeichnet cog, nicht die Seite: Eine Seite kann sie nicht nachmachen.
+ Zurück und Vor gehen wie Alt+Pfeil (Patch 0016); hell sind sie, wenn die Seite einen Schritt hat oder der Daemon
+ einen im Feld meldet ('B'/'b', 'F'/'f' über dieselbe Pipe). Über der Leiste bekommt die Seite weder Zeiger noch Rad.
+ Drücken auf die Leiste (nicht auf einen Knopf) und Ziehen ab 6 px verschiebt die Kachel: cog meldet Beginn, Lage
+ (logische Pixel im Fenster, höchstens alle 12 ms) und Ende, Esc bricht ab; Doppelklick zeigt die Kachel allein.
+ Die Leiste geht 450 ms, nachdem der Zeiger sie verlassen hat (nach 'K' 1,3 s, wenn er nicht auf sie kommt), und
+ sofort bei einer neuen Größe (cog setzt keine Fenstergeometrie, sie zählte sonst mit).
+ Meldungen an den Daemon über die Pipe aus ONEHUMANITY_COG_KOPF_FD (Schreib-Ende, muss eine Pipe sein; cog setzt
+ close-on-exec, damit kein Prozess von WebKit sie erbt, und schreibt nicht blockierend), ASCII je Zeile:
+ „schliessen“, „voll“, „zug start“, „zug X Y“, „zug ende X Y“, „zug abbruch“. Ohne gültige Pipe keine Leiste (Leiste
+ der Shell, Suche, Debians Aufruf). Auf stderr, jeweils mit „(Patch 0018)“: „Kopfleiste an“, „Kopfleiste aus“,
+ „Kopfleiste: zurueck|vor|neu|schliessen|voll|zug|abbruch“. Plan: PLAN.md 3u.
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-11
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -1049,6 +1049,7 @@
+ static void display_popup(void);
+ static void update_popup(void);
+ static void destroy_popup(void);
++static void oh_kopf_groesse_geaendert(void); /* One Humanity OS (Patch 0018) */
+ 
+ static void
+ configure_surface_geometry(int32_t width, int32_t height)
+@@ -1074,6 +1075,7 @@
+         win_data.width = width;
+         win_data.height = height;
+         wpe_view_data.should_update_opaque_region = true;
++        oh_kopf_groesse_geaendert(); /* One Humanity OS (Patch 0018): Kopfleiste */
+     }
+ }
+ 
+@@ -2560,11 +2562,759 @@
+     if (sitzung != NULL && !verbunden) {
+         verbunden = true;
+         g_signal_connect(sitzung, "download-started", G_CALLBACK(oh_dl_gestartet), NULL);
++    }
++#endif
++}
++
++/*
++ * One Humanity OS (Patch 0018, PLAN.md 3u): Kopfleiste am Fenster. Ruht der Zeiger kurz an der Oberkante der Seite
++ * (OH_KOPF_KANTE, OH_KOPF_WARTEN) oder schickt der Daemon 'K' über die Pipe aus Patch 0016 (der Zeiger ruht auf dem
++ * Griff der Ebene über der Kachel), legt cog oben über die Seite eine schmale Leiste: eine eigene wl_subsurface, cairo
++ * in einen shm-Puffer, dunkel wie das Kontextmenü. Links Zurück, Vor und Neu laden, in der Mitte die Domain der Seite
++ * (wie in der Adresse, ohne „www.“, bei http mit „unverschlüsselt“) oder der Name aus ONEHUMANITY_COG_KOPF_NAME,
++ * rechts Schließen. Die Leiste zeichnet cog, nicht die Seite: Eine Seite kann sie weder verdecken noch nachmachen.
++ * Zurück und Vor gehen wie Alt+Pfeil (oh_nav_zurueck, oh_nav_vor: erst in der Seite, am Anfang meldet sich cog, und
++ * der Daemon geht im Feld); hell sind sie, wenn die Seite oder das Feld einen Schritt hat (das Feld meldet der Daemon
++ * mit 'B'/'b' und 'F'/'f' über dieselbe Pipe). Drücken auf die Leiste (nicht auf einen Knopf) und Ziehen verschiebt
++ * die Kachel: cog meldet Beginn, Lage und Ende, der Daemon zeigt das Zielfeld und setzt die Kachel um; Esc bricht ab.
++ * Die Lage sind logische Pixel im Fenster, auch außerhalb (bis zum Loslassen schickt der Compositor jede Bewegung an
++ * die Fläche, auf der gedrückt wurde). Doppelklick auf die Leiste: die Kachel allein zeigen (wie Super+F).
++ * Meldungen an den Daemon über die Pipe aus ONEHUMANITY_COG_KOPF_FD, ASCII, je Zeile: „schliessen“, „voll“, „zug
++ * start“, „zug X Y“, „zug ende X Y“, „zug abbruch“. Die Pipe erbt kein Prozess von WebKit (close-on-exec): Nur dieses
++ * cog schreibt dort, nie eine Seite. Ohne gültige Pipe keine Leiste (Leiste der Shell, Suche, Debians Aufruf).
++ * Auf stderr, jeweils mit „(Patch 0018)“: „Kopfleiste an: name|domain|leer“ (was sie in der Mitte zeigt), „Kopfleiste
++ * aus“ und „Kopfleiste: zurueck|vor|neu|schliessen|voll|zug|abbruch“.
++ */
++#define OH_KOPF_HOEHE  32   /* logische Pixel */
++#define OH_KOPF_KANTE  6    /* so nah an der Oberkante der Seite zeigt Verweilen die Leiste */
++#define OH_KOPF_WARTEN 180  /* ms Verweilen an der Kante */
++#define OH_KOPF_WEG    450  /* ms nach dem Verlassen der Leiste */
++#define OH_KOPF_HALTEN 1300 /* ms nach 'K', solange der Zeiger nicht auf die Leiste kommt */
++#define OH_KOPF_ZUG    6    /* so weit (px) bewegt, beginnt das Ziehen */
++#define OH_KOPF_DOPPEL 400  /* ms zwischen zwei Klicks eines Doppelklicks */
++#define OH_KOPF_TAKT   12   /* ms höchstens eine Lage beim Ziehen */
++#define OH_KOPF_NAME   80   /* Byte höchstens für den Namen aus der Umgebung */
++#define OH_KOPF_KNOPF  28   /* Breite eines Knopfes */
++#define OH_KOPF_SCHMAL 170  /* schmaler: nur Zurück und Schließen */
++
++typedef enum { OH_KOPF_ZURUECK, OH_KOPF_VOR, OH_KOPF_NEU, OH_KOPF_ZU, OH_KOPF_KNOEPFE } OhKopfKnopf;
++
++typedef struct {
++    struct wl_buffer *puffer;
++    void             *daten;
++    size_t            groesse;
++} OhKopfPuffer;
++
++static struct {
++    int                   kanal; /* Schreib-Ende der Pipe zum Daemon; -1: keine Leiste */
++    char                 *name;  /* aus ONEHUMANITY_COG_KOPF_NAME, sonst NULL: die Domain der Seite */
++    WebKitWebView        *web_view;
++    struct wl_surface    *wl_surface;
++    struct wl_subsurface *sub;
++    bool                  sichtbar;
++    bool                  zeiger;    /* Zeiger auf der Leiste */
++    guint                 zeigen_id; /* Verweilen an der Kante */
++    guint                 weg_id;    /* Verstecken geplant */
++    int                   hover;     /* Knopf unter dem Zeiger, -1: keiner */
++    int                   gedrueckt; /* Knopf, auf dem die linke Taste gedrückt wurde, -1: keiner */
++    bool                  drueckt;   /* linke Taste auf der Leiste, nicht auf einem Knopf */
++    bool                  zieht;
++    double                dx, dy;    /* Stelle des Drückens */
++    double                zx, zy;    /* Zeiger, logische Pixel im Fenster */
++    int32_t               mx, my;    /* zuletzt gemeldete Lage */
++    gint64                gemeldet;  /* Zeit der letzten Lage */
++    gint64                klick;     /* Zeit des letzten Drückens auf die Leiste (Doppelklick) */
++    double                kx, ky;
++    bool                  feld_zurueck, feld_vor;
++    int32_t               breite; /* gezeichnete Breite, logisch */
++} oh_kopf = {.kanal = -1, .hover = -1, .gedrueckt = -1};
++
++static void oh_nav_zurueck(void);
++static void oh_nav_vor(void);
++
++static bool
++oh_kopf_ist(struct wl_surface *flaeche)
++{
++    return flaeche != NULL && flaeche == oh_kopf.wl_surface;
++}
++
++static void
++oh_kopf_melden(const char *zeile)
++{
++    if (oh_kopf.kanal == -1)
++        return;
++    ssize_t n;
++    do
++        n = oh_zwa_write(oh_kopf.kanal, zeile, strlen(zeile));
++    while (n < 0 && errno == EINTR);
++    if (n < 0 && errno == EPIPE) { /* Daemon weg */
++        close(oh_kopf.kanal);
++        oh_kopf.kanal = -1;
++    }
++    /* EAGAIN (Pipe voll, Daemon hängt): die Zeile fällt weg; ein Ziehen ohne Ende bricht der Daemon selbst ab */
++}
++
++/* Schreib-Ende der Pipe aus ONEHUMANITY_COG_KOPF_FD; -1, wenn es fehlt oder keine Pipe ist. Kein Prozess von WebKit
++ * erbt es (close-on-exec), nicht blockierend. */
++static int
++oh_kopf_kanal(void)
++{
++    const char *text = g_getenv("ONEHUMANITY_COG_KOPF_FD");
++    gint64      fd = -1;
++    struct stat info;
++    if (text == NULL)
++        return -1;
++    if (!g_ascii_string_to_signed(text, 10, 3, G_MAXINT, &fd, NULL) || fstat((int) fd, &info) == -1 ||
++        !S_ISFIFO(info.st_mode) || fcntl((int) fd, F_SETFD, FD_CLOEXEC) == -1 ||
++        !g_unix_set_fd_nonblocking((int) fd, TRUE, NULL)) {
++        g_warning("Kopfleiste: ONEHUMANITY_COG_KOPF_FD ungültig, keine Kopfleiste (Patch 0018)");
++        return -1;
++    }
++    return (int) fd;
++}
++
++/* Name aus ONEHUMANITY_COG_KOPF_NAME: gültiges UTF-8, höchstens OH_KOPF_NAME Byte, ohne Steuer- und Formatzeichen;
++ * sonst NULL (dann die Domain). */
++static char *
++oh_kopf_name_aus_env(void)
++{
++    const char *name = g_getenv("ONEHUMANITY_COG_KOPF_NAME");
++    if (name == NULL || *name == '\0' || strlen(name) > OH_KOPF_NAME || !g_utf8_validate(name, -1, NULL))
++        return NULL;
++    for (const char *p = name; *p; p = g_utf8_next_char(p)) {
++        const gunichar c = g_utf8_get_char(p);
++        if (g_unichar_iscntrl(c) || g_unichar_type(c) == G_UNICODE_FORMAT || g_unichar_type(c) == G_UNICODE_LINE_SEPARATOR ||
++            g_unichar_type(c) == G_UNICODE_PARAGRAPH_SEPARATOR)
++            return NULL;
++    }
++    return g_strdup(name);
++}
++
++/* Text in der Mitte: der Host der Seite (http und https), ohne „www.“; unsicher: http. Nur druckbares ASCII (WebKit
++ * gibt Hosts in Punycode); anderes wird „?“. Den Namen (System-Kacheln, Apps) nur, solange die Seite nicht aus dem
++ * Netz kommt: Seiten des Daemons liegen auf 127.0.0.1, Apps unter oneapp:. Navigiert eine App zu einer Domain aus
++ * ihrem Manifest, steht dort deren Domain, nicht ihr Name. */
++static char *
++oh_kopf_text(bool *unsicher, const char **art)
++{
++    *unsicher = false;
++    *art = "leer";
++    const char *uri = oh_kopf.web_view != NULL ? webkit_web_view_get_uri(oh_kopf.web_view) : NULL;
++    GUri       *u = uri != NULL ? g_uri_parse(uri, G_URI_FLAGS_ENCODED, NULL) : NULL;
++    const char *schema = u != NULL ? g_uri_get_scheme(u) : NULL, *host = u != NULL ? g_uri_get_host(u) : NULL;
++    const bool  netz = host != NULL && *host != '\0' &&
++                      (g_strcmp0(schema, "https") == 0 || g_strcmp0(schema, "http") == 0);
++    char       *text;
++    if (oh_kopf.name != NULL && (!netz || g_strcmp0(host, "127.0.0.1") == 0)) {
++        text = g_strdup(oh_kopf.name);
++        *art = "name";
++    } else if (!netz) {
++        text = g_strdup("");
++    } else {
++        if (g_str_has_prefix(host, "www.") && host[4] != '\0')
++            host += 4;
++        text = g_strndup(host, 253);
++        for (char *p = text; *p; p++) {
++            if (*p < 0x21 || *p > 0x7e)
++                *p = '?';
++        }
++        *unsicher = g_strcmp0(schema, "http") == 0;
++        *art = "domain";
++    }
++    if (u != NULL)
++        g_uri_unref(u);
++    return text;
++}
++
++static bool
++oh_kopf_kann(int k)
++{
++    WebKitWebView *v = oh_kopf.web_view;
++    if (k == OH_KOPF_ZURUECK)
++        return oh_kopf.feld_zurueck || (v != NULL && webkit_web_view_can_go_back(v));
++    if (k == OH_KOPF_VOR)
++        return oh_kopf.feld_vor || (v != NULL && webkit_web_view_can_go_forward(v));
++    return true;
++}
++
++static bool
++oh_kopf_da(int k)
++{
++    return oh_kopf.breite >= OH_KOPF_SCHMAL || k == OH_KOPF_ZURUECK || k == OH_KOPF_ZU;
++}
++
++/* Lage eines Knopfes, logische Pixel */
++static void
++oh_kopf_knopf_lage(int k, double *x, double *y, double *w, double *h)
++{
++    *w = OH_KOPF_KNOPF;
++    *h = 24;
++    *y = (OH_KOPF_HOEHE - *h) / 2;
++    if (k == OH_KOPF_ZU)
++        *x = oh_kopf.breite - 6 - OH_KOPF_KNOPF;
++    else
++        *x = 6 + k * (OH_KOPF_KNOPF + 2);
++}
++
++/* Knopf an einer Stelle, -1: keiner */
++static int
++oh_kopf_knopf_bei(double x, double y)
++{
++    for (int k = 0; k < OH_KOPF_KNOEPFE; k++) {
++        double kx, ky, kw, kh;
++        if (!oh_kopf_da(k))
++            continue;
++        oh_kopf_knopf_lage(k, &kx, &ky, &kw, &kh);
++        if (x >= kx - 1 && x < kx + kw + 1 && y >= 0 && y < OH_KOPF_HOEHE)
++            return k;
++    }
++    return -1;
++}
++
++static void
++oh_kopf_symbol(cairo_t *cr, int k, double cx, double cy)
++{
++    cairo_set_line_width(cr, 1.7);
++    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
++    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
++    switch (k) {
++    case OH_KOPF_ZURUECK:
++    case OH_KOPF_VOR: {
++        const double s = k == OH_KOPF_ZURUECK ? 1 : -1; /* Spitze links bzw. rechts */
++        cairo_move_to(cr, cx + 6 * s, cy);
++        cairo_line_to(cr, cx - 6 * s, cy);
++        cairo_move_to(cr, cx - 1 * s, cy - 5);
++        cairo_line_to(cr, cx - 6 * s, cy);
++        cairo_line_to(cr, cx - 1 * s, cy + 5);
++        cairo_stroke(cr);
++        break;
++    }
++    case OH_KOPF_NEU: {
++        /* Kreis mit Lücke oben rechts, Spitze am Ende im Uhrzeigersinn (234°: cos -0.588, sin -0.809) */
++        const double r = 5.5, tx = cx - 0.588 * r, ty = cy - 0.809 * r;
++        const double ux = 0.809, uy = -0.588; /* Richtung im Uhrzeigersinn */
++        const double nx = -0.588, ny = -0.809; /* nach außen */
++        cairo_new_sub_path(cr);
++        cairo_arc(cr, cx, cy, r, -0.30 * G_PI, 1.30 * G_PI);
++        cairo_stroke(cr);
++        cairo_move_to(cr, tx + ux * 3.2, ty + uy * 3.2);
++        cairo_line_to(cr, tx - ux * 1.2 + nx * 3.0, ty - uy * 1.2 + ny * 3.0);
++        cairo_line_to(cr, tx - ux * 1.2 - nx * 3.0, ty - uy * 1.2 - ny * 3.0);
++        cairo_close_path(cr);
++        cairo_fill(cr);
++        break;
++    }
++    default:
++        cairo_move_to(cr, cx - 4.5, cy - 4.5);
++        cairo_line_to(cr, cx + 4.5, cy + 4.5);
++        cairo_move_to(cr, cx + 4.5, cy - 4.5);
++        cairo_line_to(cr, cx - 4.5, cy + 4.5);
++        cairo_stroke(cr);
++        break;
++    }
++}
++
++/* Breite eines Textes (logische Pixel) */
++static double
++oh_kopf_breite_von(cairo_t *cr, const char *text)
++{
++    cairo_text_extents_t te;
++    cairo_text_extents(cr, text, &te);
++    return te.x_advance;
++}
++
++/* Text passend für breite: zu lang, wird er gekürzt, eine Domain vorne („…beispiel.org“), ein Name hinten. */
++static char *
++oh_kopf_passend(cairo_t *cr, const char *text, double breite, bool vorne)
++{
++    if (oh_kopf_breite_von(cr, text) <= breite)
++        return g_strdup(text);
++    const glong n = g_utf8_strlen(text, -1);
++    for (glong weg = 1; weg < n; weg++) {
++        char *rest = vorne ? g_strdup(g_utf8_offset_to_pointer(text, weg)) : g_utf8_substring(text, 0, n - weg);
++        char *probe = vorne ? g_strconcat("\xe2\x80\xa6", rest, NULL) : g_strconcat(rest, "\xe2\x80\xa6", NULL);
++        g_free(rest);
++        if (oh_kopf_breite_von(cr, probe) <= breite)
++            return probe;
++        g_free(probe);
++    }
++    return g_strdup("");
++}
++
++static void
++oh_kopf_zeichnen(void *daten, int32_t w, int32_t h, int stride, int32_t skala)
++{
++    cairo_surface_t *flaeche = cairo_image_surface_create_for_data(daten, CAIRO_FORMAT_ARGB32, w, h, stride);
++    cairo_t         *cr = cairo_create(flaeche);
++    const double     breite = oh_kopf.breite, hoehe = OH_KOPF_HOEHE;
++    cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
++    cairo_set_source_rgba(cr, 0x1c / 255.0, 0x1c / 255.0, 0x1e / 255.0, 0.92);
++    cairo_paint(cr);
++    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
++    cairo_scale(cr, skala, skala);
++    cairo_set_source_rgba(cr, 1, 1, 1, 0.10);
++    cairo_rectangle(cr, 0, hoehe - 1, breite, 1);
++    cairo_fill(cr);
++
++    double links = 6, rechts = breite - 6;
++    for (int k = 0; k < OH_KOPF_KNOEPFE; k++) {
++        double x, y, kw, kh;
++        if (!oh_kopf_da(k))
++            continue;
++        oh_kopf_knopf_lage(k, &x, &y, &kw, &kh);
++        const bool kann = oh_kopf_kann(k), hier = kann && oh_kopf.hover == k, unten = hier && oh_kopf.gedrueckt == k;
++        if (hier) {
++            oh_km_rund(cr, x, y, kw, kh, 6);
++            if (k == OH_KOPF_ZU)
++                cairo_set_source_rgba(cr, 0xe5 / 255.0, 0x48 / 255.0, 0x4d / 255.0, unten ? 1.0 : 0.92);
++            else
++                cairo_set_source_rgba(cr, 1, 1, 1, unten ? 0.22 : 0.12);
++            cairo_fill(cr);
++        }
++        cairo_set_source_rgba(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0, kann ? 0.92 : 0.30);
++        oh_kopf_symbol(cr, k, x + kw / 2, y + kh / 2);
++        if (k == OH_KOPF_ZU)
++            rechts = x - 8;
++        else
++            links = MAX(links, x + kw + 8);
++    }
++
++    bool        unsicher = false;
++    const char *art;
++    char       *text = oh_kopf_text(&unsicher, &art);
++    const char *zusatz = unsicher ? (g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0 ? " \xc2\xb7 not encrypted"
++                                                                                                  : " \xc2\xb7 unverschl\xc3\xbcsselt")
++                                  : "";
++    /* Mittig in der ganzen Breite, solange es zwischen die Knöpfe passt, sonst mittig dazwischen */
++    oh_km_schrift(cr);
++    cairo_font_extents_t fe;
++    cairo_font_extents(cr, &fe);
++    const double platz = rechts - links;
++    if (platz > 24 && *text) {
++        const bool  vorne = oh_kopf.name == NULL;
++        double      zb = oh_kopf_breite_von(cr, zusatz);
++        if (zb + 24 > platz) {
++            zusatz = "";
++            zb = 0;
++        }
++        char        *passt = oh_kopf_passend(cr, text, platz - zb, vorne);
++        const double tb = oh_kopf_breite_von(cr, passt), gesamt = tb + zb;
++        double       x = (breite - gesamt) / 2;
++        if (x < links || x + gesamt > rechts)
++            x = links + (platz - gesamt) / 2;
++        const double y = (hoehe - fe.ascent - fe.descent) / 2 + fe.ascent;
++        cairo_set_source_rgba(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0, 0.92);
++        cairo_move_to(cr, x, y);
++        cairo_show_text(cr, passt);
++        if (*zusatz) {
++            cairo_set_source_rgba(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0, 0.55);
++            cairo_move_to(cr, x + tb, y);
++            cairo_show_text(cr, zusatz);
++        }
++        g_free(passt);
++    }
++    g_free(text);
++    cairo_destroy(cr);
++    cairo_surface_flush(flaeche);
++    cairo_surface_destroy(flaeche);
++}
++
++static void
++oh_kopf_puffer_frei(void *data, struct wl_buffer *puffer)
++{
++    OhKopfPuffer *p = data;
++    wl_buffer_destroy(p->puffer);
++    munmap(p->daten, p->groesse);
++    g_free(p);
++}
++
++static const struct wl_buffer_listener oh_kopf_puffer_listener = {.release = oh_kopf_puffer_frei};
++
++/* Neu zeichnen, wenn sichtbar: je Bild ein eigener Puffer, frei, sobald der Compositor ihn freigibt. */
++static void
++oh_kopf_darstellen(void)
++{
++    if (!oh_kopf.sichtbar || oh_kopf.wl_surface == NULL)
++        return;
++    if (oh_kopf.zieht && oh_kopf.breite != (int32_t) win_data.width)
++        return; /* beim Ziehen nie in einer neuen Breite (oh_kopf_groesse_geaendert) */
++    int32_t skala = 1;
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    const bool mit_skala = wl_surface_get_version(oh_kopf.wl_surface) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION;
++    if (mit_skala && wl_data.current_output != NULL && wl_data.current_output->scale > 1)
++        skala = wl_data.current_output->scale;
++#endif
++    oh_kopf.breite = (int32_t) win_data.width;
++    const int32_t w = oh_kopf.breite * skala, h = OH_KOPF_HOEHE * skala;
++    const int     stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, w);
++    const size_t  groesse = (size_t) stride * (size_t) h;
++    const int     fd = os_create_anonymous_file((off_t) groesse);
++    if (fd < 0)
++        return;
++    void *daten = mmap(NULL, groesse, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++    if (daten == MAP_FAILED) {
++        close(fd);
++        return;
+     }
++    struct wl_shm_pool *pool = wl_shm_create_pool(wl_data.shm, fd, (int32_t) groesse);
++    OhKopfPuffer       *p = g_new0(OhKopfPuffer, 1);
++    p->daten = daten;
++    p->groesse = groesse;
++    p->puffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_ARGB8888);
++    wl_shm_pool_destroy(pool);
++    close(fd);
++    wl_buffer_add_listener(p->puffer, &oh_kopf_puffer_listener, p);
++    oh_kopf_zeichnen(daten, w, h, stride, skala);
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    if (mit_skala)
++        wl_surface_set_buffer_scale(oh_kopf.wl_surface, skala);
+ #endif
++    wl_surface_attach(oh_kopf.wl_surface, p->puffer, 0, 0);
++    wl_surface_damage(oh_kopf.wl_surface, 0, 0, INT32_MAX, INT32_MAX);
++    wl_surface_commit(oh_kopf.wl_surface);
++}
++
++static void
++oh_kopf_zeigen(void)
++{
++    g_clear_handle_id(&oh_kopf.zeigen_id, g_source_remove);
++    /* Nicht in sehr niedrigen oder schmalen Fenstern: Die Leiste soll nie über das Fenster hinausragen */
++    if (oh_kopf.wl_surface == NULL || oh_kopf.sichtbar || win_data.height < 3 * OH_KOPF_HOEHE || win_data.width < 80)
++        return;
++    oh_kopf.sichtbar = true;
++    oh_kopf.hover = oh_kopf.gedrueckt = -1;
++    oh_kopf.drueckt = oh_kopf.zieht = false;
++    bool        unsicher;
++    const char *art;
++    g_free(oh_kopf_text(&unsicher, &art));
++    g_message("Kopfleiste an: %s (Patch 0018)", art);
++    oh_kopf_darstellen();
++}
++
++static void
++oh_kopf_verstecken(void)
++{
++    g_clear_handle_id(&oh_kopf.zeigen_id, g_source_remove);
++    g_clear_handle_id(&oh_kopf.weg_id, g_source_remove);
++    if (!oh_kopf.sichtbar)
++        return;
++    if (oh_kopf.zieht) {
++        g_message("Kopfleiste: abbruch (Patch 0018)");
++        oh_kopf_melden("zug abbruch\n");
++    }
++    oh_kopf.sichtbar = oh_kopf.drueckt = oh_kopf.zieht = false;
++    oh_kopf.hover = oh_kopf.gedrueckt = -1;
++    wl_surface_attach(oh_kopf.wl_surface, NULL, 0, 0);
++    wl_surface_commit(oh_kopf.wl_surface);
++    g_message("Kopfleiste aus (Patch 0018)");
++}
++
++static gboolean
++oh_kopf_zeigen_jetzt(gpointer data)
++{
++    oh_kopf.zeigen_id = 0;
++    oh_kopf_zeigen();
++    return G_SOURCE_REMOVE;
++}
++
++static gboolean
++oh_kopf_weg_jetzt(gpointer data)
++{
++    oh_kopf.weg_id = 0;
++    if (!oh_kopf.zeiger && !oh_kopf.zieht && !oh_kopf.drueckt && oh_kopf.gedrueckt < 0)
++        oh_kopf_verstecken();
++    return G_SOURCE_REMOVE;
++}
++
++static void
++oh_kopf_weg_planen(guint ms)
++{
++    g_clear_handle_id(&oh_kopf.weg_id, g_source_remove);
++    if (oh_kopf.sichtbar)
++        oh_kopf.weg_id = g_timeout_add(ms, oh_kopf_weg_jetzt, NULL);
++}
++
++static void
++oh_kopf_hover(int k)
++{
++    if (k != oh_kopf.hover) {
++        oh_kopf.hover = k;
++        oh_kopf_darstellen();
++    }
++}
++
++/* Aus configure_surface_geometry: neue Größe. Die Leiste geht: Bis die Seite in der neuen Größe gezeichnet ist, wäre
++ * sie sonst breiter als das Fenster und zählte zu seiner Geometrie (cog setzt keine eigene). */
++static void
++oh_kopf_groesse_geaendert(void)
++{
++    if (!oh_kopf.sichtbar)
++        return;
++    if (!oh_kopf.zieht) {
++        oh_kopf_verstecken();
++        return;
++    }
++    /* Beim Ziehen bleibt sie, wie sie ist (das Ziehen läuft weiter); nur breiter als das Fenster darf sie nie sein */
++    if ((int32_t) win_data.width < oh_kopf.breite || win_data.height < 3 * OH_KOPF_HOEHE) {
++        wl_surface_attach(oh_kopf.wl_surface, NULL, 0, 0);
++        wl_surface_commit(oh_kopf.wl_surface);
++        oh_kopf.breite = 0;
++    }
++}
++
++/* Aus pointer_on_motion: Zeiger über der Seite (logische Pixel). Ruht er an der Oberkante, kommt die Leiste; ist sie
++ * da, geht sie bald (der Zeiger ist nicht auf ihr). */
++static void
++oh_kopf_seite(int32_t x, int32_t y)
++{
++    if (oh_kopf.wl_surface == NULL || wl_data.pointer.surface != win_data.wl_surface)
++        return;
++    if (oh_kopf.sichtbar) {
++        if (oh_kopf.weg_id == 0 && !oh_kopf.zieht && !oh_kopf.drueckt)
++            oh_kopf_weg_planen(OH_KOPF_WEG);
++        return;
++    }
++    if (y >= 0 && y < OH_KOPF_KANTE && x >= 0 && x < (int32_t) win_data.width && !wl_data.pointer.state) {
++        if (oh_kopf.zeigen_id == 0)
++            oh_kopf.zeigen_id = g_timeout_add(OH_KOPF_WARTEN, oh_kopf_zeigen_jetzt, NULL);
++    } else {
++        g_clear_handle_id(&oh_kopf.zeigen_id, g_source_remove);
++    }
++}
++
++/* Aus pointer_on_enter: Zeiger auf der Leiste, oder auf der Seite (bleibt er gleich nach dem Eintreten an der
++ * Oberkante stehen, kommt keine Bewegung mehr) */
++static void
++oh_kopf_rein(struct wl_surface *flaeche, wl_fixed_t x, wl_fixed_t y)
++{
++    if (flaeche != NULL && flaeche == win_data.wl_surface) {
++        oh_kopf_seite(wl_fixed_to_int(x), wl_fixed_to_int(y));
++        return;
++    }
++    if (!oh_kopf_ist(flaeche))
++        return;
++    oh_kopf.zeiger = true;
++    g_clear_handle_id(&oh_kopf.weg_id, g_source_remove);
++    oh_kopf.zx = wl_fixed_to_double(x);
++    oh_kopf.zy = wl_fixed_to_double(y);
++    oh_kopf_hover(oh_kopf_knopf_bei(oh_kopf.zx, oh_kopf.zy));
++}
++
++/* Aus pointer_on_leave: Zeiger weg von der Leiste (Seite oder ganz aus dem Fenster) */
++static void
++oh_kopf_raus(struct wl_surface *flaeche)
++{
++    if (flaeche != NULL && flaeche == win_data.wl_surface)
++        g_clear_handle_id(&oh_kopf.zeigen_id, g_source_remove);
++    if (!oh_kopf_ist(flaeche))
++        return;
++    oh_kopf.zeiger = false;
++    oh_kopf_hover(-1);
++    if (!oh_kopf.zieht && !oh_kopf.drueckt && oh_kopf.gedrueckt < 0)
++        oh_kopf_weg_planen(OH_KOPF_WEG);
++}
++
++/* Aus pointer_on_motion: true, wenn die Bewegung der Leiste gehört (dann nicht an WebKit) */
++static bool
++oh_kopf_bewegung(struct wl_surface *flaeche, wl_fixed_t fx, wl_fixed_t fy)
++{
++    if (!oh_kopf_ist(flaeche))
++        return false;
++    const double x = wl_fixed_to_double(fx), y = wl_fixed_to_double(fy);
++    oh_kopf.zx = x;
++    oh_kopf.zy = y;
++    if (oh_kopf.drueckt && !oh_kopf.zieht &&
++        (x - oh_kopf.dx) * (x - oh_kopf.dx) + (y - oh_kopf.dy) * (y - oh_kopf.dy) >= OH_KOPF_ZUG * OH_KOPF_ZUG) {
++        oh_kopf.zieht = true;
++        oh_kopf.klick = 0;
++        oh_kopf.mx = oh_kopf.my = G_MININT32;
++        oh_kopf.gemeldet = 0;
++        g_message("Kopfleiste: zug (Patch 0018)");
++        oh_kopf_melden("zug start\n");
++    }
++    if (oh_kopf.zieht) {
++        const int32_t ix = (int32_t) x, iy = (int32_t) y;
++        const gint64  jetzt = g_get_monotonic_time();
++        if ((ix != oh_kopf.mx || iy != oh_kopf.my) && jetzt - oh_kopf.gemeldet >= OH_KOPF_TAKT * 1000) {
++            char zeile[48];
++            g_snprintf(zeile, sizeof zeile, "zug %d %d\n", (int) ix, (int) iy);
++            oh_kopf_melden(zeile);
++            oh_kopf.mx = ix;
++            oh_kopf.my = iy;
++            oh_kopf.gemeldet = jetzt;
++        }
++        return true;
++    }
++    const int k = oh_kopf_knopf_bei(x, y);
++    oh_kopf_hover(oh_kopf.gedrueckt >= 0 && k != oh_kopf.gedrueckt ? -1 : k);
++    return true;
+ }
+ 
+ static void
++oh_kopf_ausfuehren(int k)
++{
++    switch (k) {
++    case OH_KOPF_ZURUECK:
++        g_message("Kopfleiste: zurueck (Patch 0018)");
++        oh_nav_zurueck();
++        break;
++    case OH_KOPF_VOR:
++        g_message("Kopfleiste: vor (Patch 0018)");
++        oh_nav_vor();
++        break;
++    case OH_KOPF_NEU:
++        g_message("Kopfleiste: neu (Patch 0018)");
++        if (oh_kopf.web_view != NULL)
++            webkit_web_view_reload(oh_kopf.web_view);
++        break;
++    default:
++        g_message("Kopfleiste: schliessen (Patch 0018)");
++        oh_kopf_melden("schliessen\n");
++        break;
++    }
++}
++
++/* Aus pointer_on_button: true, wenn die Taste der Leiste gehört (dann nicht an WebKit). Bis zum Loslassen bleibt die
++ * Fläche, auf der gedrückt wurde, die des Zeigers. */
++static bool
++oh_kopf_taste_maus(uint32_t button, uint32_t state)
++{
++    if (!oh_kopf_ist(wl_data.pointer.surface))
++        return false;
++    if (button != BTN_LEFT)
++        return true; /* andere Tasten auf der Leiste: nichts */
++    const double x = oh_kopf.zx, y = oh_kopf.zy;
++    if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
++        if (oh_km_offen())
++            oh_km_schliessen("daneben");
++        if (popup_data.wl_surface)
++            destroy_popup();
++        g_clear_handle_id(&oh_kopf.weg_id, g_source_remove);
++        const int k = oh_kopf_knopf_bei(x, y);
++        if (k >= 0) {
++            oh_kopf.gedrueckt = oh_kopf.hover = k;
++            oh_kopf_darstellen();
++            return true;
++        }
++        const gint64 jetzt = g_get_monotonic_time();
++        if (oh_kopf.klick != 0 && jetzt - oh_kopf.klick < OH_KOPF_DOPPEL * 1000 &&
++            (x - oh_kopf.kx) * (x - oh_kopf.kx) + (y - oh_kopf.ky) * (y - oh_kopf.ky) < 36) {
++            oh_kopf.klick = 0;
++            g_message("Kopfleiste: voll (Patch 0018)");
++            oh_kopf_melden("voll\n");
++            return true;
++        }
++        oh_kopf.klick = jetzt;
++        oh_kopf.kx = x;
++        oh_kopf.ky = y;
++        oh_kopf.drueckt = true;
++        oh_kopf.dx = x;
++        oh_kopf.dy = y;
++        return true;
++    }
++    if (oh_kopf.zieht) {
++        char zeile[48];
++        g_snprintf(zeile, sizeof zeile, "zug ende %d %d\n", (int) x, (int) y);
++        oh_kopf_melden(zeile);
++        oh_kopf.zieht = false;
++    }
++    oh_kopf.drueckt = false;
++    const int k = oh_kopf.gedrueckt;
++    oh_kopf.gedrueckt = -1;
++    if (k >= 0 && oh_kopf_knopf_bei(x, y) == k && oh_kopf_kann(k))
++        oh_kopf_ausfuehren(k);
++    oh_kopf.hover = oh_kopf_knopf_bei(x, y);
++    oh_kopf_darstellen();
++    return true;
++}
++
++/* Aus handle_key_event: beim Ziehen bricht Esc ab; solange gehören die Tasten nicht der Seite. */
++static bool
++oh_kopf_taste(uint32_t keysym, uint32_t state)
++{
++    if (!oh_kopf.zieht)
++        return false;
++    if (keysym == XKB_KEY_Escape && state == WL_KEYBOARD_KEY_STATE_PRESSED) {
++        oh_kopf.zieht = oh_kopf.drueckt = false;
++        g_message("Kopfleiste: abbruch (Patch 0018)");
++        oh_kopf_melden("zug abbruch\n");
++        oh_kopf_darstellen();
++    }
++    return true;
++}
++
++/* Aus oh_nav_befehl: 'B'/'b' das Feld hat ein Zurück bzw. nicht, 'F'/'f' ebenso Vor, 'K' die Leiste zeigen (der
++ * Zeiger ruht auf dem Griff über der Kachel; sie bleibt OH_KOPF_HALTEN, länger nur mit dem Zeiger darauf). */
++static void
++oh_kopf_befehl(char c)
++{
++    switch (c) {
++    case 'B':
++    case 'b':
++        oh_kopf.feld_zurueck = c == 'B';
++        oh_kopf_darstellen();
++        break;
++    case 'F':
++    case 'f':
++        oh_kopf.feld_vor = c == 'F';
++        oh_kopf_darstellen();
++        break;
++    case 'K':
++        if (oh_kopf.wl_surface == NULL)
++            break;
++        oh_kopf_zeigen();
++        if (!oh_kopf.zeiger && !oh_kopf.zieht && !oh_kopf.drueckt && oh_kopf.gedrueckt < 0)
++            oh_kopf_weg_planen(OH_KOPF_HALTEN);
++        break;
++    }
++}
++
++/* Aus create_window (Fenster mit xdg-shell, vor seinem ersten commit): die Fläche der Leiste, erst ohne Puffer
++ * (unsichtbar, fängt nichts). Mit desync gilt jedes Zeigen und Verstecken sofort. */
++static void
++oh_kopf_anlegen(void)
++{
++    oh_kopf.kanal = oh_kopf_kanal();
++    if (oh_kopf.kanal == -1)
++        return;
++    if (wl_data.subcompositor == NULL || wl_data.shm == NULL || win_data.wl_surface == NULL) {
++        g_warning("Kopfleiste: kein wl_subcompositor oder wl_shm, keine Kopfleiste (Patch 0018)");
++        close(oh_kopf.kanal);
++        oh_kopf.kanal = -1;
++        return;
++    }
++    oh_kopf.name = oh_kopf_name_aus_env();
++    oh_kopf.wl_surface = wl_compositor_create_surface(wl_data.compositor);
++    oh_kopf.sub = wl_subcompositor_get_subsurface(wl_data.subcompositor, oh_kopf.wl_surface, win_data.wl_surface);
++    wl_subsurface_set_position(oh_kopf.sub, 0, 0);
++    wl_subsurface_place_above(oh_kopf.sub, win_data.wl_surface);
++    wl_subsurface_set_desync(oh_kopf.sub);
++    wl_surface_commit(oh_kopf.wl_surface);
++}
++
++static void
++oh_kopf_uri(WebKitWebView *view, GParamSpec *spec, gpointer data)
++{
++    oh_kopf_darstellen();
++}
++
++static void
++oh_kopf_liste(WebKitBackForwardList *liste, WebKitBackForwardListItem *neu, gpointer entfernt, gpointer data)
++{
++    oh_kopf_darstellen();
++}
++
++/* Aus init_web_view(): Domain und Zurück/Vor folgen der Seite. */
++static void
++oh_kopf_web_view(WebKitWebView *view)
++{
++    oh_kopf.web_view = view;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_kopf.web_view);
++    g_signal_connect(view, "notify::uri", G_CALLBACK(oh_kopf_uri), NULL);
++    g_signal_connect(webkit_web_view_get_back_forward_list(view), "changed", G_CALLBACK(oh_kopf_liste), NULL);
++}
++
++static void
+ pointer_on_enter(void *data,
+                  struct wl_pointer *pointer,
+                  uint32_t serial,
+@@ -2575,6 +3325,7 @@
+     wl_data.event_serial = serial;
+     wl_data.pointer.surface = surface;
+     oh_km_zeiger(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0017): Kontextmenü */
++    oh_kopf_rein(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0018): Kopfleiste */
+ 
+ #ifdef COG_USE_WAYLAND_CURSOR
+     if (wl_data.cursor_left_ptr) {
+@@ -2608,6 +3359,7 @@
+     wl_data.event_serial = serial;
+     wl_data.pointer.surface = NULL;
+     oh_km_zeiger_weg(surface); /* One Humanity OS (Patch 0017) */
++    oh_kopf_raus(surface);     /* One Humanity OS (Patch 0018) */
+ 
+     /*
+      * One Humanity OS: tell WebKit that the pointer left the view, as WebKitGTK does for crossing events: a motion
+@@ -2679,10 +3431,14 @@
+     /* One Humanity OS (Patch 0017): über dem Kontextmenü nur das Menü; x und y bleiben die Stelle in der Seite */
+     if (oh_km_zeiger(wl_data.pointer.surface, fixed_x, fixed_y))
+         return;
++    /* One Humanity OS (Patch 0018): über der Kopfleiste nur die Leiste */
++    if (oh_kopf_bewegung(wl_data.pointer.surface, fixed_x, fixed_y))
++        return;
+     oh_km_bewegt();
+ 
+     wl_data.pointer.x = wl_fixed_to_int(fixed_x);
+     wl_data.pointer.y = wl_fixed_to_int(fixed_y);
++    oh_kopf_seite(wl_data.pointer.x, wl_data.pointer.y); /* One Humanity OS (Patch 0018): Oberkante */
+ 
+     struct wpe_input_pointer_event event = {wpe_input_pointer_event_type_motion,
+                                             time,
+@@ -2780,6 +3536,8 @@
+                     oh_nav_zurueck();
+                 else if (puffer[i] == 'v')
+                     oh_nav_vor();
++                else
++                    oh_kopf_befehl(puffer[i]); /* One Humanity OS (Patch 0018): Kopfleiste */
+             }
+             continue;
+         }
+@@ -2852,6 +3610,10 @@
+         return;
+     }
+ 
++    /* One Humanity OS (Patch 0018): Kopfleiste */
++    if (oh_kopf_taste_maus(button, state))
++        return;
++
+     /* One Humanity OS (Patch 0017): Kontextmenü */
+     if (oh_km_knopf(button, state))
+         return;
+@@ -2936,6 +3698,8 @@
+ pointer_on_axis(void *data, struct wl_pointer *pointer, uint32_t time, uint32_t axis, wl_fixed_t value)
+ {
+     oh_km_rad(); /* One Humanity OS (Patch 0017) */
++    if (oh_kopf_ist(wl_data.pointer.surface))
++        return; /* One Humanity OS (Patch 0018): über der Kopfleiste nicht die Seite rollen */
+ 
+     if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
+         wl_data.axis.has_delta = true;
+@@ -3147,6 +3911,10 @@
+     if (oh_km_taste(keysym, state))
+         return;
+ 
++    /* One Humanity OS (Patch 0018): Esc bricht das Ziehen an der Kopfleiste ab */
++    if (oh_kopf_taste(keysym, state))
++        return;
++
+     /* Capture app-level key-bindings here */
+     if (capture_app_key_bindings(self, keysym, unicode, state, xkb_data.modifiers))
+         return;
+@@ -4276,6 +5044,7 @@
+             app_id = COG_DEFAULT_APPID;
+         }
+         xdg_toplevel_set_app_id (win_data.xdg_toplevel, app_id);
++        oh_kopf_anlegen(); /* One Humanity OS (Patch 0018): Kopfleiste, mit dem ersten commit */
+         wl_surface_commit(win_data.wl_surface);
+     } else if (wl_data.fshell != NULL) {
+         zwp_fullscreen_shell_v1_present_surface (wl_data.fshell,
+@@ -4874,6 +5643,7 @@
+     oh_leiste_skalierung(); /* One Humanity OS: scale of the bar and of windows, now that the view listens */
+     oh_nav_web_view(view); /* One Humanity OS (Patch 0016): Zurück und Vor über den Anfang der Seite hinaus */
+     oh_km_web_view(view);  /* One Humanity OS (Patch 0017): Kontextmenü, Downloads */
++    oh_kopf_web_view(view); /* One Humanity OS (Patch 0018): Kopfleiste */
+ }
+ 
+ static WebKitInputMethodContext *

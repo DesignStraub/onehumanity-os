@@ -18,6 +18,13 @@ Felder fangen die Maus; darüber hebt sich das Feld wie eine Kachel (eigener Han
 nötig), ein Klick (Drücken und Loslassen im selben Feld) wird gemeldet – der Daemon öffnet dort die Suche.
 Felder einer Kachel, deren Fenster noch fehlt ("laden" im Bild): nur der feine Rand, bis das Fenster erscheint.
 
+Kopfleiste (PLAN.md 3u, "koepfe" im Bild): im Abstand über jeder Kachel ein Streifen mit einer kleinen Pille. Nur
+die Streifen fangen die Maus (wie die Plus-Felder). Ruht der Zeiger dort, meldet die Ebene das alle KOPF_WIEDER
+Sekunden ({"kopf": …}; der Daemon lässt cog die Kopfleiste der Kachel zeigen), ein Klick ebenso mit "klick". Drücken
+und Ziehen verschiebt die Kachel wie Alt+Ziehen (Start ist ein Punkt in der Kachel unter dem Streifen, gemeldet wird
+"abgelegt"). Zieht man an der Kopfleiste selbst (cog), meldet cog dem Daemon, und das Bild nennt Quelle und Ziel
+("ziehen", Feldnummern); die Ebene zeichnet sie wie beim Alt+Ziehen.
+
 Außerdem misst sie den Leerlauf (ext-idle-notify-v1): "leerlauf" im Bild ist die Zeit bis zum automatischen
 Sperren in Sekunden (0 = aus); ist sie ohne Eingabe vergangen, meldet die Ebene {"leerlauf": true}. Ebenso
 "dimmen" und "aus" (Bildschirm dimmen und ausschalten, S0): {"dimmen": true}, {"aus": true}, und die erste Eingabe
@@ -30,6 +37,8 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
                                   "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
                                   "laden": [[x,y,w,h],...],                                    (nur wenn welche)
                                   "ablage": [x,y,w,h],          (Datei aus Dateien gezogen: Ziel, Vorschlag 5)
+                                  "koepfe": [[x,y,w,h],...],    (Griffe über den Kacheln, Kopfleiste)
+                                  "ziehen": {"quelle": i|null, "ziel": i|null},  (an der Kopfleiste gezogen)
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
                                                "linie": px, "von": px, "bis": px,
                                                "stufen": [[EINHEIT, px], ...]}, ...]}}},   (nur beim Anpassen)
@@ -41,6 +50,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
     {"abgelegt": {"von": [AUSGABE, x, y], "nach": [AUSGABE, x, y]}}
     {"teilung": {"ausgabe": AUSGABE, "nr": i, "pos": EINHEIT, "stand": N}}   Griff losgelassen
     {"plus": {"ausgabe": AUSGABE, "x": x, "y": y}}                            Klick auf ein Plus
+    {"kopf": {"ausgabe": AUSGABE, "x": x, "y": y[, "klick": true]}}           Zeiger ruht auf einem Griff, Klick
     {"abbruch": GRUND}
     {"leerlauf": true}            so lange keine Eingabe wie eingestellt (ebenso "dimmen", "aus")
     {"wach": true}                erste Eingabe nach "dimmen" oder "aus"
@@ -80,6 +90,13 @@ VOLL = ((0, 0, 1 << 15, 1 << 15),)
 # Plus in freien Feldern (Maße und Deckkraft wie die Kacheln und die Leiste)
 MAX_PLUS = 64
 MAX_LOECHER = 4                 # Aussparungen je Ausgabe (Hinweis „Was ist neu?“, offene Suche)
+# Griffe über den Kacheln (Kopfleiste)
+MAX_KOEPFE = 64
+KOPF_PILLE = (36, 52)  # Breite der Pille (px): ruhig, unter dem Zeiger
+KOPF_PILLE_H = 4
+KOPF_WARTEN = 0.15     # so lange ruht der Zeiger auf dem Griff, bis die Ebene ihn meldet (s)
+KOPF_WIEDER = 0.8      # danach so oft, solange er dort bleibt (cog lässt die Kopfleiste so lange stehen)
+KOPF_ZUG = 6           # so weit (px) mit gedrückter Taste, dann wird gezogen
 KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % größer
 PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
 PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
@@ -391,6 +408,30 @@ def ablage_von(a):
         return None
 
 
+def koepfe_von(a):
+    """Griffe über den Kacheln ("koepfe") – geprüft wie die Plus-Felder; ungültig: keine."""
+    roh = a.get("koepfe") if isinstance(a, dict) else None
+    if not isinstance(roh, list) or len(roh) > MAX_KOEPFE:
+        return []
+    try:
+        return [_rect(v) for v in roh]
+    except ValueError:
+        return []
+
+
+def ziehen_von(a):
+    """(Ziel, Quelle) beim Ziehen an einer Kopfleiste ("ziehen", Nummern der Felder), geprüft gegen die Felder;
+    ungültig oder keins: (None, None)."""
+    roh = a.get("ziehen") if isinstance(a, dict) else None
+    felder = a.get("felder") if isinstance(a, dict) else None
+    if not isinstance(roh, dict) or not isinstance(felder, list):
+        return None, None
+
+    def feld(v):
+        return v if isinstance(v, int) and not isinstance(v, bool) and 0 <= v < len(felder) else None
+    return feld(roh.get("ziel")), feld(roh.get("quelle"))
+
+
 def plus_bei(felder, x, y):
     """Index des Plus-Feldes, in dem (x, y) liegt, sonst None."""
     for i, (fx, fy, fw, fh) in enumerate(felder):
@@ -400,8 +441,18 @@ def plus_bei(felder, x, y):
 
 
 def eingabe_rects(a):
-    """Eingabe-Region einer Ausgabe außerhalb des Alt+Ziehens: Griff-Streifen und Plus-Felder (meist: keine)."""
-    return tuple(griff_rect(g) for g in griffe_von(a)) + tuple(plus_von(a))
+    """Eingabe-Region einer Ausgabe außerhalb des Alt+Ziehens: Griff-Streifen, Plus-Felder und die Griffe über den
+    Kacheln."""
+    return tuple(griff_rect(g) for g in griffe_von(a)) + tuple(plus_von(a)) + tuple(koepfe_von(a))
+
+
+def kopf_pille(streifen, hover=False):
+    """Pille eines Griffs über einer Kachel: mittig im Streifen, etwas über der Mitte (der Fokusrahmen liegt unten im
+    Abstand). -> (x, y, w, h)"""
+    x, y, w, h = streifen
+    pw = min(KOPF_PILLE[1 if hover else 0], max(8, w - 16))
+    py = y + max(0, (h - KOPF_PILLE_H) // 2 - 1)
+    return (x + (w - pw) // 2, py, pw, KOPF_PILLE_H)
 
 
 def _rand(lw, f, radius, hell_bg):
@@ -429,22 +480,23 @@ def _plus(lw, f, radius, hell_bg, zustand=None):
     lw.zeilen(x + w // 2 - n // 2, y + h // 2 - n // 2, n, zeilen)
 
 
-def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
+def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False, kopf=None):
     """Malt den Zustand einer Ausgabe (_zeichne). Gedimmt (Leerlauf, S0, ohne Hintergrundbeleuchtung): dasselbe Bild
     und Schwarz mit DIMM_ALPHA darüber – runde Ecken, Rahmen und Plus bleiben, nur dunkler. Die Eingabe-Region bleibt,
     wie sie ist; die erste Eingabe hellt wieder auf."""
-    _zeichne(lw, bild, ausgabe, ziel, quelle, zug, hover, plus, ohne_plus)
+    _zeichne(lw, bild, ausgabe, ziel, quelle, zug, hover, plus, ohne_plus, kopf)
     for r in loecher_von(bild.get("ausgaben", {}).get(ausgabe) or {}):
         lw.loch(r)
     if bild.get("gedimmt") is True:
         lw.abdunkeln(DIMM_ALPHA)
 
 
-def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False):
+def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False, kopf=None):
     """Malt den Zustand einer Ausgabe. Beim Ziehen: ziel = Feld unter dem Zeiger,
     quelle = Feld, aus dem gezogen wird (wird leicht abgeblasst).
     Aufteilung anpassen: zug = (nr, pixel) – Griff nr wird gerade dorthin gezogen; hover = nr unter dem Zeiger.
-    Freie Felder: plus = (i, "hover"|"druck") für das Plus-Feld unter dem Zeiger; ohne_plus beim Alt+Ziehen."""
+    Freie Felder: plus = (i, "hover"|"druck") für das Plus-Feld unter dem Zeiger; ohne_plus beim Alt+Ziehen.
+    Griffe über den Kacheln: kopf = Nummer des Griffs unter dem Zeiger."""
     bg = farbe(bild.get("bg", "#000000"))
     akzent = farbe(bild.get("akzent", "#ffffff"))
     radius = float(bild.get("radius", 10))
@@ -476,6 +528,12 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
         lw.ring(ab, radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
     if a.get("fokus"):
         lw.ring(_rect(a["fokus"]), radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
+    hb = hell(bg)
+    for i, st in enumerate(koepfe_von(a)):
+        an = kopf == i
+        pille = kopf_pille(st, an)
+        lw.formen([(pille, KOPF_PILLE_H / 2.0)], (29, 29, 31) if hb else (245, 245, 247),
+                  (0.6 if an else 0.22) if hb else (0.75 if an else 0.28))
     griffe = griffe_von(a)
     if not griffe:
         return
@@ -644,6 +702,7 @@ class Flaeche:
         self.quelle = None
         self.hover = None      # Griff unter dem Zeiger (Aufteilung anpassen)
         self.plus = None       # Plus-Feld unter dem Zeiger: (i, "hover"|"druck")
+        self.kopf = None       # Griff über einer Kachel unter dem Zeiger (Nummer)
         self.warte = None      # nach dem Loslassen: {"nr", "px", "stand", "bis"} bis das neue Bild kommt
         self.closed = False
 
@@ -718,8 +777,13 @@ class Flaeche:
             zug = (self.warte["nr"], self.warte["px"])
         else:
             zug = None
+        ziel, quelle = self.ziel, self.quelle
+        if not self.e.fangen and ziel is None and quelle is None:
+            # Ziehen an einer Kopfleiste (cog meldet dem Daemon): Quelle und Ziel aus dem Bild
+            ziel, quelle = ziehen_von((self.e.bild.get("ausgaben") or {}).get(self.out.name) or {})
         try:
-            zeichne(lw, self.e.bild, self.out.name, self.ziel, self.quelle, zug, self.hover, self.plus, self.e.fangen)
+            zeichne(lw, self.e.bild, self.out.name, ziel, quelle, zug, self.hover, self.plus, self.e.fangen,
+                    self.kopf)
         except ValueError as ex:
             self.e.melde({"abbruch": "ungültiges Bild: %s" % ex})
             lw.leeren()
@@ -751,6 +815,8 @@ class Ebene:
         self.zeiger_art = None        # gesetztes Zeigerbild: "x", "y" (Doppelpfeil) oder "hand"
         self.zeiger_flaechen = None   # eigene Zeigerbilder (wl_surface je Art), beim ersten Bedarf angelegt
         self.plus_druck = None        # linke Taste über einem Plus gedrückt: (Fläche, Rechteck des Feldes)
+        self.kopf_druck = None        # linke Taste auf einem Griff über einer Kachel: (Fläche, x, y, Streifen)
+        self.kopf_ruht = None         # Zeiger auf einem Griff: {"flaeche", "x", "y", "faellig"} (meldet die Ebene)
         self._zeiger_mm = None
         try:
             self.idle = self.c.bind("ext_idle_notifier_v1", 1)
@@ -839,9 +905,10 @@ class Ebene:
             if not self.fangen and self.zug is None:
                 self.zeiger = None            # der Zeiger ist woanders (ein neues Bild hebt kein Feld mehr hervor)
                 self.plus_druck = None
+                self.kopf_druck = self.kopf_ruht = None
                 for f in self.flaechen.values():
-                    if f.hover is not None or f.plus is not None:
-                        f.hover = f.plus = None
+                    if f.hover is not None or f.plus is not None or f.kopf is not None:
+                        f.hover = f.plus = f.kopf = None
                         f.dirty = True
                         self.pending = True
         elif op == EV_PTR_MOTION:
@@ -910,6 +977,64 @@ class Ebene:
         if g is not None:
             self._zeigerbild(g.achse)
         self._plus_zeiger(f, x, y)
+        self._kopf_zeiger(f, x, y)
+
+    # --- Griffe über den Kacheln (Kopfleiste) ------------------------------------------------------
+    def _koepfe(self, name):
+        return koepfe_von((self.bild.get("ausgaben") or {}).get(name) or {})
+
+    def _kopf_zeiger(self, f, x, y):
+        """Zeiger über der Ebene (kein Ziehen): Griff hervorheben, Verweilen messen; mit gedrückter Taste auf einem
+        Griff ab KOPF_ZUG Pixeln die Kachel ziehen."""
+        d = self.kopf_druck
+        if d is not None and d[0] is f and (x - d[1]) ** 2 + (y - d[2]) ** 2 >= KOPF_ZUG * KOPF_ZUG:
+            self._kopf_ziehen(f, x, y)
+            return
+        i = plus_bei(self._koepfe(f.out.name), x, y)
+        for g in self.flaechen.values():
+            z = i if g is f else None
+            if g.kopf != z:
+                g.kopf = z
+                g.dirty = True
+                self.pending = True
+        if i is None:
+            self.kopf_ruht = None
+            return
+        self._zeigerbild("hand")
+        r = self.kopf_ruht
+        if r is None or r["flaeche"] is not f:
+            self.kopf_ruht = {"flaeche": f, "x": x, "y": y, "faellig": time.monotonic() + KOPF_WARTEN}
+        else:
+            r["x"], r["y"] = x, y
+
+    def _kopf_melden(self, klick=False):
+        r = self.kopf_ruht
+        if r is None:
+            return
+        meldung = {"ausgabe": r["flaeche"].out.name, "x": int(r["x"]), "y": int(r["y"])}
+        if klick:
+            meldung["klick"] = True
+        self.melde({"kopf": meldung})
+        r["faellig"] = time.monotonic() + KOPF_WIEDER
+
+    def _kopf_ziehen(self, f, x, y):
+        """Ziehen am Griff über einer Kachel: wie Alt+Ziehen; der Start ist ein Punkt in der Kachel unter dem Griff
+        (dort sucht der Daemon die Kachel, drop_tile)."""
+        _f, dx, _dy, st = self.kopf_druck
+        self.kopf_druck = self.kopf_ruht = None
+        self.fangen = True
+        self.fang_bis = time.monotonic() + FANG_ZEIT
+        self.zug = None
+        self.plus_druck = None
+        for g in self.flaechen.values():
+            g.plus = g.kopf = None
+            g.dirty = True
+        sy = st[1] + st[3] + 2
+        self.von = (f.out.name, int(dx), int(sy))
+        vf = self._felder(f.out.name)
+        f.quelle = feld_bei(vf, dx, sy) if vf else None
+        self._regionen()
+        self._zeiger(f, x, y)
 
     # --- Plus in freien Feldern ------------------------------------------------------------------
     def _plus(self, name):
@@ -952,6 +1077,8 @@ class Ebene:
         if button != W.BTN_LEFT or self.zeiger is None:
             return
         f, x, y = self.zeiger
+        if self.zug is None and self._kopf_taste(f, x, y, state == 1):
+            return
         if state == 0 and self.zug is None:
             self._plus_taste(f, x, y, False)
             return
@@ -975,6 +1102,25 @@ class Ebene:
                             "bis": time.monotonic() + WARTE_ZEIT}
             zf.dirty = True
             self.pending = True
+
+    def _kopf_taste(self, f, x, y, gedrueckt):
+        """Linke Taste auf einem Griff über einer Kachel: Drücken merken (Ziehen beginnt in _kopf_zeiger), Loslassen
+        ohne Ziehen ist ein Klick (melden: Fokus und Kopfleiste). True, wenn die Taste dem Griff gehörte."""
+        if gedrueckt:
+            koepfe = self._koepfe(f.out.name)
+            i = plus_bei(koepfe, x, y)
+            if i is None:
+                self.kopf_druck = None
+                return False
+            self.kopf_druck = (f, x, y, koepfe[i])
+            return True
+        d, self.kopf_druck = self.kopf_druck, None
+        if d is None:
+            return False
+        if self.kopf_ruht is None or self.kopf_ruht["flaeche"] is not f:
+            self.kopf_ruht = {"flaeche": f, "x": x, "y": y, "faellig": 0.0}
+        self._kopf_melden(klick=True)
+        return True
 
     def _zeigerbild(self, art):
         """Eigenes Zeigerbild: Doppelpfeil ("x"/"y") über einem Griff, Hand über einem Plus
@@ -1035,6 +1181,10 @@ class Ebene:
                 f.hover = None
             p = self.zeiger
             f.plus = self._plus_zustand(f, p[1], p[2]) if p is not None and p[0] is f and not self.fangen else None
+            an = p is not None and p[0] is f and not self.fangen
+            f.kopf = plus_bei(self._koepfe(f.out.name), p[1], p[2]) if an else None
+            if an and f.kopf is None:
+                self.kopf_ruht = None
         d = self.plus_druck
         if d is not None and d[1] not in self._plus(d[0].out.name):
             self.plus_druck = None
@@ -1056,8 +1206,9 @@ class Ebene:
         self.zeiger = None
         self.zug = None
         self.plus_druck = None
-        for f in self.flaechen.values():     # beim Ziehen kein Plus (zeichne ohne_plus)
-            f.plus = None
+        self.kopf_druck = self.kopf_ruht = None
+        for f in self.flaechen.values():     # beim Ziehen kein Plus (zeichne ohne_plus) und kein Griff
+            f.plus = f.kopf = None
             f.dirty = True
         self.pending = True
         self._regionen()
@@ -1109,6 +1260,12 @@ class Ebene:
                     self._ende()
                     continue
             jetzt = time.monotonic()
+            r = self.kopf_ruht
+            if r is not None and not self.fangen and self.kopf_druck is None:
+                if r["faellig"] <= jetzt:
+                    self._kopf_melden()
+                bleibt = max(0.0, r["faellig"] - jetzt)
+                timeout = bleibt if timeout is None else min(timeout, bleibt)
             for f in self.flaechen.values():
                 if f.warte is not None:
                     if f.warte["bis"] <= jetzt:      # keine Antwort (z. B. unverändert): alte Lage zeigen

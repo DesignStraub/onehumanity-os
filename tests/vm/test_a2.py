@@ -12,7 +12,8 @@ angehaltenem Dienst). Ihre Seiten prüfen sich selbst und melden das Ergebnis ü
   ohne 'wasm-unsafe-eval' allein setzt WebKit 2.48 nicht durch)
 - Inhaltsfilter (cog --content-filter): Die Seite einer App navigiert nicht zu einer fremden Website und nicht zur
   Daemon-API (die CSP hält das nicht auf), zu einer Domain aus ihrem Manifest schon; der Daemon behält die Adresse
-  der App
+  der App. Die Kopfleiste (cog ab +onehumanity18) zeigt dann die Domain, nicht den Namen der App; bleibt die Seite
+  der App, ihren Namen
 - getrennte Daten: B sieht den localStorage von A nicht; A behält seine Daten nach dem Schließen (Datenordner
   app-daten/<kennung> auf der Platte); unter der Kennung von B im Prozess von A ist nichts von B zu sehen, und
   der Daemon übernimmt diese fremde Adresse nicht
@@ -26,6 +27,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -34,7 +36,7 @@ from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (RT, STATE_DIR, check, cog_nr, ctl, finish, http, info, restart_service, screenshot, sh,  # noqa: E402
-                 state, stop_service, suche_token, tiles, wait_until)
+                 state, stop_service, suche_token, tiles, wait_until, wayland_display)
 
 PAKETE = "/var/tmp/a2-pakete"
 A, B = "a2-test-app-a", "a2-test-app-b"
@@ -362,6 +364,11 @@ def navigation_pruefen():
         t = kachel(app)
         check("%s: Der Daemon behält die Adresse der App" % app,
               t and t["current_url"] == "oneapp://%s/index.html" % app, t and t["current_url"])
+        if cog_nr() >= 18:
+            art = kopf_art(app)
+            check("%s: Die Kopfleiste zeigt %s" % (app, "den Namen der App" if gesperrt else
+                                                     "die Domain, nicht den Namen der App"),
+                  art == ("name" if gesperrt else "domain"), art)
         if gesperrt and app == WEG[0][0]:
             time.sleep(1.0)
             screenshot("a2-3-navigation-gesperrt")
@@ -369,6 +376,22 @@ def navigation_pruefen():
                  "Screenshot a2-3-navigation-gesperrt.png")
         rc, r = ctl("befehl", "app.entfernen", app)
         check("%s entfernt" % app, rc == 0 and wait_until(lambda: kachel(app) is None, 15), r)
+
+
+def kopf_art(app):
+    """Zeiger 1,5 s auf den Griff über der Kachel der App (PLAN.md 3u): Was zeigt ihre Kopfleiste in der Mitte
+    (cog: „Kopfleiste an: name|domain|leer (Patch 0018)“)? None, wenn sie nicht kam."""
+    t = kachel(app)
+    if not t:
+        return None
+    vorher = len(re.findall(r"Kopfleiste an: \w+", log_text(app) or ""))
+    r = t["rect"]
+    sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(), "python3",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "zeiger.py"), "bewegen",
+        str(r["x"] + r["w"] // 2), str(max(r["y"] - 6, 0)), "1280", "800", "1500"], check_rc=True)
+    wait_until(lambda: len(re.findall(r"Kopfleiste an: \w+", log_text(app) or "")) > vorher, 3)
+    arten = re.findall(r"Kopfleiste an: (\w+)", log_text(app) or "")
+    return arten[vorher] if len(arten) > vorher else None
 
 
 def log_text(app):

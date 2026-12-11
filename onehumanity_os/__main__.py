@@ -447,7 +447,7 @@ def main():
     # Leiste als Ebene (PLAN 3l, Vorschlag 8): nur mit unserem cog ab Patch 0008 (LEISTE_EBENE_AB), sonst Fenster.
     # Raum für Tipps und Ausblenden ab Patch 0009 (LEISTE_PLUS_AB).
     from .selbsttest import cog_stufe
-    from .tiles import LEISTE_EBENE_AB, LEISTE_PLUS_AB, VERLAUF_AB, cog_version
+    from .tiles import KOPF_AB, LEISTE_EBENE_AB, LEISTE_PLUS_AB, VERLAUF_AB, cog_version
     cog = cog_version()
     core.leiste_ebene = cog_stufe(cog) >= LEISTE_EBENE_AB
     core.leiste_plus = core.leiste_ebene and cog_stufe(cog) >= LEISTE_PLUS_AB
@@ -456,6 +456,9 @@ def main():
     # Verlauf (PLAN.md 3n): Zurück erst in der Seite, dann im Feld, nur mit unserem cog ab Patch 0016 (VERLAUF_AB)
     core.verlauf_cog = cog_stufe(cog) >= VERLAUF_AB
     log.info("Zurück und Vor: %s", "in der Seite, dann im Feld" if core.verlauf_cog else "nur im Feld (älteres cog)")
+    # Kopfleiste am Fenster (PLAN.md 3u): nur mit unserem cog ab Patch 0018 (KOPF_AB), braucht den Verlauf
+    core.kopf_cog = core.verlauf_cog and cog_stufe(cog) >= KOPF_AB
+    log.info("Kopfleiste am Fenster: %s", "an" if core.kopf_cog else "aus (älteres cog)")
     # Installierte Apps (App-Store, PLAN.md 3c): vor dem Wiederherstellen, zuletzt.json kann App-Kacheln enthalten
     from .meine_apps import InstallierteApps
     core.apps = InstallierteApps(state_dir)

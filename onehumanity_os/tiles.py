@@ -50,6 +50,10 @@ VERLAUF_AB = 16
 # (sonst nähme WPE 2.48 nach einem Rechtsklick keinen Mausklick mehr an); nur Leiste und Dateien mit eigenem
 # Rechtsklickmenü bekommen sie (ONEHUMANITY_COG_RECHTSKLICK=seite, WebviewProcess.rechtsklick_seite).
 DOWNLOADS_AB = 17
+# Kopfleiste am Fenster (PLAN.md 3u, Patch 0018): Über dem oberen Rand einer Kachel zeichnet cog Zurück, Vor, Neu
+# laden, die Domain (oder einen Namen) und Schließen; Ziehen an ihr verschiebt die Kachel. Ab +onehumanity18 (braucht
+# die Pipe aus Patch 0016); älteres cog kennt die Variablen nicht und zeigt keine Leiste.
+KOPF_AB = 18
 
 # Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
 # der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
@@ -173,6 +177,34 @@ def parse_download_line(line):
         return None
     m = _DOWNLOAD_RE.match(line.rstrip("\r\n"))
     return int(m.group(1)) if m else None
+
+
+# Unser cog ab Patch 0018 (PLAN.md 3u): Meldungen der Kopfleiste, je Zeile in ASCII über eine eigene Pipe
+# (ONEHUMANITY_COG_KOPF_FD), nicht über stderr: Das erben auch die Prozesse von WebKit, eine Seite könnte dort Zeilen
+# fälschen. Längste Zeile: „zug ende -2147483648 -2147483648“.
+KOPF_ZEILE = 64
+_KOPF_RE = re.compile(r"(schliessen|voll|zug start|zug abbruch)|zug (ende )?(-?[0-9]{1,10}) (-?[0-9]{1,10})")
+
+
+def parse_kopf_line(zeile):
+    """Ereignis aus einer Zeile der Kopfleiste (cog ab Patch 0018, ohne Zeilenende), sonst None: ("schliessen",),
+    ("voll",), ("zug", "start"), ("zug", "lage", x, y), ("zug", "ende", x, y) oder ("zug", "abbruch"). x und y sind
+    logische Pixel im Fenster der Kachel, beim Ziehen auch außerhalb."""
+    if isinstance(zeile, (bytes, bytearray)):
+        if len(zeile) > KOPF_ZEILE:
+            return None
+        try:
+            zeile = bytes(zeile).decode("ascii")
+        except UnicodeDecodeError:
+            return None
+    if not isinstance(zeile, str) or len(zeile) > KOPF_ZEILE:
+        return None
+    m = _KOPF_RE.fullmatch(zeile)
+    if m is None:
+        return None
+    if m.group(1):
+        return tuple(m.group(1).split(" "))
+    return ("zug", "ende" if m.group(2) else "lage", int(m.group(3)), int(m.group(4)))
 
 
 def parse_bleibt_line(line):
@@ -311,6 +343,13 @@ class WebviewProcess:
         # nach einem Rechtsklick keinen Mausklick mehr an). True für Seiten des Daemons mit eigenem Rechtsklickmenü
         # (Leiste, Dateien), setzt der Kern vor start(): ONEHUMANITY_COG_RECHTSKLICK=seite, die Seite bekommt sie.
         self.rechtsklick_seite = False
+        # Kopfleiste (PLAN.md 3u, cog ab Patch 0018): kopf = True (die Domain der Seite) oder ein fester Name (Apps,
+        # System-Kacheln, Ansichten), on_kopf(proc, ereignis) mit Ereignissen aus parse_kopf_line; setzt der Kern vor
+        # start(), nur mit on_nav (die Pipe aus Patch 0016 trägt die Befehle B/b, F/f und K). cog bekommt dann das
+        # Schreib-Ende einer eigenen Pipe, das Lese-Ende liest hier ein eigener Thread.
+        self.kopf = None
+        self.on_kopf = None
+        self._feld_bits = None      # zuletzt an cog gesendet: (Feld kann zurück, Feld kann vor)
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -401,8 +440,9 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
-        leiste_r = nav_r = None
+        leiste_r = nav_r = kopf_r = kopf_w = None
         self.steuerbar = self.kann_zurueck = self.kann_vor = False     # neuer Prozess: meldet sich neu
+        self._feld_bits = None
         try:
             if self.on_nav is not None:
                 # Befehle für Zurück und Vor (Patch 0016): Lese-Ende für cog, Schreib-Ende hier, nicht blockierend
@@ -411,6 +451,13 @@ class WebviewProcess:
                     self._nav_w = nav_w
                 os.set_blocking(nav_w, False)
                 env["ONEHUMANITY_COG_NAV_FD"] = str(nav_r)
+                if self.kopf and self.on_kopf is not None:
+                    # Kopfleiste (Patch 0018): Schreib-Ende für cog (er setzt close-on-exec, WebKit erbt es nicht),
+                    # Lese-Ende hier
+                    kopf_r, kopf_w = os.pipe()
+                    env["ONEHUMANITY_COG_KOPF_FD"] = str(kopf_w)
+                    if isinstance(self.kopf, str):
+                        env["ONEHUMANITY_COG_KOPF_NAME"] = self.kopf
             if self.leiste:
                 # Lese-Ende für cog (nur dieses fd erbt es, gleiche Nummer), Schreib-Ende bleibt hier, nicht blockierend
                 leiste_r, leiste_w = os.pipe()
@@ -429,20 +476,24 @@ class WebviewProcess:
             self.proc = subprocess.Popen(
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
-                pass_fds=tuple(fd for fd in (leiste_r, nav_r) if fd is not None),
+                pass_fds=tuple(fd for fd in (leiste_r, nav_r, kopf_w) if fd is not None),
             )
         except BaseException:
             log.close()
             self._cache_frei()
             self._leiste_schliessen()
+            if kopf_r is not None:
+                os.close(kopf_r)
             if self.gruppe is not None:
                 self.gruppe.entfernen(warten=0.0)
             raise
         finally:
-            for fd in (leiste_r, nav_r):
+            for fd in (leiste_r, nav_r, kopf_w):
                 if fd is not None:
                     os.close(fd)
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
+        if kopf_r is not None:
+            threading.Thread(target=self._read_kopf, args=(kopf_r,), name="kopf-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
     def leiste_befehl(self, holen):
@@ -473,6 +524,67 @@ class WebviewProcess:
             except OSError:         # BlockingIOError: Pipe voll (cog hängt), BrokenPipeError: cog beendet
                 return False
             return True
+
+    def feld_verlauf(self, zurueck, vor):
+        """Hat das Feld einen Schritt zurück bzw. vor (Kern)? Für die Pfeile der Kopfleiste (Patch 0018: B/b, F/f über
+        die Pipe aus Patch 0016); geschrieben wird nur eine Änderung. False, wenn das nicht geht."""
+        bits = (bool(zurueck), bool(vor))
+        with self._leiste_lock:
+            if self._nav_w is None or not self.kopf or self.stopping:
+                return False
+            if bits == self._feld_bits:
+                return True
+            try:
+                os.write(self._nav_w, (b"B" if bits[0] else b"b") + (b"F" if bits[1] else b"f"))
+            except OSError:         # BlockingIOError: Pipe voll (cog hängt), BrokenPipeError: cog beendet
+                return False
+            self._feld_bits = bits
+            return True
+
+    def kopf_zeigen(self):
+        """Kopfleiste zeigen (Patch 0018: K über die Pipe aus Patch 0016): Der Zeiger ruht auf dem Griff über der
+        Kachel. cog lässt sie gut eine Sekunde stehen, länger nur mit dem Zeiger darauf. False, wenn das nicht geht."""
+        with self._leiste_lock:
+            if self._nav_w is None or not self.kopf or self.stopping:
+                return False
+            try:
+                os.write(self._nav_w, b"K")
+            except OSError:
+                return False
+            return True
+
+    def _read_kopf(self, fd):
+        """Meldungen der Kopfleiste (Patch 0018) lesen, bis cog endet (eigener Thread), und dem Kern melden. Zu lange
+        Zeilen fallen ganz weg."""
+        rest, verwerfen = b"", False
+        try:
+            while True:
+                try:
+                    daten = os.read(fd, 4096)
+                except OSError:
+                    return
+                if not daten:
+                    return
+                zeilen = (rest + daten).split(b"\n")
+                rest = zeilen.pop()
+                for z in zeilen:
+                    if verwerfen:
+                        verwerfen = False           # Ende einer zu langen Zeile
+                        continue
+                    self._kopf_melden(z)
+                if len(rest) > KOPF_ZEILE:
+                    rest, verwerfen = b"", True
+        finally:
+            os.close(fd)
+
+    def _kopf_melden(self, zeile):
+        ereignis = parse_kopf_line(zeile)
+        if ereignis is None or self.stopping or self.on_kopf is None:
+            return
+        try:
+            self.on_kopf(self, ereignis)
+        except Exception:  # Meldung darf den Leser nie beenden
+            log.exception("Kachel %s: Kopfleiste", self.key)
 
     def _leiste_schliessen(self):
         with self._leiste_lock:

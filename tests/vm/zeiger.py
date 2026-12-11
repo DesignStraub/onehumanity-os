@@ -21,7 +21,8 @@
                                   halten; gibt je Punkt "an X Y ZEIT" aus (time.monotonic). So verlässt der Zeiger
                                   eine Fläche wie eine echte Maus, nicht weil das Gerät endet. HALTEN negativ: dort
                                   erst klicken (linke Taste), dann so lange halten; HALTEN mit r davor (r600):
-                                  dort erst rechts klicken
+                                  dort erst rechts klicken; mit d davor: die linke Taste dort drücken und gedrückt
+                                  lassen, mit u davor: dort loslassen (Ziehen an der Kopfleiste, 11.12.)
   zeiger.py pfad BREITE HOEHE -
                                   wie pfad, die Punkte aber nach und nach von stdin (je Zeile "X Y HALTEN", Ende
                                   mit EOF; dazwischen bleibt der Zeiger am letzten Punkt): So misst der Test
@@ -127,14 +128,18 @@ def main(argv):
                 x0, y0 = x - 4, y - 4
                 move(x0, y0, w, h)
                 c.roundtrip()
-            rechts = halten.startswith("r")
-            halten = int(halten[1:] if rechts else halten)
+            art = halten[0] if halten[:1] in ("r", "d", "u") else ""
+            rechts = art == "r"
+            halten = int(halten[1:] if art else halten)
             for i in range(1, 11):
                 time.sleep(0.015)
                 move(x0 + (x - x0) * i // 10, y0 + (y - y0) * i // 10, w, h)
                 c.roundtrip()
             print("an %d %d %.3f" % (x, y, time.monotonic()), flush=True)
-            if halten < 0 or rechts:
+            if art in ("d", "u"):
+                button(art == "d")
+                c.roundtrip()
+            elif halten < 0 or rechts:
                 code = BTN_RIGHT if rechts else W.BTN_LEFT
                 button(True, code)
                 c.roundtrip()

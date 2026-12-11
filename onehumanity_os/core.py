@@ -9,6 +9,7 @@ import logging
 import secrets
 import threading
 import time
+import unicodedata
 
 from . import ablegen as AB
 from . import anzeige
@@ -45,9 +46,36 @@ SYSTEM_ARTEN = {"vorlage": VORLAGE_URL, "dateien": DATEIEN_URL, "einstellungen":
                 "inbox": "inbox:"}
 SYSTEM_TITEL = {"vorlage": "Vorlage", "dateien": "Dateien", "einstellungen": "Einstellungen",
                 "notizen": "Notizen", "rechner": "Rechner", "store": "App-Store", "inbox": "Inbox"}
+SYSTEM_TITEL_EN = {"vorlage": "Template", "dateien": "Files", "einstellungen": "Settings", "notizen": "Notes",
+                   "rechner": "Calculator", "store": "App Store", "inbox": "Inbox"}
+# Kopfleiste am Fenster (PLAN.md 3u, cog ab Patch 0018, tiles.KOPF_AB): Über dem oberen Rand jeder Kachel mit cog
+# zeigt cog Zurück, Vor, Neu laden, die Domain und Schließen; Web-Kacheln die Domain ihrer Seite, alle anderen einen
+# festen Namen (kopf_name). Ziehen an ihr verschiebt die Kachel (_on_kopf), Doppelklick zeigt sie allein. Dazu legt die
+# Ebene in den Abstand über jeder Kachel einen Griff ("koepfe" im Bild, ab KOPF_GRIFF_AB): Ruht der Zeiger dort,
+# kommt die Kopfleiste (kopf_griff), Ziehen am Griff verschiebt die Kachel wie Alt+Ziehen.
+KOPF_NAME_BYTE = 80        # so lang darf der Name sein (cog prüft dasselbe und zeigt sonst die Domain)
+KOPF_GRIFF_AB = 8          # Griff im Abstand über der Kachel nur, wenn der Abstand so groß ist (px)
+KOPF_ZUG_S = 30.0          # Ziehen an der Kopfleiste, aber so lange keine Meldung mehr: vergessen
 # Ansicht (7.12., ansicht.py): eine geöffnete Datei in einer System-Kachel. Nicht in SYSTEM_ARTEN: Es gibt sie nur mit
 # einer Datei (datei_ansicht), nicht leer aus der Suche, dem App-Raster oder einem Arbeitsraum.
 ANSICHT = "ansicht"
+
+
+def kopf_name(text):
+    """Name für die Kopfleiste (Patch 0018) aus einem Text, der nicht vom System kommen muss (Name einer App aus ihrem
+    Manifest, Dateiname): ohne Steuer-, Format- und Trennzeichen, höchstens KOPF_NAME_BYTE Byte UTF-8 (länger: gekürzt,
+    mit „…“). None, wenn nichts bleibt."""
+    if not isinstance(text, str):
+        return None
+    text = "".join(c for c in text if unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Zl", "Zp"))
+    text = " ".join(text.split())
+    if len(text.encode("utf-8")) > KOPF_NAME_BYTE:
+        while len(text.encode("utf-8")) > KOPF_NAME_BYTE - 3:
+            text = text[:-1]
+        text = text.rstrip() + "\u2026"
+    return text or None
+
+
 # Desktop-Programme (3i S4): das Fenster eines Flatpak-Programms als Kachel, je Programm eine. Erkannt an der cgroup
 # seines Prozesses (die der Kachel, programmkachel.py); weitere Fenster des Programms liegen wie ein Dateidialog im
 # Teilbereich der Kachel.
@@ -264,6 +292,10 @@ class Core(EventHandler):
         # Unser cog ab Patch 0016 (tiles.VERLAUF_AB) meldet den Verlauf der Seite und nimmt Zurück und Vor an; setzt
         # __main__. Sonst bekommt cog keine Pipe dafür, und Zurück von außen geht gleich ins Feld.
         self.verlauf_cog = False
+        # Kopfleiste (PLAN.md 3u): unser cog ab Patch 0018 (tiles.KOPF_AB) zeichnet sie; setzt __main__. Solange an ihr
+        # gezogen wird: {"id", "ziel": (Ausgabe, Feld) oder None, "bis"} (_on_kopf), sonst None.
+        self.kopf_cog = False
+        self._kopf_ziehen = None
         # Downloads (PLAN.md 3t, cog ab Patch 0017): Web-Kacheln laden über ihr Kontextmenü in diesen Ordner (der
         # Eingang von ~/Dateien, absolut); downloads_geaendert() danach (Dateien.extern_geaendert: die Dateien-Kachel
         # und die Suche laden neu). Beides setzt __main__; ohne Ordner bietet das Menü nur „Kopieren“.
@@ -329,6 +361,17 @@ class Core(EventHandler):
         self.version += 1
         self.cond.notify_all()
         self._ebene_senden()
+        self._feld_verlauf_senden()
+
+    def _feld_verlauf_senden(self):
+        """Pfeile der Kopfleiste (Patch 0018): Jede Kachel mit Kopfleiste erfährt, ob ihr Feld einen Schritt zurück
+        bzw. vor hat (tiles.feld_verlauf schreibt nur Änderungen)."""
+        if not self.kopf_cog:
+            return
+        for t in self.tiles.values():
+            senden = getattr(t.proc, "feld_verlauf", None)
+            if senden is not None and getattr(t.proc, "kopf", None):
+                senden(bool(t.zurueck), bool(t.vor))
 
     def _ebene_bild(self):
         """Was die System-Ebene zeichnet, je Ausgabe in Ausgabe-Koordinaten (reine Ableitung). Dazu die Zeit bis
@@ -370,6 +413,22 @@ class Core(EventHandler):
             a = self.anpassen
             if a is not None and a["ausgabe"] == o.name and self._seiten_layout(o.name) == L.ENTWURF:
                 ausgaben[o.name]["anpassen"] = {"stand": a["stand"], "griffe": self._griffe(o)}
+            # Kopfleiste (PLAN.md 3u): je sichtbare Kachel mit Kopfleiste ein Griff im Abstand über ihr. Nicht beim
+            # Anpassen (dort liegen die Griffe der Teilungen im Abstand), nicht unter der offenen Suche, nicht beim
+            # Ziehen einer Datei.
+            if (self.kopf_cog and self.gap >= KOPF_GRIFF_AB and not suche_hier and self._ablage is None
+                    and not (a is not None and a["ausgabe"] == o.name)):
+                koepfe = [lokal((t.applied[0][0], t.applied[0][1] - self.gap, t.applied[0][2], self.gap))
+                          for t in mine if getattr(t.proc, "kopf", None) and t.applied[0][1] - self.gap >= o.y]
+                if koepfe:
+                    ausgaben[o.name]["koepfe"] = koepfe
+            z = self._kopf_ziehen
+            if z is not None:
+                k = self.tiles.get(z["id"])
+                quelle = self._eff(k) if k is not None and k in mine else None
+                ziel = z["ziel"][1] if z["ziel"] is not None and z["ziel"][0] == o.name else None
+                if quelle is not None or ziel is not None:
+                    ausgaben[o.name]["ziehen"] = {"quelle": quelle, "ziel": ziel}
             if self._hinweis_ort is not None and self._hinweis_ort[0] == o.name:
                 loecher.append(lokal(self._hinweis_ort[1]))
             ab = self._ablage
@@ -1189,7 +1248,25 @@ class Core(EventHandler):
             t.proc.on_download = self._on_download if web else None
         if hasattr(t.proc, "rechtsklick_seite"):
             t.proc.rechtsklick_seite = t.art == "dateien"
+        if hasattr(t.proc, "kopf"):
+            kopf = self.kopf_cog and getattr(t.proc, "on_nav", None) is not None
+            t.proc.kopf = self._kopf_name(t) if kopf else None
+            t.proc.on_kopf = self._on_kopf if kopf else None
         t.proc.start()
+
+    def _kopf_name(self, t):
+        """Mitte der Kopfleiste (Patch 0018): True bei Web-Kacheln (cog zeigt die Domain der Seite), sonst ein Name in
+        der Sprache der Oberfläche: App, Datei der Ansicht, System-Kachel."""
+        if t.art == "web":
+            return True
+        if t.art == "app":
+            name = (self.apps.titel(t.app) if self.apps is not None else None) or t.app
+        elif t.art == ANSICHT:
+            name = (t.ansicht or {}).get("name")
+        else:
+            titel = SYSTEM_TITEL_EN if getattr(t.proc, "sprache", None) == "en" else SYSTEM_TITEL
+            name = titel.get(t.art)
+        return kopf_name(name) or "System"
 
     def _start_shell(self, name):
         s = self.shells.get(name) or Shell(name)
@@ -1569,6 +1646,99 @@ class Core(EventHandler):
                 geaendert()
             except Exception:  # die Meldung darf den Leser nie beenden
                 log.exception("Dateien nach einem Download")
+
+    def _on_kopf(self, proc, ereignis):
+        """Meldung der Kopfleiste (cog ab Patch 0018, Thread des Lesers; Ereignisse aus tiles.parse_kopf_line):
+        Schließen, Doppelklick (die Kachel allein zeigen wie Super+F) und Ziehen (Beginn, Lage, Ende, Abbruch; Lage in
+        logischen Pixeln im Fenster der Kachel). Ziel ist das Feld unter dem Zeiger, auch auf einem anderen Bildschirm;
+        abgelegt wird wie nach Alt+Ziehen (_ablegen), bis dahin zeigt die Ebene Quelle und Ziel ("ziehen")."""
+        with self.lock:
+            t = next((t for t in self.tiles.values() if t.proc is proc), None)
+            if t is None or getattr(proc, "stopping", False) or self.shutting_down or self._vorhang_zu():
+                z = self._kopf_ziehen
+                if z is not None and (t is None or z["id"] == t.id):
+                    self._kopf_ziehen = None
+                    self._ebene_senden()
+                return
+            if ereignis[0] == "schliessen":
+                log.info("Kopfleiste: Kachel %s schließen", t.id)
+                self._kachel_schliessen(t)
+                self._bump()
+            elif ereignis[0] == "voll":
+                self._focus(t)
+                self._bump()
+                try:
+                    res = self.allein()
+                    log.info("Kopfleiste: Kachel %s %s", t.id,
+                             "allein" if res.get("allein") else "wieder in der Aufteilung")
+                except ApiError as e:
+                    log.info("Kopfleiste: Kachel %s nicht allein: %s", t.id, e.message)
+            elif ereignis[0] == "zug":
+                self._kopf_zug(t, ereignis[1], ereignis[2:])
+
+    def _kopf_zug(self, t, was, punkt):
+        """Ziehen an der Kopfleiste von t (Aufrufer hält das Lock): start, lage, ende, abbruch."""
+        jetzt = time.monotonic()
+        z = self._kopf_ziehen
+        if z is not None and (z["id"] != t.id or z["bis"] < jetzt):
+            z = self._kopf_ziehen = None          # Ziehen einer anderen Kachel oder ohne Meldung vergessen
+        if was == "start":
+            eigen = (t.output, self._eff(t)) if t.applied and t.applied[1] is True else None
+            self._kopf_ziehen = {"id": t.id, "ziel": eigen, "bis": jetzt + KOPF_ZUG_S}
+            self._ebene_senden()
+            return
+        if z is None:
+            return
+        if was == "abbruch":
+            self._kopf_ziehen = None
+            self._ebene_senden()
+            log.info("Kopfleiste: Ziehen von Kachel %s abgebrochen", t.id)
+            return
+        ziel = self._kopf_ziel(t, punkt[0], punkt[1])
+        if was == "lage":
+            z["bis"] = jetzt + KOPF_ZUG_S
+            if ziel != z["ziel"]:
+                z["ziel"] = ziel
+                self._ebene_senden()
+            return
+        self._kopf_ziehen = None                  # ende
+        if ziel is None:
+            self._ebene_senden()
+            return
+        self._ablegen(t, ziel[0], ziel[1])
+
+    def _kopf_ziel(self, t, x, y):
+        """(Ausgabe, Feld) unter dem Punkt (x, y) im Fenster von t (logische Pixel), sonst None."""
+        if not t.applied or t.applied[1] is not True:
+            return None
+        gx, gy = t.applied[0][0] + x, t.applied[0][1] + y
+        for o in self.outputs:
+            if o.x <= gx < o.x + o.w and o.y <= gy < o.y + o.h:
+                return (o.name, self._feld_bei(o.name, gx, gy))
+        return None
+
+    def kopf_griff(self, ausgabe, x, y, klick=False):
+        """Der Zeiger ruht auf dem Griff über einer Kachel (Ebene, Punkt in Ausgabe-Koordinaten) oder hat ihn
+        angeklickt: Die Kopfleiste der Kachel darunter kommt (tiles.kopf_zeigen), ein Klick gibt ihr dazu den Fokus.
+        -> {"id": Kachel oder None, "kopf": bool}"""
+        with self.lock:
+            if self._vorhang_zu() or self.shutting_down:
+                return {"id": None, "kopf": False}
+            o = self._get_output(ausgabe)
+            gx, gy = x + o.x, y + o.y
+            t = None
+            for k in self.tiles.values():
+                if k.output == ausgabe and k.applied and k.applied[1] is True:
+                    kx, ky, kw, _kh = k.applied[0]
+                    if kx <= gx < kx + kw and ky - max(self.gap, 1) <= gy < ky + 2:
+                        t = k
+            if t is None:
+                return {"id": None, "kopf": False}
+            if klick:
+                self._focus(t)
+                self._bump()
+            zeigen = getattr(t.proc, "kopf_zeigen", None)
+            return {"id": t.id, "kopf": bool(zeigen()) if zeigen is not None else False}
 
     def kachel_navigieren(self, richtung, tid=None):
         """Zurück (richtung verlauf.ZURUECK) oder Vor in einer Kachel, ohne tid in der aktiven (Leiste, Wischen, API).
@@ -3105,21 +3275,24 @@ class Core(EventHandler):
                         t = k
             if t is None:
                 return {"moved": False, "grund": "keine Kachel am Startpunkt"}
-            ziel = self._feld_bei(nach_output, nx + dst_o.x, ny + dst_o.y)
-            alt_out, alt_feld = t.output, self._eff(t)
-            if (nach_output, ziel) == (alt_out, alt_feld):
-                self._focus(t)
-                self._bump()
-                return {"moved": False, "grund": "gleiches Feld", "id": t.id}
-            # Tausch: die Kachel im Zielfeld (sichtbarer Desktop) geht auf den alten Platz
-            u = self._setze(t, nach_output, self._feld_pos(nach_output, ziel))
-            self._apply(alt_out)
+            return self._ablegen(t, nach_output, self._feld_bei(nach_output, nx + dst_o.x, ny + dst_o.y))
+
+    def _ablegen(self, t, nach_output, ziel):
+        """Kachel t ins Feld ziel des sichtbaren Desktops von nach_output (Alt+Ziehen, Griff, Kopfleiste); die dort
+        sichtbare Kachel tauscht den Platz mit ihr. Aufrufer hält das Lock."""
+        alt_out, alt_feld = t.output, self._eff(t)
+        if (nach_output, ziel) == (alt_out, alt_feld):
             self._focus(t)
             self._bump()
-            log.info("Kachel %s gezogen: %s/%d -> %s/%d%s", t.id, alt_out, alt_feld, nach_output, ziel,
-                     (" (Tausch mit %s)" % u.id) if u else "")
-            return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel,
-                    "getauscht": u.id if u else None}
+            return {"moved": False, "grund": "gleiches Feld", "id": t.id}
+        # Tausch: die Kachel im Zielfeld (sichtbarer Desktop) geht auf den alten Platz
+        u = self._setze(t, nach_output, self._feld_pos(nach_output, ziel))
+        self._apply(alt_out)
+        self._focus(t)
+        self._bump()
+        log.info("Kachel %s gezogen: %s/%d -> %s/%d%s", t.id, alt_out, alt_feld, nach_output, ziel,
+                 (" (Tausch mit %s)" % u.id) if u else "")
+        return {"moved": True, "id": t.id, "output": nach_output, "slot": ziel, "getauscht": u.id if u else None}
 
     def tauschen(self, tid, mit):
         """Leiste (8.12. abends): ein Fenster in ihrer Liste auf ein anderes gezogen. Beide tauschen die Plätze,

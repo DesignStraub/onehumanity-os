@@ -114,6 +114,8 @@ class EbeneDienst:
                 self._teilung(msg["teilung"])
             elif isinstance(msg.get("plus"), dict):
                 self._plus(msg["plus"])
+            elif isinstance(msg.get("kopf"), dict):
+                self._kopf(msg["kopf"])
             elif "abbruch" in msg:
                 log.info("Ziehen abgebrochen: %s", str(msg["abbruch"])[:80])
             elif msg.get("leerlauf") is True:
@@ -186,6 +188,21 @@ class EbeneDienst:
             log.info("Teilung %d auf %d: %s", nr, pos, "veraltet" if r.get("veraltet") else r.get("lage"))
         except ApiError as e:
             log.info("Teilung nicht verschoben: %s", e.message)
+
+    def _kopf(self, k):
+        """Zeiger ruht auf dem Griff über einer Kachel oder klickt ihn an (Punkt in Ausgabe-Koordinaten): Die
+        Kopfleiste der Kachel kommt, ein Klick gibt ihr dazu den Fokus. Welche Kachel, prüft der Kern."""
+        try:
+            ausgabe, x, y, klick = k.get("ausgabe"), k.get("x"), k.get("y"), k.get("klick", False)
+            if not isinstance(ausgabe, str) or not all(isinstance(v, int) and not isinstance(v, bool) for v in (x, y)):
+                return
+            if not isinstance(klick, bool):
+                return
+            r = self.core.kopf_griff(ausgabe, x, y, klick=klick)
+            if klick:
+                log.info("Griff %s %d,%d angeklickt: Kachel %s", ausgabe, x, y, r.get("id"))
+        except ApiError as e:
+            log.info("Griff: %s", e.message)
 
     def _plus(self, p):
         """Klick auf ein Plus (freies Feld, Punkt in Ausgabe-Koordinaten): Suche über dem Feld öffnen. Ob dort noch
