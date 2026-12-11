@@ -185,3 +185,15 @@ svg .voll { fill: currentColor; stroke: none; }
   .z-wahl { width: 100%; }
   .z-wahl .sel { flex: 1; width: auto; }
 }
+/* Schmal und niedrig (Neuntel, kleinstes Feld 320 × 200, Punkt 2): Bereiche kleiner, ohne den Satz unter der
+   Überschrift. Sonst nähmen Bereiche und Kopf fast das ganze Feld, und keine Einstellung wäre zu sehen. */
+@media (max-width: 520px) and (max-height: 300px) {
+  #seitenleiste { padding: 4px 6px; }
+  #bereiche button { width: 30px; height: 30px; }
+  #bereiche .ik { width: 26px; height: 26px; }
+  #inhalt { padding: 10px 12px 24px; }
+  .bereich { gap: 8px; }
+  .bereich > header { margin-bottom: 0; }
+  .bereich h1 { font-size: 17px; }
+  .bereich > header p { display: none; }
+}

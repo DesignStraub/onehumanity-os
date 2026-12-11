@@ -28,7 +28,8 @@ button.rund:hover { background: #f0ac00; }
 .plus::before, .plus::after { content: ""; position: absolute; left: 50%; top: 50%; background: #fff; border-radius: 1px; }
 .plus::before { width: 12px; height: 2px; transform: translate(-50%, -50%); }
 .plus::after { width: 2px; height: 12px; transform: translate(-50%, -50%); }
-#filter { height: 30px; border: 0; border-radius: 8px; padding: 0 10px; background: rgba(0, 0, 0, .06); }
+#filter { flex: none; min-width: 0; height: 30px; border: 0; border-radius: 8px; padding: 0 10px;
+  background: rgba(0, 0, 0, .06); }
 #liste { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 2px; }
 #liste li { padding: 8px 10px; border-radius: var(--r); cursor: pointer; }
 #liste li:hover { background: rgba(0, 0, 0, .04); }
@@ -55,8 +56,13 @@ button.rund:hover { background: #f0ac00; }
 }
 #meldung.sichtbar { opacity: 1; }
 
-/* Schmale Kachel (Viertel, Drittel): Liste oben als Leiste, Text darunter */
+/* Schmale Kachel (Viertel, Drittel): Liste oben als Leiste, Text darunter. Kopf und Suche stehen in einer Zeile, die
+   Liste darunter: So bleibt auch in niedrigen Feldern (Neuntel, 320 × 200) Platz für den Text, und das Suchfeld wird
+   nicht flach gedrückt (Punkt 2). */
 @media (max-width: 560px) {
   #app { flex-direction: column; }
-  #seite { width: auto; max-height: 38%; }
+  #seite { width: auto; flex: none; max-height: max(38%, 84px); display: grid; gap: 6px 10px; padding: 8px;
+    grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .kopf { gap: 10px; }
+  #liste { grid-column: 1 / -1; }
 }
