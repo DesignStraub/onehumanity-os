@@ -527,12 +527,23 @@
 
   // Super+N (suche.neues_fenster): Was die Suche öffnet, kommt als weiteres Fenster in die Ansicht. Das sagen
   // Platzhalter und Fußzeile; Enter wirkt dann wie Shift+Enter (der Daemon kennt den Modus schon).
+  // In schmalen Feldern (Neuntel, kleinstes Feld 320 × 200) wären die langen Platzhalter abgeschnitten: dann die kurzen
+  // (Punkt 2). Grenzen nach den Bildern der Probe: Der lange Text braucht rund 400 px Fensterbreite, der für Super+N
+  // geschätzt 460.
   const FELD_TEXT = q.placeholder;      // Platzhalter des Suchfelds wie im HTML
+  const schmal = matchMedia("(max-width: 419px)"), schmalFrei = matchMedia("(max-width: 479px)");
+  let freiJetzt = false;
   function modus(frei) {
-    q.placeholder = frei ? "Neues Fenster: suchen oder Adresse eingeben …" : FELD_TEXT;
+    freiJetzt = !!frei;
+    const freiLang = "Neues Fenster: suchen oder Adresse eingeben …";
+    if (frei) q.placeholder = schmalFrei.matches ? "Neues Fenster: suchen …" : freiLang;
+    else q.placeholder = schmal.matches ? "Suchen oder Adresse …" : FELD_TEXT;
     $("fuss-enter").textContent = frei ? "↵ als neues Fenster öffnen" : "↵ öffnen";
     $("fuss-shift").hidden = !!frei;
   }
+  schmal.addEventListener("change", () => modus(freiJetzt));
+  schmalFrei.addEventListener("change", () => modus(freiJetzt));
+  modus(false);
 
   // Wartet darauf, dass der Daemon die Suche (erneut) öffnet.
   let warOffen = false;

@@ -1089,6 +1089,12 @@
   $("vor").addEventListener("click", vor);
   $("als-liste").addEventListener("click", () => darstellung("liste"));
   $("als-raster").addEventListener("click", () => darstellung("raster"));
+  // Platzhalter der Suche: In schmalen Feldern ist sie 96–120 px breit, „Alle Dateien durchsuchen“ wäre abgeschnitten
+  // (Punkt 2). Die Beschriftung für Vorleser bleibt lang.
+  const schmal = matchMedia("(max-width: 639px)");
+  const platzhalter = () => { $("filter").placeholder = schmal.matches ? "Suchen" : "Alle Dateien durchsuchen"; };
+  schmal.addEventListener("change", platzhalter);
+  platzhalter();
   $("filter").addEventListener("input", () => {
     const s = $("filter").value.trim();
     if (s === suche) return;
