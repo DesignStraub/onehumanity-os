@@ -264,6 +264,18 @@ def leiste_ebene_von(pid):
     return None
 
 
+def leiste_rand_von(pid):
+    """Rand der Leiste als Ebene: "oben", wenn der Daemon sie mit ONEHUMANITY_COG_LEISTE_RAND=oben gestartet hat (unser
+    cog ab +onehumanity20, Patch 0020, PLAN.md 3y), sonst "unten"."""
+    try:
+        with open("/proc/%d/environ" % pid, "rb") as f:
+            if b"ONEHUMANITY_COG_LEISTE_RAND=oben" in f.read().split(b"\0"):
+                return "oben"
+    except OSError:
+        pass
+    return "unten"
+
+
 def leiste_als_ebene_angelegt(name):
     """Hat cog die Leiste dieser Ausgabe als Ebene angelegt (Patch 0006 schreibt das ins Log der Leiste)?"""
     try:
@@ -278,7 +290,8 @@ def leisten():
     oder als Ebene von wlr-layer-shell (unser cog ab +onehumanity8, Patch 0006 und 0008): Sway kennt kein Fenster; der
     Daemon hat sie mit ONEHUMANITY_COG_LEISTE gestartet, cog hat sie als Ebene angelegt. Ihr Rechteck ist der untere
     Rand der Ausgabe (unten verankert, volle Breite, 52 px; ab +onehumanity9 ist die Fläche höher, darüber liegt ein
-    durchsichtiger Raum für die Tipp-Blase, das Rechteck bleibt die Leiste selbst). Eine Ebene ist nie im Scratchpad:
+    durchsichtiger Raum für die Tipp-Blase, das Rechteck bleibt die Leiste selbst), ab +onehumanity20 mit der
+    Einstellung leiste.rand=oben der obere (leiste_rand_von). Eine Ebene ist nie im Scratchpad:
     Vorhang, Suche und alle Fenster liegen über ihr (ab +onehumanity9 außer, wenn sie ausgeblendet ist oder einen
     Tipp zeigt)."""
     fenster = {w["pid"]: w for w in windows()}
@@ -295,8 +308,9 @@ def leisten():
             rects = ausgaben_rects()
         if name in rects:
             x, y, w, h = rects[name]
+            oben = leiste_rand_von(pid) == "oben"
             res.append({"id": None, "pid": pid, "output": name, "scratch": False, "focused": False, "ebene": True,
-                        "rect": (x, y + h - LEISTE_H, w, LEISTE_H)})
+                        "rect": (x, y if oben else y + h - LEISTE_H, w, LEISTE_H)})
     return res
 
 
