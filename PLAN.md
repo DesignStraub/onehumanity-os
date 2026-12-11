@@ -2209,7 +2209,8 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 - **Empfehlung: B** mit einem Starter in Python, cairo ohne GPU und K4 gleich dazu.
   - Der Starter wäre kein Teil des Daemons und bräuchte `python3-gi` (Debian-Paket); der Daemon bleibt bei „nur Standardbibliothek“.
   - Geschätzt 1½–2 Wochen: Starter mit den heutigen Schnittstellen (3–4 Tage), Umbau im Daemon samt K4 (2–3 Tage), Unit- und VM-Tests anpassen (2–3 Tage), Pakete, Selbsttest und Doku (1 Tag).
-  - Bis zur Entscheidung keine neuen cog-Patches. **Offen: deine Entscheidung (A, B oder C).**
+  - Bis zur Entscheidung keine neuen cog-Patches.
+- **Deine Entscheidung (11.12. nachmittags): A, bei cog bleiben.** Die Engine bleibt damit wie am 6.12. bewusst ohne Sicherheitsupdates (`docs/security.md`, Punkt 29). B und C sind vom Tisch, bis sich an den Fakten etwas ändert (etwa: Debian versorgt WPE wieder, oder der RAM-Bedarf von WebKitGTK sinkt). Als Nächstes Punkt 1 unten: Dateien öffnen und speichern in Web-Apps (K4 und Downloads nach einem Klick).
 
 **Die anderen Wünsche** (Reihenfolge als Vorschlag, nach der Entscheidung)
 1. Dateien öffnen und speichern in Web-Apps. Den Teil des Daemons (K4) braucht es mit A und mit B.
