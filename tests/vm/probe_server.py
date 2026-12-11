@@ -17,7 +17,11 @@
 /ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
 /export.html        Probe WebKitGTK (PLAN.md 3v): Knopf „Export“ mit Fokus; Klick oder Leertaste lädt export.txt
-                    (Blob, <a download>) herunter; ?selbst: dasselbe 1,5 s nach dem Laden ohne Klick
+                    (Blob, <a download>) herunter; ?selbst: dasselbe 1,5 s nach dem Laden ohne Klick. Für Patch 0019
+                    (test_dateiwahl.py): ?zwei: je Klick zwei Downloads (export.txt, 0,8 s später zweiter.txt; zwei im
+                    selben Ereignis macht WebKit selbst zu einem, dem letzten); ?warten=MS: erst
+                    MS ms nach dem Klick; ?anhang: der Klick geht zu /download.bin (Anhang über http); ?data: Inhalt
+                    als data:-Adresse statt Blob
 /start.html?name=X  Probe WebKitGTK: meldet beim load-Ereignis name und Date.now() (Startzeit einer Kachel)
 /last.html          S4: Dauer-Animation (requestAnimationFrame, je Bild 10 ms Rechenarbeit); meldet jede Sekunde die
                     Zahl der Bilder und einen 250-ms-Zähler
@@ -26,7 +30,9 @@
 /upload.html        Datei-Upload (PLAN 3k): Dateifeld mit Fokus; meldet „geladen“, die gewählte Datei (FileReader:
                     Name, Größe, Anfang des Inhalts; Zahl und Namen aller Dateien) oder Abbruch und schickt sie dann
                     als Formular an POST /upload (der Server meldet Name und Inhalt, die dort ankommen);
-                    ?mehrfach: Mehrfachauswahl mit accept="image/png,text/plain,.txt"
+                    ?mehrfach: Mehrfachauswahl mit accept="image/png,text/plain,.txt"; ?gross: das Feld ist 320 px
+                    hoch und so breit wie die Seite (Klick irgendwo hinein öffnet die Auswahl); ?nicht_senden: kein
+                    Formular danach (die Seite bleibt stehen)
 /zwa.html           Zwischenablage (Vorschlag 2): Feld #q (textarea) mit ?text= (davor ?gross=N mal "x" und ?zeilen=N
                     Zeilen mit Umlauten, € und CJK), Knopf „Kopieren“ (Auswahl, execCommand("copy")), Knopf „Lesen“
                     (execCommand("paste"), readText), Feld #z, Absatz #r (fett, Umlaute, €, CJK), Feld #k
@@ -523,10 +529,13 @@ UPLOAD_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/
 UPLOAD_JS = """const feld = document.getElementById("datei");
 const stand = document.getElementById("stand");
 const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "upload"}, d)));
-if (new URLSearchParams(location.search).has("mehrfach")) {
+const q = new URLSearchParams(location.search);
+if (q.has("mehrfach")) {
   feld.multiple = true;
   feld.accept = "image/png,text/plain,.txt";
 }
+if (q.has("gross")) feld.style.cssText = "display:block;box-sizing:border-box;width:100%;height:320px;" +
+  "font:32px sans-serif;background:#e8f0ff;border:2px dashed #0a84ff";
 feld.addEventListener("change", () => {
   const f = feld.files[0];
   const namen = Array.from(feld.files, (x) => x.name).join(",");
@@ -536,7 +545,7 @@ feld.addEventListener("change", () => {
     stand.textContent = "gelesen: " + f.name;
     melden({ereignis: "gelesen", name: f.name, groesse: String(f.size), inhalt: String(r.result).slice(0, 200),
             anzahl: String(feld.files.length), namen: namen})
-      .then(() => document.getElementById("f").submit());
+      .then(() => { if (!q.has("nicht_senden")) document.getElementById("f").submit(); });
   };
   r.onerror = () => { stand.textContent = "Lesefehler"; melden({ereignis: "lesefehler", name: f.name, fehler: String(r.error)}); };
   r.readAsText(f);
@@ -550,16 +559,24 @@ EXPORT_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>export<
 <button id="export" style="display:block;width:100vw;height:100vh;font:48px sans-serif">Export</button></body></html>"""
 EXPORT_JS = """const knopf = document.getElementById("export");
 const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "export"}, d)));
-const speichern = (wie) => {
+const q = new URLSearchParams(location.search);
+const speichern = (wie, name) => {
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob(["EXPORT-INHALT\\n"], {type: "text/plain"}));
-  a.download = "export.txt";
+  a.href = q.has("data") ? "data:text/plain;charset=utf-8,EXPORT-INHALT%0A"
+                         : URL.createObjectURL(new Blob(["EXPORT-INHALT\\n"], {type: "text/plain"}));
+  a.download = name || "export.txt";
   document.body.appendChild(a);
   a.click();
   melden({ereignis: wie});
 };
-knopf.addEventListener("click", () => speichern("klick"));
-if (new URLSearchParams(location.search).has("selbst")) setTimeout(() => speichern("selbst"), 1500);
+const los = (wie) => {
+  if (q.has("anhang")) { melden({ereignis: wie + "-anhang"}); location.href = "/download.bin"; return; }
+  speichern(wie);
+  if (q.has("zwei")) setTimeout(() => speichern(wie + "-zwei", "zweiter.txt"), 800);
+};
+const warten = Number(q.get("warten") || 0);
+knopf.addEventListener("click", () => { if (warten) setTimeout(() => los("spaet"), warten); else los("klick"); });
+if (q.has("selbst")) setTimeout(() => los("selbst"), 1500);
 knopf.focus();
 melden({ereignis: "geladen", fokus: String(document.activeElement === knopf)});
 """
