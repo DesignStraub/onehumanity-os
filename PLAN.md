@@ -2140,6 +2140,37 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 
 **Ungetestet:** echte Hardware; Berührung (die Test-VM hat keinen Touchscreen, und die Kopfleiste reagiert nur auf den Zeiger); Skalierung über 1 (cog zeichnet die Leiste mit der Skalierung der Ausgabe, geprüft nur bei 1). Desktop-Programme haben keine Kopfleiste, sie laufen ohne cog.
 
+## 3v. Basis, Dateien in Web-Apps, Leiste-Ort, Felder teilen, Demo im Browser (Wünsche vom 11.12. mittags)
+
+**Deine Worte (gekürzt):** Die VM im Browser testen, als GitHub-Page mit dem Projekt verlinkt? Worauf basiert das Projekt, in welcher Sprache (Frage eines Kollegen)? Die Fußleiste hat immer weniger Funktion: Ort in den Einstellungen wählbar (links, rechts, oben, unten). Den Desktop dynamisch erweitern: irgendwo hinklicken, und das neue Fenster kommt dorthin; eigene Ansichten aus Koordinaten, vielleicht nicht rechteckig. Alles responsive. Am meisten schmerzt: In Web-Apps (z. B. einem Bildeditor) lassen sich keine lokalen Dateien öffnen. „Und wenn unsere Basis dafür nicht sich eignet, dann müssen wir die Basis neu machen. Das müssen wir frühzeitig jetzt entscheiden, bevor wir groß weiterbauen.“
+
+**Befund Hochladen** (aus Code und Doku; in der VM nicht neu nachgestellt, weil die Anzeige-VM in Gebrauch war)
+- Der Teil in cog ist fertig: Patch 0001 (6.12., K2 und K3, Probe 40 von 40), in jedem unserer Pakete, also auch in `+onehumanity18`.
+- Der Teil im Daemon (K4: Dateien-Seite im Modus „Auswählen“ über der Kachel, Kopie in den Upload-Ordner, Antwort an cog) ist seit dem 7.12. pausiert und nie gebaut. Der Daemon gibt cog `--file-chooser-fd` und `--file-chooser-dir` nicht mit; cog bricht jede Auswahl deshalb sofort ab.
+- Speichern: nur „Bild herunterladen“ und „Link herunterladen“ per Rechtsklick (3s). Was die Seite selbst herunterlädt (Export-Knopf, `<a download>`), lehnt cog ab, auch nach einem Klick des Nutzers.
+- „File System Access“ (`showOpenFilePicker` usw.) gibt es nur in Chromium, nicht in WebKit (auch nicht in Safari). Web-Apps fallen dann auf `<input type=file>` und Downloads zurück.
+- **Ergebnis:** Für Öffnen und Speichern eignet sich die Basis. Es fehlen unser Teil K4 und eine Änderung an cog für Downloads nach einem Klick.
+
+**Der eigentliche Schwachpunkt der Basis: Sicherheitsupdates** (Debian Security Tracker und packages.debian.org, gelesen am 11.12.)
+- `wpewebkit`: trixie 2.48.3-1, keine Zeile für trixie-security; viele Lücken mit „vulnerable (no DSA, ignored)“, grob 176 (aus der Seite gezählt, nicht genau). Bekannt seit dem 6.12. (`docs/security.md`, Punkt 29), damals bewusst in Kauf genommen.
+- `webkit2gtk` (dieselbe Engine): trixie-security 2.54.3-1~deb13u1. `chromium`: trixie-security 156.0.8078.149-1~deb13u1.
+- `gtk4-layer-shell` 1.0.4-2 gibt es in trixie (`libgtk4-layer-shell0`, `gir1.2-gtk4layershell-1.0`); nur auf packages.debian.org nachgesehen, nicht in der VM.
+
+**Möglichkeiten**
+- **A – bei cog bleiben:** K4 und Downloads nach einem Klick bauen, geschätzt etwa 2 Tage. Die Engine bleibt ohne Sicherheitsupdates.
+- **B – eigener Starter mit WebKitGTK statt cog:** dieselbe Engine, mit Updates von Debian. GTK bringt Dateiauswahl, Downloads, Popups, Zwischenablage und Skalierung mit; viele der 18 Patches (rund 4000 Zeilen C) fallen weg. Leiste, Ebene und Suche über gtk4-layer-shell, die Kopfleiste als GTK-Leiste über der Seite. Geschätzt 1–2 Wochen für die Fensterschicht samt Tests. RAM und Tempo ohne GPU sind nicht gemessen.
+- **C – Chromium für Web-Kacheln:** Updates und die beste Verträglichkeit mit Web-Apps, aber zwei Engines (System-Seiten und Apps bleiben auf WebKit), kein Layer-Shell, die Kopfleiste müsste die Ebene zeichnen. Je Kachel ein Profil kostet laut H1 etwa so viel RAM wie cog. Der größte Umbau.
+- **Vorschlag:** erst eine Probe für B (etwa 1 Tag): eine Kachel mit WebKitGTK in unserer Sitzung; RAM, Startzeit, Bild, Hochladen über die Dateien-Seite, Speichern, eine Leiste per Layer-Shell. Danach entscheidest du. Bis dahin keine neuen cog-Patches. **Offen: deine Entscheidung.**
+
+**Die anderen Wünsche** (Reihenfolge als Vorschlag, nach der Entscheidung)
+1. Dateien öffnen und speichern in Web-Apps. Den Teil des Daemons (K4) braucht es mit A und mit B.
+2. Alles responsive: jede System-Seite im kleinsten Feld (320 × 200), im Neuntel und im Viertel prüfen, mit Bildern; zu breite Websites einpassen (offen aus 3u).
+3. Ort der Leiste in Einstellungen › Leiste: unten und oben zuerst; links und rechts brauchen eine eigene senkrechte Leiste. Hängt an der Basis (Eingabebereich der Leiste in cog bzw. im Starter).
+4. Felder teilen per Klick: Mit „+“ zeigt das Raster über einem Fenster, an welche Kante das Neue käme (halb so groß); ein Klick teilt das Feld dort. So entstehen eigene Ansichten aus Rechtecken, ohne Vorlagen. Nicht rechteckig nicht: Fenster und Webseiten sind Rechtecke, eine L-Form würde Teile der Seite verdecken.
+5. Demo im Browser: Eine echte VM im Browser geht nicht sinnvoll (Emulatoren im Browser schaffen 32-Bit-x86 ohne Grafik; unser System braucht 64 Bit, Wayland und je Fenster eine Browser-Engine). Machbar: (a) Projektseite auf GitHub Pages (das Repo ist öffentlich, Pages noch aus) mit Trailer, Bildern und Basis, wenige Stunden; (b) ein Nachbau der Oberfläche im Browser (Leiste, Raster, „+“, Kopfleiste, Suche; Fenster als eingebettete Seiten, viele Websites lassen sich nicht einbetten), 2–4 Tage; er zeigt das Bedienkonzept, nicht das System. Veröffentlichen nur mit deinem OK.
+
+**Basis und Sprachen** (für den Kollegen; gezählt mit `git ls-files` und `wc -l` am 11.12.): Debian 13 (trixie) minimal, ohne Desktop-Umgebung. Sway ordnet die Fenster (Wayland). Jede Kachel ist ein eigener Prozess mit cog und WPE WebKit (die Engine von Safari und GNOME Web). Der Daemon in Python 3, nur Standardbibliothek: 27 848 Zeilen in 68 Dateien, dazu 55 837 Zeilen Tests. Oberfläche in HTML, CSS und JavaScript ohne Framework: 848, 1 801 und 8 003 Zeilen. 18 Patches an cog in C, rund 4 000 neue Zeilen. Skripte für VM und Bau: 1 423 Zeilen Shell.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
