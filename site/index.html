@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="One Humanity OS: ein Desktop-Konzept auf Debian 13. Jede App ist eine Webseite in einer Kachel, im festen Raster, ohne Überlappungen.">
+<meta name="description" content="One Humanity OS: ein Betriebssystem, in dem jede App eine Kachel ist. Aufgeräumt, ohne Fenster, die sich verdecken. Video, Bedienung, Apps und Stand des Projekts.">
 <title>One Humanity OS</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="stil.css">
@@ -17,60 +17,147 @@
   <h1>One Humanity OS</h1>
   <p class="unterzeile">Jede App eine Kachel. Nie Überlappungen.</p>
   <nav aria-label="Abschnitte">
-    <a href="#trailer">Trailer</a>
-    <a href="#bilder">Bilder</a>
-    <a href="#basis">Basis</a>
-    <a href="#ausprobieren">Ausprobieren</a>
+    <a href="#video">Video</a>
+    <a href="#bedienung">Bedienung</a>
+    <a href="#apps">Apps</a>
+    <a href="#sicher">Sicherheit</a>
+    <a href="#stand">Stand</a>
+    <a href="#technik">Technik</a>
   </nav>
 </header>
 
 <main>
 
-<section id="was">
-  <h2>Was ist One Humanity OS?</h2>
-  <p>Ein Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer Kachel. Die Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Auch die Leiste unten und die zentrale Suche sind Webseiten. Das Projekt ist ein MVP und läuft bisher in einer virtuellen Maschine.</p>
+<section id="idee">
+  <h2>Worum es geht</h2>
+  <p>One Humanity OS ist ein Betriebssystem für den Computer, gebaut auf Debian Linux. Es hält den Bildschirm aufgeräumt: Jede App bekommt ein festes Feld, eine <strong>Kachel</strong>. Die Kacheln liegen nebeneinander, nie übereinander. Kein Fenster verdeckt ein anderes, nichts verschwindet im Hintergrund.</p>
+  <p>Jede App ist eine Webseite. Notizen, Rechner, Dokumente, Karten oder jede beliebige Website öffnen sich auf dieselbe Weise in einer Kachel.</p>
 </section>
 
-<section id="trailer">
-  <h2>Trailer</h2>
+<section id="video">
+  <h2>So sieht es aus</h2>
   <figure class="video">
     <video controls preload="none" playsinline width="1920" height="1080" poster="video/kontaktbogen.png">
       <source src="video/one-humanity-os-trailer.mp4" type="video/mp4">
-      <a href="video/one-humanity-os-trailer.mp4">Trailer als MP4 (8&nbsp;MB)</a>
+      <a href="video/one-humanity-os-trailer.mp4">Video als MP4 (8&nbsp;MB)</a>
     </video>
-    <figcaption>Stand 10.12.2026: Die Leiste zeigte damals noch die Adresse. Aufnahme aus der VM, 70&nbsp;Sekunden, ohne Ton. <a href="video/one-humanity-os-trailer.mp4">Als MP4 laden (8&nbsp;MB)</a></figcaption>
+    <figcaption>Aufnahme in Echtzeit, 70&nbsp;Sekunden, ohne Ton. Stand 10.12.2026: Die Leiste zeigte damals noch die Adresse. <a href="video/one-humanity-os-trailer.mp4">Als MP4 laden (8&nbsp;MB)</a></figcaption>
   </figure>
 </section>
 
-<section id="bilder">
-  <h2>Bilder</h2>
-  <p>Aus den automatischen Tests in der VM am 11.12.2026, 1280&nbsp;×&nbsp;800 Pixel. Alle Inhalte sind Testdaten. Ein Klick zeigt das Bild in voller Größe.</p>
-  <div class="galerie">
-    <figure class="breit">
-      <a href="bilder/leiste-ansicht-4-plus.png"><img src="bilder/leiste-ansicht-4-plus.png" width="1280" height="800" loading="lazy" decoding="async" alt="Vier Felder: Inbox, Dateien und Notizen, im vierten Feld die Suche mit allen Apps."></a>
-      <figcaption>„+“ in der Leiste: Aus drei Spalten werden gleich Viertel, im neuen Feld liegt die Suche.</figcaption>
-    </figure>
-    <figure>
-      <a href="bilder/leiste-ansicht-5-menue.png"><img src="bilder/leiste-ansicht-5-menue.png" width="1280" height="800" loading="lazy" decoding="async" alt="Drei Spalten mit Inbox, Dateien und Notizen; in der Leiste ein Menü mit sieben Aufteilungen."></a>
-      <figcaption>Rechtsklick auf die Desktops in der Leiste: die Aufteilungen, von Voll bis Neuntel.</figcaption>
-    </figure>
-    <figure>
-      <a href="bilder/rechner-klein-1-neuntel.png"><img src="bilder/rechner-klein-1-neuntel.png" width="1280" height="800" loading="lazy" decoding="async" alt="Neun Felder: oben links der Rechner, die anderen acht Felder leer mit einem Plus."></a>
-      <figcaption>Neun Felder: Der Rechner passt auch ins kleinste. Freie Felder zeigen ein Plus.</figcaption>
-    </figure>
-    <figure>
-      <a href="bilder/kopfleiste-1-kante.png"><img src="bilder/kopfleiste-1-kante.png" width="1280" height="800" loading="lazy" decoding="async" alt="Zwei Testseiten nebeneinander; über der linken eine schmale Leiste mit Pfeilen, Domain und Schließen."></a>
-      <figcaption>Zeiger an die Oberkante: Die Kopfleiste zeigt Zurück, Vor, Neu laden, die Domain und Schließen.</figcaption>
-    </figure>
-    <figure>
-      <a href="bilder/kopfleiste-3-ziehen.png"><img src="bilder/kopfleiste-3-ziehen.png" width="1280" height="800" loading="lazy" decoding="async" alt="Zwei Testseiten; die linke ist abgedunkelt und wird auf die rechte gezogen."></a>
-      <figcaption>Ein Fenster an der Kopfleiste in ein anderes Feld ziehen: Die beiden tauschen den Platz.</figcaption>
-    </figure>
+<section id="bedienung">
+  <h2>So bedienst du es</h2>
+  <p>Beim ersten Start hilft ein kurzer Assistent: mit dem Internet verbinden, ein Passwort festlegen, fertig. Danach ist der Bildschirm leer bis auf ein Plus. Am unteren Rand liegt die Leiste mit deinen Desktops, Favoriten, Uhr, Einstellungen und Ein/Aus.</p>
+
+  <div class="schritte">
+    <article class="schritt">
+      <div class="text">
+        <h3>Suchen und öffnen</h3>
+        <p>Drück kurz die Windows-Taste, dann öffnet sich die Suche. Tipp den Namen einer App, eine Webadresse oder einen Suchbegriff und drück Enter. Ohne Text zeigt die Suche alle Apps.</p>
+      </div>
+      <figure>
+        <a href="bilder/leiste-ansicht-4-plus.png"><img src="bilder/leiste-ansicht-4-plus.png" width="1280" height="800" loading="lazy" decoding="async" alt="Vier Felder: Inbox, Dateien und Notizen, im vierten Feld die Suche mit allen Apps."></a>
+      </figure>
+    </article>
+
+    <article class="schritt">
+      <div class="text">
+        <h3>Platz für mehr</h3>
+        <p>Freie Felder zeigen ein Plus. Ein Klick darauf öffnet die Suche für genau dieses Feld. Mit dem Plus in der Leiste bekommt ein neues Fenster sofort Platz: Die Aufteilung wächst, etwa von drei Spalten zu Vierteln. Bis zu neun Fenster passen auf einen Bildschirm, danach kommen weitere Desktops dazu.</p>
+      </div>
+      <figure>
+        <a href="bilder/rechner-klein-1-neuntel.png"><img src="bilder/rechner-klein-1-neuntel.png" width="1280" height="800" loading="lazy" decoding="async" alt="Neun Felder: oben links der Rechner, die anderen acht Felder leer mit einem Plus."></a>
+      </figure>
+    </article>
+
+    <article class="schritt">
+      <div class="text">
+        <h3>Aufteilung wählen</h3>
+        <p>In der Leiste siehst du deine Desktops im Kleinen. Ein Rechtsklick darauf zeigt die Aufteilungen: ganzer Bildschirm, Hälften, Drittel, Spalten, Viertel, Sechstel und Neuntel.</p>
+      </div>
+      <figure>
+        <a href="bilder/leiste-ansicht-5-menue.png"><img src="bilder/leiste-ansicht-5-menue.png" width="1280" height="800" loading="lazy" decoding="async" alt="Drei Spalten mit Inbox, Dateien und Notizen; in der Leiste ein Menü mit sieben Aufteilungen."></a>
+      </figure>
+    </article>
+
+    <article class="schritt">
+      <div class="text">
+        <h3>Die Leiste am Fenster</h3>
+        <p>Fahr mit der Maus an die Oberkante eines Fensters. Dann erscheint eine schmale Leiste mit Zurück, Vor, Neu laden, dem Namen der Website und Schließen. Sie verschwindet wieder, wenn die Maus weg ist.</p>
+      </div>
+      <figure>
+        <a href="bilder/kopfleiste-1-kante.png"><img src="bilder/kopfleiste-1-kante.png" width="1280" height="800" loading="lazy" decoding="async" alt="Zwei Testseiten nebeneinander; über der linken eine schmale Leiste mit Pfeilen, Name der Website und Schließen."></a>
+      </figure>
+    </article>
+
+    <article class="schritt">
+      <div class="text">
+        <h3>Fenster tauschen</h3>
+        <p>Zieh ein Fenster an dieser Leiste in ein anderes Feld. Liegt dort schon eins, tauschen die beiden den Platz. Ein Doppelklick auf die Leiste zeigt das Fenster allein.</p>
+      </div>
+      <figure>
+        <a href="bilder/kopfleiste-3-ziehen.png"><img src="bilder/kopfleiste-3-ziehen.png" width="1280" height="800" loading="lazy" decoding="async" alt="Zwei Testseiten; die linke ist abgedunkelt und wird auf die rechte gezogen."></a>
+      </figure>
+    </article>
   </div>
+
+  <p class="leise">Seiten, die du oft brauchst, merkst du dir als Favorit. Ein Favorit kann auch eine ganze Anordnung von Fenstern sein. Die Bilder stammen aus automatischen Tests, die farbigen Seiten sind Testseiten. Ein Klick zeigt ein Bild in voller Größe.</p>
 </section>
 
-<section id="basis">
-  <h2>Basis und Sprachen</h2>
+<section id="apps">
+  <h2>Was dabei ist</h2>
+  <div class="gruppen">
+    <div class="gruppe">
+      <h3>Auf dem Gerät</h3>
+      <p class="leise">laufen auch ohne Internet</p>
+      <ul>
+        <li><strong>Notizen</strong> speichern von selbst</li>
+        <li><strong>Rechner</strong></li>
+        <li><strong>Dateien</strong> mit Ordnern und Papierkorb</li>
+        <li><strong>Einstellungen</strong> für WLAN, Ton, Darstellung, Leiste und mehr</li>
+      </ul>
+    </div>
+    <div class="gruppe">
+      <h3>Aus dem Netz</h3>
+      <p class="leise">offene Dienste, ohne Konto nutzbar</p>
+      <ul>
+        <li><strong>Dokument, Tabelle, Präsentation, Aufgaben</strong> mit CryptPad, verschlüsselt</li>
+        <li><strong>Whiteboard</strong> mit Excalidraw</li>
+        <li><strong>Diagramm</strong> mit diagrams.net</li>
+        <li><strong>Karten</strong> mit OpenStreetMap</li>
+        <li><strong>Wikipedia</strong></li>
+      </ul>
+    </div>
+  </div>
+  <p>Weitere Apps gibt es im <strong>App-Store</strong>. Sie kommen aus offenen Projekten auf GitHub, und jede installierst du erst nach deiner Bestätigung. Jede andere Website öffnest du, indem du ihre Adresse in die Suche tippst. Auf Wunsch lassen sich in den Einstellungen auch klassische Desktop-Programme einschalten; auch sie laufen in einer Kachel.</p>
+</section>
+
+<section id="sicher">
+  <h2>Sicher und sparsam</h2>
+  <ul class="punkte">
+    <li>Jede Website läuft für sich in ihrem eigenen Fenster und sieht die anderen nicht.</li>
+    <li>Websites bekommen keinen Zugriff auf Kamera, Mikrofon, Standort oder Benachrichtigungen.</li>
+    <li>Websites erreichen keine Geräte in deinem Heimnetz, etwa Drucker oder Router.</li>
+    <li>Ein Werbeblocker für das ganze System ist eingebaut und holt sich täglich neue Listen.</li>
+    <li>Ein Passwort schützt das Gerät. Anmeldungen bei Websites liegen verschlüsselt auf dem Gerät.</li>
+    <li>Updates des Systems kommen nur mit gültiger digitaler Unterschrift auf das Gerät.</li>
+    <li>Fenster, die du gerade nicht benutzt, werden angehalten oder gebremst. Das spart Strom. Fenster mit Ton laufen weiter.</li>
+  </ul>
+</section>
+
+<section id="stand">
+  <h2>Stand des Projekts</h2>
+  <p>One Humanity OS ist eine frühe, lauffähige Fassung und wird gerade weiterentwickelt. Bisher läuft es in einer virtuellen Maschine auf dem Mac. Auf einem echten Computer ist es noch nicht erprobt.</p>
+  <p>Noch fehlt:</p>
+  <ul class="punkte offen">
+    <li>eine fertige Version zum Herunterladen und Installieren</li>
+    <li>eigene Dateien vom Computer in Web-Apps öffnen und dort Erstelltes auf dem Computer speichern</li>
+  </ul>
+</section>
+
+<section id="technik">
+  <h2>Technik</h2>
+  <p>Für alle, die es genauer wissen wollen:</p>
   <dl class="fakten">
     <dt>System</dt>
     <dd>Debian 13 (trixie) minimal, ohne Desktop-Umgebung.</dd>
@@ -78,8 +165,8 @@
     <dd>Sway ordnet die Fenster (Wayland).</dd>
     <dt>Kacheln</dt>
     <dd>Jede Kachel ist ein eigener Prozess mit cog und WPE WebKit. WebKit ist auch die Engine von Safari und GNOME Web.</dd>
-    <dt>Daemon</dt>
-    <dd>Python 3, nur Standardbibliothek: 27&#8239;848 Zeilen in 68 Dateien, dazu 55&#8239;837 Zeilen Tests.</dd>
+    <dt>Steuerung</dt>
+    <dd>Ein Dienst in Python 3, nur mit der Standardbibliothek: 27&#8239;848 Zeilen in 68 Dateien, dazu 55&#8239;837 Zeilen Tests.</dd>
     <dt>Oberfläche</dt>
     <dd>HTML, CSS und JavaScript ohne Framework: 848, 1&#8239;801 und 8&#8239;003 Zeilen.</dd>
     <dt>cog</dt>
@@ -88,22 +175,17 @@
     <dd>Skripte mit 1&#8239;423 Zeilen Shell.</dd>
   </dl>
   <p class="leise">Gezählt mit <code>git ls-files</code> und <code>wc -l</code> am 11.12.2026.</p>
-</section>
-
-<section id="ausprobieren">
-  <h2>Ausprobieren</h2>
-  <p>Eine VM im Browser gibt es nicht: Das System braucht 64 Bit, Wayland und für jedes Fenster eine eigene Browser-Engine.</p>
-  <p>Wer es selbst bauen will, findet den Schnellstart in der README: auf einem Mac mit Apple Silicon und QEMU. <code>make vm-up</code> lädt das Debian-Image, prüft es und startet die VM, <code>make vm-show</code> dasselbe mit Fenster.</p>
+  <p>Der Quellcode ist frei (GPL-3.0) und liegt auf GitHub. Wie man das System selbst baut und in einer virtuellen Maschine startet, steht in der README.</p>
   <p class="knoepfe">
-    <a class="knopf haupt" href="https://github.com/DesignStraub/onehumanity-os">Zum Repo auf GitHub</a>
-    <a class="knopf" href="https://github.com/DesignStraub/onehumanity-os#schnellstart-macos-apple-silicon">Schnellstart in der README</a>
+    <a class="knopf haupt" href="https://github.com/DesignStraub/onehumanity-os">Quellcode auf GitHub</a>
+    <a class="knopf" href="https://github.com/DesignStraub/onehumanity-os#schnellstart-macos-apple-silicon">Anleitung in der README</a>
   </p>
 </section>
 
 </main>
 
 <footer>
-  <p>One Humanity OS · Lizenz GPL-3.0 · Stand dieser Seite: 11.12.2026</p>
+  <p>One Humanity OS · freie Software unter der GPL-3.0 · Stand dieser Seite: 11.12.2026</p>
 </footer>
 
 </body>
