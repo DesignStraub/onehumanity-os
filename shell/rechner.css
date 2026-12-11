@@ -1,13 +1,20 @@
-/* Rechner (G): rund, groß, passt sich der Kachel an */
-:root { --bg: #1c1c1e; --taste: #3a3a3c; --f: #a5a5aa; --o: #ff9f0a; --fg: #fff; }
+/* Rechner (G): rund, groß, passt sich der Kachel an. Seit 11.12. (PLAN.md 3u) auch in kleinen Feldern: Vorher
+   war die Breite 62 % der Höhe, ab etwa 350 px Höhe passte das nicht mehr (im Neuntel 410 × 233 fehlten oben die
+   Anzeige und unten „0 , =“). Jetzt folgt die Breite der Höhe so, dass alles hineinpasst; wo runde Tasten zu klein
+   würden (unter 340 px Höhe), werden sie Pillen und füllen das Feld. */
+:root { --bg: #1c1c1e; --taste: #3a3a3c; --f: #a5a5aa; --o: #ff9f0a; --fg: #fff;
+  --fa: clamp(36px, 9vh, 72px); --fv: clamp(13px, 2.4vh, 18px); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
   font: 400 16px/1 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased; }
 body { display: flex; align-items: center; justify-content: center; }
-#rechner { width: min(92vw, 62vh, 420px); display: flex; flex-direction: column; gap: 10px; }
-#verlauf { min-height: 1.2em; text-align: right; color: var(--f); font-size: clamp(13px, 2.4vh, 18px); padding: 0 8px;
+/* Höhe bei der Breite B: Tasten 5 × (B − 30) / 4 + 40, Anzeige --fa + 6, Verlauf 1,2 × --fv, zwei Abstände 20,
+   Rand 24. Daraus die größte Breite, die noch passt: (Höhe − 52,5 − --fa − 1,2 × --fv) × 0,8 */
+#rechner { width: min(92vw, 420px, calc((100vh - 52.5px - var(--fa) - 1.2 * var(--fv)) * 0.8));
+  display: flex; flex-direction: column; gap: 10px; }
+#verlauf { min-height: 1.2em; text-align: right; color: var(--f); font-size: var(--fv); padding: 0 8px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
-#anzeige { display: block; text-align: right; font-size: clamp(36px, 9vh, 72px); font-weight: 300; padding: 0 8px 6px;
+#anzeige { display: block; text-align: right; font-size: var(--fa); font-weight: 300; padding: 0 8px 6px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 #tasten { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 button { font: inherit; font-size: clamp(18px, 3.6vh, 28px); color: var(--fg); background: var(--taste); border: 0;
@@ -19,3 +26,18 @@ button.f { background: var(--f); color: #000; }
 button.o { background: var(--o); }
 button.o.aktiv { background: #fff; color: var(--o); }
 button.null { grid-column: span 2; aspect-ratio: auto; text-align: left; padding-left: 9%; }
+
+/* Flache Felder (Neuntel, Viertel bei großer Schrift, kleine Bildschirme): Die Tasten teilen sich die Höhe, die
+   Anzeige wird kleiner, der Rechner höchstens anderthalbmal so breit wie hoch. */
+@media (max-height: 339px) {
+  :root { --fa: clamp(20px, 13vh, 40px); --fv: 12px; }
+  body { align-items: stretch; }
+  #rechner { width: min(100vw, 150vh, 520px); padding: 6px 8px 8px; gap: 4px; }
+  #anzeige { padding: 0 6px 2px; }
+  #tasten { flex: 1; min-height: 0; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 5px; }
+  button { aspect-ratio: auto; font-size: clamp(13px, 6.5vh, 20px); }
+  button.null { padding-left: 7%; }
+}
+@media (max-height: 199px) {
+  #verlauf { display: none; }
+}

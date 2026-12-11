@@ -91,6 +91,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_zwischenablage.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_kontextmenue.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_kopfleiste.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_rechner_klein.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_ebene.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_geraete.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_leiste_farben.py
