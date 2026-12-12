@@ -1,0 +1,287 @@
+/* Demo der Oberfläche (PLAN.md 3za). Maße und Farben wie im System: Leiste aus shell/shell.css, Suche aus
+   shell/suche.css (dort Media-Queries auf das eigene Fenster, hier Container-Queries auf das Feld), Kacheln, freie Felder
+   und Ringe wie die System-Ebene (onehumanity_os/ebene.py). Der Bildschirm ist das Browserfenster, mindestens 960 × 600
+   Punkte; kleinere Fenster zeigen ihn verkleinert (demo.js). */
+:root {
+  --bg: #000000;
+  --fg: #f5f5f7;
+  --dim: #98989d;
+  --hover: rgba(255, 255, 255, .10);
+  --flaeche: rgba(255, 255, 255, .08);
+  --aktiv: rgba(255, 255, 255, .18);
+  --rand-zeigen: rgba(255, 255, 255, .30);
+  --trenner: rgba(255, 255, 255, .16);
+  --rand: rgba(255, 255, 255, .16);
+  --leiste: #000000;
+  --akzent: #ffffff;
+  --h: 52px;
+  --gap: 12px;
+  --radius: 10px;
+  --schrift: "Inter Variable", "Inter", -apple-system, system-ui, "Segoe UI", "DejaVu Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
+  font: 500 13px/1 var(--schrift); -webkit-font-smoothing: antialiased; }
+#bildschirm { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; transform-origin: 0 0; overflow: hidden;
+  background: var(--bg); user-select: none; -webkit-user-select: none; }
+#flaeche { position: absolute; left: 0; top: 0; right: 0; bottom: var(--h); }
+.ohne-js { position: fixed; left: 0; right: 0; top: 40%; margin: 0; text-align: center; font-size: 16px; color: var(--dim); }
+
+/* --- Kacheln ------------------------------------------------------------------------------------------------- */
+.kachelbox { position: absolute; border-radius: var(--radius); overflow: hidden; background: #fff; container-type: size; }
+.kachelbox iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+body.ziehen iframe, body.ziehen .platzhalter { pointer-events: none; }
+body.ziehen, body.ziehen * { cursor: grabbing !important; }
+/* Kachel, die gerade verschoben wird: bleibt an ihrem Platz, etwas zurückgenommen */
+.kachelbox.quelle { opacity: .55; }
+
+/* Platzhalter für Websites: Die Demo lädt keine fremden Seiten (PLAN.md 3za) */
+.platzhalter { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; padding: 24px; text-align: center; background: #f5f5f7; color: #1d1d1f; font-weight: 400; line-height: 1.35;
+  user-select: text; -webkit-user-select: text; }
+.ph-sym { width: 64px; height: 64px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  margin-bottom: 6px; color: #fff; font-size: 30px; font-weight: 700; background: var(--f, #8e8e93);
+  box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1), 0 2px 8px rgba(0, 0, 0, .12); }
+.ph-titel { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.ph-adresse { font-size: 13px; color: #6e6e73; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ph-text { font-size: 14px; max-width: 440px; }
+.ph-hinweis { font-size: 12px; color: #6e6e73; max-width: 440px; margin-top: 6px; }
+@container (max-height: 360px) {
+  .platzhalter { gap: 4px; padding: 12px; }
+  .ph-sym { width: 44px; height: 44px; border-radius: 12px; font-size: 21px; margin-bottom: 2px; }
+  .ph-titel { font-size: 17px; }
+  .ph-hinweis { display: none; }
+}
+@container (max-height: 240px) {
+  .ph-text { display: none; }
+}
+
+/* Kopfleiste am Fenster (cog: Zurück, Vor, Neu laden, Domain, Schließen): erscheint, wenn der Zeiger auf dem Griff
+   darüber ruht, und bleibt, solange er auf ihr oder dem Griff ist */
+.kopf { position: absolute; left: 0; top: 0; right: 0; height: 32px; display: flex; align-items: center; gap: 2px;
+  padding: 0 4px; background: rgba(36, 33, 34, .96); color: #e5e5ea; opacity: 0; pointer-events: none;
+  transition: opacity .12s ease; z-index: 2; }
+.kachelbox.kopf-an .kopf { opacity: 1; pointer-events: auto; }
+.kopf button { width: 28px; height: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: inherit; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.kopf button:hover:not(:disabled) { background: rgba(255, 255, 255, .12); }
+.kopf button:disabled { opacity: .35; cursor: default; }
+.kopf svg { width: 16px; height: 16px; }
+.kopf .zu { margin-left: auto; }
+.kopf-domain { position: absolute; left: 96px; right: 40px; text-align: center; font-size: 12px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; color: #e5e5ea; }
+
+/* Griff über jeder Kachel (im Abstand darüber): ziehen verschiebt, Doppelklick zeigt sie allein */
+.griff { position: absolute; display: flex; align-items: center; justify-content: center; cursor: grab; touch-action: none; }
+.griff::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .32);
+  transition: width .12s ease, background-color .12s ease; }
+.griff:hover::before, .griff.an::before { width: 52px; background: rgba(255, 255, 255, .7); }
+
+/* Fokusrahmen: 2 px Luft, 2,5 px breit, in der Akzentfarbe – nur bei mehr als einem sichtbaren Fenster */
+#ring { position: absolute; border: 2.5px solid var(--akzent); border-radius: calc(var(--radius) + 4.5px); pointer-events: none;
+  z-index: 3; }
+
+/* Freies Feld: feiner Rand, in der Mitte ein Kreis mit Plus (ebene._plus) */
+.frei { position: absolute; padding: 0; border: 0; border-radius: var(--radius); background: transparent; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .10); display: flex; align-items: center; justify-content: center;
+  transition: background-color .12s ease, box-shadow .12s ease; }
+.frei:hover { background: rgba(255, 255, 255, .045); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22); }
+.frei:active { background: rgba(255, 255, 255, .08); }
+.frei:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--dim); }
+.kreis { position: relative; width: var(--d, 64px); height: var(--d, 64px); border-radius: 50%; background: rgba(255, 255, 255, .08);
+  transition: transform .12s ease, background-color .12s ease; }
+.frei:hover .kreis { transform: scale(1.06); background: rgba(255, 255, 255, .16); }
+.kreis::before, .kreis::after { content: ""; position: absolute; left: 50%; top: 50%; border-radius: 1px;
+  background: rgba(245, 245, 247, .5); transform: translate(-50%, -50%); }
+.kreis::before { width: 16px; height: 2px; }
+.kreis::after { width: 2px; height: 16px; }
+.frei:hover .kreis::before, .frei:hover .kreis::after { background: #f5f5f7; }
+
+/* Ziel beim Ziehen: „+“ aus der Leiste (neues Feld, ebene._neues_feld) und Fenster verschieben (Zielfeld) */
+.ziel { position: absolute; border-radius: var(--radius); pointer-events: none; z-index: 4; }
+.ziel.neu { background: rgba(255, 255, 255, .22);
+  box-shadow: inset 0 0 0 2.5px rgba(255, 255, 255, .95), inset 0 0 0 4.5px rgba(0, 0, 0, .7); }
+.ziel.neu .kreis { position: absolute; left: 50%; top: 50%; margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+  background: rgba(255, 255, 255, .95); box-shadow: 0 0 0 2px rgba(0, 0, 0, .7); }
+.ziel.neu .kreis::before { width: 20px; height: 2.5px; background: #000; }
+.ziel.neu .kreis::after { width: 2.5px; height: 20px; background: #000; }
+.ziel.tausch { background: rgba(255, 255, 255, .10); box-shadow: inset 0 0 0 2.5px var(--akzent); }
+
+/* --- Suche (shell/suche.css): liegt genau über dem Feld, die Karte oben in der Mitte ------------------------------ */
+#suche { position: absolute; z-index: 5; container: suche / size; border-radius: var(--radius); overflow: hidden;
+  font: 500 14px/1.3 var(--schrift); color: #1d1d1f; }
+.suche-grund { width: 100%; height: 100%; display: flex; justify-content: center; align-items: flex-start;
+  padding: 12% 16px 16px; background: rgba(20, 20, 28, .18); }
+#karte { width: 100%; max-width: 620px; max-height: 100%; display: flex; flex-direction: column;
+  background: rgba(250, 250, 252, .97); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 24px 64px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .10);
+  user-select: none; -webkit-user-select: none; }
+@keyframes auf { from { opacity: 0; transform: translateY(-6px) scale(.985); } to { opacity: 1; transform: none; } }
+#karte.auf { animation: auf .14s ease-out; }
+@media (prefers-reduced-motion: reduce) { #karte.auf { animation: none; } }
+#kopf-suche { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 54px; flex: none; }
+#lupe { width: 16px; height: 16px; flex: none; position: relative; border: 2px solid #6e6e73; border-radius: 50%; margin-top: -3px; }
+#lupe::after { content: ""; position: absolute; width: 2px; height: 7px; background: #6e6e73; right: -4px; bottom: -6px;
+  transform: rotate(-45deg); border-radius: 1px; }
+#q { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 20px; font-weight: 400;
+  color: #1d1d1f; }
+#q::placeholder { color: #a1a1a6; }
+#apps { --reihe: 75px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); grid-auto-rows: var(--reihe);
+  gap: 4px; padding: 10px 10px 8px; border-top: 1px solid rgba(0, 0, 0, .07); flex: none;
+  max-height: calc(1px + 3 * var(--reihe) + 2 * 4px + 18px); overflow-y: auto; }
+#apps:empty { display: none; }
+.rasterapp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px 6px; border: 0;
+  border-radius: 10px; background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; color: #1d1d1f;
+  min-width: 0; }
+.rasterapp:hover, .rasterapp:focus-visible { background: rgba(0, 0, 0, .05); outline: none; }
+.rasterapp .sym { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 19px; font-weight: 700; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .12); }
+.rasterapp .n { max-width: 100%; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#liste { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1 1 auto; min-height: 0;
+  border-top: 1px solid rgba(0, 0, 0, .07); }
+#liste:empty { display: none; }
+.v { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 9px; cursor: default; }
+.v .ic { width: 28px; height: 28px; flex: none; border-radius: 7px; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; color: #fff; background: #8e8e93; }
+.v.kachel .ic { background: #34c759; }
+.v.app .ic { background: #ff9f0a; }
+.v.adresse .ic, .v.web .ic { background: #0071e3; }
+.v.system .ic { background: #5e5ce6; }
+.v.hinweis { opacity: .7; }
+.v .txt { min-width: 0; flex: 1; }
+.v .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v .d { color: #6e6e73; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v .h { color: #9a5800; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v[aria-selected="true"] { background: #0071e3; color: #fff; }
+.v[aria-selected="true"] .d { color: rgba(255, 255, 255, .8); }
+.v[aria-selected="true"] .h { color: #fff; }
+.v[aria-selected="true"] .ic { background: rgba(255, 255, 255, .22); }
+.lupe-w { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
+.lupe-w::after { content: ""; position: absolute; width: 2px; height: 5px; background: #fff; right: -3px; bottom: -5px;
+  transform: rotate(-45deg); border-radius: 1px; }
+#fuss { display: flex; gap: 16px; justify-content: flex-end; padding: 7px 16px; flex: none; color: #6e6e73; font-size: 11px;
+  border-top: 1px solid rgba(0, 0, 0, .06); background: rgba(0, 0, 0, .02); }
+@container suche (max-height: 600px) {
+  .suche-grund { padding-top: 5%; }
+}
+@container suche (max-height: 460px) {
+  .suche-grund { padding: 8px; }
+  #karte { border-radius: 12px; }
+  #kopf-suche { height: 44px; padding: 0 12px; gap: 8px; }
+  #q { font-size: 17px; }
+  #apps { --reihe: 58px; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 2px; padding: 6px;
+    max-height: calc(1px + 2 * var(--reihe) + 2px + 12px); }
+  .rasterapp { gap: 4px; padding: 5px 2px 4px; font-size: 11px; }
+  .rasterapp .n { line-height: 13px; }
+  .rasterapp .sym { width: 32px; height: 32px; border-radius: 9px; font-size: 16px; }
+  #liste { padding: 4px; }
+  .v { gap: 10px; padding: 5px 8px; }
+  .v .ic { width: 24px; height: 24px; border-radius: 6px; font-size: 12px; }
+  #fuss { display: none; }
+}
+@container suche (max-height: 300px) {
+  #apps { --reihe: 42px; max-height: calc(1px + var(--reihe) + 12px); }
+  .rasterapp { padding: 5px 2px; }
+  .rasterapp .n { display: none; }
+}
+@container suche (max-width: 520px) {
+  .suche-grund { padding-left: 8px; padding-right: 8px; }
+  #fuss { display: none; }
+  #apps { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); }
+}
+@container suche (max-width: 360px) {
+  #q { font-size: 16px; }
+  .v .d { display: none; }
+}
+
+/* --- Leiste (shell/shell.css, Form „schwebend“, dunkel) -------------------------------------------------------- */
+#leiste { position: absolute; left: 0; right: 0; bottom: 0; height: var(--h); display: flex; align-items: flex-end;
+  justify-content: center; padding-bottom: 10px; z-index: 6; pointer-events: none; }
+#dock { position: relative; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px;
+  max-width: calc(100% - 24px); pointer-events: auto; }
+#dock-hg { position: absolute; left: 0; right: 0; top: 0; bottom: 0; border-radius: 13px; background: var(--leiste);
+  box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
+.zone { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.trenner { position: relative; width: 1px; height: 20px; background: var(--trenner); flex: none; }
+#dock button { font: inherit; color: var(--fg); background: transparent; border: 0; border-radius: 8px; height: 28px;
+  padding: 0 10px; cursor: pointer; white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease, box-shadow .15s ease, opacity .15s ease; }
+#dock button:hover { background: var(--hover); }
+#dock button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
+.el { position: relative; flex: none; }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#dock button svg { pointer-events: none; }
+#dock .symbol { width: 36px; padding: 0; display: flex; align-items: center; justify-content: center; color: var(--dim); }
+#dock .symbol:hover { color: var(--fg); }
+#dock .symbol svg { width: 18px; height: 18px; }
+
+/* Desktops im Kleinen: je Desktop ein Bild seiner Aufteilung, jedes Fenster ein Feld in der Farbe seiner App */
+.desktops { display: flex; align-items: center; gap: 6px; }
+.mini { position: relative; flex: none; width: var(--mini-b, 48px); height: 28px; border-radius: 6px; background: var(--flaeche);
+  box-shadow: 0 0 0 1px var(--rand); opacity: .7; cursor: pointer; transition: opacity .15s ease, box-shadow .15s ease; }
+.mini.sichtbar { opacity: 1; box-shadow: 0 0 0 1.5px var(--fg); }
+.mini:hover { opacity: 1; }
+#dock .feld { position: absolute; display: block; height: auto; padding: 1.5px; border-radius: 0; background: none;
+  color: var(--fg); transition: left .2s ease, top .2s ease, width .2s ease, height .2s ease; }
+#dock .feld:hover { background: none; }
+.mini .feld::before { content: ""; display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 3px; background: var(--dim); }
+.mini .feld.farbig::before { background: var(--f); }
+.mini .feld[data-kachel]:hover::before { box-shadow: inset 0 0 0 1px var(--leiste); }
+.mini .feld.aktiv::before { box-shadow: inset 0 0 0 1.5px var(--fg), inset 0 0 0 2.5px var(--leiste); }
+.mini .feld.frei-mini::before { background: currentColor; opacity: .16; }
+.mini .feld.frei-mini:hover::before { opacity: .4; }
+.mini .feld.neu { pointer-events: none; }
+.mini .feld.neu::before { background: transparent; border: 1.5px dashed var(--akzent); }
+#fenster { width: var(--mini-b, 48px) !important; border-radius: 6px !important; }
+#fenster svg { position: relative; }
+#fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent); outline-offset: -1.5px; }
+#fenster.kommt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 6px;
+  background: var(--akzent); opacity: .2; }
+#fenster.zieht { color: var(--fg); outline: 1.5px solid var(--akzent); outline-offset: -1.5px; }
+#fenster { touch-action: none; }
+
+/* Aufteilung wählen: Rechtsklick auf die Desktops (shell.css .layout-wahl) */
+.layout-wahl { position: absolute; z-index: 3; left: 0; top: 50%; height: 40px; margin-top: -20px; display: flex;
+  align-items: center; gap: 2px; padding: 0 6px; border-radius: 12px; background: var(--leiste);
+  box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .3); }
+.layout-wahl button { width: 42px !important; height: 26px !important; padding: 0 !important; border-radius: 7px !important;
+  color: var(--dim) !important; }
+.layout-wahl button:hover { color: var(--fg) !important; box-shadow: inset 0 0 0 1px var(--rand-zeigen); }
+.layout-wahl button[aria-pressed="true"] { background: var(--aktiv); color: var(--fg) !important;
+  box-shadow: inset 0 0 0 2px var(--akzent); }
+.ikon { position: relative; display: block; width: 24px; height: 14px; margin: 0 auto; pointer-events: none; }
+.ikon i { position: absolute; display: block; padding: .75px; }
+.ikon i::before { content: ""; display: block; width: 100%; height: 100%; border-radius: 2px; background: currentColor; opacity: .55; }
+.ikon i.app::before { background: var(--f); opacity: .85; }
+.ikon i.frei-ikon::before { opacity: .2; }
+.layout-wahl button[aria-pressed="true"] .ikon i::before { opacity: 1; background: var(--akzent); }
+.layout-wahl button[aria-pressed="true"] .ikon i.app::before { background: var(--f); }
+.layout-wahl button[aria-pressed="true"] .ikon i.frei-ikon::before { opacity: .3; }
+.layout-wahl button:hover .ikon i::before { opacity: 1; }
+.layout-wahl button:hover .ikon i.frei-ikon::before { opacity: .35; }
+
+/* Ton, Uhr */
+#dock .stat { width: 30px; padding: 0; color: var(--fg); }
+#ton .aus { display: none; }
+#ton[aria-pressed="true"] .w1, #ton[aria-pressed="true"] .w2 { display: none; }
+#ton[aria-pressed="true"] .aus { display: inline; }
+#ton[aria-pressed="true"] { color: var(--dim); }
+.uhr { display: flex; align-items: baseline; gap: 7px; padding: 0 8px; white-space: nowrap; font-variant-numeric: tabular-nums;
+  cursor: default; }
+.uhr-zeit { font-weight: 600; letter-spacing: .01em; }
+.uhr-datum { color: var(--dim); }
+
+/* Über die Demo: kleines Menü links vom Knopf, wie das Menü von Ein/Aus (shell.css .energie-menue) */
+.demo { display: flex; align-items: center; }
+#dock .demo-knopf { color: var(--dim); font-weight: 600; padding: 0 9px; }
+#dock .demo-knopf:hover, #dock .demo-knopf[aria-expanded="true"] { color: var(--fg); background: var(--flaeche); }
+.demo-menue { position: absolute; z-index: 2; top: -5px; bottom: -5px; right: calc(100% + 2px); display: flex; align-items: center;
+  gap: 4px; padding: 0 5px 0 10px; border-radius: 10px; background: var(--leiste); white-space: nowrap;
+  box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
+.demo-text { color: var(--dim); padding-right: 6px; }
+.demo-menue button, .demo-menue a { height: 28px; display: flex; align-items: center; padding: 0 11px; border-radius: 8px;
+  background: var(--flaeche); color: var(--fg); text-decoration: none; font: inherit; }
+.demo-menue a:hover { background: var(--hover); }
+.demo-menue a:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dim); }
+.kopf-domain .schloss { width: 12px; height: 12px; margin-right: 5px; vertical-align: -1.5px; stroke-width: 2; color: #98989d; }

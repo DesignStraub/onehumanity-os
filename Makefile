@@ -26,11 +26,11 @@ help:
 test: test-js
 	python3 -m unittest discover -s tests/unit -t . -v
 
-# Syntax der Shell-Skripte (Befund vom 6.12.: ein doppelt vergebener Name legte die ganze Suche lahm, kein
-# Unit-Test sah es). Nutzt node, wenn es auf dem Host da ist; ohne node nur ein Hinweis.
+# Syntax der Shell-Skripte und der Demo (Befund vom 6.12.: ein doppelt vergebener Name legte die ganze Suche lahm,
+# kein Unit-Test sah es). Nutzt node, wenn es auf dem Host da ist; ohne node nur ein Hinweis.
 test-js:
 	@if command -v node >/dev/null 2>&1; then \
-	  for f in shell/*.js; do node --check "$$f" || exit 1; done; echo "JS-Syntax ok"; \
+	  for f in shell/*.js site/demo/*.js site/demo/apps/*.js; do node --check "$$f" || exit 1; done; echo "JS-Syntax ok"; \
 	else echo "node fehlt: JS-Syntax der Shell nicht geprüft"; fi
 
 vm-image:

@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nur eigene Dateien: keine fremden Quellen, kein Inline-Script. Die Fenster der Demo sind eigene Seiten (frame-src). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Die Oberfläche von One Humanity OS zum Ausprobieren im Browser: Fenster im Raster, Leiste, Suche. Zeigt die Bedienung, nicht das System.">
+<title>Demo – One Humanity OS</title>
+<link rel="stylesheet" href="demo.css">
+<script src="raster.js" defer></script>
+<script src="apps.js" defer></script>
+<script src="demo.js" defer></script>
+</head>
+<body>
+<div id="bildschirm">
+  <main id="flaeche" aria-label="Fenster"></main>
+  <div id="leiste">
+    <nav id="dock" aria-label="Leiste">
+      <div id="dock-hg"></div>
+      <div id="z-links" class="zone">
+        <div id="desktops" class="el desktops" role="group" aria-label="Desktops (Rechtsklick: Aufteilung)"></div>
+        <button id="fenster" class="el symbol" type="button" title="Neues Fenster – auch auf ein Fenster ziehen" aria-label="Neues Fenster"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5.5v13M5.5 12h13"/></svg></button>
+      </div>
+      <span class="trenner" aria-hidden="true"></span>
+      <div id="z-rechts" class="zone">
+        <button id="ton" class="el stat symbol" type="button" title="Ton" aria-label="Ton" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.4h3.4L12 5.6v12.8l-4.6-3.8H4z"/><path class="w1" d="M15.4 9.2a4 4 0 0 1 0 5.6"/><path class="w2" d="M18.1 6.6a7.8 7.8 0 0 1 0 10.8"/><path class="aus" d="M15.6 9.6l4.8 4.8M20.4 9.6l-4.8 4.8"/></svg></button>
+        <div id="uhr" class="el uhr"><span id="uhr-zeit" class="uhr-zeit"></span><span id="uhr-datum" class="uhr-datum"></span></div>
+        <button id="einst" class="el symbol" type="button" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4.8L13 4.87 14.24 2.67 16.49 3.52 15.95 5.98 17.09 6.91 17.76 7.68 20.19 6.98 21.18 9.18 19.05 10.54 19.2 12 19.13 13.01 21.33 14.24 20.48 16.49 18.02 15.95 17.09 17.09 16.32 17.76 17.02 20.19 14.82 21.18 13.46 19.05 12 19.2 10.99 19.13 9.76 21.33 7.51 20.48 8.05 18.02 6.91 17.09 6.24 16.32 3.81 17.02 2.82 14.82 4.95 13.46 4.8 12 4.87 10.99 2.67 9.76 3.52 7.51 5.98 8.05 6.91 6.91 7.68 6.24 6.98 3.81 9.18 2.82 10.54 4.95Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        <div id="demo" class="el demo">
+          <div id="demo-menue" class="demo-menue" role="group" aria-label="Über die Demo" hidden>
+            <span class="demo-text">Demo: zeigt die Bedienung, nicht das System</span>
+            <button id="demo-anleitung" type="button">Anleitung</button>
+            <a id="demo-seite" href="../">Zur Projektseite</a>
+          </div>
+          <button id="demo-knopf" class="demo-knopf" type="button" aria-expanded="false" aria-controls="demo-menue">Demo</button>
+        </div>
+      </div>
+    </nav>
+  </div>
+</div>
+<noscript><p class="ohne-js">Die Demo braucht JavaScript (nur eigene Dateien, keine fremden Quellen).</p></noscript>
+</body>
+</html>
