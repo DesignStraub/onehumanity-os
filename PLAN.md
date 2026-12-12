@@ -2325,7 +2325,56 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 - Zwei Bildschirme, echte Hardware, Berührung.
 - Die Anzeige-VM hat diesen Stand noch nicht.
 
-**Als Nächstes:** 4. Felder teilen per Klick, 5. Demo im Browser.
+**Als Nächstes:** 4. Felder teilen per Klick (3z), 5. Demo im Browser.
+
+## 3z. Felder teilen: „+“ auf ein Fenster ziehen (Punkt 4, 12.12.)
+
+**Auftrag:** Punkt 4 aus 3v („Ja, Punkt 4“). Deine Worte vom 11.12.: „Den Desktop dynamisch erweitern: irgendwo hinklicken, und das neue Fenster kommt dorthin; eigene Ansichten aus Koordinaten, vielleicht nicht rechteckig.“
+
+**Gebaut**
+- **„+“ aus der Leiste ziehen:** Über einem Fenster zeigt die System-Ebene die Hälfte seines Feldes, in die das Neue käme. Es ist die Hälfte an der Kante, die dem Zeiger am nächsten liegt. Loslassen teilt das Feld dort: Das Fenster behält die andere Hälfte, die Suche liegt in der neuen („Neues Fenster“). Über einem freien Feld kommt die Suche dorthin, über der Leiste passiert nichts.
+- **Zurück wie bei „+“ (3u):** Esc, oder die Suche schließen, ohne etwas zu öffnen: Die Ansicht ist wieder wie vorher.
+- **Eigene Ansichten ohne Namen:** Gleicht das Ergebnis einem Standard-Layout, ist es dieses (Voll rechts geteilt = Hälften). Sonst entsteht eine eigene Ansicht, die Leiste nennt sie „Eigene Ansicht“. Sie steht nicht in der Auswahl der Aufteilungen und verschwindet, wenn kein Bildschirm sie mehr nutzt. Wer sie behalten will: „Anpassen“ und Speichern macht ein eigenes Layout daraus (`Eigene-N`).
+- **Klick auf „+“ in einer eigenen Ansicht:** Es gibt dort kein „nächstgrößeres Layout“. Deshalb wird ihr größtes Feld an der längeren Seite geteilt.
+- **Arbeitsraum und Neustart:** In Dateien (Arbeitsraum, `zuletzt.json`) steht die Ansicht als eigenes Layout `Ansicht-N`. Nach einem Neustart ist sie wieder da, ohne Namen.
+- **Grenzen:** Beide Hälften bleiben mindestens 320 × 200 groß (`layout.MIN_FELD`), höchstens 9 Felder. Nur mit einem Desktop (wie das Wachsen in 3u), nicht beim Anpassen, nicht unter einem Dateidialog, nicht gesperrt.
+- **Reine Funktionen mit Unit-Tests** in `layout.py`: `geteilt`, `teilen`, `kante_bei`, `teil_ziel`, `groesser_geteilt`, `ansicht`.
+- **Befehle:** `suche.plus_ziehen` und `suche.plus_ablegen` (`docs/api.md`). Die Leiste zieht wie die Dateien-Seite (3l): Wayland gibt ihr die Bewegungen bis zum Loslassen, auch außerhalb ihrer Fläche.
+
+**Warum ziehen statt klicken:** Ein Klick auf „+“ legt die Ansicht seit 3u gleich um. Das war deine Rückmeldung: kein Grau darüber, „gleich die View anpassen“. Ein Klick kann aber nicht beides, gleich umlegen und vorher eine Kante wählen lassen. Deshalb wählt man die Kante beim Ziehen, und der Klick bleibt, wie er ist. Zum Zug wird es erst ab 6 px Weg.
+
+**Warum nur Rechtecke:** Fenster und Webseiten sind Rechtecke. Eine L-Form würde Teile der Seite verdecken (wie in 3v vorgeschlagen).
+
+**Warum `Ansicht-N` in Dateien:** So lesen ältere Versionen Arbeitsraum und `zuletzt.json` als eigenes Layout, und nach einem Zurück auf eine ältere Version bleibt die Aufteilung erhalten. Ein Name, den im Arbeitsraum schon ein eigenes Layout trägt, wird übersprungen. Ein eigenes Layout, das von Hand so heißt und dieselben Felder hat, bleibt beim Laden das eigene Layout.
+
+**Befunde in der VM, behoben**
+- Die Akzentfarbe ist im Standard weiß. Über einer hellen Seite (Notizen) waren Tönung und Rand des neuen Feldes nicht zu sehen. Jetzt hat das Feld innen eine Kontur in der Farbe des Hintergrunds und in der Mitte einen Kreis mit Plus; über dunklen Seiten (Rechner) wirkt die Tönung wie gehabt.
+- Nach dem Teilen zeigte die Suche „Suchen, Adresse eingeben …“. Jetzt zeigt sie „Neues Fenster: …“, wie nach einem Klick auf „+“.
+
+**Geprüft**
+- `make test` 2626 grün (Endstand), neu `tests/unit/test_teilen.py` mit 48 Tests: reine Funktionen, Kern, Befehle, Arbeitsraum, Ebene, Leiste. Der erste Commit (nur `layout.py`) für sich: 2601 grün.
+- Test-VM, neuer `tests/vm/test_teilen.py` 32/32:
+  - rechts, unten und links gezogen und losgelassen; über der hellen Seite Kontur und Plus, über der dunklen die Tönung;
+  - Esc danach und Esc beim Ziehen;
+  - Klick auf „+“ in der eigenen Ansicht;
+  - über der Leiste losgelassen;
+  - dasselbe mit der Leiste oben;
+  - Neustart des Daemons mit `Ansicht-1` in `zuletzt.json`.
+- Die bestehenden VM-Tests, alle grün: `test_neue_fenster` 6/6, `test_leiste_ansicht` 24/24, `test_ablegen` 14/14, `test_aufteilung` 30/30, `test_e5` 29/29, `test_ausblenden` 35/35, `test_leiste_halten` 23/23.
+- Bilder:
+  - `artifacts/teilen-1-rechts-gehalten.png`: Kontur und Plus über Notizen.
+  - `teilen-2-rechts-suche.png`: „Neues Fenster: …“, nur im Bild geprüft.
+  - `teilen-3-eigene-ansicht.png`.
+  - `teilen-4-links-gehalten.png`: Tönung über Rechner.
+  - `teilen-5-links-suche.png`, `teilen-6-plus-klick.png`, `teilen-7-nach-neustart.png`.
+  - `teilen-8-oben-gehalten.png`: Leiste oben.
+
+**Ungetestet**
+- Zwei Bildschirme, Berührung, echte Hardware.
+- Ziehen bei ausgeblendeter Leiste (`test_ausblenden` prüft nur das Ausblenden selbst).
+- Die Anzeige-VM hat diesen Stand noch nicht.
+
+**Als Nächstes:** 5. Demo im Browser. Veröffentlicht wird nur mit deinem OK.
 
 ## 4. Repo-Struktur (geplant)
 
