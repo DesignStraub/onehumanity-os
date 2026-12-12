@@ -2403,7 +2403,8 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 
 **Ungetestet:** Firefox und Safari; Ziehen mit dem Finger; Animationen nur angehalten gesehen (der Browser lief im Hintergrund). Auf Telefonen ist alles sehr klein (der Bildschirm ist mindestens 960 breit und wird verkleinert).
 
-**Offen:** Die Projektseite (`site/index.html`, Branch der anderen Sitzung) verlinkt die Demo noch nicht; kommen beide zusammen, fehlt nur ein Link auf `demo/`. Veröffentlicht ist nichts.
+**Offen:** Veröffentlicht ist nichts.
+- **Entscheidung 12.12.:** Auf die Frage „Soll die Demo mit der Projektseite online gehen?“ kam „Yes, with the page“. Die Projektdoku kommt inzwischen als Unterseite auf die Website (Sitzung „Projektseite“, dort deine Vorgabe: Unterseite unter der Sektion mit dem OS). Die Demo geht deshalb mit auf die Website; den Einbau macht die Seiten-Sitzung, weil sie dort gerade schreibt. Die Demo braucht dafür nur ihren Ordner (statisch, eigene CSP, relative Links); nur der Link „Zur Projektseite“ zeigt dort auf die Doku-Unterseite statt auf `../`.
 
 ## 4. Repo-Struktur (geplant)
 
