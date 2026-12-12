@@ -68,7 +68,7 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 
 - Super antippen (oder Super+Leertaste; im QEMU-Fenster auf macOS `Strg+Alt+Leertaste`), Adresse oder Suchbegriff tippen, Enter: Die Kachel ersetzt die aktive Kachel (die alte schließt wie ein Browser-Tab), ohne aktive Kachel öffnet sie im nächsten freien Feld. Shift+Enter öffnet im nächsten freien Feld, die aktive Kachel bleibt. Escape schließt die Suche.
 - Freie Felder – ohne Kachel der ganze Bildschirm – zeigen ein Plus: Klick darauf öffnet die Suche, und was sie öffnet, kommt in dieses Feld.
-- In der Leiste: Desktops im Kleinen (Rechtsklick: Aufteilungen) mit „+“, Favoriten, Uhr, Einstellungen, Ein/Aus. Die Leiste bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel). Ein/Aus zeigt „Sperren“, „Neu starten“ und „Ausschalten“ als kleine Pille neben dem Dock (verdeckt nichts).
+- In der Leiste: Desktops im Kleinen (Rechtsklick: Aufteilungen) mit „+“ (auf ein Fenster gezogen, teilt es dessen Feld), Favoriten, Uhr, Einstellungen, Ein/Aus. Die Leiste bietet nur Aufteilungen an, die zur Zahl der offenen Kacheln passen (1 Kachel: Voll; 2: + Hälften, Drittel; 3: + Spalten; ab 4: + Viertel). Ein/Aus zeigt „Sperren“, „Neu starten“ und „Ausschalten“ als kleine Pille neben dem Dock (verdeckt nichts).
 - Apps: Suche öffnen – ohne Suchtext zeigt sie alle Apps; oder z. B. „tabelle“ tippen.
 - Vorlagen-Kachel: in der Suche „vorlage“ tippen. „Vorlage als Kachel öffnen“ zeigt Text mit Systemvariablen ({zeit}, {datum}, {akku}, {netz}, {arbeitsraum}, {layout}, {kacheln_anzahl}), „Vorlage bearbeiten“ ändert den Text.
 - Alt halten und eine Kachel mit der Maus in ein anderes Feld ziehen: Die Kacheln tauschen den Platz.
