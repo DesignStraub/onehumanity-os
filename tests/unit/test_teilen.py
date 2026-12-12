@@ -1,13 +1,29 @@
 """Felder teilen (12.12., PLAN.md 3z): „+“ aus der Leiste auf ein Fenster ziehen. Über dem Fenster zeigt die Ebene die
 Hälfte an der nächsten Kante; loslassen teilt das Feld dort, die Suche liegt im neuen Feld. Reine Funktionen in
-layout.py (geteilt, teilen, kante_bei, ansicht, groesser_geteilt)."""
+layout.py (geteilt, teilen, kante_bei, ansicht, groesser_geteilt), dazu Kern, Befehle, Ebene und Arbeitsraum."""
+import json
+import os
+import re
 import unittest
 
+from onehumanity_os import ablegen as AB
+from onehumanity_os import commands
 from onehumanity_os import layout as L
+from onehumanity_os import schema
+from onehumanity_os.core import ApiError
 from onehumanity_os.layout import Rect
+from onehumanity_os.workspace import Workspaces
+
+from .test_core import OUT2, Base
+from .test_ebene import FakeEbene, px
 
 KLEIN = Rect(0, 0, 1280, 748)      # 1280 × 800 mit Leiste (52 px)
 HD = Rect(0, 0, 1920, 1028)        # 1920 × 1080 mit Leiste
+# Kern der Tests: 1280 × 800, Leiste unten (0, 748, 1280, 52), Abstand 0
+LEISTE = (0, 748, 1280, 52)
+GANZ, LINKS, RECHTS = (0, 0, 1280, 748), (0, 0, 640, 748), (640, 0, 640, 748)
+OBEN, UNTEN = (0, 0, 1280, 374), (0, 374, 1280, 374)
+SHELL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shell")
 
 
 class Geteilt(unittest.TestCase):
@@ -192,6 +208,367 @@ class GroesserGeteilt(unittest.TestCase):
         L.registrieren("Breit", [(0, 0, 8, 12), (8, 0, 4, 12)])
         self.addCleanup(L.entfernen, "Breit")
         self.assertIsNone(L.gewachsen("Breit", [("a", 0), ("b", 1)], KLEIN, 12))
+
+
+def lage(px_, py, leiste=LEISTE):
+    """Lage für suche.plus_* in Zehntausendsteln der Seite der Leiste, die genau auf (px_, py) fällt (ablegen.punkt)."""
+    ox, oy, ow, oh = leiste
+    x, y = -(-(px_ - ox) * AB.SKALA // ow), -(-(py - oy) * AB.SKALA // oh)
+    assert AB.punkt(leiste, x, y) == (px_, py)
+    return x, y
+
+
+class Ebene(FakeEbene):
+    def ausgaben_geaendert(self):
+        pass
+
+
+class Kern(Base):
+    """Kern: „+“ aus der Leiste ziehen (plus_ziehen), loslassen (plus_ablegen); die Ebene zeigt das neue Feld."""
+
+    def setUp(self):
+        Base.setUp(self)
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core._start_suche()
+        self.ebene = Ebene()
+        self.core.set_ebene(self.ebene)
+        self.map_all()
+        self.core.set_layout("OUT-1", "full")
+        self.a = self.open("https://a.example/")
+
+    def tearDown(self):
+        L.ansichten_behalten(())
+
+    def ziehen(self, x, y, **kw):
+        return self.core.plus_ziehen("OUT-1", *lage(x, y), **kw)
+
+    def ablegen(self, x, y):
+        r = self.core.plus_ablegen("OUT-1", *lage(x, y))
+        self.map_all()
+        return r
+
+    def bild(self):
+        return self.ebene.bilder[-1]["ausgaben"]["OUT-1"]
+
+    def layout(self):
+        return self.core.layouts["OUT-1"]
+
+    def test_ziehen_zeigt_die_haelfte_und_aendert_nichts(self):
+        self.assertEqual(self.ziehen(1000, 300), {"ziel": "teilen", "kante": "rechts"})
+        self.assertEqual(self.bild()["neu"], list(RECHTS))
+        self.assertNotIn("ablage", self.bild())
+        self.assertEqual((self.layout(), self.rect(self.a)), ("full", GANZ))
+        self.assertEqual(self.ziehen(300, 700), {"ziel": "teilen", "kante": "unten"})
+        self.assertEqual(self.bild()["neu"], list(UNTEN))
+        n = len(self.ebene.bilder)
+        self.ziehen(310, 710)                        # dasselbe Ziel: kein neues Bild
+        self.assertEqual(len(self.ebene.bilder), n)
+        self.assertEqual(self.ziehen(0, 0, ende=True), {"ziel": None, "kante": None})
+        self.assertNotIn("neu", self.bild())
+
+    def test_loslassen_teilt_die_suche_liegt_im_neuen_feld_esc_nimmt_zurueck(self):
+        self.ziehen(1000, 300)
+        r = self.ablegen(1000, 300)
+        self.assertEqual((r["abgelegt"], r["feld"], r["offen"], r["ausgabe"]), ("teilen", 1, True, "OUT-1"))
+        self.assertEqual((self.layout(), self.rect(self.a), self.core._suche_lage), ("halves", LINKS, RECHTS))
+        self.assertTrue(self.core._suche_frei)       # wie nach „+“: „Neues Fenster“
+        self.assertNotIn("neu", self.bild())
+        self.core.close_search()
+        self.assertEqual((self.layout(), self.rect(self.a)), ("full", GANZ))
+        self.assertIsNone(self.core._vorlaeufig)
+
+    def test_geoeffnet_bleibt(self):
+        self.ablegen(1000, 300)
+        n = self.open("https://n.example/")
+        self.core.close_search()
+        self.assertEqual((self.layout(), self.rect(self.a), self.rect(n)), ("halves", LINKS, RECHTS))
+
+    def test_eigene_ansicht_das_fenster_bleibt_in_seiner_haelfte(self):
+        self.ablegen(300, 700)                       # unten: eigene Ansicht
+        lay = self.layout()
+        self.assertTrue(L.ist_ansicht(lay))
+        self.assertEqual((self.rect(self.a), self.core._suche_lage), (OBEN, UNTEN))
+        n = self.open("https://n.example/")
+        self.core.close_search()
+        self.assertEqual(self.layout(), lay)
+        # links auf n: n rückt nach rechts, das Neue kommt links unten hin (untereinander wäre es zu niedrig)
+        self.assertEqual(self.ziehen(100, 600), {"ziel": "teilen", "kante": "links"})
+        self.ablegen(100, 600)
+        self.assertEqual((self.rect(self.a), self.rect(n), self.core._suche_lage),
+                         (OBEN, (640, 374, 640, 374), (0, 374, 640, 374)))
+        s = self.core.snapshot()
+        neu = s["outputs"][0]["layout"]
+        self.assertNotIn(neu, s["layouts"])          # nicht in der Auswahl
+        self.assertEqual(s["layout_felder"][neu], [[0, 0, 1, 0.5], [0.5, 0.5, 1, 1], [0, 0.5, 0.5, 1]])
+        self.assertEqual(s["slot_counts"][neu], 3)
+
+    def test_freies_feld(self):
+        self.core.set_layout("OUT-1", "halves")
+        self.assertEqual(self.ziehen(1000, 300), {"ziel": "feld", "kante": None})
+        self.assertEqual(self.bild()["neu"], list(RECHTS))
+        r = self.ablegen(1000, 300)
+        self.assertEqual((r["abgelegt"], r["feld"]), ("feld", 1))
+        self.assertEqual((self.layout(), self.core._suche_lage), ("halves", RECHTS))
+        self.assertIsNone(self.core._vorlaeufig)
+
+    def test_ueber_der_leiste_nichts(self):
+        self.assertEqual(self.ziehen(640, 770), {"ziel": None, "kante": None})
+        self.assertNotIn("neu", self.bild())
+        self.assertEqual(self.ablegen(640, 770), {"abgelegt": None, "offen": False})
+        self.assertEqual((self.layout(), self.core._suche_offen()), ("full", False))
+
+    def test_offene_suche_schliesst_und_vorlaeufiges_geht(self):
+        self.core.set_layout("OUT-1", "halves")
+        b = self.open("https://b.example/")
+        self.core.neues_fenster("OUT-1")
+        self.assertEqual(self.layout(), "columns")
+        self.assertEqual(self.ziehen(1200, 374), {"ziel": "teilen", "kante": "rechts"})
+        self.assertFalse(self.core._suche_offen())
+        self.assertEqual((self.layout(), self.rect(b)), ("halves", RECHTS))
+
+    def test_mehrere_desktops_kein_teilen(self):
+        self.open("https://b.example/")              # Voll mit zwei Kacheln: zwei Desktops
+        self.assertEqual(self.ziehen(1000, 300), {"ziel": None, "kante": None})
+
+    def test_nur_kanten_mit_genug_platz(self):
+        """Viertel (640 × 374): untereinander geteilt wären die Hälften 187 hoch (unter MIN_FELD), also nur nebeneinander,
+        auch nahe der unteren Kante."""
+        self.core.set_layout("OUT-1", "quarters")
+        for u in ("https://b.example/", "https://c.example/", "https://d.example/"):
+            self.open(u)
+        self.assertEqual(self.ziehen(400, 360), {"ziel": "teilen", "kante": "rechts"})
+        self.assertEqual(self.bild()["neu"], [320, 0, 320, 374])
+
+    def test_beim_anpassen_und_gesperrt_kein_ziel(self):
+        self.core.set_layout("OUT-1", "halves")
+        self.open("https://b.example/")
+        self.core.aufteilung_anpassen("OUT-1")
+        self.assertEqual(self.ziehen(1200, 374), {"ziel": None, "kante": None})
+        self.core.aufteilung_abbrechen()
+        self.core.gesperrt = True
+        try:
+            self.assertEqual(self.ziehen(1200, 374), {"ziel": None, "kante": None})
+            with self.assertRaises(ApiError):
+                self.ablegen(1200, 374)
+        finally:
+            self.core.gesperrt = False
+
+    def test_kein_fokusrahmen_beim_ziehen(self):
+        self.core.set_layout("OUT-1", "halves")
+        self.open("https://b.example/")
+        self.assertIsNotNone(self.bild()["fokus"])
+        self.ziehen(1200, 374)
+        self.assertIsNone(self.bild()["fokus"])     # das Ziel trägt den Rand
+        self.ziehen(0, 0, ende=True)
+        self.assertIsNotNone(self.bild()["fokus"])
+
+    def test_vergessene_ansichten(self):
+        self.ablegen(300, 700)
+        lay = self.layout()
+        self.assertIn(lay, L.ansichten())
+        self.core.close_search()                     # wieder Voll: die Ansicht braucht keiner mehr
+        self.assertNotIn(lay, L.ansichten())
+        with self.assertRaises(ApiError):
+            self.core.set_layout("OUT-1", lay)
+
+    def test_super_f_und_zurueck(self):
+        self.ablegen(300, 700)
+        n = self.open("https://n.example/")
+        self.core.close_search()
+        lay = self.layout()
+        self.core.focus_tile(n)
+        self.assertEqual(self.core.allein()["layout"], "full")
+        self.assertIn(lay, L.ansichten())            # Super+F merkt sie sich
+        r = self.core.allein()
+        self.assertEqual((r["layout"], r["allein"]), (lay, False))
+        self.assertEqual((self.rect(self.a), self.rect(n)), (OBEN, UNTEN))
+
+    def test_plus_in_der_eigenen_ansicht_teilt_das_groesste_feld(self):
+        self.ablegen(300, 700)
+        n = self.open("https://n.example/")
+        self.core.close_search()
+        lay = self.layout()
+        r = self.core.neues_fenster("OUT-1")
+        self.assertEqual((r["feld"], self.core._suche_lage), (2, (640, 0, 640, 374)))
+        self.assertEqual((self.rect(self.a), self.rect(n)), ((0, 0, 640, 374), UNTEN))
+        self.core.close_search()
+        self.assertEqual(self.layout(), lay)
+
+    def test_flaeche_der_leiste(self):
+        s = self.core.shells["OUT-1"]
+        self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), LEISTE)
+        alt = (s.plus, s.oben)
+        try:
+            s.plus = True                            # Ebene mit Raum für Tipps über der Leiste
+            self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 708, 1280, 92))
+            s.oben = True                            # oben: Raum für Tipps darunter
+            self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 0, 1280, 92))
+        finally:
+            s.plus, s.oben = alt
+
+    def test_befehle(self):
+        reg = commands.build(self.core, None, None)
+        r = reg.call("suche.plus_ziehen", dict(zip("xy", lage(1000, 300)), ausgabe="OUT-1"))
+        self.assertEqual(r["ergebnis"], {"ziel": "teilen", "kante": "rechts"})
+        r = reg.call("suche.plus_ziehen", {"x": 0, "y": 0, "ende": "ja"})
+        self.assertEqual(r["ergebnis"]["ziel"], None)
+        r = reg.call("suche.plus_ablegen", dict(zip("xy", lage(1000, 300)), ausgabe="OUT-1"))
+        self.assertEqual(r["ergebnis"]["abgelegt"], "teilen")
+        for bad in ({"x": commands.PLUS_GRENZE + 1, "y": 0}, {"x": 0, "y": "1"}, {"x": 0, "y": 0, "ende": "nein"}):
+            with self.assertRaises(ApiError):
+                reg.call("suche.plus_ziehen", bad)
+        # bis 1000 Leistenhöhen weit (eine Leiste ist 52 bis 92 px hoch, ein Bildschirm bis 4320 px)
+        self.assertGreater(commands.PLUS_GRENZE * 52 // AB.SKALA, 4320)
+
+
+class Arbeitsraum(Base):
+    """Eigene Ansichten im Arbeitsraum (und in zuletzt.json): unter "Ansicht-N" wie ein eigenes Layout."""
+
+    def setUp(self):
+        Base.setUp(self)
+        self.core.suche_url = lambda: "http://127.0.0.1:7777/suche#token=s"
+        self.core._start_suche()
+        self.map_all()
+        self.core.set_layout("OUT-1", "full")
+        self.a = self.open("https://a.example/")
+
+    def tearDown(self):
+        L.ansichten_behalten(())
+
+    def oben_unten(self):
+        self.core.plus_ablegen("OUT-1", *lage(300, 700))
+        self.map_all()
+        self.open("https://n.example/")
+        self.core.close_search()
+        return self.core.layouts["OUT-1"]
+
+    def test_speichern_und_wieder_laden(self):
+        lay = self.oben_unten()
+        exp = Workspaces(self.core, None).export()
+        self.assertEqual(exp["outputs"][0]["layout"], "Ansicht-1")
+        self.assertEqual(exp["layouts"], {"Ansicht-1": [[0, 0, 12, 6], [0, 6, 12, 6]]})
+        roh = json.loads(json.dumps(exp))
+        # so liest es auch eine ältere Version: ein gültiges eigenes Layout
+        self.assertEqual(schema.validate(roh)["outputs"][0]["layout"], "Ansicht-1")
+        self.core.set_layout("OUT-1", "halves")      # anderes Layout: die Ansicht ist vergessen
+        self.assertNotIn(lay, L.ansichten())
+        Workspaces(self.core, None).load(roh)
+        self.map_all()
+        self.assertEqual(self.core.layouts["OUT-1"], lay)
+        self.assertNotIn("Ansicht-1", L.eigene())
+        self.assertEqual(sorted(self.rect(t) for t in self.core.tiles), [OBEN, UNTEN])
+
+    def test_reihenfolge_der_felder_aus_der_datei(self):
+        """Eine Datei mit Hälften in umgekehrter Reihenfolge bleibt so: die Kacheln nennen die Felder der Datei."""
+        ws = {"version": schema.VERSION, "layouts": {"Ansicht-1": [[6, 0, 6, 12], [0, 0, 6, 12]]},
+              "outputs": [{"name": "OUT-1", "layout": "Ansicht-1",
+                           "tiles": [{"url": "https://a.example/", "slot": 0}, {"url": "https://b.example/", "slot": 1}]}]}
+        Workspaces(self.core, None).load(ws)
+        self.map_all()
+        self.assertTrue(L.ist_ansicht(self.core.layouts["OUT-1"]))
+        rects = {self.core.tiles[t].url: self.rect(t) for t in self.core.tiles}
+        self.assertEqual(rects, {"https://a.example/": RECHTS, "https://b.example/": LINKS})
+
+    def test_name_eines_eigenen_layouts_wird_uebersprungen(self):
+        L.registrieren("Ansicht-1", [(0, 0, 8, 12), (8, 0, 4, 12)])
+        self.addCleanup(L.entfernen, "Ansicht-1")
+        self.comp._outputs.append(OUT2)
+        self.core.sync_outputs()
+        self.map_all()
+        self.core.set_layout("OUT-2", "Ansicht-1")
+        self.oben_unten()
+        exp = Workspaces(self.core, None).export()
+        self.assertEqual([o["layout"] for o in exp["outputs"]], ["Ansicht-2", "Ansicht-1"])
+        self.assertEqual(exp["layouts"], {"Ansicht-1": [[0, 0, 8, 12], [8, 0, 4, 12]],
+                                          "Ansicht-2": [[0, 0, 12, 6], [0, 6, 12, 6]]})
+
+    def test_eigenes_layout_mit_diesem_namen_bleibt(self):
+        """Von Hand „Ansicht-1“ genannt (vor 3z ging das schon): mit denselben Feldern bleibt es das eigene Layout, mit
+        anderen wird die Datei zur Ansicht ohne Namen, und das eigene Layout bleibt unverändert."""
+        L.registrieren("Ansicht-1", [(0, 0, 8, 12), (8, 0, 4, 12)])
+        self.addCleanup(L.entfernen, "Ansicht-1")
+        kacheln = [{"url": "https://a.example/", "slot": 0}, {"url": "https://b.example/", "slot": 1}]
+        for felder, erwartet in (([[0, 0, 32, 48], [32, 0, 16, 48]], "Ansicht-1"), ([[0, 0, 4, 12], [4, 0, 8, 12]], None)):
+            raster = 48 if felder[0][2] == 32 else 12
+            d = {"raster": 48, "felder": felder} if raster == 48 else felder
+            ws = schema.validate({"version": schema.VERSION, "layouts": {"Ansicht-1": d},
+                                  "outputs": [{"name": "OUT-1", "layout": "Ansicht-1", "tiles": kacheln}]})
+            self.core.load_workspace(ws)
+            self.map_all()
+            lay = self.core.layouts["OUT-1"]
+            if erwartet is None:
+                self.assertTrue(L.ist_ansicht(lay), lay)
+                self.assertEqual(L.felder(lay), [(0, 0, 4, 12), (4, 0, 8, 12)])
+            else:
+                self.assertEqual(lay, erwartet)
+            self.assertEqual(L.felder("Ansicht-1"), [(0, 0, 8, 12), (8, 0, 4, 12)])
+
+    def test_namen_in_dateien(self):
+        for n in ("Ansicht-1", "Ansicht-8", "Ansicht-99"):
+            self.assertTrue(L.ansicht_in_datei(n), n)
+            L.pruefe_name(n)                         # auch ein gültiger Name eines eigenen Layouts
+        for n in ("Ansicht-0", "Ansicht-100", "Ansicht", "ansicht-1", "Ansicht-1a", None):
+            self.assertFalse(L.ansicht_in_datei(n), n)
+        self.assertEqual([L.datei_name(i) for i in range(3)], ["Ansicht-1", "Ansicht-2", "Ansicht-3"])
+
+
+class Zeichnen(unittest.TestCase):
+    """Ebene: das neue Feld getönt, mit Rand und Plus; Kontur in der Hintergrundfarbe auch über hellen Seiten."""
+
+    def test_neues_feld(self):
+        from onehumanity_os import ebene as E
+        lw = E.Leinwand(bytearray(300 * 200 * 4), 300, 200)
+        bild = {"bg": "#000000", "akzent": "#ffffff", "radius": 10,
+                "ausgaben": {"A": {"kacheln": [[0, 0, 300, 200]], "fokus": None, "felder": [], "plus": [],
+                                   "neu": [150, 0, 150, 200]}}}
+        E.zeichne(lw, bild, "A")
+        self.assertEqual(px(lw, 75, 100), (0, 0, 0, 0))                 # die andere Hälfte bleibt frei
+        b, g, r, a = px(lw, 190, 40)                                    # getönt (Weiß, 22 %)
+        self.assertEqual((b, g, r), (a, a, a))
+        self.assertAlmostEqual(a, 255 * E.NEU_TOENUNG, delta=2)
+        self.assertEqual(px(lw, 150, 100), (242, 242, 242, 242))        # Rand in der Akzentfarbe, innen (vormultipliziert)
+        kontur = px(lw, 153, 100)                                       # dahinter die Kontur: dunkel, deckend
+        self.assertLess(kontur[2], 60)
+        self.assertGreater(kontur[3], 150)
+        self.assertEqual(px(lw, 225, 100)[:3], (0, 0, 0))               # Plus in der Mitte: dunkel auf Weiß
+        self.assertGreater(px(lw, 225 + 20, 100)[2], 200)               # Kreis: hell
+        lw2 = E.Leinwand(bytearray(300 * 200 * 4), 300, 200)
+        bild["ausgaben"]["A"]["neu"] = [150, 0, 150, 30]                # zu klein für den Kreis: nur Tönung und Rand
+        E.zeichne(lw2, bild, "A")
+        self.assertEqual(px(lw2, 225, 15)[:3], px(lw2, 200, 15)[:3])
+        for bad in ([1, 2, 3], "x", [0, 0, -1, 5]):
+            bild["ausgaben"]["A"]["neu"] = bad
+            E.zeichne(lw2, bild, "A")                                   # ungültig: wird nicht gezeichnet
+        self.assertIsNone(E.ablage_von({"neu": [1, 2, 3]}, "neu"))
+
+
+class Leiste(unittest.TestCase):
+    """Leiste (shell.js): „+“ ziehen. Der Ablauf selbst ist im VM-Test geprüft (tests/vm/test_teilen.py)."""
+
+    def setUp(self):
+        with open(os.path.join(SHELL_DIR, "shell.js"), encoding="utf-8") as f:
+            self.js = f.read()
+        self.teil = self.js.split("// „+“ ziehen (12.12., PLAN.md 3z)", 1)[1].split("// Aufteilungen (8.12. abends", 1)[0]
+
+    def test_befehle_gibt_es(self):
+        namen = set(re.findall(r'befehl\("([a-z_.]+)"', self.teil))
+        self.assertEqual(namen, {"suche.plus_ziehen", "suche.plus_ablegen"})
+        reg = commands.build(None, None, None)
+        for n in namen:
+            self.assertIsNotNone(reg.parameter(n))
+
+    def test_klick_bleibt_klick_und_esc_bricht_ab(self):
+        self.assertIn("if (Math.abs(e.clientX - z.x0) + Math.abs(e.clientY - z.y0) < ZUG_AB) return;", self.teil)
+        self.assertIn("if (plusGezogen) { plusGezogen = false; return; }", self.js)       # kein click nach dem Zug
+        self.assertIn('$("fenster").addEventListener("pointerdown", plusZugStart);', self.js)
+        self.assertIn("if (plusZug && plusZug.aktiv) { plusZugEnde(null, true); return; }", self.js)
+        self.assertIn("feldZug !== null || plusZug !== null", self.js)                     # Leiste bleibt stehen
+        self.assertNotIn("e.buttons", self.teil.replace("Nicht e.buttons prüfen", ""))  # cog meldet sie nie
+
+    def test_titel_der_eigenen_ansicht(self):
+        self.assertIn('if (typeof name === "string" && name.charAt(0) === "~") return T("layout.ansicht");', self.js)
+        self.assertEqual(self.js.count('"layout.ansicht": '), 2)                         # Deutsch und Englisch
+        self.assertEqual(L.ANSICHT, "~")
 
 
 if __name__ == "__main__":

@@ -236,6 +236,7 @@ class Tastenkuerzel:
 # ---------------------------------------------------------------------------
 RICHTUNGEN = {"weiter": "next", "zurueck": "prev", "andere-ausgabe": "other-output", "oben": "up", "unten": "down"}
 MAX_FAV_NUMMER = 50
+PLUS_GRENZE = 1000 * AB.SKALA    # „+“ ziehen: Lage in Zehntausendsteln der Seite der Leiste, bis 1000 Leistenhöhen weit
 
 
 def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layouts=None, dateien=None,
@@ -316,6 +317,21 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "kleinen Ansicht der Leiste): Was sie öffnet, kommt in dieses Feld.",
                  [Param("feld", "zahl", "Nummer des Feldes (0 = erstes)", min=0, max=L.MAX_SLOTS - 1), ausgabe],
                  lambda feld, ausgabe=None: core.feld_suche(ausgabe, feld))
+    # „+“ aus der Leiste ziehen (12.12., PLAN.md 3z): Lage wie bei datei.ziehen in Zehntausendsteln, aber der Seite der
+    # Leiste (nur 52 bis 92 px hoch, darum ein weiterer Bereich als AB.GRENZE)
+    plus_lage = [Param("x", "zahl", "Zeiger waagrecht in Zehntausendsteln der Seite der Leiste (0 bis 10000: innerhalb)",
+                       min=-PLUS_GRENZE, max=PLUS_GRENZE),
+                 Param("y", "zahl", "Zeiger senkrecht in Zehntausendsteln der Seite der Leiste (0 bis 10000: innerhalb)",
+                       min=-PLUS_GRENZE, max=PLUS_GRENZE)]
+    reg.register("suche.plus_ziehen", "Leiste: „+“ wird auf den Bildschirm gezogen. Die System-Ebene zeigt, wohin das "
+                 "neue Fenster käme: über einem Fenster in die Hälfte an der nächsten Kante, über einem freien Feld "
+                 "dorthin. Eine offene Suche schließt. Mit ende=ja ist das Ziehen vorbei.",
+                 [ausgabe] + plus_lage + [Param("ende", "wahl", "ja: Ziehen vorbei", pflicht=False, werte=("ja",))],
+                 lambda x, y, ausgabe=None, ende=None: core.plus_ziehen(ausgabe, x, y, ende == "ja"))
+    reg.register("suche.plus_ablegen", "Leiste: „+“ losgelassen. Über einem Fenster wird sein Feld an der nächsten "
+                 "Kante geteilt, über einem freien Feld nicht; die Suche liegt im neuen Feld. Schließt sie, ohne etwas "
+                 "dorthin zu öffnen, wird die Ansicht wieder wie vorher. Sonst passiert nichts.",
+                 [ausgabe] + plus_lage, lambda x, y, ausgabe=None: core.plus_ablegen(ausgabe, x, y))
     reg.register("suche.ins_freie_feld", "Shift+Enter in der Suche: Was sie als Nächstes öffnet, kommt ins nächste "
                  "freie Feld; die aktive Kachel bleibt (sonst ersetzt das Neue sie).", [],
                  lambda: core.suche_ins_freie_feld())

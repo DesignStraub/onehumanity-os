@@ -32,7 +32,7 @@
     "leiste.layout_wahl": "Aufteilung wählen",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Aufteilung",
-    "leiste.fenster": "Neues Fenster in dieser Ansicht (Super+N)",
+    "leiste.fenster": "Neues Fenster in dieser Ansicht (Super+N); auf ein Fenster gezogen teilt es dessen Feld",
     "leiste.fenster_kurz": "Neues Fenster",
     "leiste.anpassen": "Aufteilung anpassen: Ränder ziehen, als eigene speichern (Super+R)",
     "leiste.anpassen_aus": "Anpassen beenden, ohne zu speichern",
@@ -65,7 +65,7 @@
     "leiste.anpassen_menue": "Anpassen",
     "layout.full": "Voll", "layout.halves": "Hälften", "layout.thirds": "Drittel (1/3 + 2/3)",
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
-    "layout.sixths": "Sechstel (3 × 2)", "layout.ninths": "Neuntel (3 × 3)",
+    "layout.sixths": "Sechstel (3 × 2)", "layout.ninths": "Neuntel (3 × 3)", "layout.ansicht": "Eigene Ansicht",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
     "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
     "system.store": "App-Store", "system.inbox": "Inbox", "system.ansicht": "Datei · {name}",
@@ -97,7 +97,7 @@
     "leiste.layout_wahl": "Choose a layout",
     "leiste.desktops": "Desktops",
     "leiste.aufteilung": "Layout",
-    "leiste.fenster": "New window in this view (Super+N)",
+    "leiste.fenster": "New window in this view (Super+N); drag it onto a window to split its field",
     "leiste.fenster_kurz": "New window",
     "leiste.anpassen": "Adjust layout: drag the edges, save as your own (Super+R)",
     "leiste.anpassen_aus": "Stop adjusting without saving",
@@ -130,7 +130,7 @@
     "leiste.arbeitsraum": "Workspace {name}",
     "layout.full": "Full", "layout.halves": "Halves", "layout.thirds": "Thirds (1/3 + 2/3)",
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
-    "layout.sixths": "Sixths (3 × 2)", "layout.ninths": "Ninths (3 × 3)",
+    "layout.sixths": "Sixths (3 × 2)", "layout.ninths": "Ninths (3 × 3)", "layout.ansicht": "Custom view",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
     "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
     "system.store": "App Store", "system.inbox": "Inbox", "system.ansicht": "File · {name}",
@@ -155,6 +155,8 @@
   window.Texte.anwenden(document);
 
   function layoutTitel(name) {
+    // Eigene Ansicht (Felder geteilt, PLAN.md 3z): ohne Namen, intern "~<Raster>:<Felder>"
+    if (typeof name === "string" && name.charAt(0) === "~") return T("layout.ansicht");
     const k = "layout." + name;
     const t = T(k);
     return t === k ? name : t;
@@ -847,6 +849,72 @@
     vorschauTimer = setTimeout(nochmalVorschau, VORSCHAU_MS);
   }
 
+  // „+“ ziehen (12.12., PLAN.md 3z): mit gedrückter Taste aus der Leiste auf den Bildschirm. Über einem Fenster zeigt
+  // die System-Ebene die Hälfte an der nächsten Kante, über einem freien Feld das Feld; Loslassen teilt das Fenster dort
+  // (bzw. nimmt das Feld), und die Suche liegt im neuen Feld. Wie beim Ziehen einer Datei aus Dateien kommen die
+  // Bewegungen außerhalb der Leiste weiter hierher (Wayland gibt sie bis zum Loslassen der Fläche, auf der der Druck
+  // begann). Die Lage geht in Zehntausendsteln der Seite an den Daemon (suche.plus_ziehen): der Reihe nach, höchstens
+  // eine wartet und nimmt dann die neueste Lage; steht der Zeiger still, jede Sekunde dieselbe. Loslassen:
+  // suche.plus_ablegen. Ohne Ziehen bleibt es ein Klick (suche.neues_fenster).
+  const PLUS_SKALA = 10000, PLUS_GRENZE = 1000 * PLUS_SKALA;
+  let plusZug = null;                    // { x0, y0, pointerId, aktiv, lage }
+  let plusGezogen = false;               // eben gezogen: der folgende click zählt nicht
+  let plusKette = Promise.resolve(), plusGeplant = false, plusTakt = 0;
+  function plusLage(e) {
+    const k = (v, n) => Math.max(-PLUS_GRENZE, Math.min(PLUS_GRENZE, Math.round(v / Math.max(1, n) * PLUS_SKALA)));
+    return { x: k(e.clientX, innerWidth), y: k(e.clientY, innerHeight) };
+  }
+  function plusSenden() {
+    if (plusGeplant || !plusZug || !plusZug.aktiv) return;
+    plusGeplant = true;
+    plusKette = plusKette.then(() => {
+      plusGeplant = false;
+      const z = plusZug;
+      if (!z || !z.aktiv || !z.lage) return undefined;
+      return befehl("suche.plus_ziehen", { ausgabe: output, x: z.lage.x, y: z.lage.y }).catch(() => {});
+    });
+  }
+  function plusZugStart(e) {
+    if (e.button !== 0 || !state || state.gesperrt) return;
+    plusZug = { x0: e.clientX, y0: e.clientY, pointerId: e.pointerId, aktiv: false, lage: null };
+    try { $("fenster").setPointerCapture(e.pointerId); } catch (err) { /* ohne Capture kommen sie trotzdem */ }
+  }
+  // Nicht e.buttons prüfen: cog meldet bei Bewegungen nie eine gedrückte Taste (wie in dateien.js)
+  document.addEventListener("pointermove", (e) => {
+    const z = plusZug;
+    if (!z || e.pointerId !== z.pointerId) return;
+    if (!z.aktiv) {
+      if (Math.abs(e.clientX - z.x0) + Math.abs(e.clientY - z.y0) < ZUG_AB) return;
+      z.aktiv = true;
+      $("fenster").classList.add("zieht");
+      plusVorschau(false);
+      if (layoutWahlOffen) layoutWahl(false);
+      plusTakt = setInterval(plusSenden, 1000);
+    }
+    z.lage = plusLage(e);
+    plusSenden();
+  });
+  function plusZugEnde(e, abbrechen) {
+    const z = plusZug;
+    if (!z || (e && e.pointerId !== z.pointerId)) return;
+    plusZug = null;
+    clearInterval(plusTakt);
+    plusTakt = 0;
+    try { $("fenster").releasePointerCapture(z.pointerId); } catch (err) { /* schon frei */ }
+    if (!z.aktiv) return;                // kein Zug: der Klick folgt
+    plusGezogen = true;
+    setTimeout(() => { plusGezogen = false; }, 0);    // kommt kein click (Esc, Abbruch), gilt der nächste wieder
+    $("fenster").classList.remove("zieht");
+    fokusWeg();
+    const l = e && !abbrechen ? plusLage(e) : null;
+    plusKette = plusKette.then(() => (l
+      ? act(() => befehl("suche.plus_ablegen", { ausgabe: output, x: l.x, y: l.y }))
+      : befehl("suche.plus_ziehen", { ausgabe: output, x: 0, y: 0, ende: "ja" }).catch(() => {})));
+    if (ausblendModus() && !zeigerDrin) verbergenBald();
+  }
+  document.addEventListener("pointerup", (e) => plusZugEnde(e, false));
+  document.addEventListener("pointercancel", (e) => plusZugEnde(e, true));
+
   // Aufteilungen (8.12. abends, deine Rückmeldung: die Leiste ergab keinen Sinn): ein Knopf mit dem Symbol der aktiven
   // und kleinem Pfeil; ein Klick zeigt alle in einer Auswahl über der Leiste (#layout-wahl), dahinter „Anpassen“, wenn
   // der sichtbare Desktop Teilungen hat. Vorher standen fünf Symbole nebeneinander (auf schmalen Bildschirmen nur das
@@ -1433,6 +1501,7 @@
         energie(false);
         layoutWahl(false);
         feldZugEnde(null, true);
+        plusZugEnde(null, true);
         plusVorschau(false);
       }
     }
@@ -1444,7 +1513,8 @@
   // Knopf auch den Fokus, und die Leiste bliebe stehen (7.12. in der VM gefunden, test_ausblenden)
   function festhalten() {
     const a = document.activeElement;
-    return energieOffen || layoutWahlOffen || anpassenAktiv || feldZug !== null || plusZeigt || !$("msg").hidden ||
+    return energieOffen || layoutWahlOffen || anpassenAktiv || feldZug !== null || plusZug !== null || plusZeigt ||
+      !$("msg").hidden ||
       !$("hinweis").hidden ||
       !!(a && a !== document.body && $("dock").contains(a) && tastaturFokus(a));
   }
@@ -1639,10 +1709,12 @@
     act(() => befehl("leiste.setzen", { ausblenden: an ? "an" : "aus" }));
   });
   $("fenster").addEventListener("click", () => {
+    if (plusGezogen) { plusGezogen = false; return; }     // eben gezogen (plusZugEnde)
     fokusWeg();
     plusVorschau(false);
     act(() => befehl("suche.neues_fenster", { ausgabe: output }));
   });
+  $("fenster").addEventListener("pointerdown", plusZugStart);
   $("fenster").addEventListener("mouseenter", () => plusVorschau(true));
   $("fenster").addEventListener("mouseleave", () => plusVorschau(false));
   $("fenster").addEventListener("focus", () => { if (tastaturFokus($("fenster"))) plusVorschau(true); });
@@ -1691,6 +1763,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
     if (feldZug && feldZug.aktiv) { feldZugEnde(null, true); return; }
+    if (plusZug && plusZug.aktiv) { plusZugEnde(null, true); return; }
     if (layoutWahlOffen) { layoutWahl(false); return; }
     if (energieOffen) { energie(false); return; }
     if (e.defaultPrevented || anpassenAktiv || !state || state.gesperrt) return;

@@ -392,10 +392,22 @@ class Core(EventHandler):
     # Hilfen (Aufrufer hält das Lock)
     # ------------------------------------------------------------------
     def _bump(self):
+        self._ansichten_aufraeumen()
         self.version += 1
         self.cond.notify_all()
         self._ebene_senden()
         self._feld_verlauf_senden()
+
+    def _ansichten_aufraeumen(self):
+        """Eigene Ansichten (Felder geteilt, L.ansicht), die keine Ausgabe mehr zeigt und an die sich nichts mehr
+        erinnert (Super+F, „+“ vorläufig, Anpassen), vergisst das Layout-Modul wieder. Auch die, die nur die Vorschau
+        für „+“ angelegt hat (L.naechstes): Der nächste Zustand legt sie wieder an."""
+        namen = set(self.layouts.values()) | set(self._vor_allein.values())
+        if self._vorlaeufig is not None:
+            namen |= {self._vorlaeufig["layout"], self._vorlaeufig["neu"]}
+        if self.anpassen is not None:
+            namen.add(self.anpassen["vorher"])
+        L.ansichten_behalten(namen)
 
     def _feld_verlauf_senden(self):
         """Pfeile der Kopfleiste (Patch 0018): Jede Kachel mit Kopfleiste erfährt, ob ihr Feld einen Schritt zurück
@@ -479,7 +491,8 @@ class Core(EventHandler):
                 loecher.append(lokal(self._hinweis_ort[1]))
             ab = self._ablage
             if ab is not None and o.x <= ab["rect"][0] < o.x + o.w and o.y <= ab["rect"][1] < o.y + o.h:
-                ausgaben[o.name]["ablage"] = lokal(ab["rect"])      # Datei wird gezogen: hier fällt sie hin
+                # Datei wird gezogen: hier fällt sie hin. „+“ wird gezogen (PLAN.md 3z): hier käme das neue Fenster hin.
+                ausgaben[o.name]["neu" if ab["art"] == "neu" else "ablage"] = lokal(ab["rect"])
             if loecher:
                 ausgaben[o.name]["loecher"] = loecher
             if self._vorhang_zu():
@@ -1120,7 +1133,8 @@ class Core(EventHandler):
         """Ein Fenster mehr in derselben Ansicht: Ist auf der Ausgabe kein Feld frei und passen alle Kacheln auf
         einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel → Sechstel → Neuntel,
         L.gewachsen; über Viertel hinaus nur mit Feldern ab L.MIN_FELD). Die Kacheln ziehen dabei in die Felder, die
-        ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. Sonst (eigenes Layout, Neuntel
+        ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. In einer eigenen Ansicht (Felder
+        geteilt, 12.12.) wird ihr größtes Feld geteilt, die Kacheln bleiben, wo sie sind. Sonst (eigenes Layout, Neuntel
         voll, zu klein, schon mehrere Desktops, Anpassen läuft) bleibt alles, und das Neue kommt wie immer auf einen
         weiteren Desktop. Rückgabe: True, wenn die Aufteilung gewachsen ist."""
         a = self.anpassen
@@ -2796,9 +2810,10 @@ class Core(EventHandler):
                 "version": self.version,
                 "layouts": L.namen(),
                 "layouts_standard": list(L.LAYOUT_NAMES),
-                # Felder je Layout als Bruchteile (x0, y0, x1, y1): daraus zeichnet die Leiste ihre Symbole
-                "layout_felder": {n: L.bruchteile(n) for n in L.namen()},
-                "slot_counts": {n: L.slot_count(n) for n in L.namen()},
+                # Felder je Layout als Bruchteile (x0, y0, x1, y1): daraus zeichnet die Leiste ihre Symbole. Dazu die
+                # eigenen Ansichten (Felder geteilt, PLAN.md 3z): Sie stehen nicht in der Auswahl (layouts).
+                "layout_felder": {n: L.bruchteile(n) for n in L.namen() + L.ansichten()},
+                "slot_counts": {n: L.slot_count(n) for n in L.namen() + L.ansichten()},
                 "focused_tile": self.focused_tile,
                 "arbeitsraum": self.raum,
                 "suche_offen": bool(self.suche and self.suche.offen),
@@ -3256,7 +3271,7 @@ class Core(EventHandler):
     def set_layout(self, output, layout, _allein=False):
         with self.lock:
             name = self._resolve_output(output)
-            if not L.bekannt(layout):
+            if not L.gilt(layout):
                 raise bad_request("bad_layout", "Layout muss eines von %s sein" % ", ".join(L.namen()))
             if self.anpassen is not None and self.anpassen["ausgabe"] == name:
                 self._anpassen_ende(anwenden=False)      # anderes Layout gewählt: Entwurf verwerfen
@@ -3323,7 +3338,7 @@ class Core(EventHandler):
             name = t.output
             vorher = self._vor_allein.pop(name, None)
             if self.layouts[name] == "full":
-                if vorher is None or not L.bekannt(vorher):
+                if vorher is None or not L.gilt(vorher):
                     return {"output": name, "layout": "full", "allein": True}
                 res = self.set_layout(name, vorher, _allein=True)
                 res["allein"] = False
@@ -3824,6 +3839,132 @@ class Core(EventHandler):
                     return res
             raise ApiError(409, "feld_nicht_frei", "Feld %s ist nicht frei" % (feld,))
 
+    # --- „+“ aus der Leiste ziehen: ein Fenster teilen (12.12., PLAN.md 3z) ------------------------------------
+    def _leiste_flaeche(self, name):
+        """Fläche der Seite der Leiste dieser Ausgabe (global): so breit wie die Ausgabe, BAR_HEIGHT hoch, als Ebene mit
+        Raum für Tipps (Patch 0009) TIPP_RAUM höher; am unteren Rand, oben, wenn ihr cog dort liegt (Shell.oben)."""
+        s = self.shells.get(name)
+        o = self._get_output(name)
+        h = BAR_HEIGHT + (TIPP_RAUM if s is not None and s.plus else 0)
+        oben = s.oben if s is not None else self._leiste_oben()
+        return Rect(o.x, o.y if oben else o.y + o.h - h, o.w, h)
+
+    def _plus_ziel(self, px, py):
+        """Wohin käme ein neues Fenster, wenn „+“ am Punkt (px, py) (global) losgelassen wird? Über einem freien Feld mit
+        Plus: dorthin ({"art": "neu", "ausgabe", "feld", "kante": None, "rect": das Feld}). Über einem Fenster des
+        sichtbaren Desktops: in die Hälfte seines Feldes an der nächsten Kante, an der es sich teilen lässt
+        (L.teil_ziel; "kante", "rect": das neue Feld). Sonst None: über der Leiste oder einer Lücke, unter einem
+        Dateidialog, mit mehreren Desktops (wie beim Wachsen), beim Anpassen, gesperrt."""
+        if self.gesperrt or self._vorhang_zu():
+            return None
+        for o in self.outputs:
+            if not (o.x <= px < o.x + o.w and o.y <= py < o.y + o.h):
+                continue
+            name = o.name
+            for feld, r in self._plus_felder(name):
+                if AB.drin(tuple(r), px, py):
+                    return {"art": "neu", "ausgabe": name, "feld": feld, "kante": None, "rect": tuple(r)}
+            a = self.anpassen
+            if (a is not None and a["ausgabe"] == name) or any(AB.drin(tuple(r), px, py)
+                                                               for r in self._ueber_feldern(name)):
+                return None
+            place, teile, _seite = self._plan(name)
+            if len(teile) != 1:
+                return None
+            for t in self._reihe(name):
+                p = place[t.id]
+                if p.visible and AB.drin(tuple(p.rect), px, py):
+                    z = L.teil_ziel(self.layouts[name], p.slot, px, py, self._area(o), self.gap)
+                    if z is None:
+                        return None
+                    return {"art": "neu", "ausgabe": name, "feld": p.slot, "kante": z[0], "rect": tuple(z[1])}
+            return None
+        return None
+
+    @staticmethod
+    def _plus_antwort(z):
+        if z is None:
+            return {"ziel": None, "kante": None}
+        return {"ziel": "feld" if z["kante"] is None else "teilen", "kante": z["kante"]}
+
+    def plus_ziehen(self, ausgabe, x, y, ende=False):
+        """suche.plus_ziehen: „+“ wird aus der Leiste gezogen (x, y in Zehntausendsteln der Seite der Leiste dieser
+        Ausgabe, ablegen.punkt). Die System-Ebene zeigt, wohin das neue Fenster käme (_plus_ziel), wie beim Ziehen einer
+        Datei (ohne Meldung endet das nach ABLAGE_S). Eine offene Suche schließt: Was sie öffnen sollte, gilt nicht
+        mehr, und eine vorläufig gewachsene Ansicht wird wieder wie vorher. ende: Ziehen vorbei (Esc, abgebrochen).
+        Rückgabe: {"ziel": "feld" | "teilen" | None, "kante": Kante oder None}."""
+        with self.lock:
+            if ende:
+                self._ablage_setzen(None)
+                return self._plus_antwort(None)
+            name = self._resolve_output(ausgabe)
+            if self._suche_offen():
+                self._close_suche(refocus=False)
+            z = self._plus_ziel(*AB.punkt(self._leiste_flaeche(name), x, y))
+            self._ablage_setzen(z)
+            return self._plus_antwort(z)
+
+    def plus_ablegen(self, ausgabe, x, y):
+        """suche.plus_ablegen: „+“ über dem Bildschirm losgelassen (Lage wie plus_ziehen). Über einem freien Feld: die
+        Suche darüber, wie nach einem Klick auf sein Plus. Über einem Fenster: Sein Feld wird an der Kante geteilt
+        (_teilen), die Fenster bleiben in ihren Feldern, und die Suche liegt im neuen. Schließt sie, ohne etwas dorthin
+        zu öffnen, wird die Ansicht wieder wie vorher (wie nach „+“, _vorlaeufig_ende). Sonst passiert nichts.
+        Rückgabe wie suche.feld, dazu "abgelegt": "feld" | "teilen" | None."""
+        with self.lock:
+            self._nicht_gesperrt()
+            name = self._resolve_output(ausgabe)
+            if self.suche is None or self.suche.win is None:
+                self._ablage_setzen(None)
+                raise ApiError(409, "suche_not_ready", "Suche noch nicht bereit")
+            if self._suche_offen():
+                self._close_suche(refocus=False)
+            z = self._plus_ziel(*AB.punkt(self._leiste_flaeche(name), x, y))
+            self._ablage_setzen(None)
+            if z is None:
+                return {"abgelegt": None, "offen": False}
+            ziel, feld = z["ausgabe"], z["feld"]
+            o = self._get_output(ziel)
+            if z["kante"] is not None:
+                feld = self._teilen(ziel, feld, z["kante"])
+                if feld is None:
+                    return {"abgelegt": None, "offen": False}
+            r = dict(self._freie_felder(ziel)).get(feld)
+            if r is None:                    # kann nicht sein (eben geteilt bzw. eben frei gesehen)
+                self._vorlaeufig_ende()
+                return {"abgelegt": None, "offen": False}
+            gross = r.w >= SUCHE_MIN[0] and r.h >= SUCHE_MIN[1]
+            try:
+                res = self._suche_zeigen(r if gross else self._area(o), (ziel, feld))
+            except Exception:
+                self._vorlaeufig_ende()      # ohne Suche kein leeres Feld
+                raise
+            self._suche_frei = True          # wie nach „+“: die Suche zeigt „Neues Fenster“ (suche/zustand)
+            self._suche_aus_der_leiste()
+            return dict(res, abgelegt="feld" if z["kante"] is None else "teilen", ausgabe=ziel, feld=feld)
+
+    def _teilen(self, name, feld, kante):
+        """Feld `feld` der Ausgabe an `kante` teilen (L.teilen): Die Fenster bleiben in ihren Feldern (neu nummeriert),
+        das neue Feld bleibt frei. Merkt sich wie _vorlaeufig_wachsen, wie es vorher war. Aufrufer hält das Lock.
+        Rückgabe: das neue Feld oder None, wenn es nicht (mehr) geht."""
+        self._vorlaeufig_ende()
+        o = self._get_output(name)
+        self._ordnen(name)
+        reihe = self._reihe(name)
+        lay = self.layouts[name]
+        t = L.teilen(lay, feld, kante, self._area(o), self.gap)
+        if t is None:
+            return None
+        neu, nummern, feld_neu = t
+        self._vorlaeufig = {"ausgabe": name, "layout": lay, "slots": {k.id: k.slot for k in reihe},
+                            "vor_allein": self._vor_allein.get(name), "neu": neu, "feld": feld_neu}
+        self.layouts[name] = neu
+        for k in reihe:
+            k.slot = nummern[k.slot]
+        self._vor_allein.pop(name, None)
+        log.info("Feld geteilt: %s, Feld %d %s -> %s (neues Feld %d)", lay, feld, kante, neu, feld_neu)
+        self._apply(name)
+        return feld_neu
+
     def suche_gross(self):
         """Die Suche öffnet einen ihrer Editoren (Vorlage, Layout entwerfen): Sie braucht mehr Platz, als ein kleines
         Feld hat, und liegt bis zum Schließen über der ganzen Fläche ihrer Ausgabe. Wohin sie öffnet, bleibt gleich."""
@@ -4143,8 +4284,18 @@ class Core(EventHandler):
             if not self.outputs:
                 raise ApiError(409, "no_output", "keine Ausgabe vorhanden")
             self._anpassen_ende(anwenden=False)
+            # Eigene Ansichten (Felder geteilt, PLAN.md 3z) stehen in der Datei wie eigene Layouts unter "Ansicht-N":
+            # wieder als Ansicht ohne Namen, die Felder in der Reihenfolge der Datei (die Kacheln nennen sie so). Ein
+            # eigenes Layout, das von Hand so heißt und genau diese Felder hat, bleibt es.
+            ansichten = {}
+            for n, d in ws.get("layouts", {}).items():
+                if not L.ansicht_in_datei(n):
+                    continue
+                if L.bekannt(n) and L.kuerzen(L.felder(n), L.raster_von(n)) == L.kuerzen(d.felder, d.raster):
+                    continue
+                ansichten[n] = L.ansicht(d.raster, d.felder, standard=False)[0]
             # Eigene Layouts, die der Arbeitsraum mitbringt und die hier fehlen, übernehmen (E5)
-            neu = [(n, r) for n, r in ws.get("layouts", {}).items() if not L.bekannt(n)]
+            neu = [(n, r) for n, r in ws.get("layouts", {}).items() if not L.bekannt(n) and n not in ansichten]
             if len(L.eigene()) + len(neu) > L.MAX_EIGENE:
                 raise ApiError(409, "too_many_layouts", "zu viele eigene Layouts (höchstens %d)" % L.MAX_EIGENE)
             for n, d in neu:
@@ -4166,7 +4317,7 @@ class Core(EventHandler):
             programme_da = set()
             erste = None
             for o in ws["outputs"]:
-                self.layouts[o["name"]] = o["layout"]
+                self.layouts[o["name"]] = ansichten.get(o["layout"], o["layout"])
                 target = o["name"] if o["name"] in names else names[0]
                 for t in o["tiles"]:
                     art = t.get("art")

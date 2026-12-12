@@ -152,6 +152,8 @@ body.leiste-hell .feld.farbig { --fx: var(--f-hell); }
 #fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste); outline-offset: -1.5px; }
 #fenster.kommt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 6px;
   background: var(--akzent-leiste); opacity: .2; }
+/* „+“ wird auf den Bildschirm gezogen (PLAN.md 3z): umrandet in der Akzentfarbe, bis zum Loslassen */
+#fenster.zieht { color: var(--fg); outline: 1.5px solid var(--akzent-leiste); outline-offset: -1.5px; }
 .feld:focus-visible { box-shadow: none; }
 .feld:focus-visible::before { box-shadow: 0 0 0 2px var(--dim); }
 /* Ziehen: Das Feld folgt dem Zeiger, das Ziel trägt einen Ring in der Akzentfarbe */

@@ -33,14 +33,25 @@ class Workspaces:
         return os.path.join(self.dir, name + ".json")
 
     def export(self):
-        snap = self.core.snapshot()
-        eigene = L.eigene()
-        defs = {o["layout"]: L.als_json(o["layout"]) for o in snap["outputs"] if o["layout"] in eigene}
+        # Unter dem Lock des Kerns: Eigene Ansichten vergisst das Layout-Modul, sobald keine Ausgabe sie mehr zeigt
+        with self.core.lock:
+            snap = self.core.snapshot()
+            eigene = L.eigene()
+            defs = {o["layout"]: L.als_json(o["layout"]) for o in snap["outputs"] if o["layout"] in eigene}
+            # Eigene Ansichten (Felder geteilt, PLAN.md 3z) wie eigene Layouts unter "Ansicht-N": So lesen auch ältere
+            # Versionen die Datei (load_workspace macht wieder Ansichten ohne Namen daraus)
+            namen, i = {}, 0
+            for o in snap["outputs"]:
+                if L.ist_ansicht(o["layout"]) and o["layout"] not in namen:
+                    while L.datei_name(i) in defs:     # ein eigenes Layout heißt schon so
+                        i += 1
+                    namen[o["layout"]] = L.datei_name(i)
+                    defs[namen[o["layout"]]] = L.als_json(o["layout"])
         out = {
             "version": schema.VERSION,
             "outputs": [{
                 "name": o["name"],
-                "layout": o["layout"],
+                "layout": namen.get(o["layout"], o["layout"]),
                 # Eine Ansicht (geöffnete Datei, 7.12.) gehört nicht in den Arbeitsraum: Sie lebt nur mit ihrer Kachel.
                 "tiles": [_kachel(t) | {"slot": t["stored_slot"]} for t in o["tiles"] if t.get("art") != "ansicht"],
             } for o in snap["outputs"]],

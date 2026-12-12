@@ -37,6 +37,7 @@ Protokoll mit dem Daemon: je Zeile ein JSON-Objekt.
                                   "felder": [[x,y,w,h],...], "plus": [[x,y,w,h],...],
                                   "laden": [[x,y,w,h],...],                                    (nur wenn welche)
                                   "ablage": [x,y,w,h],          (Datei aus Dateien gezogen: Ziel, Vorschlag 5)
+                                  "neu": [x,y,w,h],             („+“ aus der Leiste gezogen: neues Feld, 3z)
                                   "koepfe": [[x,y,w,h],...],    (Griffe über den Kacheln, Kopfleiste)
                                   "ziehen": {"quelle": i|null, "ziel": i|null},  (an der Kopfleiste gezogen)
                                   "anpassen": {"stand": N, "griffe": [{"nr": i, "achse": "x"|"y",
@@ -98,6 +99,9 @@ KOPF_WARTEN = 0.15     # so lange ruht der Zeiger auf dem Griff, bis die Ebene i
 KOPF_WIEDER = 0.8      # danach so oft, solange er dort bleibt (cog lässt die Kopfleiste so lange stehen)
 KOPF_ZUG = 6           # so weit (px) mit gedrückter Taste, dann wird gezogen
 KREIS = 64           # Durchmesser des Kreises um das Plus (px); darüber 6 % größer
+NEU_TOENUNG = 0.22   # „+“ aus der Leiste gezogen: Tönung des neuen Feldes über dem Fenster (Akzentfarbe)
+NEU_KONTUR = 2.0     # ... Kontur in der Farbe des Hintergrunds innen am Rand und um den Kreis (px)
+NEU_KONTUR_ALPHA = 0.7
 PLUS_ARM = 8         # halbe Länge der Plus-Balken (px)
 PLUS_DICKE = 2       # Dicke der Plus-Balken (px)
 HELL_AB = 128        # ab dieser Helligkeit gilt der Hintergrund als hell (wie die Leiste, shell.js)
@@ -397,9 +401,10 @@ def loecher_von(a):
         return ()
 
 
-def ablage_von(a):
-    """Ziel einer aus Dateien gezogenen Datei (Vorschlag 5) – geprüft; ungültig oder keins: None."""
-    roh = a.get("ablage") if isinstance(a, dict) else None
+def ablage_von(a, schluessel="ablage"):
+    """Ziel einer aus Dateien gezogenen Datei (Vorschlag 5) – geprüft; ungültig oder keins: None. Mit schluessel "neu":
+    wohin das neue Fenster käme, solange „+“ aus der Leiste gezogen wird (PLAN.md 3z)."""
+    roh = a.get(schluessel) if isinstance(a, dict) else None
     if roh is None:
         return None
     try:
@@ -480,6 +485,26 @@ def _plus(lw, f, radius, hell_bg, zustand=None):
     lw.zeilen(x + w // 2 - n // 2, y + h // 2 - n // 2, n, zeilen)
 
 
+def _neues_feld(lw, f, radius, akzent, bg):
+    """„+“ aus der Leiste gezogen (PLAN.md 3z): Hier käme das neue Fenster hin. Leicht getönt, mit Rand innen (die
+    andere Hälfte grenzt direkt an) und in der Mitte ein Kreis mit Plus (auch in einem freien Feld: die Tönung deckt
+    sein eigenes). Rand und Kreis mit Kontur in der Farbe des Hintergrunds wie die Griffe beim Anpassen: So sind sie
+    auf hellen wie dunklen Seiten zu sehen (Akzent Weiß über einer weißen Seite allein: nichts, VM-Befund 12.12.)."""
+    lw.flaeche(f, radius, akzent, NEU_TOENUNG)
+    lw.ring(f, radius, -RING_BREITE - NEU_KONTUR, NEU_KONTUR, bg, NEU_KONTUR_ALPHA)
+    lw.ring(f, radius, -RING_BREITE, RING_BREITE, akzent, 0.95)
+    x, y, w, h = f
+    d = min(KREIS, w - 16, h - 16)
+    if d < 24:
+        return
+    cx, cy, k = x + w / 2.0, y + h / 2.0, d / 2.0 + NEU_KONTUR
+    lw.formen([((cx - k, cy - k, 2 * k, 2 * k), k)], bg, NEU_KONTUR_ALPHA)
+    lw.formen([((cx - d / 2.0, cy - d / 2.0, d, d), d / 2.0)], akzent, 0.95)
+    arm, r = PLUS_ARM * 1.25, PLUS_DICKE * 1.25 / 2.0
+    lw.formen([((cx - arm, cy - r, 2 * arm, 2 * r), r), ((cx - r, cy - arm, 2 * r, 2 * arm), r)],
+              bg if hell(akzent) else (255, 255, 255), 1.0)
+
+
 def zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, plus=None, ohne_plus=False, kopf=None):
     """Malt den Zustand einer Ausgabe (_zeichne). Gedimmt (Leerlauf, S0, ohne Hintergrundbeleuchtung): dasselbe Bild
     und Schwarz mit DIMM_ALPHA darüber – runde Ecken, Rahmen und Plus bleiben, nur dunkler. Die Eingabe-Region bleibt,
@@ -526,6 +551,9 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
         if ab in plus_von(a):
             lw.flaeche(ab, radius, akzent, 0.16)
         lw.ring(ab, radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
+    neu = ablage_von(a, "neu")
+    if neu is not None:
+        _neues_feld(lw, neu, radius, akzent, bg)
     if a.get("fokus"):
         lw.ring(_rect(a["fokus"]), radius, RING_ABSTAND, RING_BREITE, akzent, 0.95)
     hb = hell(bg)
