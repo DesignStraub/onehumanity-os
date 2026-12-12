@@ -15,6 +15,10 @@ Teilungen (teilungen, spielraum, verschiebe, griffe): Grenzen zwischen Feldern, 
 Daraus zeichnet die System-Ebene ihre Griffe; der Kern schiebt damit die Aufteilung, die gerade angepasst wird
 (ENTWURF – nie gespeichert, nie gelistet, kein gültiger Name für eigene Layouts).
 
+Felder teilen (geteilt, teilen, kante_bei; 12.12., PLAN.md 3z): Ein Feld wird an einer Kante halbiert, das Neue kommt
+ans Ende. Was dabei entsteht, ist ein Standard-Layout oder eine eigene Ansicht (ansicht): ohne Namen, nie gelistet,
+intern "~<Raster>:<Felder>" – gleiche Felder, gleicher Name. Der Arbeitsraum speichert sie mit ihren Feldern.
+
 Altes Reiter-Modell (mehrere Kacheln übereinander in einem Feld): effective_slot, next_free_slot und
 arrange nutzt der Daemon seit G nicht mehr. Sie bleiben mit ihren Tests stehen, bis sie aufgeräumt werden.
 
@@ -76,6 +80,7 @@ MIN_FELD = (320, 200)   # kleinstes Feld beim Wachsen über vier Felder (Punkte)
 
 _eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
 _entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
+_ansichten = {}                   # eigene Ansichten (Felder geteilt): interner Name -> Definition
 _NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,63}$")
 
 
@@ -91,7 +96,7 @@ def _definition(layout):
     if isinstance(layout, str):
         if layout in STANDARD:
             return Definition(RASTER, STANDARD[layout])
-        d = _eigene.get(layout) or _entwuerfe.get(layout)
+        d = _eigene.get(layout) or _entwuerfe.get(layout) or _ansichten.get(layout)
         if d is not None:
             return d
     raise ValueError("unbekanntes Layout: %r" % (layout,))
@@ -326,14 +331,19 @@ def slot_rects(layout, area, gap=0):
     äußere und innere Abstände gleich groß.
     """
     d = _definition(layout)
-    _check_area(area, d.raster)
-    _check_gap(gap, area, d.raster)
+    return _px(d.raster, d.felder, area, gap)
+
+
+def _px(raster, felder, area, gap):
+    """Rechtecke von Feldern (Einheiten des Rasters) in Pixeln, wie slot_rects – auch für Felder ohne Namen."""
+    _check_area(area, raster)
+    _check_gap(gap, area, raster)
     g = gap // 2
     ax, ay, aw, ah = _innen(area, gap)
     out = []
-    for x, y, w, h in d.felder:
-        left, top = _kante(ax, aw, x, d.raster), _kante(ay, ah, y, d.raster)
-        right, bottom = _kante(ax, aw, x + w, d.raster), _kante(ay, ah, y + h, d.raster)
+    for x, y, w, h in felder:
+        left, top = _kante(ax, aw, x, raster), _kante(ay, ah, y, raster)
+        right, bottom = _kante(ax, aw, x + w, raster), _kante(ay, ah, y + h, raster)
         out.append(Rect(left + g, top + g, right - left - gap, bottom - top - gap))
     return out
 
@@ -700,6 +710,13 @@ def gewachsen(layout, eintraege, flaeche=None, gap=0):
     eintraege = ordnen(layout, list(eintraege))
     if len(eintraege) != slot_count(layout):
         return None
+    if ist_ansicht(layout):
+        # Eigene Ansicht (12.12.): Das größte Feld wird geteilt, die Felder behalten ihre Lage (teilen).
+        t = groesser_geteilt(layout, flaeche, gap) if flaeche is not None else None
+        if t is None:
+            return None
+        neu, nummern, _feld = t
+        return neu, [(k, nummern[p]) for k, p in eintraege]
     neu = groesser(layout, flaeche, gap)
     if neu is None:
         return None
@@ -710,9 +727,10 @@ def gewachsen(layout, eintraege, flaeche=None, gap=0):
 def naechstes(layout, eintraege, wachsen=True, flaeche=None, gap=0):
     """Wohin ein weiteres Fenster käme (Vorschau zu „+“ in der Leiste, 10.12.; PLAN.md 3p). Dieselben Regeln wie der
     Kern (core.neues_fenster, _feld_aus_suche, _wachsen, open_tile): Das Neue kommt ins erste freie Feld. Ist keins
-    frei und passen alle auf einen Desktop, bekommt die Aufteilung mehr Felder (gewachsen: die Fenster ziehen um), und
-    das Neue kommt ins erste freie – nicht, wenn wachsen falsch ist (die Aufteilung wird gerade angepasst). Sonst kommt
-    es hinten an: auf einen weiteren Desktop (seiten). Nie über ein anderes Fenster.
+    frei und passen alle auf einen Desktop, bekommt die Aufteilung mehr Felder (gewachsen: die Fenster ziehen um, in
+    einer eigenen Ansicht wird das größte Feld geteilt), und das Neue kommt ins erste freie – nicht, wenn wachsen falsch
+    ist (die Aufteilung wird gerade angepasst). Sonst kommt es hinten an: auf einen weiteren Desktop (seiten). Nie über
+    ein anderes Fenster.
     eintraege: [(kennung, position)] in Reihenfolge wie bei anordnen. Rückgabe: (Layout danach, Einträge danach mit
     NEU als letztem) – mit anordnen ergibt das Feld, Rechteck und Desktop des Neuen."""
     eintraege = ordnen(layout, list(eintraege))
@@ -720,3 +738,151 @@ def naechstes(layout, eintraege, wachsen=True, flaeche=None, gap=0):
     if g is not None:
         layout, eintraege = g
     return layout, ordnen(layout, eintraege + [(NEU, None)])
+
+
+# ---------------------------------------------------------------------------
+# Felder teilen (12.12., PLAN.md 3z): „+“ aus der Leiste auf ein Fenster ziehen
+# ---------------------------------------------------------------------------
+KANTEN = ("links", "rechts", "oben", "unten")
+ANSICHT = "~"            # Anfang der internen Namen eigener Ansichten ("~" gibt es in Namen eigener Layouts nicht)
+# In Arbeitsraum-Dateien (auch zuletzt.json) steht eine eigene Ansicht unter einem dieser Namen mit ihren Feldern
+# unter "layouts", wie ein eigenes Layout: So lesen auch ältere Versionen die Datei (als eigenes Layout).
+_DATEI_ANSICHT = re.compile(r"^Ansicht-[1-9][0-9]?$")
+
+
+def ansicht_in_datei(name):
+    """Steht dieser Name in einer Arbeitsraum-Datei für eine eigene Ansicht (nicht für ein eigenes Layout)?"""
+    return isinstance(name, str) and bool(_DATEI_ANSICHT.match(name))
+
+
+def datei_name(i):
+    """Name der i-ten eigenen Ansicht (ab 0) in einer Arbeitsraum-Datei."""
+    return "Ansicht-%d" % (i + 1)
+
+
+def ist_ansicht(layout):
+    """Eigene Ansicht (durch Teilen entstanden, ohne Namen)?"""
+    return isinstance(layout, str) and layout in _ansichten
+
+
+def gilt(layout):
+    """Kann der Kern diese Aufteilung zeigen? Standard, eigenes Layout oder eigene Ansicht (nicht der Entwurf: den setzt
+    nur das Anpassen)."""
+    return bekannt(layout) or ist_ansicht(layout)
+
+
+def ansicht(raster, felder, standard=True):
+    """Name der Aufteilung mit diesen Feldern und die Nummer jedes Feldes darin. Gleicht sie einem Standard-Layout (etwa
+    Voll, rechts geteilt = Hälften), ist es dieses, die Felder in dessen Reihenfolge (nicht mit standard=False: ein
+    geladener Arbeitsraum nennt seine Kacheln nach den Feldern, wie sie dort stehen). Sonst eine eigene Ansicht: Name
+    aus Raster und Feldern (gleiche Felder, gleicher Name), angelegt, wenn sie neu ist. Prüft die Felder (LayoutFehler).
+    Rückgabe: (Name, [Feld im Ergebnis je Feld der Eingabe])."""
+    raster, felder = kuerzen(pruefe_felder(felder, raster), raster)
+    if standard and raster == RASTER:
+        menge = set(felder)
+        for name in LAYOUT_NAMES:
+            s = STANDARD[name]
+            if len(s) == len(felder) and set(s) == menge:
+                return name, [s.index(f) for f in felder]
+    name = ANSICHT + "%d:%s" % (raster, ";".join(",".join(str(v) for v in f) for f in felder))
+    _ansichten[name] = Definition(raster, felder)
+    return name, list(range(len(felder)))
+
+
+def ansichten():
+    """Namen aller eigenen Ansichten, die das Modul kennt."""
+    return list(_ansichten)
+
+
+def ansichten_behalten(namen):
+    """Eigene Ansichten vergessen, die keiner mehr braucht (der Kern nennt die, die er noch braucht)."""
+    for n in [n for n in _ansichten if n not in namen]:
+        del _ansichten[n]
+
+
+def _halbiert(f, kante):
+    """(altes Feld, neues Feld): f (x, y, w, h) an kante halbiert. Das Neue liegt an der Kante, bei ungerader Seite ist
+    es die kleinere Hälfte."""
+    x, y, w, h = f
+    if kante in ("links", "rechts"):
+        n = w // 2
+        if kante == "rechts":
+            return (x, y, w - n, h), (x + w - n, y, n, h)
+        return (x + n, y, w - n, h), (x, y, n, h)
+    n = h // 2
+    if kante == "unten":
+        return (x, y, w, h - n), (x, y + h - n, w, n)
+    return (x, y + n, w, h - n), (x, y, w, n)
+
+
+def geteilt(layout, feld, kante, flaeche=None, gap=0):
+    """Felder, wenn Feld `feld` des Layouts an `kante` geteilt wird (rein, legt nichts an): Das alte Feld behält die
+    Hälfte von der Kante weg, das neue (halb so groß, an der Kante) kommt ans Ende. Im feinen Raster, damit auch ungerade
+    Felder des 12er-Rasters halbiert werden können. Rückgabe: (FEIN, Felder) oder None, wenn es nicht geht: schon
+    MAX_SLOTS Felder, eine Hälfte unter der Mindestgröße des Rasters (1/6 der Fläche) oder – mit flaeche (Rechteck in
+    Punkten, wie slot_rects) – unter MIN_FELD, wie beim Wachsen über vier Felder."""
+    if kante not in KANTEN:
+        raise ValueError("Kante muss eine von %s sein" % ", ".join(KANTEN))
+    d = _definition(layout)
+    if not _ganz(feld) or not 0 <= feld < len(d.felder):
+        raise ValueError("Feld außerhalb")
+    if len(d.felder) >= MAX_SLOTS:
+        return None
+    rects = verfeinern(d.felder, d.raster)
+    rects[feld], neu = _halbiert(rects[feld], kante)
+    rects.append(neu)
+    if not _gueltig(rects, FEIN):
+        return None
+    if flaeche is not None:
+        px = _px(FEIN, rects, flaeche, gap)
+        if any(r.w < MIN_FELD[0] or r.h < MIN_FELD[1] for r in (px[feld], px[-1])):
+            return None
+    return FEIN, rects
+
+
+def teilen(layout, feld, kante, flaeche=None, gap=0):
+    """Teilt Feld `feld` an `kante` (geteilt) und legt die Aufteilung an (ansicht). Rückgabe: (Name, {altes Feld: Feld
+    danach}, Feld des Neuen) oder None, wenn es nicht geht."""
+    g = geteilt(layout, feld, kante, flaeche, gap)
+    if g is None:
+        return None
+    name, nummern = ansicht(*g)
+    return name, dict(enumerate(nummern[:-1])), nummern[-1]
+
+
+def kante_bei(rect, px, py, kanten=KANTEN):
+    """Kante von rect (x, y, w, h), der der Punkt (px, py) am nächsten liegt, unter den erlaubten kanten. Abstände im
+    Verhältnis zu Breite bzw. Höhe: Das Rechteck zerfällt entlang seiner Diagonalen in vier Dreiecke, je Kante eins;
+    fehlt eine Kante, teilen sich die übrigen ihr Dreieck. Gleichstand: in der Reihenfolge von KANTEN. None ohne Kante."""
+    x, y, w, h = rect
+    abstand = {"links": (px - x) / max(1, w), "rechts": (x + w - px) / max(1, w),
+               "oben": (py - y) / max(1, h), "unten": (y + h - py) / max(1, h)}
+    erlaubt = [k for k in KANTEN if k in kanten]
+    return min(erlaubt, key=lambda k: abstand[k]) if erlaubt else None
+
+
+def teil_ziel(layout, feld, px, py, flaeche, gap=0):
+    """„+“ aus der Leiste über Feld `feld` am Punkt (px, py) (Punkte wie slot_rects): (Kante, Rechteck des neuen Feldes
+    in Punkten) an der nächsten Kante, an der sich das Feld teilen lässt (geteilt mit Fläche, also auch MIN_FELD), oder
+    None, wenn es an keiner geht."""
+    erlaubt = {}
+    for k in KANTEN:
+        g = geteilt(layout, feld, k, flaeche, gap)
+        if g is not None:
+            erlaubt[k] = _px(g[0], g[1], flaeche, gap)[-1]
+    kante = kante_bei(tuple(slot_rects(layout, flaeche, gap)[feld]), px, py, erlaubt)
+    return None if kante is None else (kante, erlaubt[kante])
+
+
+def groesser_geteilt(layout, flaeche, gap=0):
+    """Ein Feld mehr in einer eigenen Ansicht („+“ ohne freies Feld, 12.12.): Das größte Feld (Fläche in Punkten; bei
+    Gleichstand das erste) wird an seiner längeren Seite geteilt, das Neue kommt rechts bzw. unten hin; geht das nicht,
+    an der anderen Seite, sonst beim nächstgrößeren Feld. Rückgabe wie teilen() oder None."""
+    rects = slot_rects(layout, flaeche, gap)
+    for i in sorted(range(len(rects)), key=lambda j: (-(rects[j].w * rects[j].h), j)):
+        r = rects[i]
+        for kante in (("rechts", "unten") if r.w >= r.h else ("unten", "rechts")):
+            t = teilen(layout, i, kante, flaeche, gap)
+            if t is not None:
+                return t
+    return None
