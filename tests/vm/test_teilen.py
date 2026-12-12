@@ -9,6 +9,7 @@ Geprüft mit dem virtuellen Zeiger (zeiger.py pfad: Taste auf „+“ drücken, 
 - Voll, rechts gehalten: Die Ebene zeigt die rechte Hälfte (über der weißen Seite von Notizen die dunkle Kontur innen
   am Rand und das Plus in der Mitte), links bleibt alles; losgelassen: Hälften, Notizen links, die Suche rechts; Esc:
   wieder Voll
+- Esc beim Ziehen: Hervorhebung weg, losgelassen passiert nichts (wie beim Ziehen einer Datei aus Dateien)
 - unten losgelassen: eine eigene Ansicht (oben, unten), nicht in der Auswahl; Rechner aus der Suche kommt unten hin
 - links auf Rechner (dunkel: dort ist die Tönung zu sehen): Rechner rückt nach rechts, die Suche liegt links unten;
   Esc: wieder wie vorher
@@ -172,6 +173,22 @@ def main():
     check("  Esc: wieder Voll, Notizen über die ganze Fläche", wait_until(
         lambda: not state().get("suche_offen") and layout() == "full" and nah_rect(rect_von(notizen), GANZ), 5),
         (layout(), rect_von(notizen)))
+    zeiger("bewegen", *WEG)
+    time.sleep(0.8)
+
+    # 1b. Esc beim Ziehen (die Leiste hat dabei die Tastatur?): Hervorhebung weg, losgelassen passiert nichts
+    p = ziehen_halten(plus, (1100, 400), 2600)
+    gezeigt = wait_until(lambda: (lambda k: k[0] >= 0.8 and k[1])(kontur(_pixels(), RECHTS)), 5)
+    tasten("-k", "Escape")
+    weg = wait_until(lambda: kontur(_pixels(), RECHTS) == (0.0, False), 2)
+    p.wait()
+    time.sleep(1.0)
+    check("Esc beim Ziehen: erst mit Hervorhebung, nach Esc ohne", gezeigt and weg, (gezeigt, weg))
+    check("  und losgelassen passiert nichts (Voll, keine Suche)", not state().get("suche_offen") and
+          layout() == "full" and nah_rect(rect_von(notizen), GANZ), (state().get("suche_offen"), layout()))
+    if state().get("suche_offen"):
+        tasten("-k", "Escape")
+        wait_until(lambda: not state().get("suche_offen") and layout() == "full", 5)
     zeiger("bewegen", *WEG)
     time.sleep(0.8)
 
