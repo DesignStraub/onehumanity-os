@@ -2376,6 +2376,35 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 
 **Als Nächstes:** 5. Demo im Browser. Veröffentlicht wird nur mit deinem OK.
 
+## 3za. Demo im Browser (Punkt 5, 12.12.)
+
+**Auftrag:** Punkt 5 aus 3v („Ja, Punkt 5“). Deine Worte vom 11.12.: „Die VM im Browser testen, als GitHub-Page mit dem Projekt verlinkt?“ Eine echte VM im Browser geht nicht (3v). Die Projektseite (5a) ist in der Sitzung „Projektseite für GitHub Pages bauen, nicht veröffentlichen“ fertig (`site/`, Branch `claude/blissful-austin-f58737`) und wartet auf deine Entscheidung zum Hochladen. Hier entsteht 5b: der Nachbau der Oberfläche zum Ausprobieren.
+
+**Entwurf**
+- **Was es ist:** eine Seite in `site/demo/`, die die Bedienung nachbaut: Kacheln im Raster, Leiste mit den Desktops im Kleinen und „+“, Suche, Kopfleiste am Fenster, Aufteilungen, Felder teilen. Sie zeigt das Bedienkonzept, nicht das System (kein Debian, kein Sway, kein cog). Die Seite sagt das selbst.
+- **Nur eigene Dateien, keine fremden Quellen:** Websites und Web-Apps (CryptPad, Excalidraw, diagrams.net, OpenStreetMap, Wikipedia) erscheinen als Platzhalter mit Name, Farbe und Adresse. Viele Websites lassen sich ohnehin nicht einbetten, und jede eingebettete Seite schickte die Adresse der Besucher an Dritte. Notizen und Rechner laufen wirklich: Der Rechner ist eine Kopie von `shell/rechner.*`, die Notizen speichern im Browser, nur für diesen Tab (`sessionStorage`: Auf `github.io` teilen sich viele Seiten eine Herkunft, und die Demo braucht nichts Bleibendes).
+- **Jede Kachel ein eigenes Dokument** (iframe), wie im System ein eigener Prozess. Die Seiten der Apps passen sich so ihrem Feld an wie dort.
+- **Raster-Logik als Nachbau in JavaScript** (`site/demo/raster.js`), mit denselben Regeln wie `layout.py`: Standard-Layouts, Wachsen, Umziehen, Desktops, Teilen, Kante am Zeiger. Ein Unit-Test lässt beide mit denselben Fällen rechnen (über node; fehlt node, wird er übersprungen).
+- **Wie die Oberfläche:** reines HTML, CSS und JavaScript, kein Framework, kein Build-Schritt, strenge CSP ohne Inline-Script.
+- **Größe:** Die Demo nimmt das Browserfenster als Bildschirm. Unter 960 × 600 wird ein Bildschirm dieser Größe verkleinert gezeigt.
+- **Tastatur:** Die Windows-Taste kommt im Browser oft nicht an (das Betriebssystem nimmt sie). Deshalb öffnet auch Strg+K die Suche; Esc schließt wie im System.
+- **Veröffentlichen:** Der Pages-Workflow der Projektseite veröffentlicht `site/` bei jedem Push auf main, die Demo käme also mit. Nichts davon ohne dein OK.
+
+**Gebaut (12.12., Branch `kopfleiste`)**
+- `site/demo/index.html`, `demo.css`, `demo.js`: Fenster im Raster; Leiste mit Desktops im Kleinen, „+“, Ton, Uhr, Zahnrad und „Demo“ (sagt, was die Demo ist, mit Anleitung und Link zur Projektseite). „+“ klicken: Die Aufteilung wächst, die Suche liegt im neuen Feld, Esc nimmt es zurück. „+“ ziehen: Das Feld unter dem Zeiger wird geteilt. Freie Felder, Suche (Apps, offene Fenster, Befehle, Adresse, Websuche; ⇧↵ als neues Fenster), Kopfleiste am Griff mit Zurück und Vor, am Griff ziehen (tauschen), Doppelklick (allein), Aufteilungen per Rechtsklick, mehrere Desktops.
+- `raster.js`: `layout.py` als JavaScript. `apps.js`: die Apps aus `apps.py` (Name, Farbe, Adresse, Farbe in der Leiste).
+- `apps/rechner.*`: Kopie aus `shell/`, nur ohne Token-Adresse und Bereit-Meldung. `apps/notizen.*`: dieselbe Oberfläche (CSS gleich), dazu eine Willkommens-Notiz als Anleitung.
+- `tests/unit/test_demo.py`: raster.js rechnet wie layout.py (21 554 Fälle). Probe mit neun absichtlich eingebauten Fehlern in raster.js: Sieben fielen auf, die zwei übrigen ändern kein Ergebnis (Halbieren ungerader Breiten, die es im Raster nicht gibt; ein Sonderfall, der dasselbe liefert). Die Python-Seite rechnet in einem eigenen Prozess: Im Gesamtlauf räumte ein Kern aus einem anderen Test eigene Ansichten im Hintergrund weg. Dazu: Apps wie `apps.py`, Kopien wie im System, strenge CSP, keine fremden Adressen, kein innerHTML. `make test-js` prüft auch die Skripte der Demo.
+
+**Geprüft im eingebauten Browser der App (Chromium), 1280 × 800, 960 × 600, 800 × 500 (verkleinert), 1920 × 1080, Telefon 375 × 812:** „+“ klicken mit Suche im neuen Feld und Esc zurück; Strg+K, auch aus Notizen heraus, ersetzt das aktive Fenster, Zurück und Vor in der Kopfleiste; ⇧↵ als neues Fenster; freies Feld anklicken; Aufteilungs-Menü, aus sechs Fenstern in Hälften werden drei Desktops; Desktop wechseln; „+“ ziehen teilt ein Feld (bei 1280 Breite unten, weil eine halbe Breite unter `MIN_FELD` läge, wie im System), Esc nimmt es zurück; am Griff ziehen tauscht; Doppelklick allein und zurück; Fenster schließen; Rechner (7 × 6 = 42); Notizen anlegen und weiterschreiben; Anleitung, Zahnrad (Platzhalter), Ton. Keine Meldungen in der Konsole. Bilder: `artifacts/demo-1-start.jpg` bis `demo-7-telefon.jpg`.
+- Beim Prüfen gefunden und behoben: Die Klasse `.kachel` gab es für Fenster und für Suchtreffer, die Trefferliste war zusammengedrückt (Fenster heißen jetzt `.kachelbox`). Die Kopfleiste blieb stehen, wenn ihr Fenster umzog (Doppelklick, neue Aufteilung); jetzt geht sie dabei und bei einem Druck daneben weg.
+
+**Nicht in der Demo:** eigene Aufteilungen ziehen und speichern (Griffe, „Anpassen“), Ein/Aus-Menü, Bildschirmsperre, Einstellungen, Dateien, App-Store und Inbox (nur als Platzhalter), Tastenkürzel mit der Windows-Taste (dafür Strg+K).
+
+**Ungetestet:** Firefox und Safari; Ziehen mit dem Finger; Animationen nur angehalten gesehen (der Browser lief im Hintergrund). Auf Telefonen ist alles sehr klein (der Bildschirm ist mindestens 960 breit und wird verkleinert).
+
+**Offen:** Die Projektseite (`site/index.html`, Branch der anderen Sitzung) verlinkt die Demo noch nicht; kommen beide zusammen, fehlt nur ein Link auf `demo/`. Veröffentlicht ist nichts.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
