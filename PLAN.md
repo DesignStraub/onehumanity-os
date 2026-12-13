@@ -2243,7 +2243,7 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 - Befund: Das Fenster der Auswahl ist jetzt schneller da, oft bevor die Seite ihre Liste hat. Der Test klickte doppelt auf „Bilder“, sobald das Fenster erschien: Danach war „Bilder“ gewählt, aber nicht offen, wohl weil der erste Klick noch keine Zeile traf. Mit 1,5 s Wartezeit davor ist er grün. Ein Mensch klickt nicht im selben Augenblick, in dem das Fenster erscheint.
 - Bilder: `artifacts/dateiwahl-1-auswahl.png` (ganzes Feld), `dateiwahl-8-halb.png`, `dateiwahl-9-neuntel.png`, `dateiwahl-fullhd-halb.png`, `dateiwahl-fullhd-150-neuntel.png`.
 
-**In deiner Anzeige-VM** seit 11.12., 15:09 („Ja, einspielen“; cog `+onehumanity19`), in der ersten Fassung mit der Auswahl im Teilbereich der Kachel. Den Nachtrag (Auswahl so groß wie ihr Feld) hat sie noch nicht, ebenso wenig 3x, 3y und 3z.
+**In deiner Anzeige-VM** seit 11.12., 15:09 („Ja, einspielen“; cog `+onehumanity19`), in der ersten Fassung mit der Auswahl im Teilbereich der Kachel. Den Nachtrag (Auswahl so groß wie ihr Feld) und 3x bis 3z hat sie seit 13.12., 12:22 (3zb).
 
 **Befunde beim Testen**
 - Zwei Klicks auf `<a download>` im selben Ereignis macht WebKit selbst zu einem; nur der letzte kommt an.
@@ -2286,7 +2286,7 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 **Ungetestet:**
 - Echte Hardware und Berührung.
 - Felder unter 320 × 200: Ein Neuntel bei Größe 200 % in Full HD wäre 304 × 146.
-- Die Anzeige-VM hat diesen Stand noch nicht.
+- In deiner Anzeige-VM seit 13.12., 12:22 (3zb).
 
 **Zu breite Websites einpassen: nein** (der zweite Teil von Punkt 2; deine Entscheidung am 11.12. abends: „Nein, so lassen“)
 - Websites mit fester Mindestbreite (etwa 1100 px) schneidet cog weiter rechts ab, mit Scrollbalken (3u). Laut 3u entscheidest du das, weil die Schrift beim Einpassen kleiner wird.
@@ -2325,7 +2325,7 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 **Ungetestet**
 - Der Hinweis „Was ist neu?“ unter der oberen Leiste: nur im Unit-Test.
 - Zwei Bildschirme, echte Hardware, Berührung.
-- Die Anzeige-VM hat diesen Stand noch nicht.
+- In deiner Anzeige-VM seit 13.12., 12:22 (3zb).
 
 **Als Nächstes:** 4. Felder teilen per Klick (3z), 5. Demo im Browser.
 
@@ -2374,7 +2374,7 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 **Ungetestet**
 - Zwei Bildschirme, Berührung, echte Hardware.
 - Ziehen bei ausgeblendeter Leiste (`test_ausblenden` prüft nur das Ausblenden selbst).
-- Die Anzeige-VM hat diesen Stand noch nicht.
+- In deiner Anzeige-VM seit 13.12., 12:22 (3zb).
 
 **Als Nächstes:** 5. Demo im Browser. Veröffentlicht wird nur mit deinem OK.
 
@@ -2407,6 +2407,33 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 
 **Veröffentlicht (12.12. abends):** https://oneplanetonehumanity.com/os-demo/, verlinkt von der Doku-Unterseite `os-doku.html` („Open the demo“). Eingebaut hat sie die Seiten-Sitzung im Website-Repo (main 3890a72); das OS-Repo ist nicht gepusht. Live geprüft am 13.12.: Alle 11 Dateien sind gleich wie hier (Stand 8befa09), nur der Link „Zur Projektseite“ zeigt auf `../os-doku.html`. Alle Anfragen gehen an die eigene Domain, ohne Fehler; Notizen und Rechner laufen, „+“ und Suche gehen. **Ändert sich die Demo hier, muss die Kopie auf der Website nachgezogen werden.**
 - **Entscheidung 12.12.:** Auf die Frage „Soll die Demo mit der Projektseite online gehen?“ kam „Yes, with the page“. Die Projektdoku kommt inzwischen als Unterseite auf die Website (Sitzung „Projektseite“, dort deine Vorgabe: Unterseite unter der Sektion mit dem OS). Die Demo geht deshalb mit auf die Website; den Einbau macht die Seiten-Sitzung, weil sie dort gerade schreibt. Die Demo braucht dafür nur ihren Ordner (statisch, eigene CSP, relative Links); nur der Link „Zur Projektseite“ zeigt dort auf die Doku-Unterseite statt auf `../`.
+
+## 3zb. Anzeige-VM in 4K mit 200 % (13.12.)
+
+Deine Worte (13.12.): „die demo sieht besser aus als das orginal und laesst sich einfacher bedienen lol“. Auf die Frage „Soll der neue Stand nach grünem Gesamtlauf in deine Anzeige-VM?“ kam „Ja, in 4K“.
+
+**Warum die Demo besser wirkte** (Vergleich mit den Bildern in `artifacts/`)
+- **Schärfe:** Der Mac zeigt die Demo auf deinem 4K-Bildschirm mit doppelter Auflösung. Die Anzeige-VM lief in 1920 × 1080, ihr Bild wurde hochgerechnet.
+- **Tempo:** Die Demo ist eine Seite im Browser des Mac, mit Grafikkarte. Im System ist jedes Fenster ein eigener cog-Prozess, und die VM hat keine Grafikkarte.
+- **Ruhe:** Websites sind in der Demo Platzhalter.
+- **Stand:** Der Anzeige-VM fehlten der Nachtrag zu 3w, 3x, 3y und 3z.
+- Aussehen und Bedienung sind sonst gleich.
+
+**Gesamtlauf** (13.12., 11:25–12:17, `vm-fehler`, Anzeige-VM aus; Stand c80711c, danach nur zwei Tests und PLAN; cog `0.18.5-1+onehumanity20`): 85 VM-Tests, die Liste vom 11.12. und dazu teilen, oben_unten, kontextmenue, leiste_oben, dateiwahl, h3_neustart und m7. **83 grün, 2775 Prüfungen bestanden, 3 rot in zwei Tests.** Beide Tests waren seit K4 (3w) veraltet, das System verhielt sich richtig:
+- `test_m4` „nichts im Home geschrieben“ fand die leeren Upload-Ordner `~/Dateien/.hochladen/<zufall>`. Die legt der Daemon seit 3w für jeden Prozess einer Web- oder App-Kachel an (`docs/security.md`). Jetzt sind sie erlaubt, und eine neue Prüfung verlangt, dass sie leer bleiben (f1c5c95).
+- `test_f3` erwartete, dass cog jede Dateiauswahl sofort abbricht. Seit 3w öffnet ein Klick die Auswahl aus Dateien. Jetzt prüft er: Die Auswahl erscheint, Esc meldet der Seite „cancel“, danach ist kein Fenster mehr offen als vorher (ecd8945).
+- Nach dem Einspielen beide noch einmal: `test_m4` 80 OK, `test_f3` 12 OK.
+- `test_bereit` war diesmal grün (42 OK); am 11.12. fiel er unter Speicherdruck.
+
+**4K-Probe in der Test-VM** (vor dem Einspielen): Ausgabe von 1280 × 800 auf 3840 × 2160, Größe 200 %, also logisch 1920 × 1080 mit Faktor 2. Zwei Kacheln in Hälften (Notizen und eine Testseite), Rechtecke wie erwartet (942 × 1004 logisch). Kopfleiste, Leiste unten und oben und die Suche sind scharf und an ihrem Platz. Speicher der Oberfläche (Summe RSS der Prozesse von `one`, grob): 2169 MiB bei 1280 × 800 mit 100 %, 2666 MiB in 4K mit 200 %. Bilder: `artifacts/4k-1-haelften.png` bis `4k-5-leiste-oben-kopfleiste.png`. Danach wieder 1280 × 800, Größe auto, Leiste unten (nachgelesen).
+
+**Befund: Die Kopfleiste bleibt stehen, wenn der Zeiger die Kachel direkt verlässt** (seit 3u, also auch in deiner Anzeige-VM seit 11.12.; nicht behoben)
+- Gesehen in der 4K-Probe: Die Kopfleiste der rechten Kachel stand noch über Suche und Leistenwechsel hinweg (Bild 4 und 5 sind deshalb gleich).
+- Nachgestellt bei 100 % (1280 × 800, eigene Probe): Zeiger an die Oberkante, die Kopfleiste kommt. Fährt er danach über die Seite nach unten, geht sie (das prüft `test_kopfleiste`). Springt er von der Oberkante direkt in den Abstand neben der Kachel oder in die andere Kachel, steht sie nach 2,5 s noch. Bilder: `artifacts/kopf-weg-a-weiter-unten.png`, `kopf-weg-b-luecke.png`, `kopf-weg-c-andere-kachel.png`.
+- Ursache laut Code (Patch 0018): cog plant das Verstecken nur, wenn sich der Zeiger über der Seite bewegt oder die Kopfleiste selbst verlässt. Erscheint sie unter dem ruhenden Zeiger, gilt er weiter als auf der Seite. Verlässt er die Seite dann ohne Bewegung dazwischen, kommt nur `pointer_on_leave` für die Seite, und `oh_kopf_raus` plant dafür nichts. Mit einer echten Maus vermutlich bei einer schnellen Bewegung aus der Kachel oder einem Schritt nach oben in den Abstand (nicht nachgestellt).
+- Vorschlag: Verlässt der Zeiger die Seite, während die Kopfleiste steht, geht sie nach 450 ms wie beim Verlassen der Kopfleiste; kommt er dabei auf die Kopfleiste, bleibt sie. Dazu die beiden Fälle in `test_kopfleiste`. Das braucht ein neues cog-Paket (`+onehumanity21`) und die Test-VM; deine Anzeige-VM muss dafür aus sein.
+
+**In deiner Anzeige-VM seit 13.12., 12:22** („Ja, in 4K“): Stand ecd8945 mit `vm/deploy.sh` eingespielt (cog `+onehumanity19` → `+onehumanity20`; Daten und Einstellungen bleiben dabei), Größe 200 % gesetzt (vorher auto). Dann sichtbar im Vollbild neu gestartet mit 3840 × 2160 bei 60 Hz (`VM_EDID=off VM_XRES=3840 VM_YRES=2160`, 8 Kerne, 6 GB; die 60 Hz setze ich nach dem Start, weil QEMU im Vollbild 144 Hz weitergibt): logisch 1920 × 1080, Faktor 2. Geprüft, ohne die Oberfläche anzufassen: Die vier zuletzt geänderten Dateien sind gleich wie im Branch, die Sitzung läuft ohne Neustart und ohne Fehler im Journal, 9 cog-Prozesse, 2,6 von 5,9 GB frei. Der Mac hatte danach 6 GB ausgelagert (wie schon beim Gesamtlauf). **Nicht gemessen:** wie flüssig 4K ohne Grafikkarte läuft (in deiner VM teste ich nicht). Zurück auf Full HD: Größe auf auto und die VM mit 1920 × 1080 starten; das mache ich, wenn du es sagst.
 
 ## 4. Repo-Struktur (geplant)
 
