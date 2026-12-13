@@ -259,8 +259,15 @@ def main():
                      " -not -path '/home/one/.cache/onehumanity-os/web-zuletzt/*'"
                      " -not -path /home/one/.cache -not -path /home/one/.cache/onehumanity-os"
                      " -not -path /home/one/.cache/onehumanity-os/web"
-                     " -not -path /home/one/.cache/onehumanity-os/web-zuletzt 2>/dev/null | head -5"])
-    check("nichts im Home geschrieben (außer Zustandsverzeichnis und Browser-Cache)", not out.strip(), out)
+                     " -not -path /home/one/.cache/onehumanity-os/web-zuletzt"
+                     " -not -path /home/one/Dateien -not -path /home/one/Dateien/.hochladen"
+                     " -not -path '/home/one/Dateien/.hochladen/*' 2>/dev/null | head -5"])
+    check("nichts im Home geschrieben (außer Zustandsverzeichnis, Browser-Cache und Upload-Ordnern)", not out.strip(), out)
+    # Seit K4 (11.12., dateiwahl.Hochladen) legt der Daemon je Prozess einer Web- oder App-Kachel einen leeren
+    # Upload-Ordner ~/Dateien/.hochladen/<zufall> an (cog braucht ihn beim Start für die Sandbox) und löscht ihn mit
+    # dem Prozess. Hinein kommt nur, was man in der Auswahl wählt; dieser Test wählt nichts, also bleiben sie leer.
+    rc, out, _ = sh(["sh", "-c", "find /home/one/Dateien/.hochladen -mindepth 2 2>/dev/null | head -5"])
+    check("Upload-Ordner der Kacheln leer (nichts gewählt)", not out.strip(), out)
 
     # Fremde Fenster werden nicht geduldet
     sh(["systemd-run", "--quiet", "--uid=one", "--unit=onehumanity-os-fremd", "-p", "PrivateTmp=yes",
