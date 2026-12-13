@@ -4,7 +4,9 @@
 Geprüftes Verhalten von cog 0.18.5 (docs/webview.md, Abschnitt Popups):
 - window.open und target=_blank öffnen kein neues Fenster, sondern laden im selben Fenster.
 - Alt+← / Alt+→ (in cog eingebaut) gehen zurück / vor.
-- Dateiauswahl: cog hat keinen Dialog; das Feld meldet sofort "cancel". Es entsteht kein Fenster.
+- Dateiauswahl: Seit K4 (11.12., PLAN.md 3w) öffnet ein Klick in ein Dateifeld die Auswahl aus Dateien über der
+  Kachel; Esc bricht ab, das Feld meldet "cancel", danach ist kein Fenster mehr offen als vorher. Bis K4 brach
+  cog jede Auswahl sofort ab. Wählen, Filter, Mehrfachauswahl und Downloads prüft test_dateiwahl.
 """
 import os
 import sys
@@ -46,6 +48,13 @@ def kachel():
 
 def neue(vorher, schluessel):
     return [x[schluessel] for x in reports()[vorher:] if schluessel in x]
+
+
+def stand():
+    """dateiwahl.stand wie in test_dateiwahl: {"offen", "gezeigt", …} oder {}."""
+    rc, r = ctl("befehl", "dateiwahl.stand")
+    r = r.get("ergebnis") if rc == 0 and isinstance(r, dict) else None
+    return r if isinstance(r, dict) else {}
 
 
 def warnfarbe_im_dock():
@@ -121,12 +130,16 @@ def pruefen():
     r = kachel()["rect"]
     v = len(reports())
     klick(r["x"] + r["w"] // 2, r["y"] + r["h"] // 2)
-    ok = wait_until(lambda: "abbruch" in neue(v, "datei"), 5)
-    check("Dateiauswahl: Klick kommt an, cog bricht sofort ab (kein Dialog)",
-          ok and "klick" in neue(v, "datei"), reports()[v:])
-    time.sleep(1)
-    check("Dateiauswahl öffnet kein Fenster", fenster() == f1, (f1, fenster()))
+    gezeigt = wait_until(lambda: stand().get("gezeigt"), 10)
+    check("Dateiauswahl: Klick kommt an, die Auswahl aus Dateien liegt über der Kachel (K4)",
+          gezeigt and "klick" in neue(v, "datei"), (stand(), reports()[v:]))
+    time.sleep(1.5)                     # die Auswahl hat ihre Liste (test_dateiwahl: Fenster oft vor der Liste da)
     screenshot("f3-2-datei")
+    taste("-k", "Escape")
+    check("Esc bricht ab: Das Feld meldet „cancel“, die Auswahl ist zu",
+          wait_until(lambda: "abbruch" in neue(v, "datei"), 10) and wait_until(lambda: not stand().get("offen"), 5),
+          (stand(), reports()[v:]))
+    check("danach kein Fenster mehr als vorher", wait_until(lambda: fenster() == f1, 5), (f1, fenster()))
     restart_service()
 
 
