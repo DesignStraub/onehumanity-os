@@ -2403,7 +2403,7 @@ Aufgenommen wird nur das Feld, in drei Größen: Viertel (622 × 356), Neuntel (
 
 **Ungetestet:** Firefox und Safari; Ziehen mit dem Finger; Animationen nur angehalten gesehen (der Browser lief im Hintergrund). Auf Telefonen ist alles sehr klein (der Bildschirm ist mindestens 960 breit und wird verkleinert).
 
-**Offen:** Veröffentlicht ist nichts.
+**Veröffentlicht (12.12. abends):** https://oneplanetonehumanity.com/os-demo/, verlinkt von der Doku-Unterseite `os-doku.html` („Open the demo“). Eingebaut hat sie die Seiten-Sitzung im Website-Repo (main 3890a72); das OS-Repo ist nicht gepusht. Live geprüft am 13.12.: Alle 11 Dateien sind gleich wie hier (Stand 8befa09), nur der Link „Zur Projektseite“ zeigt auf `../os-doku.html`. Alle Anfragen gehen an die eigene Domain, ohne Fehler; Notizen und Rechner laufen, „+“ und Suche gehen. **Ändert sich die Demo hier, muss die Kopie auf der Website nachgezogen werden.**
 - **Entscheidung 12.12.:** Auf die Frage „Soll die Demo mit der Projektseite online gehen?“ kam „Yes, with the page“. Die Projektdoku kommt inzwischen als Unterseite auf die Website (Sitzung „Projektseite“, dort deine Vorgabe: Unterseite unter der Sektion mit dem OS). Die Demo geht deshalb mit auf die Website; den Einbau macht die Seiten-Sitzung, weil sie dort gerade schreibt. Die Demo braucht dafür nur ihren Ordner (statisch, eigene CSP, relative Links); nur der Link „Zur Projektseite“ zeigt dort auf die Doku-Unterseite statt auf `../`.
 
 ## 4. Repo-Struktur (geplant)
