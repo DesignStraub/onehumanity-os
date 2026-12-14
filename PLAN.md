@@ -2427,13 +2427,30 @@ Deine Worte (13.12.): „die demo sieht besser aus als das orginal und laesst si
 
 **4K-Probe in der Test-VM** (vor dem Einspielen): Ausgabe von 1280 × 800 auf 3840 × 2160, Größe 200 %, also logisch 1920 × 1080 mit Faktor 2. Zwei Kacheln in Hälften (Notizen und eine Testseite), Rechtecke wie erwartet (942 × 1004 logisch). Kopfleiste, Leiste unten und oben und die Suche sind scharf und an ihrem Platz. Speicher der Oberfläche (Summe RSS der Prozesse von `one`, grob): 2169 MiB bei 1280 × 800 mit 100 %, 2666 MiB in 4K mit 200 %. Bilder: `artifacts/4k-1-haelften.png` bis `4k-5-leiste-oben-kopfleiste.png`. Danach wieder 1280 × 800, Größe auto, Leiste unten (nachgelesen).
 
-**Befund: Die Kopfleiste bleibt stehen, wenn der Zeiger die Kachel direkt verlässt** (seit 3u, also auch in deiner Anzeige-VM seit 11.12.; nicht behoben)
+**Befund: Die Kopfleiste bleibt stehen, wenn der Zeiger die Kachel direkt verlässt** (seit 3u, also auch in deiner Anzeige-VM seit 11.12.; behoben in 3zc mit cog `+onehumanity21`)
 - Gesehen in der 4K-Probe: Die Kopfleiste der rechten Kachel stand noch über Suche und Leistenwechsel hinweg (Bild 4 und 5 sind deshalb gleich).
 - Nachgestellt bei 100 % (1280 × 800, eigene Probe): Zeiger an die Oberkante, die Kopfleiste kommt. Fährt er danach über die Seite nach unten, geht sie (das prüft `test_kopfleiste`). Springt er von der Oberkante direkt in den Abstand neben der Kachel oder in die andere Kachel, steht sie nach 2,5 s noch. Bilder: `artifacts/kopf-weg-a-weiter-unten.png`, `kopf-weg-b-luecke.png`, `kopf-weg-c-andere-kachel.png`.
 - Ursache laut Code (Patch 0018): cog plant das Verstecken nur, wenn sich der Zeiger über der Seite bewegt oder die Kopfleiste selbst verlässt. Erscheint sie unter dem ruhenden Zeiger, gilt er weiter als auf der Seite. Verlässt er die Seite dann ohne Bewegung dazwischen, kommt nur `pointer_on_leave` für die Seite, und `oh_kopf_raus` plant dafür nichts. Mit einer echten Maus vermutlich bei einer schnellen Bewegung aus der Kachel oder einem Schritt nach oben in den Abstand (nicht nachgestellt).
 - Vorschlag: Verlässt der Zeiger die Seite, während die Kopfleiste steht, geht sie nach 450 ms wie beim Verlassen der Kopfleiste; kommt er dabei auf die Kopfleiste, bleibt sie. Dazu die beiden Fälle in `test_kopfleiste`. Das braucht ein neues cog-Paket (`+onehumanity21`) und die Test-VM; deine Anzeige-VM muss dafür aus sein.
 
 **In deiner Anzeige-VM seit 13.12., 12:22** („Ja, in 4K“): Stand ecd8945 mit `vm/deploy.sh` eingespielt (cog `+onehumanity19` → `+onehumanity20`; Daten und Einstellungen bleiben dabei), Größe 200 % gesetzt (vorher auto). Dann sichtbar im Vollbild neu gestartet mit 3840 × 2160 bei 60 Hz (`VM_EDID=off VM_XRES=3840 VM_YRES=2160`, 8 Kerne, 6 GB; die 60 Hz setze ich nach dem Start, weil QEMU im Vollbild 144 Hz weitergibt): logisch 1920 × 1080, Faktor 2. Geprüft, ohne die Oberfläche anzufassen: Die vier zuletzt geänderten Dateien sind gleich wie im Branch, die Sitzung läuft ohne Neustart und ohne Fehler im Journal, 9 cog-Prozesse, 2,6 von 5,9 GB frei. Der Mac hatte danach 6 GB ausgelagert (wie schon beim Gesamtlauf). **Nicht gemessen:** wie flüssig 4K ohne Grafikkarte läuft (in deiner VM teste ich nicht). Zurück auf Full HD: Größe auf auto und die VM mit 1920 × 1080 starten; das mache ich, wenn du es sagst.
+
+## 3zc. Kopfleiste geht beim Verlassen der Seite (14.12.)
+
+Deine Antwort „Ja, reparieren“ auf „Soll deine Anzeige-VM jetzt die reparierte Kopfleiste bekommen?“ (Befund aus 3zb).
+
+**Gebaut (Branch `kopfleiste`, e909f86)**
+- **cog-Patch 0018, Paket `+onehumanity21`:** Verlässt der Zeiger die Seite, während die Kopfleiste steht, geht sie nach 450 ms, wie wenn er die Kopfleiste selbst verlässt (`oh_kopf_raus`). Kommt er dabei auf die Kopfleiste, bleibt sie. Beim Ziehen und bei gedrückter Taste bleibt alles wie bisher.
+- **Patch 0019:** nur die Zeilennummern seiner Hunks; sie lagen nach der Änderung 7 Zeilen daneben. Alle 20 Patches gehen ohne Versatz und ohne Fuzz auf, keine Warnung beim Übersetzen.
+- **`test_kopfleiste`:** zwei neue Fälle. Der Zeiger geht an die Oberkante, die Kopfleiste kommt; dann springt er direkt in den Abstand neben der Kachel bzw. auf die andere Kachel. Mit `+onehumanity20` blieb sie in genau diesen Fällen stehen (Probe aus 3zb).
+- **Doku:** `docs/webview.md` (Kopfleiste, Paket), `docs/packages.md`.
+
+**Geprüft (14.12., Test-VM, cog `+onehumanity21`):** `make test` 2633 grün (3 übersprungen). Die 20 VM-Tests, die Zeiger, Kopfleiste, Leiste, Popups oder Ziehen berühren, sind alle grün, 736 Prüfungen: cog_paket, kopfleiste (27, darunter die zwei neuen), leiste_oben, a2, a5, design, f3, leiste_ansicht, programme3, kontextmenue, teilen, dateiwahl, bereit, klick, markieren, ziehen, skalierung, leiste_ebene, oben_unten, neue_fenster. Bild: `artifacts/kopfleiste-6-verlassen.png` (nach dem Sprung auf die linke Kachel, beide ohne Kopfleiste). Kein Gesamtlauf: Geändert hat sich nur, was cog beim Verlassen der Seite tut.
+
+**In deiner Anzeige-VM seit 14.12., 08:44** (Stand e909f86 mit `vm/deploy.sh`, cog `+onehumanity20` → `+onehumanity21`; Daten und Einstellungen bleiben dabei). Die Sitzung läuft, kein Neustart, keine Fehler im Journal.
+- **Sie war schon aus:** am 13.12. um 12:28 sauber heruntergefahren, gut 6 Minuten nach dem Start in 4K (im Log „Power down“, kein Absturz). Warum, habe ich nicht nachgesehen.
+- **Heute kein 4K:** Dein Mac hängt an einem Bildschirm mit 1920 × 1080 (Full HD, keine doppelte Auflösung). QEMU gibt im Vollbild diese Größe weiter, 3840 × 2160 bietet die VM dann nicht an (das Umschalten lief ins Leere, obwohl swaymsg Erfolg meldete). Mit Größe 200 % war alles doppelt so groß (logisch 960 × 540). Deshalb steht die Größe wieder auf auto: 1920 × 1080 mit 100 %, wie bis zum 13.12. 4K brächte auf diesem Bildschirm nichts, der Mac müsste das Bild wieder verkleinern.
+- **Am 4K-Bildschirm:** Größe 200 % und die VM in 4K neu starten, wenn du es sagst. Vor jedem sichtbaren Start sehe ich jetzt nach, an welchem Bildschirm der Mac hängt.
 
 ## 4. Repo-Struktur (geplant)
 
