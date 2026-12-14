@@ -68,7 +68,8 @@ EINSTELLUNGS_BEREICHE = [
     ("Bluetooth", "bluetooth kopfhörer kopfhoerer lautsprecher maus koppeln", "bluetooth"),
     ("Ton", "ton lautstärke lautstaerke stumm sound audio", "ton"),
     ("Darstellung", "darstellung hintergrund farbe fokus rahmen abstand helligkeit", "darstellung"),
-    ("Leiste", "leiste dock uhr datum symbole elemente akku prozent position leiste oben leiste unten", "leiste"),
+    ("Leiste", "leiste dock uhr datum symbole elemente akku prozent position leiste oben leiste unten leiste links "
+     "leiste rechts senkrecht seitlich", "leiste"),
     ("Sperrbildschirm", "sperrbildschirm sperren hintergrundbild lock automatisch", "sperre"),
     ("Konto und Passwort", "konto passwort ändern aendern entfernen account password abmelden logout anmeldungen "
      "cookies", "konto"),

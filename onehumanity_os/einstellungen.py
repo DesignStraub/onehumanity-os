@@ -695,10 +695,26 @@ class Einstellungen:
         """Wirksame Einstellung der Leiste (Standard + gespeicherte Werte); Teil von GET /api/state."""
         return LEISTE.wirksam(self.werte.get("leiste"))
 
-    def _rand_moeglich(self):
-        """Kann die Leiste oben liegen (PLAN.md 3y)? Als Ebene nur mit unserem cog ab Patch 0020, als Fenster immer."""
+    def _raender_moeglich(self):
+        """Ränder, an denen die Leiste liegen kann (PLAN.md 3y, 3zd): unten immer; oben als Ebene mit unserem cog ab
+        Patch 0020, als Fenster immer; links und rechts nur als Ebene mit Raum für Tipps ab Patch 0021."""
         c = self.core
-        return bool(getattr(c, "leiste_oben_cog", False) or not getattr(c, "leiste_ebene", False))
+        ebene = bool(getattr(c, "leiste_ebene", False))
+        raender = ["unten"]
+        if getattr(c, "leiste_oben_cog", False) or not ebene:
+            raender.append("oben")
+        if ebene and getattr(c, "leiste_plus", False) and getattr(c, "leiste_seite_cog", False):
+            raender += ["links", "rechts"]
+        return raender
+
+    def _leiste_zustand(self):
+        """Für die Einstellungs-Kachel: Einstellung, Katalog und was das cog kann. raender: nur die möglichen Ränder;
+        rand_moeglich: es gibt eine Wahl."""
+        moeglich = self._raender_moeglich()
+        k = LEISTE.katalog()
+        k["raender"] = [r for r in k["raender"] if r["name"] in moeglich]
+        return dict(self.leiste(), ausblenden_moeglich=bool(getattr(self.core, "leiste_plus", False)),
+                    rand_moeglich=len(moeglich) > 1, **k)
 
     def uhr(self):
         """Für die Uhr der Leiste (Teil von GET /api/state)."""
@@ -817,8 +833,7 @@ class Einstellungen:
                 "anzeige": self.anzeige_zustand(),
                 "tastatur": self.werte.get("tastatur"), "tastaturen": liste(TASTATUREN),
                 "sprache": self.sprache, "sprachen": liste(SPRACHEN),
-                "leiste": dict(self.leiste(), ausblenden_moeglich=bool(getattr(self.core, "leiste_plus", False)),
-                               rand_moeglich=self._rand_moeglich(), **LEISTE.katalog()),
+                "leiste": self._leiste_zustand(),
                 "geraete_status": self.geraete.wert(),
                 "cache": self.cache_zustand(),
                 "energie_profil": self.werte.get("energie_profil"), "energie_profile": liste(ENERGIE_PROFILE),

@@ -1,9 +1,12 @@
-"""Leiste am oberen Rand (11.12., PLAN.md 3y; cog-Patch 0020, Paket ab +onehumanity20).
+"""Leiste am oberen Rand (11.12., PLAN.md 3y; cog-Patch 0020, Paket ab +onehumanity20) und links oder rechts (14.12.,
+PLAN.md 3zd; cog-Patch 0021, Paket ab +onehumanity22).
 
-Einstellung leiste.rand: "unten" (Standard) oder "oben". Oben beginnt die Fläche der Kacheln unter der Leiste, der
-Hinweis „Was ist neu?“ steht unter ihr, und die Leiste als Ebene startet mit ONEHUMANITY_COG_LEISTE_RAND=oben (ihr cog
-verankert sie dann oben, die Eingabe zählt von oben). Ein Wechsel startet jede Leiste neu. Als Ebene geht oben nur mit
-unserem cog ab Patch 0020, sonst bleibt sie unten; als Fenster (älteres cog) legt der Kern sie selbst oben hin."""
+Einstellung leiste.rand: "unten" (Standard), "oben", "links" oder "rechts". Oben beginnt die Fläche der Kacheln unter
+der Leiste, der Hinweis „Was ist neu?“ steht unter ihr, und die Leiste als Ebene startet mit
+ONEHUMANITY_COG_LEISTE_RAND=oben (ihr cog verankert sie dann oben, die Eingabe zählt von oben). Ein Wechsel startet
+jede Leiste neu. Als Ebene geht oben nur mit unserem cog ab Patch 0020, sonst bleibt sie unten; als Fenster (älteres
+cog) legt der Kern sie selbst oben hin. Links und rechts: eine Spalte von LEISTE_BREITE, ihre Seite um SEITEN_RAUM
+breiter (Menüs und Texte daneben, leiste.raum), nur als Ebene mit Raum für Tipps ab Patch 0021."""
 import io
 import json
 import os
@@ -17,7 +20,7 @@ from unittest import mock
 from onehumanity_os import commands, tiles
 from onehumanity_os import core as core_mod
 from onehumanity_os import leiste as L
-from onehumanity_os.core import BAR_HEIGHT, HINWEIS_ABSTAND, HINWEIS_GROESSE, ApiError
+from onehumanity_os.core import BAR_HEIGHT, HINWEIS_ABSTAND, HINWEIS_GROESSE, LEISTE_BREITE, SEITEN_RAUM, ApiError
 from onehumanity_os.einstellungen import Einstellungen
 from onehumanity_os.selbsttest import cog_stufe
 from tests.unit.test_core import Base
@@ -37,6 +40,7 @@ def _mit_cog(stufe):
                 c.leiste_ebene = stufe >= tiles.LEISTE_EBENE_AB
                 c.leiste_plus = c.leiste_ebene and stufe >= tiles.LEISTE_PLUS_AB
                 c.leiste_oben_cog = c.leiste_ebene and stufe >= tiles.LEISTE_RAND_AB
+                c.leiste_seite_cog = c.leiste_plus and stufe >= tiles.LEISTE_SEITE_AB
                 return echt(c)
             with mock.patch.object(core_mod.Core, "sync_outputs", sync):
                 orig(self)
@@ -52,14 +56,30 @@ class Einstellung(unittest.TestCase):
         self.assertEqual(L.wirksam({"rand": "oben"})["rand"], "oben")
 
     def test_pruefen(self):
-        self.assertEqual(L.pruefe({"rand": "oben"}), {"rand": "oben"})
-        self.assertEqual(L.pruefe({"rand": "unten"}), {"rand": "unten"})
-        for falsch in ("links", "rechts", "Oben", "", None, 1, True):
+        for rand in ("unten", "oben", "links", "rechts"):
+            self.assertEqual(L.pruefe({"rand": rand}), {"rand": rand})
+        for falsch in ("Links", "Oben", "mitte", "", None, 1, True):
             with self.assertRaises(ValueError, msg=repr(falsch)):
                 L.pruefe({"rand": falsch})
 
     def test_katalog(self):
-        self.assertEqual([r["name"] for r in L.katalog()["raender"]], ["unten", "oben"])
+        self.assertEqual([r["name"] for r in L.katalog()["raender"]], ["unten", "oben", "links", "rechts"])
+        self.assertEqual(L.SENKRECHT, ("links", "rechts"))
+
+    def test_ab_stufe_22(self):
+        self.assertGreater(tiles.LEISTE_SEITE_AB, tiles.LEISTE_RAND_AB)
+        self.assertFalse(cog_stufe("0.18.5-1+onehumanity21") >= tiles.LEISTE_SEITE_AB)
+        self.assertTrue(cog_stufe("0.18.5-1+onehumanity22") >= tiles.LEISTE_SEITE_AB)
+
+    def test_cog_raum(self):
+        """Rechteck neben der senkrechten Leiste als Befehl für ihr cog (Patch 0021): r<x>,<y>,<b>,<h>; oder r;"""
+        self.assertEqual(L.cog_raum(None), b"r;")
+        self.assertEqual(L.cog_raum((0, 120, 300, 40)), b"r0,120,300,40;")
+        self.assertEqual(L.cog_raum((70, 0, 16384, 16384)), b"r70,0,16384,16384;")
+        for falsch in ((-1, 0, 10, 10), (0, 0, 0, 10), (0, 0, 10, 0), (0, 0, 16385, 10), (True, 0, 10, 10),
+                       (0.5, 0, 10, 10), ("1", 0, 10, 10), (0, None, 10, 10)):
+            with self.assertRaises(ValueError, msg=repr(falsch)):
+                L.cog_raum(falsch)
 
     def test_ab_stufe_20(self):
         self.assertGreater(tiles.LEISTE_RAND_AB, tiles.LEISTE_PLUS_AB)
@@ -90,20 +110,32 @@ class Befehl(Base):
         self.assertEqual(self.core.leiste_rand, "unten")
 
     def test_ungueltig(self):
-        for falsch in ("links", "Oben", ""):
+        for falsch in ("Links", "Oben", "mitte", ""):
             with self.assertRaises(ApiError, msg=repr(falsch)):
                 self.reg.call("leiste.setzen", {"rand": falsch})
         self.assertEqual(self.core.leiste_rand, "unten")
 
+    def test_links_und_rechts(self):
+        for rand in ("links", "rechts"):
+            self.assertEqual(self.reg.call("leiste.setzen", {"rand": rand})["ergebnis"]["rand"], rand)
+            self.assertEqual(self.core.leiste_rand, rand)
+            with open(os.path.join(self.tmp, "einstellungen.json")) as f:
+                self.assertEqual(json.load(f)["leiste"], {"rand": rand})
+
     def test_zustand_fuer_die_kachel(self):
-        z = self.e.zustand()["leiste"]
-        self.assertEqual(z["rand"], "unten")
-        self.assertEqual([r["name"] for r in z["raender"]], ["unten", "oben"])
-        self.assertTrue(z["rand_moeglich"])                  # Base: Leiste als Fenster, oben geht immer
+        def raender():
+            z = self.e.zustand()["leiste"]
+            return [r["name"] for r in z["raender"]], z["rand_moeglich"]
+        self.assertEqual(self.e.zustand()["leiste"]["rand"], "unten")
+        self.assertEqual(raender(), (["unten", "oben"], True))          # Base: Leiste als Fenster, oben geht immer
         self.core.leiste_ebene, self.core.leiste_oben_cog = True, False
-        self.assertFalse(self.e.zustand()["leiste"]["rand_moeglich"])   # Ebene ohne Patch 0020
+        self.assertEqual(raender(), (["unten"], False))                 # Ebene ohne Patch 0020
         self.core.leiste_oben_cog = True
-        self.assertTrue(self.e.zustand()["leiste"]["rand_moeglich"])
+        self.assertEqual(raender(), (["unten", "oben"], True))
+        self.core.leiste_seite_cog = True                               # Patch 0021, aber ohne Raum für Tipps
+        self.assertEqual(raender(), (["unten", "oben"], True))
+        self.core.leiste_plus = True
+        self.assertEqual(raender(), (["unten", "oben", "links", "rechts"], True))
 
 
 @_mit_cog(20)
@@ -158,8 +190,144 @@ class Oben(Ebene):
 
     def test_ungueltig(self):
         with self.assertRaises(ApiError):
-            self.core.leiste_rand_setzen("links")
+            self.core.leiste_rand_setzen("mitte")
         self.assertEqual(self.core.leiste_rand, "unten")
+
+
+@_mit_cog(22)
+class Seite(Ebene):
+    """Links und rechts (PLAN.md 3zd): Spalte von LEISTE_BREITE, Seite um SEITEN_RAUM breiter, Rechteck daneben."""
+
+    def seite(self, rand):
+        self.core.leiste_rand_setzen(rand)
+        alt = self.leiste()
+        alt.proc = types.SimpleNamespace(returncode=0)
+        alt.on_exit(alt)                                      # das alte cog ist beendet: neues mit Rand
+        return self.leiste()
+
+    def test_flaeche_neben_der_leiste(self):
+        a = self.open("https://a.example/")                  # Hälften: links
+        self.assertEqual(self.rect(a), (0, 0, 640, 800 - BAR_HEIGHT))
+        self.core.leiste_rand_setzen("links")
+        self.assertEqual(self.rect(a), (LEISTE_BREITE, 0, (1280 - LEISTE_BREITE) // 2, 800))
+        self.core.leiste_rand_setzen("rechts")
+        self.assertEqual(self.rect(a), (0, 0, (1280 - LEISTE_BREITE) // 2, 800))
+        self.core.leiste_rand_setzen("unten")
+        self.assertEqual(self.rect(a), (0, 0, 640, 800 - BAR_HEIGHT))
+
+    def test_leiste_startet_neu_als_spalte(self):
+        p = self.leiste()
+        self.assertEqual(p.startgroesse, (1280, BAR_HEIGHT + core_mod.TIPP_RAUM))
+        q = self.seite("links")
+        self.assertTrue(p.stopping)
+        self.assertEqual(q.leiste_rand, "links")
+        self.assertEqual(q.startgroesse, (LEISTE_BREITE + SEITEN_RAUM, 800))   # Leiste und Raum daneben, ganze Höhe
+        self.assertEqual(q.leiste_eingabe, "%d,2" % LEISTE_BREITE)
+        o = self.core.snapshot()["outputs"][0]
+        self.assertEqual((o["leiste_rand"], o["leiste_oben"]), ("links", False))
+        r = self.seite("rechts")
+        self.assertTrue(q.stopping)
+        self.assertEqual(r.leiste_rand, "rechts")
+        self.assertEqual(self.core.snapshot()["outputs"][0]["leiste_rand"], "rechts")
+        u = self.seite("unten")
+        self.assertIsNone(getattr(u, "leiste_rand", None))
+        self.assertEqual(u.startgroesse, (1280, BAR_HEIGHT + core_mod.TIPP_RAUM))
+        self.assertEqual(self.core.snapshot()["outputs"][0]["leiste_rand"], "unten")
+
+    def test_hinweis_unten_in_der_flaeche(self):
+        self.seite("links")
+        name, r = self.core._hinweis_platz()
+        w, h = HINWEIS_GROESSE
+        self.assertEqual(tuple(r), (LEISTE_BREITE + (1280 - LEISTE_BREITE - w) // 2, 800 - HINWEIS_ABSTAND - h, w, h))
+        self.seite("rechts")
+        _name, r = self.core._hinweis_platz()
+        self.assertEqual(r.x, (1280 - LEISTE_BREITE - w) // 2)
+
+    def test_griffe_neben_der_leiste(self):
+        self.seite("links")
+        self.open("https://a.example/")
+        self.open("https://b.example/")
+        self.core.aufteilung_anpassen()                       # Entwurf: ein Griff zwischen den Hälften
+        g = self.core._griffe(self.core._get_output("OUT-1"))
+        self.assertEqual([(x["achse"], x["linie"], x["von"], x["bis"]) for x in g],
+                         [("x", LEISTE_BREITE + (1280 - LEISTE_BREITE) // 2, 0, 800)])
+
+    def test_flaeche_der_seite(self):
+        self.seite("links")
+        self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 0, LEISTE_BREITE + SEITEN_RAUM, 800))
+        self.seite("rechts")
+        self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")),
+                         (1280 - LEISTE_BREITE - SEITEN_RAUM, 0, LEISTE_BREITE + SEITEN_RAUM, 800))
+
+    def test_raum_neben_der_leiste(self):
+        """Ein Menü daneben: Rechteck an cog, die Leiste über den Fenstern; ohne Menü wieder darunter."""
+        p = self.seite("links")
+        self.assertEqual(p.gesendet, [b"uzr;"])               # beim Start: unter den Fenstern, kein Rechteck
+        self.assertEqual(self.core.leiste_raum((72, 300, 320, 44), "OUT-1"),
+                         {"ausgabe": "OUT-1", "raum": [72, 300, 320, 44]})
+        self.assertEqual(p.gesendet[-1], b"ozr72,300,320,44;")
+        self.core.leiste_raum((72, 300, 320, 44), "OUT-1")    # dasselbe: nichts Neues an cog
+        self.assertEqual(len(p.gesendet), 2)
+        self.assertEqual(self.core.leiste_raum(None, "OUT-1"), {"ausgabe": "OUT-1", "raum": None})
+        self.assertEqual(p.gesendet[-1], b"uzr;")
+
+    def test_raum_als_befehl(self):
+        p = self.seite("rechts")
+        reg = commands.build(self.core, None, None)
+        r = reg.call("leiste.raum", {"x": 10, "y": 20, "b": 30, "h": 40, "ausgabe": "OUT-1"})["ergebnis"]
+        self.assertEqual(r["raum"], [10, 20, 30, 40])
+        self.assertEqual(p.gesendet[-1], b"ozr10,20,30,40;")
+        self.assertIsNone(reg.call("leiste.raum", {"ausgabe": "OUT-1"})["ergebnis"]["raum"])
+        with self.assertRaises(ApiError):
+            reg.call("leiste.raum", {"x": 10, "y": 20})                         # nur ein Teil
+        with self.assertRaises(ApiError):
+            reg.call("leiste.raum", {"x": -1, "y": 20, "b": 30, "h": 40})
+        with self.assertRaises(ApiError):
+            self.core.leiste_raum((0, 0, 0, 10), "OUT-1")
+
+    def test_raum_unten_ohne_wirkung(self):
+        p = self.leiste()
+        p.gesendet = []
+        self.assertIsNone(self.core.leiste_raum((0, 0, 100, 40), "OUT-1")["raum"])
+        self.assertEqual(p.gesendet, [])                      # unten kennt cog den Befehl nicht unbedingt
+
+    def test_neustart_vergisst_den_raum(self):
+        self.seite("links")
+        self.core.leiste_raum((72, 300, 320, 44), "OUT-1")
+        q = self.seite("rechts")
+        self.assertIsNone(self.core.shells["OUT-1"].raum)
+        self.assertNotIn(b"r72", b"".join(q.gesendet))
+
+    def test_gesperrt_kein_raum(self):
+        p = self.seite("links")
+        self.core.leiste_raum((72, 300, 320, 44), "OUT-1")
+        with mock.patch.object(self.core, "_vorhang_zu", return_value=True):
+            self.core._leiste_lage(self.core.shells["OUT-1"])
+        self.assertEqual(p.gesendet[-1], b"uzr;")
+
+
+@_mit_cog(21)
+class SeiteOhneCog22(Ebene):
+    def test_bleibt_unten(self):
+        a = self.open("https://a.example/")
+        p = self.leiste()
+        self.core.leiste_rand_setzen("links")
+        self.assertEqual(self.core.leiste_rand, "links")     # gespeichert, aber unwirksam
+        self.assertEqual(self.rect(a), (0, 0, 640, 800 - BAR_HEIGHT))
+        self.assertFalse(p.stopping)
+        self.assertEqual(self.core.snapshot()["outputs"][0]["leiste_rand"], "unten")
+        self.core.leiste_rand_setzen("oben")                  # oben geht mit +21
+        self.assertEqual(self.rect(a), (0, BAR_HEIGHT, 640, 800 - BAR_HEIGHT))
+
+
+class SeiteAlsFenster(Base):
+    """Ohne Ebene (Debians cog) gibt es links und rechts nicht: Menüs und Texte bräuchten den Raum daneben."""
+
+    def test_bleibt_unten(self):
+        a = self.open("https://a.example/")
+        self.core.leiste_seite_cog = True
+        self.core.leiste_rand_setzen("rechts")
+        self.assertEqual(self.rect(a), (0, 0, 640, 800 - BAR_HEIGHT))
 
 
 @_mit_cog(19)
@@ -195,6 +363,25 @@ class KopfGriffe(KopfBasis):
     Streifen am oberen Rand frei (die Ebene nähme ihr dort sonst den Zeiger)."""
     map_all = Ebene.map_all                 # die Leiste als Ebene bekommt kein Fenster
     _gemappt = Ebene._gemappt
+
+    def test_neben_der_leiste(self):
+        """Links und rechts (PLAN.md 3zd): Verborgen bleibt der Streifen am Rand frei (der Abstand ist breiter), geholt
+        wird der Griff der äußeren Spalte um die Leiste kürzer."""
+        self.core.leiste_seite_cog = True
+        self.open(WA)
+        self.open(WB)
+        self.core.leiste_rand_setzen("links")
+        b = (1280 - LEISTE_BREITE - 3 * 12) // 2
+        self.assertEqual(self.bild()["koepfe"], [[LEISTE_BREITE + 12, 0, b, 12], [LEISTE_BREITE + 24 + b, 0, b, 12]])
+        self.core.leiste_ausblenden_setzen(True)
+        self.core.leiste_zeigen("OUT-1", False)
+        self.assertEqual(self.bild()["koepfe"], [[12, 0, 622, 12], [646, 0, 622, 12]])        # Streifen (2 px) frei
+        self.core.leiste_zeigen("OUT-1", True)
+        self.assertEqual(self.bild()["koepfe"], [[LEISTE_BREITE, 0, 634 - LEISTE_BREITE, 12], [646, 0, 622, 12]])
+        self.core.leiste_zeigen("OUT-1", False)
+        self.core.leiste_rand_setzen("rechts")
+        self.core.leiste_zeigen("OUT-1", True)
+        self.assertEqual(self.bild()["koepfe"], [[12, 0, 622, 12], [646, 0, 1280 - LEISTE_BREITE - 646, 12]])
 
     def test_unter_der_leiste(self):
         self.open(WA)
@@ -243,6 +430,10 @@ class Umgebung(unittest.TestCase):
 
     def test_oben(self):
         self.assertEqual(self.env("HDMI-A-1", "oben")["ONEHUMANITY_COG_LEISTE_RAND"], "oben")
+
+    def test_links_und_rechts(self):
+        self.assertEqual(self.env("HDMI-A-1", "links")["ONEHUMANITY_COG_LEISTE_RAND"], "links")
+        self.assertEqual(self.env("HDMI-A-1", "rechts")["ONEHUMANITY_COG_LEISTE_RAND"], "rechts")
 
     def test_unten_ohne_variable(self):
         self.assertNotIn("ONEHUMANITY_COG_LEISTE_RAND", self.env("HDMI-A-1", None))

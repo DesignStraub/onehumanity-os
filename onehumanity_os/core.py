@@ -25,6 +25,11 @@ from .urlcheck import UrlError, check_app_url, check_url
 log = logging.getLogger("onehumanity_os.core")
 
 BAR_HEIGHT = 52                 # Leiste (Dock) am unteren oder oberen Rand (leiste.rand): Desktops, Favoriten, Uhr
+# Senkrechte Leiste links oder rechts (PLAN.md 3zd, cog ab Patch 0021): so breit. Ihre Seite ist um den Raum für Menüs
+# und Texte breiter (durchsichtig, zur Mitte hin; Klicks gehen dort an die Fenster, außer auf ein offenes Menü oder
+# einen Text, leiste.raum).
+LEISTE_BREITE = 64
+SEITEN_RAUM = 440
 # Leiste als Ebene mit unserem cog ab Patch 0009 (tiles.LEISTE_PLUS_AB): Ihre Fläche ist um den Raum für Tipps höher
 # (durchsichtig, Klicks gehen dort an die Fenster; liegt die Leiste oben, ist er unter ihr); ausgeblendet nimmt nur ein
 # Streifen an ihrem Rand den Zeiger an.
@@ -172,7 +177,11 @@ class Shell:
         self.win = None
         self.applied = None
         self.restarts = []
-        self.oben = False            # am oberen Rand (leiste.rand; als Ebene cog-Patch 0020), gesetzt beim Start
+        # Rand, an dem dieses cog die Leiste angelegt hat (leiste.rand; als Ebene oben ab cog-Patch 0020, links und
+        # rechts ab 0021), gesetzt beim Start. raum: Rechteck eines Menüs oder Texts neben der senkrechten Leiste
+        # (leiste.raum), das Klicks annimmt.
+        self.rand = "unten"
+        self.raum = None
         # Leiste als Ebene (Vorschlag 8, cog-Patch 0006): kein Fenster von Sway, sondern eine Fläche von
         # wlr-layer-shell unter allen Fenstern. Sway hält sie nicht in seinen Transaktionen fest.
         self.ebene = False
@@ -183,6 +192,10 @@ class Shell:
         self.tipp = False
         self.lage = None
         self.neustart = False        # nach dem Ende sofort neu starten (Größe wechselt die ganze Stufe, skalen_neu)
+
+    @property
+    def oben(self):
+        return self.rand == "oben"
 
 
 class SystemView:
@@ -339,10 +352,13 @@ class Core(EventHandler):
         # Einstellung der Leiste (einstellungen.py ruft leiste_ausblenden_setzen)
         self.leiste_plus = False
         self.leiste_ausblenden = False
-        # Rand der Leiste (PLAN.md 3y): "unten" oder "oben" (einstellungen.py ruft leiste_rand_setzen). Oben als Ebene
-        # nur mit unserem cog ab Patch 0020 (tiles.LEISTE_RAND_AB; setzt __main__), als Fenster immer.
+        # Rand der Leiste (PLAN.md 3y, 3zd): "unten", "oben", "links" oder "rechts" (einstellungen.py ruft
+        # leiste_rand_setzen). Oben als Ebene nur mit unserem cog ab Patch 0020 (tiles.LEISTE_RAND_AB), als Fenster
+        # immer; links und rechts nur als Ebene mit Raum für Tipps ab Patch 0021 (tiles.LEISTE_SEITE_AB). Beides setzt
+        # __main__.
         self.leiste_rand = "unten"
         self.leiste_oben_cog = False
+        self.leiste_seite_cog = False
         self.eigene_layouts = None   # E5: Speicher eigener Layouts (setzt EigeneLayouts selbst)
         self.rahmen = True
         self._ebene_last = None
@@ -464,18 +480,27 @@ class Core(EventHandler):
             # Ziehen einer Datei.
             if (self.kopf_cog and self.gap >= KOPF_GRIFF_AB and not suche_hier and self._ablage is None
                     and not (a is not None and a["ausgabe"] == o.name)):
-                # Leiste oben und ausgeblendet (PLAN.md 3y): Verborgen bleibt ihr Streifen am oberen Rand frei, geholt
-                # die ganze Leiste (dann fallen die Griffe der oberen Reihe weg). Die Ebene liegt dort wie die Leiste
-                # über den Fenstern und nähme ihr sonst den Zeiger (11.12. in der VM gesehen: Griff über der Leiste).
-                frei = o.y
-                if self._leiste_oben() and self._leiste_aus(o.name):
+                # Leiste oben, links oder rechts und ausgeblendet (PLAN.md 3y, 3zd): Verborgen bleibt ihr Streifen am
+                # Rand frei, geholt die ganze Leiste (oben fallen dann die Griffe der oberen Reihe weg, links und rechts
+                # werden die der äußeren Spalte kürzer). Die Ebene liegt dort wie die Leiste über den Fenstern und nähme
+                # ihr sonst den Zeiger (11.12. in der VM gesehen: Griff über der Leiste).
+                frei_oben, frei_links, frei_rechts = o.y, o.x, o.x + o.w
+                rand = self._leiste_rand()
+                if rand != "unten" and self._leiste_aus(o.name):
                     leiste = self.shells.get(o.name)
                     da = self._leiste_tastatur == o.name or bool(leiste and leiste.sichtbar)
-                    frei += BAR_HEIGHT if da else LEISTE_STREIFEN
+                    d = self._leiste_dicke_an(rand) if da else LEISTE_STREIFEN
+                    if rand == "oben":
+                        frei_oben += d
+                    elif rand == "links":
+                        frei_links += d
+                    else:
+                        frei_rechts -= d
 
                 def kopf(r):
-                    y = max(r[1] - self.gap, frei)
-                    return lokal((r[0], y, r[2], r[1] - y)) if y < r[1] else None
+                    y = max(r[1] - self.gap, frei_oben)
+                    x0, x1 = max(r[0], frei_links), min(r[0] + r[2], frei_rechts)
+                    return lokal((x0, y, x1 - x0, r[1] - y)) if y < r[1] and x0 < x1 else None
                 koepfe = [k for k in (kopf(t.applied[0]) for t in mine
                                       if getattr(t.proc, "kopf", None) and t.applied[0][1] - self.gap >= o.y) if k]
                 if koepfe:
@@ -504,8 +529,8 @@ class Core(EventHandler):
 
     def _griffe(self, o):
         """Griffe des Entwurfs in Ausgabe-Koordinaten (gemerkt, bis sich Entwurf, Fläche oder Abstand ändern)."""
-        h = self._leiste_hoehe(o.name)
-        flaeche = Rect(0, h if self._leiste_oben() else 0, o.w, o.h - h)
+        a = self._area(o)
+        flaeche = Rect(a.x - o.x, a.y - o.y, a.w, a.h)
         key = (tuple(L.felder(L.ENTWURF)), flaeche, self.gap)
         if self._griffe_merk is None or self._griffe_merk[0] != key:
             self._griffe_merk = (key, [{"nr": g.nr, "achse": g.achse, "linie": g.linie, "von": g.von, "bis": g.bis,
@@ -607,20 +632,53 @@ class Core(EventHandler):
         return self.layouts[name]
 
     def _area(self, o):
-        h = self._leiste_hoehe(o.name)
-        return Rect(o.x, o.y + h, o.w, o.h - h) if self._leiste_oben() else Rect(o.x, o.y, o.w, o.h - h)
+        """Fläche der Kacheln: die Ausgabe ohne den Platz der Leiste an ihrem Rand."""
+        d = self._leiste_dicke(o.name)
+        rand = self._leiste_rand()
+        if rand == "oben":
+            return Rect(o.x, o.y + d, o.w, o.h - d)
+        if rand == "links":
+            return Rect(o.x + d, o.y, o.w - d, o.h)
+        if rand == "rechts":
+            return Rect(o.x, o.y, o.w - d, o.h)
+        return Rect(o.x, o.y, o.w, o.h - d)
 
-    def _leiste_hoehe(self, name):
-        """Platz, den die Leiste an ihrem Rand braucht: keinen, wenn sie ausgeblendet ist."""
-        return 0 if self._leiste_aus(name) else BAR_HEIGHT
+    def _leiste_dicke(self, name):
+        """Platz, den die Leiste an ihrem Rand braucht (unten und oben ihre Höhe, links und rechts ihre Breite):
+        keinen, wenn sie ausgeblendet ist."""
+        return 0 if self._leiste_aus(name) else self._leiste_dicke_an(self._leiste_rand())
+
+    @staticmethod
+    def _leiste_dicke_an(rand):
+        return LEISTE_BREITE if rand in LEISTE.SENKRECHT else BAR_HEIGHT
+
+    def _leiste_rand(self):
+        """Rand, an dem die Leiste liegt: die Einstellung, wenn ihr cog es kann, sonst unten. Oben als Ebene erst ab
+        Patch 0020, als Fenster immer (der Kern legt es hin); links und rechts nur als Ebene mit Raum für Tipps ab Patch
+        0021 (Menüs und Texte stehen im Raum neben ihr)."""
+        r = self.leiste_rand
+        if r == "oben" and (self.leiste_oben_cog or not self.leiste_ebene):
+            return r
+        if r in LEISTE.SENKRECHT and self.leiste_seite_cog and self.leiste_ebene and self.leiste_plus:
+            return r
+        return "unten"
 
     def _leiste_oben(self):
-        """Liegt die Leiste oben? Einstellung „oben“, und ihr cog kann es: als Ebene erst ab Patch 0020, als Fenster
-        immer (der Kern legt es hin)."""
-        return self.leiste_rand == "oben" and (self.leiste_oben_cog or not self.leiste_ebene)
+        """Liegt die Leiste oben (_leiste_rand)?"""
+        return self._leiste_rand() == "oben"
 
     def _bar_rect(self, o):
-        return Rect(o.x, o.y if self._leiste_oben() else o.y + o.h - BAR_HEIGHT, o.w, BAR_HEIGHT)
+        rand = self._leiste_rand()
+        if rand == "links":
+            return Rect(o.x, o.y, LEISTE_BREITE, o.h)
+        if rand == "rechts":
+            return Rect(o.x + o.w - LEISTE_BREITE, o.y, LEISTE_BREITE, o.h)
+        return Rect(o.x, o.y if rand == "oben" else o.y + o.h - BAR_HEIGHT, o.w, BAR_HEIGHT)
+
+    @staticmethod
+    def _seiten_breite(o):
+        """Breite der Seite einer senkrechten Leiste: Leiste und Raum für Menüs und Texte, höchstens die Ausgabe."""
+        return max(1, min(o.w, LEISTE_BREITE + SEITEN_RAUM))
 
     def _reihe(self, name):
         """Kacheln der Ausgabe in ihrer Reihenfolge (Position = Tile.slot; bei Gleichstand Öffnungsreihenfolge)."""
@@ -1219,11 +1277,16 @@ class Core(EventHandler):
         return self.leiste_ausblenden and s is not None and s.ebene and s.plus
 
     def _leiste_lage(self, s):
-        """Ebene und Eingabe der Leiste (leiste.cog_lage) an ihr cog, wenn sie sich geändert haben."""
+        """Ebene und Eingabe der Leiste (leiste.cog_lage) an ihr cog, wenn sie sich geändert haben. Senkrecht (cog ab
+        Patch 0021) dazu das Rechteck eines Menüs oder Texts daneben (leiste.cog_raum); solange es eins gibt, liegt die
+        Leiste über den Fenstern (wie für einen Tipp), sonst stünde es unter den Kacheln."""
         if not (s.ebene and s.plus) or s.proc is None or s.proc.pid is None:
             return
-        soll = LEISTE.cog_lage(self.leiste_ausblenden, s.sichtbar or self._leiste_tastatur == s.output, s.tipp,
-                               self._vorhang_zu())
+        verdeckt = self._vorhang_zu()
+        soll = LEISTE.cog_lage(self.leiste_ausblenden, s.sichtbar or self._leiste_tastatur == s.output,
+                               s.tipp or s.raum is not None, verdeckt)
+        if s.rand in LEISTE.SENKRECHT:
+            soll += (LEISTE.cog_raum(None if verdeckt else s.raum),)
         if soll != s.lage and s.proc.leiste_senden(b"".join(soll)):
             s.lage = soll
 
@@ -1250,17 +1313,17 @@ class Core(EventHandler):
             self._bump()
 
     def leiste_rand_setzen(self, rand):
-        """Einstellung „Position“ der Leiste (einstellungen.py): "unten" oder "oben". Die Kacheln rücken sofort; jede
-        Leiste startet neu, denn ihr cog setzt den Rand nur beim Anlegen der Ebene (Patch 0020). Ohne cog dafür bleibt
-        sie unten (_leiste_oben)."""
+        """Einstellung „Position“ der Leiste (einstellungen.py): "unten", "oben", "links" oder "rechts". Die Kacheln
+        rücken sofort; jede Leiste startet neu, denn ihr cog setzt den Rand nur beim Anlegen der Ebene (Patch 0020,
+        0021). Ohne cog dafür bleibt sie unten (_leiste_rand)."""
         with self.lock:
-            if rand not in ("unten", "oben"):
-                raise ApiError(400, "bad_params", "rand: unten oder oben")
+            if rand not in dict(LEISTE.RAENDER):
+                raise ApiError(400, "bad_params", "rand: unten, oben, links oder rechts")
             if rand == self.leiste_rand:
                 return
-            vorher = self._leiste_oben()
+            vorher = self._leiste_rand()
             self.leiste_rand = rand
-            if self.shutting_down or self._leiste_oben() == vorher:
+            if self.shutting_down or self._leiste_rand() == vorher:
                 return
             for t in self.tiles.values():
                 t.applied = None
@@ -1285,6 +1348,22 @@ class Core(EventHandler):
                 self._leiste_lage(s)
                 self._bump()
             return {"ausgabe": name, "sichtbar": s.sichtbar or self._leiste_tastatur == name}
+
+    def leiste_raum(self, rechteck, ausgabe=None):
+        """Neben der senkrechten Leiste steht ein Menü oder ein Text (rechteck: x, y, Breite, Höhe in Pixeln ihrer
+        Seite) oder nichts mehr (None). Ihr cog (Patch 0021) nimmt dort dann Klicks an, und die Leiste liegt dafür
+        über den Fenstern. Unten und oben ändert sich nichts: Dort steht alles in der Leiste."""
+        try:
+            r = LEISTE.pruefe_raum(*rechteck) if rechteck is not None else None
+        except ValueError as e:
+            raise ApiError(400, "bad_params", str(e))
+        with self.lock:
+            name = self._resolve_output(ausgabe)
+            s = self.shells.get(name)
+            if s is not None and s.ebene and s.plus and s.rand in LEISTE.SENKRECHT and s.raum != r:
+                s.raum = r
+                self._leiste_lage(s)
+            return {"ausgabe": name, "raum": list(s.raum) if s is not None and s.raum is not None else None}
 
     def leiste_tipp(self, an, ausgabe=None):
         """Ein Tipp steht über der Leiste (an) oder ist weg: Die angeheftete Leiste kommt dafür über die Fenster."""
@@ -1530,28 +1609,35 @@ class Core(EventHandler):
         s.ebene = self.leiste_ebene
         # Patch 0009: durchsichtig (über der Leiste ist der Raum für Tipps; darunter liegt der Hintergrund von Sway)
         s.plus = s.ebene and self.leiste_plus
-        s.oben = self._leiste_oben()     # gilt für dieses cog bis zum nächsten Start (leiste_rand_setzen)
+        s.rand = self._leiste_rand()     # gilt für dieses cog bis zum nächsten Start (leiste_rand_setzen)
+        s.raum = None
         s.lage = None
         s.tipp = False                   # die neue Seite zeigt noch keinen Tipp
         s.proc = self.make_process("shell-" + name, self.shell_url(name), "#00000000" if s.plus else self.bg,
                                    self._on_process_exit)
         # Gleich in der Größe der Leiste (Startgröße, Patch 0003); als Ebene (Patch 0006) auf dieser Ausgabe.
+        # Senkrecht (Patch 0021): so breit wie Leiste und Raum daneben, so hoch wie die Ausgabe.
+        senkrecht = s.rand in LEISTE.SENKRECHT
         try:
-            breite = self._get_output(name).w
+            o = self._get_output(name)
         except ApiError:
-            breite = 0
-        s.proc.startgroesse = (max(1, breite), BAR_HEIGHT + (TIPP_RAUM if s.plus else 0))
+            o = None
+        if senkrecht and o is not None:
+            s.proc.startgroesse = (self._seiten_breite(o), max(1, o.h))
+        else:
+            s.proc.startgroesse = (max(1, o.w if o is not None else 0), BAR_HEIGHT + (TIPP_RAUM if s.plus else 0))
         if s.ebene:
             s.proc.leiste = name
         if s.plus:
-            s.proc.leiste_eingabe = "%d,%d" % (BAR_HEIGHT, LEISTE_STREIFEN)
-        if s.ebene and s.oben:
-            s.proc.leiste_rand = "oben"      # Patch 0020: Ebene am oberen Rand, Raum für Tipps darunter
+            s.proc.leiste_eingabe = "%d,%d" % (self._leiste_dicke_an(s.rand), LEISTE_STREIFEN)
+        if s.ebene and s.rand != "unten":
+            # Patch 0020: Ebene am oberen Rand, Raum für Tipps darunter; 0021: links oder rechts, Raum daneben
+            s.proc.leiste_rand = s.rand
         s.proc.rechtsklick_seite = True  # eigene Rechtsklickmenüs (Desktops, Leiste); sonst behält cog die Taste
         s.proc.start()
         self._leiste_lage(s)          # wartet in der Pipe, bis cog die Ebene angelegt hat
         log.info("Shell für %s gestartet (PID %s%s%s)", name, s.proc.pid, ", als Ebene" if s.ebene else "",
-                 ", oben" if s.oben else "")
+                 ", " + s.rand if s.rand != "unten" else "")
 
     def _start_suche(self):
         v = self.suche or SystemView("suche")
@@ -1624,8 +1710,8 @@ class Core(EventHandler):
 
     # --- Hinweis „Was ist neu?“ (Updater U6b) -------------------------------------------------------------------
     def _hinweis_platz(self):
-        """(Ausgabe, Rect): mittig an der Leiste der aktiven Ausgabe, unten über ihr oder oben unter ihr; None ohne
-        Ausgabe."""
+        """(Ausgabe, Rect): mittig in der Fläche der Kacheln der aktiven Ausgabe, unten über der Leiste oder oben unter
+        ihr; liegt sie links oder rechts, unten (PLAN.md 3zd). None ohne Ausgabe."""
         name = self._focused_output_name()
         try:
             o = self._get_output(name) if name else None
@@ -1633,10 +1719,11 @@ class Core(EventHandler):
             o = None
         if o is None:
             return None
-        w, h = min(HINWEIS_GROESSE[0], o.w), HINWEIS_GROESSE[1]
+        a = self._area(o)
+        w, h = min(HINWEIS_GROESSE[0], a.w), HINWEIS_GROESSE[1]
         if self._leiste_oben():
-            return name, Rect(o.x + (o.w - w) // 2, o.y + self._leiste_hoehe(name) + HINWEIS_ABSTAND, w, h)
-        return name, Rect(o.x + (o.w - w) // 2, o.y + o.h - self._leiste_hoehe(name) - HINWEIS_ABSTAND - h, w, h)
+            return name, Rect(a.x + (a.w - w) // 2, a.y + HINWEIS_ABSTAND, w, h)
+        return name, Rect(a.x + (a.w - w) // 2, a.y + a.h - HINWEIS_ABSTAND - h, w, h)
 
     def _hinweis_timer_neu(self, sekunden):
         if self._hinweis_timer is not None:
@@ -2782,8 +2869,10 @@ class Core(EventHandler):
                     # Patch 0009: Raum für Tipps und Ausblenden; ausgeblendet und ob sie gerade zu sehen ist
                     "leiste_plus": bool(self.shells.get(o.name) and self.shells[o.name].plus),
                     "leiste_aus": self._leiste_aus(o.name),
-                    # am oberen Rand (PLAN.md 3y): so, wie diese Leiste gestartet ist (neu bei jedem Wechsel)
+                    # am oberen Rand (PLAN.md 3y) bzw. an welchem Rand (3zd): so, wie diese Leiste gestartet ist (neu bei
+                    # jedem Wechsel)
                     "leiste_oben": bool(self.shells.get(o.name) and self.shells[o.name].oben),
+                    "leiste_rand": self.shells[o.name].rand if self.shells.get(o.name) else "unten",
                     "leiste_sichtbar": not self._leiste_aus(o.name) or self._leiste_tastatur == o.name or
                     bool(self.shells.get(o.name) and self.shells[o.name].sichtbar),
                     "tiles": [{
@@ -3842,12 +3931,16 @@ class Core(EventHandler):
     # --- „+“ aus der Leiste ziehen: ein Fenster teilen (12.12., PLAN.md 3z) ------------------------------------
     def _leiste_flaeche(self, name):
         """Fläche der Seite der Leiste dieser Ausgabe (global): so breit wie die Ausgabe, BAR_HEIGHT hoch, als Ebene mit
-        Raum für Tipps (Patch 0009) TIPP_RAUM höher; am unteren Rand, oben, wenn ihr cog dort liegt (Shell.oben)."""
+        Raum für Tipps (Patch 0009) TIPP_RAUM höher; am unteren Rand, oben, wenn ihr cog dort liegt (Shell.rand).
+        Links oder rechts (Patch 0021): so hoch wie die Ausgabe, so breit wie Leiste und Raum daneben (_seiten_breite)."""
         s = self.shells.get(name)
         o = self._get_output(name)
+        rand = s.rand if s is not None else self._leiste_rand()
+        if rand in LEISTE.SENKRECHT:
+            b = self._seiten_breite(o)
+            return Rect(o.x if rand == "links" else o.x + o.w - b, o.y, b, o.h)
         h = BAR_HEIGHT + (TIPP_RAUM if s is not None and s.plus else 0)
-        oben = s.oben if s is not None else self._leiste_oben()
-        return Rect(o.x, o.y if oben else o.y + o.h - h, o.w, h)
+        return Rect(o.x, o.y if rand == "oben" else o.y + o.h - h, o.w, h)
 
     def _plus_ziel(self, px, py):
         """Wohin käme ein neues Fenster, wenn „+“ am Punkt (px, py) (global) losgelassen wird? Über einem freien Feld mit

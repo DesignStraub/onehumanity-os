@@ -397,14 +397,18 @@ class Kern(Base):
     def test_flaeche_der_leiste(self):
         s = self.core.shells["OUT-1"]
         self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), LEISTE)
-        alt = (s.plus, s.oben)
+        alt = (s.plus, s.rand)
         try:
             s.plus = True                            # Ebene mit Raum für Tipps über der Leiste
             self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 708, 1280, 92))
-            s.oben = True                            # oben: Raum für Tipps darunter
+            s.rand = "oben"                          # oben: Raum für Tipps darunter
             self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 0, 1280, 92))
+            s.rand = "links"                         # links (PLAN.md 3zd): Leiste und Raum daneben, ganze Höhe
+            self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (0, 0, 504, 800))
+            s.rand = "rechts"
+            self.assertEqual(tuple(self.core._leiste_flaeche("OUT-1")), (776, 0, 504, 800))
         finally:
-            s.plus, s.oben = alt
+            s.plus, s.rand = alt
 
     def test_befehle(self):
         reg = commands.build(self.core, None, None)

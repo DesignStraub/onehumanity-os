@@ -15,8 +15,11 @@ der Zeiger eine Weile an ihrem Rand ruht. Das kann nur die Leiste als Ebene mit 
 (cog_lage, tiles.LEISTE_PLUS_AB); sonst bleibt sie stehen.
 
 Rand (11.12., PLAN.md 3y): Die Leiste liegt unten (Standard) oder oben. Als Ebene kann das nur unser cog ab Patch 0020
-(tiles.LEISTE_RAND_AB), als Fenster (älteres cog) immer; sonst bleibt sie unten. Links und rechts bräuchten eine eigene
-senkrechte Leiste (noch nicht).
+(tiles.LEISTE_RAND_AB), als Fenster (älteres cog) immer; sonst bleibt sie unten.
+Links und rechts (14.12., PLAN.md 3zd): eine senkrechte Leiste, nur als Ebene mit Raum für Tipps und unserem cog ab
+Patch 0021 (tiles.LEISTE_SEITE_AB); sonst bleibt sie unten. Die Orte links, mitte und rechts der Elemente stehen dann
+oben, in der Mitte und unten. Menüs und Texte stehen im durchsichtigen Raum neben ihr; nur ein offenes Menü dort nimmt
+Klicks an (cog_raum).
 """
 from __future__ import annotations
 
@@ -48,7 +51,10 @@ NAMEN = tuple(n for n, _t in ELEMENTE)
 ALTE_NAMEN = ("suche", "kacheln")
 ORTE = ("links", "mitte", "rechts", "aus")
 FORMEN = [("schwebend", "Schwebend"), ("breit", "Volle Breite")]
-RAENDER = [("unten", "Unten"), ("oben", "Oben")]
+RAENDER = [("unten", "Unten"), ("oben", "Oben"), ("links", "Links"), ("rechts", "Rechts")]
+SENKRECHT = ("links", "rechts")       # Ränder mit senkrechter Leiste
+# Zusätzliches Rechteck der Eingabe neben der senkrechten Leiste (cog_raum): Koordinaten in der Seite der Leiste
+RAUM_MAX = 16384
 # Vorschläge in der Einstellungs-Kachel; jede andere Farbe #rrggbb ist auch erlaubt.
 FARBEN = [("Schwarz", "#000000"), ("Weiß", "#ffffff"), ("Graphit", "#1c1c1e"), ("Grau", "#3a3a3c"),
           ("Nebel", "#f2f2f7"), ("Sand", "#f4eee3"), ("Salbei", "#e4ece1"), ("Himmel", "#e2ecf6")]
@@ -224,6 +230,26 @@ def cog_lage(ausblenden, sichtbar, tipp, verdeckt):
     if ausblenden:
         return b"o", (b"z" if sichtbar else b"v")
     return (b"o" if tipp else b"u"), b"z"
+
+
+def pruefe_raum(x, y, b, h):
+    """Rechteck eines Menüs oder Texts neben der senkrechten Leiste (leiste.raum) in Pixeln der Seite der Leiste:
+    ganze Zahlen, x und y ab 0, Breite und Höhe ab 1, alles höchstens RAUM_MAX. Rückgabe (x, y, b, h); wirft
+    ValueError."""
+    werte = (x, y, b, h)
+    for name, wert, kleinster in zip("xybh", werte, (0, 0, 1, 1)):
+        if isinstance(wert, bool) or not isinstance(wert, int) or not kleinster <= wert <= RAUM_MAX:
+            raise ValueError("leiste.raum: %s muss eine ganze Zahl von %d bis %d sein" % (name, kleinster, RAUM_MAX))
+    return werte
+
+
+def cog_raum(rechteck):
+    """Befehl für das cog der senkrechten Leiste (Patch 0021): Dieses Rechteck der Seite (ein offenes Menü, ein Text neben
+    der Leiste) nimmt zusätzlich Klicks an, solange die Leiste sie annimmt. b"r;": keins. Die Ziffern liest cog bis
+    zum Semikolon als Teil des Befehls (sonst wären "1" und "2" Befehle für die Tastatur): nur an cog ab Patch 0021."""
+    if rechteck is None:
+        return b"r;"
+    return ("r%d,%d,%d,%d;" % tuple(pruefe_raum(*rechteck))).encode("ascii")
 
 
 def katalog():

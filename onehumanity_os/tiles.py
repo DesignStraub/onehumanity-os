@@ -46,6 +46,10 @@ LEISTE_PLUS_AB = 9
 # Leiste am oberen Rand (PLAN.md 3y, Patch 0020: ONEHUMANITY_COG_LEISTE_RAND=oben verankert die Ebene oben, die Eingabe
 # zählt von oben): ab +onehumanity20. Mit älterem cog bleibt die Leiste als Ebene unten.
 LEISTE_RAND_AB = 20
+# Leiste links oder rechts (PLAN.md 3zd, Patch 0021: ONEHUMANITY_COG_LEISTE_RAND=links|rechts, eine Spalte am Rand mit
+# Raum für Menüs daneben; Befehl r…; für ein Rechteck der Eingabe daneben): ab +onehumanity22. Älteres cog läse die
+# Ziffern des Befehls als Befehle für die Tastatur.
+LEISTE_SEITE_AB = 22
 # Verlauf über den Anfang der Seite hinaus (PLAN.md 3n, Patch 0016: Pipe ONEHUMANITY_COG_NAV_FD, Meldungen auf stderr):
 # ab +onehumanity16. Älteres cog bekäme die Pipe vererbt, ohne sie zu kennen; dann geht Zurück nur im Feld.
 VERLAUF_AB = 16
@@ -340,7 +344,9 @@ class WebviewProcess:
         # aus einer Pipe (leiste_befehl). Keine Signale: WebKit nutzt SIGUSR1 und SIGUSR2 selbst.
         self.leiste = None
         self.leiste_eingabe = None      # "<Leiste>,<Streifen>" (px, Patch 0009): nur dieser Teil nimmt Eingaben
-        self.leiste_rand = None         # "oben" (Patch 0020): Ebene am oberen Rand, Eingabe von oben; sonst unten
+        # "oben" (Patch 0020): Ebene am oberen Rand, Eingabe von oben; "links", "rechts" (Patch 0021): eine Spalte an
+        # diesem Rand, Eingabe dort; sonst unten
+        self.leiste_rand = None
         self._leiste_w = None           # Schreib-Ende der Pipe zu cog
         self._leiste_lock = threading.Lock()
         # Verlauf (PLAN.md 3n, cog ab Patch 0016): on_nav(proc, "verlauf" | "anfang" | "ende") setzt der Kern vor

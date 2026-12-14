@@ -20,6 +20,7 @@ import unicodedata
 
 from . import ablegen as AB
 from . import layout as L
+from . import leiste as LEISTE
 from . import suche
 from .core import MAX_TILES, ApiError
 
@@ -387,6 +388,23 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  [Param("an", "wahl", "an oder aus", werte=["an", "aus"]), ausgabe],
                  lambda an, ausgabe=None: core.leiste_tipp(an == "an", ausgabe))
 
+    def leiste_raum(x=None, y=None, b=None, h=None, ausgabe=None):
+        werte = (x, y, b, h)
+        if all(v is None for v in werte):
+            return core.leiste_raum(None, ausgabe)
+        if any(v is None for v in werte):
+            raise bad_params("leiste.raum: x, y, b und h zusammen angeben (oder keins)")
+        return core.leiste_raum(werte, ausgabe)
+    reg.register("leiste.raum", "Neben der senkrechten Leiste (links oder rechts) steht ein Menü oder ein Text: dieses "
+                 "Rechteck ihrer Seite nimmt Klicks an, und die Leiste liegt dafür über den Fenstern. Ohne Rechteck: "
+                 "keins mehr. Unten und oben ohne Wirkung.",
+                 [Param("x", "zahl", "Abstand vom linken Rand der Seite der Leiste (px)", pflicht=False, min=0,
+                        max=LEISTE.RAUM_MAX),
+                  Param("y", "zahl", "Abstand vom oberen Rand (px)", pflicht=False, min=0, max=LEISTE.RAUM_MAX),
+                  Param("b", "zahl", "Breite (px)", pflicht=False, min=1, max=LEISTE.RAUM_MAX),
+                  Param("h", "zahl", "Höhe (px)", pflicht=False, min=1, max=LEISTE.RAUM_MAX), ausgabe],
+                 leiste_raum)
+
     # Vorlagen-Kachel (E4)
     def vorl():
         if vorlage is None:
@@ -706,7 +724,6 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                  "Gilt sofort. Von 100 % auf mehr oder zurück laden alle Fenster, Leisten und die Suche neu.",
                  [Param("groesse", "wahl", "Größe", werte=[str(g) for g in anzeige.GROESSEN])],
                  lambda groesse: ein().groesse_setzen(groesse))
-    from . import leiste as LEISTE
     an_aus = ["an", "aus"]
 
     def leiste_setzen(farbe=None, form=None, rand=None, elemente=None, datum=None, sekunden=None, animationen=None,
@@ -722,14 +739,14 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                     if v is not None}
         return ein().leiste_setzen(farbe=farbe.lower() if farbe else None, form=form, rand=rand, elemente=elemente,
                                    **schalter)
-    reg.register("leiste.setzen", "Stellt die Leiste ein: Farbe, Form, Rand (unten oder oben), welche Elemente wo "
-                 "stehen, Uhr und Animationen, Akku in Prozent. Nur angegebene Werte ändern sich.",
+    reg.register("leiste.setzen", "Stellt die Leiste ein: Farbe, Form, Rand (unten, oben, links, rechts), welche "
+                 "Elemente wo stehen, Uhr und Animationen, Akku in Prozent. Nur angegebene Werte ändern sich.",
                  [Param("farbe", "text", farbe, pflicht=False, max_len=7),
                   Param("form", "wahl", "schwebend (rund, mittig) oder breit (volle Breite)", pflicht=False,
                         werte=[n for n, _t in LEISTE.FORMEN]),
-                  Param("rand", "wahl", "Position: unten oder oben am Bildschirm. Oben braucht unser cog ab "
-                        "Patch 0020; sonst bleibt die Leiste unten. Die Leiste startet dabei neu.", pflicht=False,
-                        werte=[n for n, _t in LEISTE.RAENDER]),
+                  Param("rand", "wahl", "Position: unten, oben, links oder rechts am Bildschirm. Oben braucht unser "
+                        "cog ab Patch 0020, links und rechts ab Patch 0021; sonst bleibt die Leiste unten. Die Leiste "
+                        "startet dabei neu.", pflicht=False, werte=[n for n, _t in LEISTE.RAENDER]),
                   Param("elemente", "text", "Reihenfolge und Ort, z. B. desktops:links,uhr:rechts,energie:aus "
                         "(Orte: links, mitte, rechts, aus; Elemente: %s). Nicht genannte stehen an ihrem "
                         "Standardort." % ", ".join(LEISTE.NAMEN), pflicht=False, max_len=LEISTE.MAX_TEXT),
