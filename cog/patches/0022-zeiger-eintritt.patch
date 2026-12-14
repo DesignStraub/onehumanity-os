@@ -1,0 +1,52 @@
+Description: Zeiger: Lage beim Eintreten an WebKit (One Humanity OS)
+ cog gab WebKit die Lage des Zeigers nur mit Bewegungen (wl_pointer.motion), nicht beim Eintreten (wl_pointer.enter).
+ Ein Klick gleich an der Stelle, an der der Zeiger in die Seite kam (ohne Bewegung dazwischen: der letzte Schritt
+ einer schnellen Bewegung, der Sprung eines Zeigegeräts mit absoluter Lage), ging an die Stelle der letzten Bewegung;
+ nach unserem Verlassen (Patch 0004: Bewegung knapp außerhalb der Fläche) sogar dorthin, also an nichts. Gesehen an der
+ Leiste links (Patch 0021): Zeiger aus einer Kachel zurück ins offene Menü daneben, Klick, nichts geschah, das Menü
+ ging zu. Jetzt bekommt WebKit beim Eintreten eine Bewegung an diese Stelle, wie danach bei jeder Bewegung. Nur für
+ die Seite selbst, wie beim Verlassen.
+ Plan und Befund: PLAN.md 3zd (Leiste links und rechts, 14.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-14
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -3487,6 +3487,9 @@
+     g_signal_connect(webkit_web_view_get_back_forward_list(view), "changed", G_CALLBACK(oh_kopf_liste), NULL);
+ }
+ 
++static uint32_t button_modifier(void);
++static uint32_t oh_tasten(void);
++
+ static void
+ pointer_on_enter(void *data,
+                  struct wl_pointer *pointer,
+@@ -3500,6 +3503,26 @@
+     oh_km_zeiger(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0017): Kontextmenü */
+     oh_kopf_rein(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0018): Kopfleiste */
+ 
++    /*
++     * One Humanity OS (Patch 0022): tell WebKit where the pointer entered the view. cog kept only the position of the
++     * last motion, so a click right at the entry point (no motion in between: the last step of a quick move, a jump
++     * of an absolute pointer) went to that old position; after our leave event (see pointer_on_leave) even to a
++     * point just outside the view, where it hit nothing. Only for the view, as for leaving.
++     */
++    if (surface != NULL && surface == win_data.wl_surface && wpe_view_data.backend) {
++        oh_km_bewegt();
++        wl_data.pointer.x = wl_fixed_to_int(fixed_x);
++        wl_data.pointer.y = wl_fixed_to_int(fixed_y);
++        struct wpe_input_pointer_event event = {wpe_input_pointer_event_type_motion,
++                                                (uint32_t) (g_get_monotonic_time() / 1000),
++                                                wl_data.pointer.x * wl_data.current_output->scale,
++                                                wl_data.pointer.y * wl_data.current_output->scale,
++                                                wl_data.pointer.button,
++                                                wl_data.pointer.state,
++                                                button_modifier() | oh_tasten()};
++        wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
++    }
++
+ #ifdef COG_USE_WAYLAND_CURSOR
+     if (wl_data.cursor_left_ptr) {
+         /*
