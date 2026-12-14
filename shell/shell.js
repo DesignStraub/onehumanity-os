@@ -1587,7 +1587,7 @@
 
   // --- Ausblenden (7.12.): Leiste weg, Kacheln mit ganzer Höhe ---------------------------------------------------
   // Mit state.leiste.ausblenden (Knopf „Anheften“) und unserem cog ab Patch 0009 (outputs[].leiste_aus): Die Leiste
-  // gleitet an ihren Rand weg, nur ein Streifen an diesem Rand (2 px, unten oder oben) nimmt den Zeiger an. Ruht er
+  // gleitet an ihren Rand weg, nur ein Streifen an diesem Rand (2 px) nimmt den Zeiger an. Ruht er
   // dort ZEIGEN_NACH_MS (fährt er weiter als ZEIGEN_SPIEL px, beginnt die Wartezeit neu: Vorbeifahren holt sie nicht),
   // kommt sie (leiste.zeigen); verlässt er sie, geht sie nach VERBERGEN_NACH_MS wieder (leiste.verbergen), außer
   // etwas in ihr ist offen (Ein/Aus, Auswahl, Anpassen, Fehler, Ziehen eines Fensters, Tastatur). Super+Enter holt sie

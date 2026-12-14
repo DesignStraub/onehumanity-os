@@ -221,7 +221,7 @@ def elemente_als_text(liste):
 def cog_lage(ausblenden, sichtbar, tipp, verdeckt):
     """Was die Leiste als Ebene (cog ab Patch 0009) sein soll, als Befehlsbytes für ihr cog: (Ebene, Eingabe).
     Ebene b"o": über den Fenstern, b"u": darunter. Eingabe b"z": die Leiste nimmt Zeiger und Klicks an, b"v": nur ein
-    Streifen an ihrem Rand, unten oder oben (ausgeblendet: ruht der Zeiger dort, holt die Seite die Leiste).
+    Streifen an ihrem Rand, welcher es auch ist (ausgeblendet: ruht der Zeiger dort, holt die Seite die Leiste).
     Verdeckt (gesperrt, Einrichtung): immer unter den Fenstern, also unter der Sperr-Seite. Ausblenden: immer über den
     Fenstern (die Kacheln haben die ganze Höhe). Angeheftet: darunter, nur für einen Tipp darüber (er steht über der
     Leiste, also über dem unteren Rand der Kacheln)."""
