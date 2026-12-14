@@ -1,0 +1,250 @@
+Description: Leiste links und rechts (One Humanity OS)
+ Mit ONEHUMANITY_COG_LEISTE_RAND=links oder rechts verankert cog die Leiste (Ebene von wlr-layer-shell, Patch 0006)
+ an diesem Rand und oben und unten: eine Spalte, so hoch wie die Ausgabe und so breit wie ONEHUMANITY_COG_START_WIDTH
+ (die Leiste und daneben, zur Mitte hin, ein durchsichtiger Raum für Menüs und Texte; höchstens 1024 px). Die
+ Eingabe-Region (Patch 0009) ist dann die Spalte der Leiste am Rand, <Leiste> Pixel breit, ausgeblendet der Streifen.
+ Neuer Befehl auf der Pipe des Daemons: „r<x>,<y>,<b>,<h>;“ nimmt ein Rechteck der Fläche (ein offenes Menü oder eine
+ Meldung neben der Leiste) zur Eingabe dazu, solange die Leiste Eingaben annimmt („z“); „r;“ nimmt es wieder weg. Die
+ Zeichen bis „;“ sind keine Befehle (Ziffern!). Ein ungültiges oder zu langes Rechteck bleibt mit Warnung unbeachtet.
+ Endet die Pipe, fällt das Rechteck weg. Ohne die Variable oder mit „unten“ bzw. „oben“ bleibt alles wie bisher.
+ Im Log: „Leiste als Ebene auf <Ausgabe>, <n> px breit“ und „Leiste: Eingabe links|rechts <n> px, versteckt <n> px“.
+ Plan und Befund: PLAN.md 3zd (Leiste links und rechts, 14.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-14
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -354,6 +354,8 @@
+     int32_t                       streifen; /* input when hidden: a strip at the bottom edge */
+     int32_t                       eingabe;  /* input region now: leiste_h or streifen; 0: whole surface */
+     bool                          rand_oben; /* top edge instead of bottom (ONEHUMANITY_COG_LEISTE_RAND=oben) */
++    char                          seite;    /* Patch 0021: 'l' left or 'r' right edge (a column); 0: bottom or top */
++    int32_t                       raum[4];  /* Patch 0021: extra input rectangle x, y, width, height (width 0: none) */
+ } oh_leiste;
+ 
+ /* Name of the output from ONEHUMANITY_COG_LEISTE, or NULL: no bar, a normal window. */
+@@ -1218,12 +1220,21 @@
+ static void
+ oh_leiste_eingabe_setzen(void)
+ {
+-    if (oh_leiste.surface == NULL || oh_leiste.eingabe < 1 || win_data.height < 1)
++    if (oh_leiste.surface == NULL || oh_leiste.eingabe < 1 || win_data.height < 1 || win_data.width < 1)
+         return;
+-    int32_t           h = MIN(oh_leiste.eingabe, win_data.height);
+     struct wl_region *region = wl_compositor_create_region(wl_data.compositor);
+-    /* One Humanity OS (Patch 0020): at the top edge the bar (and the strip when hidden) counts from the top */
+-    wl_region_add(region, 0, oh_leiste.rand_oben ? 0 : win_data.height - h, 16384, h);
++    if (oh_leiste.seite) {
++        /* One Humanity OS (Patch 0021): at the left or right edge the bar (and the strip when hidden) is a column */
++        int32_t b = MIN(oh_leiste.eingabe, win_data.width);
++        wl_region_add(region, oh_leiste.seite == 'l' ? 0 : win_data.width - b, 0, b, 16384);
++    } else {
++        int32_t h = MIN(oh_leiste.eingabe, win_data.height);
++        /* One Humanity OS (Patch 0020): at the top edge the bar (and the strip when hidden) counts from the top */
++        wl_region_add(region, 0, oh_leiste.rand_oben ? 0 : win_data.height - h, 16384, h);
++    }
++    /* One Humanity OS (Patch 0021): an open menu or a message beside the bar takes input too, while the bar does */
++    if (oh_leiste.raum[2] > 0 && oh_leiste.raum[3] > 0 && oh_leiste.eingabe == oh_leiste.leiste_h)
++        wl_region_add(region, oh_leiste.raum[0], oh_leiste.raum[1], oh_leiste.raum[2], oh_leiste.raum[3]);
+     wl_surface_set_input_region(win_data.wl_surface, region);
+     wl_region_destroy(region);
+ }
+@@ -1241,9 +1252,10 @@
+ };
+ 
+ /* Applies keyboard ('1'/'2'), layer ('o'/'u') and input region ('z'/'v'); 0 leaves that part as it is. The layer is
+- * "top" while the bar holds the keyboard or the daemon wants it there (hidden bar, tip above the bar). */
++ * "top" while the bar holds the keyboard or the daemon wants it there (hidden bar, tip above the bar). raum (Patch
++ * 0021): the extra input rectangle, NULL leaves it as it is. */
+ static void
+-oh_leiste_anwenden(char tastatur, char ebene, char eingabe)
++oh_leiste_anwenden(char tastatur, char ebene, char eingabe, const int32_t *raum)
+ {
+     if (oh_leiste.surface == NULL)
+         return;
+@@ -1252,7 +1264,8 @@
+     int32_t e = oh_leiste.eingabe;
+     if (eingabe && oh_leiste.leiste_h > 0)
+         e = eingabe == 'z' ? oh_leiste.leiste_h : oh_leiste.streifen;
+-    if (holen == oh_leiste.tastatur && oben == oh_leiste.oben && e == oh_leiste.eingabe)
++    bool raum_neu = raum != NULL && memcmp(raum, oh_leiste.raum, sizeof oh_leiste.raum) != 0;
++    if (holen == oh_leiste.tastatur && oben == oh_leiste.oben && e == oh_leiste.eingabe && !raum_neu)
+         return;
+     bool war_oben = oh_leiste.tastatur || oh_leiste.oben;
+     if (holen != oh_leiste.tastatur) {
+@@ -1266,27 +1279,75 @@
+     if ((holen || oben) != war_oben)
+         zwlr_layer_surface_v1_set_layer(oh_leiste.surface, (holen || oben) ? ZWLR_LAYER_SHELL_V1_LAYER_TOP
+                                                                            : ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM);
+-    if (e != oh_leiste.eingabe) {
++    if (e != oh_leiste.eingabe || raum_neu) {
+         oh_leiste.eingabe = e;
++        if (raum_neu)
++            memcpy(oh_leiste.raum, raum, sizeof oh_leiste.raum);
+         oh_leiste_eingabe_setzen();
+     }
+     wl_surface_commit(win_data.wl_surface);
+     wl_display_flush(wl_data.display);
++}
++
++/* One Humanity OS (Patch 0021): the text of an 'r' command: "<x>,<y>,<width>,<height>" (surface coordinates, 0 to
++ * 16384) or empty (no rectangle). False if invalid. */
++static bool
++oh_leiste_raum_lesen(const char *text, int32_t raum[4])
++{
++    if (*text == '\0') {
++        memset(raum, 0, 4 * sizeof *raum);
++        return true;
++    }
++    g_auto(GStrv) teile = g_strsplit(text, ",", 5);
++    if (g_strv_length(teile) != 4)
++        return false;
++    for (int i = 0; i < 4; i++) {
++        gint64 wert = 0;
++        if (!g_ascii_string_to_signed(teile[i], 10, 0, 16384, &wert, NULL))
++            return false;
++        raum[i] = (int32_t) wert;
++    }
++    return true;
+ }
+ 
+ /* Commands of the daemon on the pipe, one byte each: of all bytes read, the last of each kind counts ('1'/'2'
+  * keyboard, 'o'/'u' layer, 'z'/'v' input region); others are ignored. End of the pipe or an error (daemon gone): give
+- * the keyboard back, back to "bottom" with the bar taking input, stop listening. */
++ * the keyboard back, back to "bottom" with the bar taking input, stop listening.
++ * Patch 0021: "r<x>,<y>,<width>,<height>;" sets an extra input rectangle (an open menu or a message beside the bar),
++ * "r;" removes it; the last one counts. The bytes up to ';' are no commands (digits!). An invalid rectangle or more
++ * than 40 bytes are ignored with a warning. A command may span two reads: its text stays until ';' (raum_text). */
+ static gboolean
+ oh_leiste_befehl(gint fd, GIOCondition condition, gpointer data)
+ {
+-    char puffer[64];
+-    char tastatur = 0, ebene = 0, eingabe = 0;
++    static char raum_text[41];
++    static int  raum_len = -1; /* -1: outside of an 'r' command, -2: skipping a too long one up to ';' */
++    char        puffer[64];
++    char        tastatur = 0, ebene = 0, eingabe = 0;
++    int32_t     raum[4];
++    bool        raum_da = false;
+     for (;;) {
+         ssize_t n = read(fd, puffer, sizeof puffer);
+         if (n > 0) {
+             for (ssize_t i = 0; i < n; i++) {
+-                if (puffer[i] == '1' || puffer[i] == '2')
++                if (raum_len != -1) {
++                    if (puffer[i] == ';') {
++                        raum_text[MAX(raum_len, 0)] = '\0';
++                        if (raum_len >= 0 && oh_leiste_raum_lesen(raum_text, raum))
++                            raum_da = true;
++                        else if (raum_len >= 0)
++                            g_warning("Leiste: Rechteck ungültig, nicht übernommen");
++                        raum_len = -1;
++                    } else if (raum_len >= 0 && raum_len < (int) sizeof raum_text - 1) {
++                        raum_text[raum_len++] = puffer[i];
++                    } else if (raum_len >= 0) {
++                        g_warning("Leiste: Rechteck zu lang, nicht übernommen");
++                        raum_len = -2;
++                    }
++                    continue;
++                }
++                if (puffer[i] == 'r')
++                    raum_len = 0;
++                else if (puffer[i] == '1' || puffer[i] == '2')
+                     tastatur = puffer[i];
+                 else if (puffer[i] == 'o' || puffer[i] == 'u')
+                     ebene = puffer[i];
+@@ -1298,11 +1359,12 @@
+         if (n < 0 && errno == EINTR)
+             continue;
+         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+-            oh_leiste_anwenden(tastatur, ebene, eingabe);
++            oh_leiste_anwenden(tastatur, ebene, eingabe, raum_da ? raum : NULL);
+             return G_SOURCE_CONTINUE;
+         }
+         close(fd);
+-        oh_leiste_anwenden('2', 'u', 'z');
++        static const int32_t kein_raum[4] = {0, 0, 0, 0};
++        oh_leiste_anwenden('2', 'u', 'z', kein_raum);
+         return G_SOURCE_REMOVE;
+     }
+ }
+@@ -1355,7 +1417,22 @@
+         g_warning("Leiste: der Compositor bietet wlr-layer-shell (Version 4) nicht an, normales Fenster");
+         return false;
+     }
+-    if (g_getenv("ONEHUMANITY_COG_START_HEIGHT") == NULL || win_data.height < 1 || win_data.height > 1024) {
++    /* One Humanity OS (Patch 0020): ONEHUMANITY_COG_LEISTE_RAND=oben anchors the bar to the top edge; the room for
++     * tips (Patch 0009) is then below it. Patch 0021: "links" or "rechts" makes it a column at that edge, as tall as
++     * the output, its width (with the room beside it for menus and messages) from ONEHUMANITY_COG_START_WIDTH.
++     * Missing or "unten": the bottom edge, as before. */
++    const char *rand_text = g_getenv("ONEHUMANITY_COG_LEISTE_RAND");
++    oh_leiste.rand_oben = g_strcmp0(rand_text, "oben") == 0;
++    oh_leiste.seite = g_strcmp0(rand_text, "links") == 0 ? 'l' : g_strcmp0(rand_text, "rechts") == 0 ? 'r' : 0;
++    if (rand_text != NULL && !oh_leiste.rand_oben && !oh_leiste.seite && g_strcmp0(rand_text, "unten") != 0)
++        g_warning("Leiste: ONEHUMANITY_COG_LEISTE_RAND ungültig, unten");
++    if (oh_leiste.seite &&
++        (g_getenv("ONEHUMANITY_COG_START_WIDTH") == NULL || win_data.width < 1 || win_data.width > 1024)) {
++        g_warning("Leiste: keine gültige Breite (ONEHUMANITY_COG_START_WIDTH), normales Fenster");
++        return false;
++    }
++    if (!oh_leiste.seite &&
++        (g_getenv("ONEHUMANITY_COG_START_HEIGHT") == NULL || win_data.height < 1 || win_data.height > 1024)) {
+         g_warning("Leiste: keine gültige Höhe (ONEHUMANITY_COG_START_HEIGHT), normales Fenster");
+         return false;
+     }
+@@ -1379,17 +1456,19 @@
+                                                               ZWLR_LAYER_SHELL_V1_LAYER_BOTTOM, "onehumanity-os-leiste");
+     g_assert(oh_leiste.surface);
+     zwlr_layer_surface_v1_add_listener(oh_leiste.surface, &oh_leiste_listener, NULL);
+-    /* One Humanity OS (Patch 0020): ONEHUMANITY_COG_LEISTE_RAND=oben anchors the bar to the top edge; the room for
+-     * tips (Patch 0009) is then below it. Missing or "unten": the bottom edge, as before. */
+-    const char *rand_text = g_getenv("ONEHUMANITY_COG_LEISTE_RAND");
+-    oh_leiste.rand_oben = g_strcmp0(rand_text, "oben") == 0;
+-    if (rand_text != NULL && !oh_leiste.rand_oben && g_strcmp0(rand_text, "unten") != 0)
+-        g_warning("Leiste: ONEHUMANITY_COG_LEISTE_RAND ungültig, unten");
+-    zwlr_layer_surface_v1_set_anchor(oh_leiste.surface, (oh_leiste.rand_oben ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP
+-                                                                              : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) |
+-                                                            ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
+-                                                            ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
+-    zwlr_layer_surface_v1_set_size(oh_leiste.surface, 0, (uint32_t) win_data.height);
++    if (oh_leiste.seite) {
++        zwlr_layer_surface_v1_set_anchor(oh_leiste.surface, (oh_leiste.seite == 'l' ? ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT
++                                                                                     : ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT) |
++                                                                ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP |
++                                                                ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM);
++        zwlr_layer_surface_v1_set_size(oh_leiste.surface, (uint32_t) win_data.width, 0);
++    } else {
++        zwlr_layer_surface_v1_set_anchor(oh_leiste.surface, (oh_leiste.rand_oben ? ZWLR_LAYER_SURFACE_V1_ANCHOR_TOP
++                                                                                  : ZWLR_LAYER_SURFACE_V1_ANCHOR_BOTTOM) |
++                                                                ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT |
++                                                                ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT);
++        zwlr_layer_surface_v1_set_size(oh_leiste.surface, 0, (uint32_t) win_data.height);
++    }
+     zwlr_layer_surface_v1_set_exclusive_zone(oh_leiste.surface, 0);
+     zwlr_layer_surface_v1_set_keyboard_interactivity(oh_leiste.surface,
+                                                      ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND);
+@@ -1404,11 +1483,19 @@
+         g_warning("Leiste: kein Befehlskanal (ONEHUMANITY_COG_LEISTE_FD), Tastatur nur per Klick");
+     else
+         g_unix_fd_add(kanal, G_IO_IN | G_IO_HUP | G_IO_ERR, oh_leiste_befehl, NULL);
+-    g_message("Leiste als Ebene auf %s, %" PRId32 " px hoch", output ? ausgabe : "(Wahl des Compositors)",
+-              win_data.height);
++    if (oh_leiste.seite)
++        g_message("Leiste als Ebene auf %s, %" PRId32 " px breit", output ? ausgabe : "(Wahl des Compositors)",
++                  win_data.width);
++    else
++        g_message("Leiste als Ebene auf %s, %" PRId32 " px hoch", output ? ausgabe : "(Wahl des Compositors)",
++                  win_data.height);
++    const char *rand_name = oh_leiste.seite == 'l'   ? "links"
++                            : oh_leiste.seite == 'r' ? "rechts"
++                            : oh_leiste.rand_oben    ? "oben"
++                                                     : "unten";
+     if (oh_leiste.leiste_h > 0)
+-        g_message("Leiste: Eingabe %s %" PRId32 " px, versteckt %" PRId32 " px", oh_leiste.rand_oben ? "oben" : "unten",
+-                  oh_leiste.leiste_h, oh_leiste.streifen);
++        g_message("Leiste: Eingabe %s %" PRId32 " px, versteckt %" PRId32 " px", rand_name, oh_leiste.leiste_h,
++                  oh_leiste.streifen);
+     return true;
+ }
+ 
