@@ -1,6 +1,6 @@
 # One Humanity OS (MVP)
 
-Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste unten oder oben (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
+Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste am Bildschirmrand, wahlweise unten, oben, links oder rechts (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
 
 - Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2), `sixths` (3 × 2), `ninths` (3 × 3)
 - Mehr Kacheln als Felder: Sie liegen auf weiteren **Desktops** (je volle Gruppe ein Desktop im gewählten Layout, ein Rest je Kachel ein Einzel-Desktop). `Super+Tab` wechselt, die Leiste zeigt alle Desktops.
@@ -13,7 +13,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
 - Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken und den Fokusrahmen zeichnet eine eigene System-Ebene (Debians Sway kann es nicht). Hintergrund zwischen den Kacheln, Akzentfarbe und Abstand stellt man in den Einstellungen ein.
-- Leiste: Farbe, Form (schwebend oder volle Breite), Position (unten oder oben, seit 11.12.), Uhr mit Datum/Sekunden und Ort und Reihenfolge jedes Elements sind einstellbar; Rechtsklick auf die Leiste öffnet die Einstellungen.
+- Leiste: Farbe, Form (schwebend oder volle Breite), Position (unten oder oben seit 11.12., links oder rechts seit 14.12.), Uhr mit Datum/Sekunden und Ort und Reihenfolge jedes Elements sind einstellbar; Rechtsklick auf die Leiste öffnet die Einstellungen.
 - Einstellungen (eigene Kachel, root-Teil nur über einen Dienst mit festen Befehlen): Ton, Helligkeit, WLAN, Darstellung, Leiste, Tastatur, Zeitzone, Suchmaschine, Geräte-Infos, Neu starten/Ausschalten.
 - Mitgelieferte Apps (`docs/apps.md`): Notizen und Rechner offline als eigene Kacheln; Dokument, Tabelle, Präsentation und Aufgaben (CryptPad, verschlüsselt), Whiteboard (Excalidraw), Diagramm (diagrams.net), Karten (OpenStreetMap), Wikipedia als Web-Kacheln.
 - Zentrale Suche (Super antippen oder Super+Leertaste): eigene System-Webview, erscheint als Dialog über der aktiven Kachel. Findet Adressen, offene Kacheln, Favoriten, Arbeitsräume und Systembefehle, sonst "Im Web suchen" (DuckDuckGo).
