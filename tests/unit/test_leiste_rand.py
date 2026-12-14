@@ -493,7 +493,7 @@ class ShellSeite(unittest.TestCase):
         self.assertIn('if (energieOffen && !$("energie-menue").hidden) teile.push($("energie-menue"));', rumpf)
         self.assertIn('if (layoutWahlOffen) teile.push($("layout-wahl"));', rumpf)
         senden = re.search(r"function raumSenden\(\) \{\n(.*?)\n  \}\n", self.js, re.S).group(1)
-        self.assertIn("if (!state || !senkrecht()) return;", senden)
+        self.assertIn("if (!state || !senkrecht() || state.gesperrt) return;", senden)
         self.assertIn('befehl("leiste.raum", r ? { x: r[0], y: r[1], b: r[2], h: r[3], ausgabe: output } : '
                       '{ ausgabe: output })', senden)
         for name in ("energie", "layoutWahl", "msg", "render", "renderVersteckt", "dockVersatzSetzen"):
@@ -515,3 +515,17 @@ class ShellSeite(unittest.TestCase):
         # Orte untereinander: links heißt oben, rechts unten
         self.assertIn('const ortName = (ort) => T("ort." + (!senk ? ort : ort === "links" ? "oben" : ort === "rechts" '
                       '? "unten" : ort));', self.ejs)
+
+    def test_texte_senkrecht(self):
+        # Datum unter der Uhr, Pfeile hoch und runter: über data-t, damit ein Sprachwechsel den Text behält
+        for k in ("leiste.datum_senkrecht", "leiste.elemente_text_senkrecht"):
+            self.assertEqual(self.ejs.count('"%s": ' % k), 2, k)                 # deutsch und englisch
+        self.assertIn('textSetzen($("leiste-datum-text"), "t", "leiste.datum" + s);', self.ejs)
+        self.assertIn('textSetzen($("leiste-datum"), "tLabel", "leiste.datum" + s);', self.ejs)
+        self.assertIn('textSetzen($("leiste-elemente-hilfe"), "t", "leiste.elemente_text" + s);', self.ejs)
+        self.assertIn("e.dataset[art] = k;", self.ejs)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shell",
+                               "einstellungen.html"), encoding="utf-8") as f:
+            ehtml = f.read()
+        self.assertIn('id="leiste-datum-text" data-t="leiste.datum"', ehtml)
+        self.assertIn('id="leiste-elemente-hilfe" data-t="leiste.elemente_text"', ehtml)

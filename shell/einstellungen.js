@@ -53,10 +53,13 @@
     "rand.rechts": "Rechts",
     "leiste.ausblenden": "Leiste automatisch ausblenden",
     "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz an ihrem Rand ruht. Fenster nutzen den ganzen Bildschirm.",
-    "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
+    "leiste.datum": "Datum neben der Uhr", "leiste.datum_senkrecht": "Datum unter der Uhr",
+    "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
     "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
     "leiste.elemente_text": "Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.",
+    "leiste.elemente_text_senkrecht": "Ort wählen; ˄ ˅ verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche "
+      + "erreichbar.",
     "leiste.links_hin": "{name} weiter nach links", "leiste.rechts_hin": "{name} weiter nach rechts",
     "leiste.hoch_hin": "{name} weiter nach oben", "leiste.runter_hin": "{name} weiter nach unten",
     "leiste.ort": "Ort: {name}",
@@ -225,7 +228,8 @@
     "darst.groesse_anwenden": "Apply now",
     "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
     "leiste.text": "Colour, shape, position and what the bar shows", "leiste.farbe": "Colour",
-    "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
+    "leiste.form": "Shape", "leiste.datum": "Date next to the clock",
+    "leiste.datum_senkrecht": "Date below the clock", "leiste.sekunden": "Seconds",
     "leiste.rand": "Position", "rand.unten": "Bottom", "rand.oben": "Top", "rand.links": "Left",
     "rand.rechts": "Right",
     "leiste.ausblenden": "Hide the bar automatically",
@@ -234,6 +238,8 @@
     "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
     "leiste.zurueckgesetzt": "Bar reset",
     "leiste.elemente_text": "Choose a place; ‹ › moves within the place. Everything stays reachable through search.",
+    "leiste.elemente_text_senkrecht": "Choose a place; ˄ ˅ moves within the place. Everything stays reachable through "
+      + "search.",
     "leiste.links_hin": "Move {name} left", "leiste.rechts_hin": "Move {name} right", "leiste.ort": "Place: {name}",
     "leiste.hoch_hin": "Move {name} up", "leiste.runter_hin": "Move {name} down",
     "leiste.el.adresse": "Active window", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
@@ -922,7 +928,19 @@
     $("leiste-ausblenden-zeile").hidden = !l.ausblenden_moeglich;
     if (document.activeElement !== $("leiste-hex")) $("leiste-hex").value = l.farbe;
     $("leiste-hex-vorschau").style.background = l.farbe;
+    // Senkrecht (PLAN.md 3zd): das Datum steht unter der Uhr, die Pfeile der Elemente zeigen hoch und runter. Über
+    // data-t, damit ein Sprachwechsel (Texte.anwenden) den passenden Text behält.
+    const s = senkrecht(l) ? "_senkrecht" : "";
+    textSetzen($("leiste-datum-text"), "t", "leiste.datum" + s);
+    textSetzen($("leiste-datum"), "tLabel", "leiste.datum" + s);
+    textSetzen($("leiste-elemente-hilfe"), "t", "leiste.elemente_text" + s);
     renderElemente(l);
+  }
+  function textSetzen(e, art, k) {
+    if (e.dataset[art] === k) return;
+    e.dataset[art] = k;
+    if (art === "t") e.textContent = T(k);
+    else e.setAttribute("aria-label", T(k));
   }
   hexFeld("leiste-hex", () => zustand.leiste.farbe, (v) => setzeLeiste({ farbe: v }, T("bereich.leiste") + ": " + v));
   SCHALTER_LEISTE.forEach((k) => {

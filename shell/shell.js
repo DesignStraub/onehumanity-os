@@ -1526,14 +1526,18 @@
     if (layoutWahlOffen) teile.push($("layout-wahl"));
     const rs = teile.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
     if (!rs.length) return null;
-    const x = Math.max(0, Math.floor(Math.min(...rs.map((r) => r.left))));
+    // Bis an die Leiste: Der Weg von ihr ins Menü verlässt die Seite nicht (die Lücke von 8 px nähme sonst kurz der
+    // Kachel darunter den Zeiger)
+    let x = Math.max(0, Math.floor(Math.min(...rs.map((r) => r.left))));
+    let x1 = Math.min(window.innerWidth, Math.ceil(Math.max(...rs.map((r) => r.right))));
+    if (rand === "links") x = Math.min(x, LEISTE_B); else x1 = Math.max(x1, window.innerWidth - LEISTE_B);
     const y = Math.max(0, Math.floor(Math.min(...rs.map((r) => r.top))));
-    const x1 = Math.min(window.innerWidth, Math.ceil(Math.max(...rs.map((r) => r.right))));
     const y1 = Math.min(window.innerHeight, Math.ceil(Math.max(...rs.map((r) => r.bottom))));
     return x1 > x && y1 > y ? [x, y, x1 - x, y1 - y] : null;
   }
   function raumSenden() {
-    if (!state || !senkrecht()) return;          // unten und oben steht alles in der Leiste
+    // unten und oben steht alles in der Leiste; gesperrt nimmt der Daemon nichts an (nach dem Entsperren meldet render)
+    if (!state || !senkrecht() || state.gesperrt) return;
     const r = raumRechteck();
     const k = JSON.stringify(r);
     if (k === raumGesendet) return;
