@@ -2452,6 +2452,65 @@ Deine Antwort „Ja, reparieren“ auf „Soll deine Anzeige-VM jetzt die repari
 - **Heute kein 4K:** Dein Mac hängt an einem Bildschirm mit 1920 × 1080 (Full HD, keine doppelte Auflösung). QEMU gibt im Vollbild diese Größe weiter, 3840 × 2160 bietet die VM dann nicht an (das Umschalten lief ins Leere, obwohl swaymsg Erfolg meldete). Mit Größe 200 % war alles doppelt so groß (logisch 960 × 540). Deshalb steht die Größe wieder auf auto: 1920 × 1080 mit 100 %, wie bis zum 13.12. 4K brächte auf diesem Bildschirm nichts, der Mac müsste das Bild wieder verkleinern.
 - **Am 4K-Bildschirm:** Größe 200 % und die VM in 4K neu starten, wenn du es sagst. Vor jedem sichtbaren Start sehe ich jetzt nach, an welchem Bildschirm der Mac hängt.
 
+## 3zd. Leiste links und rechts (14.12.)
+
+Deine Antwort „Leiste links/rechts“ auf „Was soll als Nächstes kommen?“. Das ist der offene Teil von Punkt 3 aus 3v: „Die Fußleiste hat immer weniger Funktion: Ort in den Einstellungen wählbar (links, rechts, oben, unten).“ Unten und oben gibt es seit 3y.
+
+**Gebaut (Branch `leiste-seite`, von `kopfleiste`)**
+- **Einstellungen › Leiste › Position: Unten | Oben | Links | Rechts** (Befehl `leiste.setzen rand=links`). Links und rechts steht die Leiste als Spalte am Rand. Die Kacheln liegen daneben, mit demselben Abstand, und haben die ganze Höhe. Ein Wechsel startet die Leiste neu, nach einem Neustart kommt sie gleich an ihren Rand.
+- **Senkrecht:**
+  - Die Elemente stehen untereinander, die Gruppen „links, Mitte, rechts“ heißen dort oben, Mitte, unten. Eine Anordnung gilt so für alle vier Ränder.
+  - Die Bilder der Desktops sind hochkant (40 px breit, so hoch wie das Seitenverhältnis sagt), die Domain des aktiven Fensters steht senkrecht, Uhr und Datum stehen in zwei Zeilen.
+  - „Volle Breite“ heißt „Volle Höhe“.
+  - Ausgeblendet gleitet die Leiste zur Seite weg; ruht der Zeiger am Rand, kommt sie, Super+Enter holt sie.
+- **Menüs und Texte daneben:** Die Auswahl der Aufteilungen, das Ein/Aus-Menü, „Aufteilung anpassen“ und Fehler stehen neben der Leiste, zur Mitte hin. Das Ein/Aus-Menü steht auf der Höhe seines Knopfs, „Ausschalten“ am weitesten weg (rechts gespiegelt).
+- **Wie das geht:** Die Seite der Leiste ist 504 px breit: 64 px Leiste und 440 px durchsichtiger Raum. Klicks gehen dort an die Fenster, außer auf ein offenes Menü: Dessen Rechteck meldet die Seite dem Daemon (neuer Befehl `leiste.raum`), der gibt es an cog. Solange ein Menü offen ist, liegt die Leiste über den Fenstern.
+- **Einstellungen:** Senkrecht zeigen die Pfeile der Elemente hoch und runter, und der Schalter heißt „Datum unter der Uhr“. Die Vorschau in Einstellungen › Darstellung zeigt die Leiste an der Seite. Die Suche findet „Leiste links“ und „Leiste rechts“.
+- **cog-Patch 0021 (`+onehumanity22`):** Leiste als Spalte am linken oder rechten Rand, dazu ein Rechteck der Eingabe neben ihr (Befehl `r…;`). Einzelheiten in `docs/webview.md`, „Leiste links und rechts“.
+- **cog-Patch 0022 (`+onehumanity23`), Befund aus dem Test:** Ein Klick gleich an der Stelle, an der der Zeiger in eine Seite kam, ging an die Stelle, an der er zuletzt in ihr war. cog gab WebKit die Lage nur mit Bewegungen, beim Eintreten nicht.
+  - Gesehen: Zeiger aus der Kachel zurück ins offene Menü, Klick auf „Hälften“, gewählt wurde nichts. In einer Kachel kam ein Klick oben gleich beim Eintreten unten an (dreimal von drei).
+  - Das betraf jede Kachel, nicht nur die Leiste. Mit einer echten Maus folgt dem Eintreten meist noch eine Bewegung, dann traf der Klick. Kam der Klick genau beim Eintreten, traf er daneben.
+  - Jetzt bekommt WebKit beim Eintreten eine Bewegung an diese Stelle.
+- **Doku:** `docs/webview.md` (neuer Abschnitt, Nachtrag bei „Zeiger“, Paket), `docs/api.md` (`leiste.raum`, `rand`, `outputs[].leiste_rand`), `docs/packages.md`, `README.md`.
+
+**Warum so**
+- **Eine breite Seite statt eigener Fenster für Menüs:**
+  - Unten stehen Menüs und Texte schon im durchsichtigen Raum über der Leiste (Patch 0009). Senkrecht liegt dieser Raum daneben.
+  - Eigene Fenster (Popups) wären ein zweiter Weg mit eigener Ebene, eigenem Fokus und eigener Lebensdauer. Die breite Seite braucht in cog nur ein Rechteck mehr für Klicks.
+- **Rechteck bis an die Leiste:** Zwischen Leiste und Menü liegen 8 px. Ohne sie im Rechteck verließ der Zeiger auf dem Weg ins Menü kurz die Seite, und die Kachel darunter bekam ihn.
+- **Nur mit Raum und cog ab +22:** Mit älterem cog oder als Fenster bleibt die Leiste unten; die Wahl bleibt gespeichert, und die Einstellungen bieten links und rechts dann nicht an. Ein älteres cog läse die Ziffern von `r…;` als Befehle für die Tastatur, deshalb bekommt nur cog ab +22 den Befehl.
+
+**Geprüft**
+- `make test` 2657 grün (3 übersprungen).
+- Neuer VM-Test `tests/vm/test_leiste_seite.py` auf dem jetzigen Stand: 58 von 58. Er prüft:
+  - beide Ränder mit der Kachel daneben, Klicks neben der Leiste und den Klick gleich beim Eintreten;
+  - die Auswahl der Aufteilungen, Anpassen, Ein/Aus (ohne einen Eintrag zu drücken), „+“ ziehen und „Volle Höhe“;
+  - Ausblenden mit Rand, Super+Enter und Esc, den Neustart des Daemons und den Weg zurück nach unten.
+
+  Einzelheiten in `docs/webview.md`, „Leiste links und rechts“.
+- 25 weitere VM-Tests mit `+onehumanity23` grün, zusammen 871 Prüfungen: Zeiger, Klicks, Kopfleiste, Kontextmenü, die Leiste unten und oben, Dateiauswahl, Programme, Felder teilen. Sie liefen vor den neuen Texten der Einstellungen. Danach liefen `leiste_oben` und `g1`, die Einstellungen › Leiste öffnen, mit `ausblenden`, `leiste_farben` und `aufteilung` auf dem jetzigen Stand noch einmal: 171 von 171.
+- Mit `+onehumanity22` scheiterte nur der Klick auf „Hälften“ (47 von 48); daraus wurde Patch 0022.
+- Bilder: `artifacts/leiste-seite-*.png`, 13 Stück, alle angesehen. Zum Beispiel:
+  - `leiste-seite-1-links.png`: Leiste links, Kachel daneben;
+  - `leiste-seite-energie-rechts.png`: Ein/Aus gespiegelt, „Ausschalten“ am weitesten weg;
+  - `leiste-seite-6-geholt.png`: ausgeblendet, am Rand geholt;
+  - `leiste-seite-7-einstellungen.png`: Position mit Links und Rechts, „Datum unter der Uhr“.
+
+**Ungetestet**
+- Nur im Bild: Einstellungen › Leiste und › Darstellung bei senkrechter Leiste (Position, Orte, Pfeile, Texte, Vorschau).
+- Nur im Unit-Test: der Hinweis „Was ist neu?“ und die Griffe der Kopfleiste neben der Leiste.
+- Nur an einem Rand: Auswahl der Aufteilungen, „+“ ziehen und „Volle Höhe“ nur links; Ausblenden, Super+Enter und Neustart des Daemons nur rechts.
+- Gar nicht:
+  - Bilder der Desktops senkrecht ziehen und ablegen, Fehlertexte neben der Leiste.
+  - Größe 125 % bis 200 %, niedrige Bildschirme (dort müsste die Leiste Stufe für Stufe kleiner werden), viele Desktops.
+  - Zwei Bildschirme, echte Hardware, Berührung.
+- Nicht in deiner Anzeige-VM (dort läuft `+onehumanity21` aus 3zc). main ist unverändert, nichts gepusht.
+
+**Grenzen**
+- Der Raum neben der Leiste ist 440 px breit; breitere Menüs brechen um (die Auswahl der Aufteilungen höchstens 420 px).
+- Ausgeblendet nimmt der Streifen von 2 px am Rand den Kacheln dort den Zeiger, wie unten und oben.
+- Ein Wechsel des Randes startet die Leiste neu; sie ist dabei kurz weg.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
