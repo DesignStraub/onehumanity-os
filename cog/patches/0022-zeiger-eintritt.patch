@@ -1,11 +1,11 @@
 Description: Zeiger: Lage beim Eintreten an WebKit (One Humanity OS)
  cog gab WebKit die Lage des Zeigers nur mit Bewegungen (wl_pointer.motion), nicht beim Eintreten (wl_pointer.enter).
  Ein Klick gleich an der Stelle, an der der Zeiger in die Seite kam (ohne Bewegung dazwischen: der letzte Schritt
- einer schnellen Bewegung, der Sprung eines Zeigegeräts mit absoluter Lage), ging an die Stelle der letzten Bewegung;
- nach unserem Verlassen (Patch 0004: Bewegung knapp außerhalb der Fläche) sogar dorthin, also an nichts. Gesehen an der
- Leiste links (Patch 0021): Zeiger aus einer Kachel zurück ins offene Menü daneben, Klick, nichts geschah, das Menü
- ging zu. Jetzt bekommt WebKit beim Eintreten eine Bewegung an diese Stelle, wie danach bei jeder Bewegung. Nur für
- die Seite selbst, wie beim Verlassen.
+ einer schnellen Bewegung, der Sprung eines Zeigegeräts mit absoluter Lage), ging an die Stelle der letzten Bewegung,
+ nach unserem Verlassen (Patch 0004) an eine knapp außerhalb der Fläche. Gesehen an der Leiste links (Patch 0021):
+ Zeiger aus einer Kachel zurück ins offene Menü daneben, Klick auf einen Eintrag, gewählt wurde nichts; in einer Kachel
+ kam ein Klick oben beim Eintreten unten an. Jetzt bekommt WebKit beim Eintreten eine Bewegung an diese Stelle, wie
+ danach bei jeder Bewegung. Nur für die Seite selbst, wie beim Verlassen.
  Plan und Befund: PLAN.md 3zd (Leiste links und rechts, 14.12.).
 Author: One Humanity OS
 Forwarded: not-needed
