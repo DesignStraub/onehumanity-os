@@ -6,6 +6,8 @@ Weg, mit Klicken, Drücken und Loslassen) und echte Tasten (wtype). Geprüft:
   Kopfleiste (Daemon → 'K'); ein Klick darauf gibt der Kachel den Fokus.
 - Kante: Ruht der Zeiger an der Oberkante der Seite, erscheint die Kopfleiste (dunkel, 32 px hoch), auch wenn er
   gleich nach dem Eintreten dort stehen bleibt; weiter unten verschwindet sie wieder, noch während er da ist.
+- Verlassen: Springt der Zeiger von der Oberkante direkt aus der Kachel (in den Abstand, auf die andere Kachel), geht
+  die Kopfleiste nach 450 ms (bis +onehumanity20 blieb sie stehen, PLAN.md 3zc).
 - ←, → und ↻ in der Kopfleiste: erst die Seite (link.html → C, zurück, vor; neu geladen: der Testserver sieht C noch
   einmal). Die Seite bekommt die Klicks nicht (sonst folgte link.html wieder dem Link).
 - ← und → im Feld: Hat die Suche eine Kachel ersetzt, holt ← in der Kopfleiste die alte an ihren Platz zurück, →
@@ -170,6 +172,33 @@ def griff_und_kante(links, rechts):
     check("Griff: Ruht der Zeiger darauf, zeigt cog die Kopfleiste der Kachel darunter", an, kopf(key)[v:])
 
 
+def verlassen(links, rechts):
+    """Springt der Zeiger von der Oberkante direkt aus der Kachel, geht die Kopfleiste trotzdem nach 450 ms. Bis
+    +onehumanity20 blieb sie dann stehen (PLAN.md 3zc): Erschien sie unter dem ruhenden Zeiger, galt er weiter als auf
+    der Seite, und deren Verlassen plante kein Verstecken. Erst Ruhe in der linken Kachel (die Kopfleiste vom Griff
+    geht dann), dann je einmal von der Oberkante in den Abstand neben der Kachel und auf die andere Kachel."""
+    lr, rr = rect(links), rect(rechts)
+    key = "tile-" + rechts
+    x, y, _w, h = rr
+    ruhe = (lr[0] + lr[2] // 2, lr[1] + 400, 200)
+    pfad(*ruhe)
+    time.sleep(2)
+    for name, ziel in (("in den Abstand daneben", (x - 6, y + h // 2, 200)), ("auf die andere Kachel", ruhe)):
+        v = len(kopf(key))
+        pfad(*zeigen(rr, halten=900))
+        an = neu_im_log(key, "Kopfleiste an", v, 5)
+        v2 = len(kopf(key))
+        pfad(*ziel)
+        weg = neu_im_log(key, "Kopfleiste aus", v2, 3)
+        time.sleep(0.3)
+        if name.startswith("auf"):
+            screenshot("kopfleiste-6-verlassen")
+        check("Verlassen %s: Die Kopfleiste geht" % name, an and weg and not dunkel(x + 200, y + 16),
+              (kopf(key)[v:], px(x + 200, y + 16)))
+        pfad(*ruhe)
+        time.sleep(1)
+
+
 def seite_zurueck_vor(links):
     """links zeigt link.html (ganz ein Link auf C)."""
     key = "tile-" + links
@@ -324,6 +353,7 @@ def main():
     links, rechts = anfang("/link.html", "/B.html")
     info("Kacheln: %s" % {i: (t["url"], t["rect"]) for i, t in tiles().items()})
     griff_und_kante(links, rechts)
+    verlassen(links, rechts)
     seite_zurueck_vor(links)
     feld_zurueck_vor(rechts)
 

@@ -138,7 +138,7 @@ Last-Update: 2026-12-11
          if (webkit_hit_test_result_context_is_image(treffer) &&
              oh_km_http(webkit_hit_test_result_get_image_uri(treffer)))
              oh_km_dazu(OH_KM_BILD, webkit_hit_test_result_get_image_uri(treffer));
-@@ -3649,6 +3719,8 @@
+@@ -3656,6 +3726,8 @@
          }
      }
  
@@ -147,7 +147,7 @@ Last-Update: 2026-12-11
      wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
  }
  
-@@ -3930,6 +4002,12 @@
+@@ -3937,6 +4009,12 @@
  
      struct wpe_input_keyboard_event event = {time, keysym, key, state == true, xkb_data.modifiers};
  
@@ -160,7 +160,7 @@ Last-Update: 2026-12-11
      wpe_view_backend_dispatch_keyboard_event (wpe_view_data.backend, &event);
  }
  
-@@ -4112,6 +4190,7 @@
+@@ -4119,6 +4197,7 @@
          raw_event.time
      };
  

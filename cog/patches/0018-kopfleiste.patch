@@ -10,8 +10,8 @@ Description: Kopfleiste am Fenster: Zurück, Vor, Neu laden, Domain, Schließen,
  einen im Feld meldet ('B'/'b', 'F'/'f' über dieselbe Pipe). Über der Leiste bekommt die Seite weder Zeiger noch Rad.
  Drücken auf die Leiste (nicht auf einen Knopf) und Ziehen ab 6 px verschiebt die Kachel: cog meldet Beginn, Lage
  (logische Pixel im Fenster, höchstens alle 12 ms) und Ende, Esc bricht ab; Doppelklick zeigt die Kachel allein.
- Die Leiste geht 450 ms, nachdem der Zeiger sie verlassen hat (nach 'K' 1,3 s, wenn er nicht auf sie kommt), und
- sofort bei einer neuen Größe (cog setzt keine Fenstergeometrie, sie zählte sonst mit).
+ Die Leiste geht 450 ms, nachdem der Zeiger sie oder die Seite verlassen hat (nach 'K' 1,3 s, wenn er nicht auf sie
+ kommt), und sofort bei einer neuen Größe (cog setzt keine Fenstergeometrie, sie zählte sonst mit).
  Meldungen an den Daemon über die Pipe aus ONEHUMANITY_COG_KOPF_FD (Schreib-Ende, muss eine Pipe sein; cog setzt
  close-on-exec, damit kein Prozess von WebKit sie erbt, und schreibt nicht blockierend), ASCII je Zeile:
  „schliessen“, „voll“, „zug start“, „zug X Y“, „zug ende X Y“, „zug abbruch“. Ohne gültige Pipe keine Leiste (Leiste
@@ -19,7 +19,7 @@ Description: Kopfleiste am Fenster: Zurück, Vor, Neu laden, Domain, Schließen,
  „Kopfleiste: zurueck|vor|neu|schliessen|voll|zug|abbruch“. Plan: PLAN.md 3u.
 Author: One Humanity OS
 Forwarded: not-needed
-Last-Update: 2026-12-11
+Last-Update: 2026-12-14
 ---
 --- a/platform/wayland/cog-platform-wl.c
 +++ b/platform/wayland/cog-platform-wl.c
@@ -39,7 +39,7 @@ Last-Update: 2026-12-11
      }
  }
  
-@@ -2560,11 +2562,759 @@
+@@ -2560,11 +2562,766 @@
      if (sitzung != NULL && !verbunden) {
          verbunden = true;
          g_signal_connect(sitzung, "download-started", G_CALLBACK(oh_dl_gestartet), NULL);
@@ -69,7 +69,7 @@ Last-Update: 2026-12-11
 +#define OH_KOPF_HOEHE  32   /* logische Pixel */
 +#define OH_KOPF_KANTE  6    /* so nah an der Oberkante der Seite zeigt Verweilen die Leiste */
 +#define OH_KOPF_WARTEN 180  /* ms Verweilen an der Kante */
-+#define OH_KOPF_WEG    450  /* ms nach dem Verlassen der Leiste */
++#define OH_KOPF_WEG    450  /* ms nach dem Verlassen der Leiste oder der Seite */
 +#define OH_KOPF_HALTEN 1300 /* ms nach 'K', solange der Zeiger nicht auf die Leiste kommt */
 +#define OH_KOPF_ZUG    6    /* so weit (px) bewegt, beginnt das Ziehen */
 +#define OH_KOPF_DOPPEL 400  /* ms zwischen zwei Klicks eines Doppelklicks */
@@ -581,12 +581,19 @@ Last-Update: 2026-12-11
 +    oh_kopf_hover(oh_kopf_knopf_bei(oh_kopf.zx, oh_kopf.zy));
 +}
 +
-+/* Aus pointer_on_leave: Zeiger weg von der Leiste (Seite oder ganz aus dem Fenster) */
++/* Aus pointer_on_leave: Zeiger weg von der Seite oder von der Leiste. Verlässt er die Seite, während die Leiste steht
++ * (in den Abstand, auf eine andere Kachel), geht sie wie beim Verlassen der Leiste; kommt er dabei auf die Leiste,
++ * hebt oh_kopf_rein das wieder auf. Erscheint die Leiste unter dem ruhenden Zeiger, gilt er weiter als auf der Seite;
++ * springt er von dort hinaus, kommt nur dieses Verlassen (bis +onehumanity20 blieb die Leiste dann stehen). */
 +static void
 +oh_kopf_raus(struct wl_surface *flaeche)
 +{
-+    if (flaeche != NULL && flaeche == win_data.wl_surface)
++    if (flaeche != NULL && flaeche == win_data.wl_surface) {
 +        g_clear_handle_id(&oh_kopf.zeigen_id, g_source_remove);
++        if (!oh_kopf.zeiger && !oh_kopf.zieht && !oh_kopf.drueckt && oh_kopf.gedrueckt < 0)
++            oh_kopf_weg_planen(OH_KOPF_WEG);
++        return;
++    }
 +    if (!oh_kopf_ist(flaeche))
 +        return;
 +    oh_kopf.zeiger = false;
@@ -799,7 +806,7 @@ Last-Update: 2026-12-11
  pointer_on_enter(void *data,
                   struct wl_pointer *pointer,
                   uint32_t serial,
-@@ -2575,6 +3325,7 @@
+@@ -2575,6 +3332,7 @@
      wl_data.event_serial = serial;
      wl_data.pointer.surface = surface;
      oh_km_zeiger(surface, fixed_x, fixed_y); /* One Humanity OS (Patch 0017): Kontextmenü */
@@ -807,7 +814,7 @@ Last-Update: 2026-12-11
  
  #ifdef COG_USE_WAYLAND_CURSOR
      if (wl_data.cursor_left_ptr) {
-@@ -2608,6 +3359,7 @@
+@@ -2608,6 +3366,7 @@
      wl_data.event_serial = serial;
      wl_data.pointer.surface = NULL;
      oh_km_zeiger_weg(surface); /* One Humanity OS (Patch 0017) */
@@ -815,7 +822,7 @@ Last-Update: 2026-12-11
  
      /*
       * One Humanity OS: tell WebKit that the pointer left the view, as WebKitGTK does for crossing events: a motion
-@@ -2679,10 +3431,14 @@
+@@ -2679,10 +3438,14 @@
      /* One Humanity OS (Patch 0017): über dem Kontextmenü nur das Menü; x und y bleiben die Stelle in der Seite */
      if (oh_km_zeiger(wl_data.pointer.surface, fixed_x, fixed_y))
          return;
@@ -830,7 +837,7 @@ Last-Update: 2026-12-11
  
      struct wpe_input_pointer_event event = {wpe_input_pointer_event_type_motion,
                                              time,
-@@ -2780,6 +3536,8 @@
+@@ -2780,6 +3543,8 @@
                      oh_nav_zurueck();
                  else if (puffer[i] == 'v')
                      oh_nav_vor();
@@ -839,7 +846,7 @@ Last-Update: 2026-12-11
              }
              continue;
          }
-@@ -2852,6 +3610,10 @@
+@@ -2852,6 +3617,10 @@
          return;
      }
  
@@ -850,7 +857,7 @@ Last-Update: 2026-12-11
      /* One Humanity OS (Patch 0017): Kontextmenü */
      if (oh_km_knopf(button, state))
          return;
-@@ -2936,6 +3698,8 @@
+@@ -2936,6 +3705,8 @@
  pointer_on_axis(void *data, struct wl_pointer *pointer, uint32_t time, uint32_t axis, wl_fixed_t value)
  {
      oh_km_rad(); /* One Humanity OS (Patch 0017) */
@@ -859,7 +866,7 @@ Last-Update: 2026-12-11
  
      if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
          wl_data.axis.has_delta = true;
-@@ -3147,6 +3911,10 @@
+@@ -3147,6 +3918,10 @@
      if (oh_km_taste(keysym, state))
          return;
  
@@ -870,7 +877,7 @@ Last-Update: 2026-12-11
      /* Capture app-level key-bindings here */
      if (capture_app_key_bindings(self, keysym, unicode, state, xkb_data.modifiers))
          return;
-@@ -4276,6 +5044,7 @@
+@@ -4276,6 +5051,7 @@
              app_id = COG_DEFAULT_APPID;
          }
          xdg_toplevel_set_app_id (win_data.xdg_toplevel, app_id);
@@ -878,7 +885,7 @@ Last-Update: 2026-12-11
          wl_surface_commit(win_data.wl_surface);
      } else if (wl_data.fshell != NULL) {
          zwp_fullscreen_shell_v1_present_surface (wl_data.fshell,
-@@ -4874,6 +5643,7 @@
+@@ -4874,6 +5650,7 @@
      oh_leiste_skalierung(); /* One Humanity OS: scale of the bar and of windows, now that the view listens */
      oh_nav_web_view(view); /* One Humanity OS (Patch 0016): Zurück und Vor über den Anfang der Seite hinaus */
      oh_km_web_view(view);  /* One Humanity OS (Patch 0017): Kontextmenü, Downloads */
