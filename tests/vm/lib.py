@@ -245,6 +245,7 @@ def shell_windows():
 
 
 LEISTE_H = 52       # core.BAR_HEIGHT
+LEISTE_B = 64       # core.LEISTE_BREITE (Leiste links oder rechts, PLAN.md 3zd)
 
 
 def ausgaben_rects():
@@ -265,12 +266,15 @@ def leiste_ebene_von(pid):
 
 
 def leiste_rand_von(pid):
-    """Rand der Leiste als Ebene: "oben", wenn der Daemon sie mit ONEHUMANITY_COG_LEISTE_RAND=oben gestartet hat (unser
-    cog ab +onehumanity20, Patch 0020, PLAN.md 3y), sonst "unten"."""
+    """Rand der Leiste als Ebene: wie der Daemon sie mit ONEHUMANITY_COG_LEISTE_RAND gestartet hat, "oben" (unser cog
+    ab +onehumanity20, Patch 0020, PLAN.md 3y), "links" oder "rechts" (ab +onehumanity22, Patch 0021, 3zd); sonst
+    "unten"."""
     try:
         with open("/proc/%d/environ" % pid, "rb") as f:
-            if b"ONEHUMANITY_COG_LEISTE_RAND=oben" in f.read().split(b"\0"):
-                return "oben"
+            for z in f.read().split(b"\0"):
+                if z in (b"ONEHUMANITY_COG_LEISTE_RAND=oben", b"ONEHUMANITY_COG_LEISTE_RAND=links",
+                         b"ONEHUMANITY_COG_LEISTE_RAND=rechts"):
+                    return z.split(b"=", 1)[1].decode("ascii")
     except OSError:
         pass
     return "unten"
@@ -291,7 +295,8 @@ def leisten():
     Daemon hat sie mit ONEHUMANITY_COG_LEISTE gestartet, cog hat sie als Ebene angelegt. Ihr Rechteck ist der untere
     Rand der Ausgabe (unten verankert, volle Breite, 52 px; ab +onehumanity9 ist die Fläche höher, darüber liegt ein
     durchsichtiger Raum für die Tipp-Blase, das Rechteck bleibt die Leiste selbst), ab +onehumanity20 mit der
-    Einstellung leiste.rand=oben der obere (leiste_rand_von). Eine Ebene ist nie im Scratchpad:
+    Einstellung leiste.rand=oben der obere (leiste_rand_von), ab +onehumanity22 mit links oder rechts eine Spalte von
+    LEISTE_B an diesem Rand (die Seite ist um den Raum für Menüs breiter). Eine Ebene ist nie im Scratchpad:
     Vorhang, Suche und alle Fenster liegen über ihr (ab +onehumanity9 außer, wenn sie ausgeblendet ist oder einen
     Tipp zeigt)."""
     fenster = {w["pid"]: w for w in windows()}
@@ -308,9 +313,11 @@ def leisten():
             rects = ausgaben_rects()
         if name in rects:
             x, y, w, h = rects[name]
-            oben = leiste_rand_von(pid) == "oben"
+            rand = leiste_rand_von(pid)
+            r = ((x, y, LEISTE_B, h) if rand == "links" else (x + w - LEISTE_B, y, LEISTE_B, h) if rand == "rechts"
+                 else (x, y if rand == "oben" else y + h - LEISTE_H, w, LEISTE_H))
             res.append({"id": None, "pid": pid, "output": name, "scratch": False, "focused": False, "ebene": True,
-                        "rect": (x, y if oben else y + h - LEISTE_H, w, LEISTE_H)})
+                        "rect": r})
     return res
 
 
