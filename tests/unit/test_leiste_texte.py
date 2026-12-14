@@ -58,7 +58,8 @@ class OhneTexte(unittest.TestCase):
                         ("texte.js", ohne_kommentare(lesen("texte.js")))):
             self.assertFalse("tipp" in q.lower(), name)           # kein #tipp, kein data-tipp, kein leiste.tipp
         # Der Raum über der Leiste (cog ab Patch 0009) bleibt: durchsichtig, ohne Klicks
-        self.assertIn("return window.innerHeight - LEISTE_H >= 28;", self.js)
+        self.assertIn("return senkrecht() ? window.innerWidth - LEISTE_B >= 28 : window.innerHeight - LEISTE_H >= 28;",
+                      self.js)
 
     def test_keine_bestaetigungen_und_keine_hinweise_der_apps(self):
         self.assertIn("async function act(fn) {", self.js)

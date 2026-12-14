@@ -1,5 +1,5 @@
 "use strict";
-// One-Humanity-Leiste unten oder oben (PLAN.md 3y) – selbst eine Webview. Elemente nach Einstellung (state.leiste) an
+// One-Humanity-Leiste unten, oben (PLAN.md 3y), links oder rechts (3zd) – selbst eine Webview. Elemente nach Einstellung (state.leiste) an
 // drei Orten: Desktops (im Kleinen), Neues Fenster, Aufteilungen, Anpassen, Aktives Fenster, Favoriten, Netz,
 // Bluetooth, Ton, Akku, Uhr, Inbox, Anheften, Einstellungen, Ein/Aus. Jedes Element ist optional; Gerätesymbole
 // erscheinen nur, wenn es das Gerät gibt (state.geraete). Gruppen (Ansicht | Aktives Fenster | Favoriten | System)
@@ -8,6 +8,8 @@
 // Texte zeigt die Leiste nur bei Fehlern (8.12. abends: keine Tipps, keine Hinweise der Apps, keine Bestätigungen).
 // Mit unserem cog ab Patch 0009 (outputs[].leiste_plus) ist die Seite höher als die Leiste (der Raum darüber ist
 // durchsichtig), und die Leiste kann sich ausblenden (state.leiste.ausblenden). Schmale Bildschirme: eng-1 bis eng-8.
+// Links oder rechts (cog ab Patch 0021) stehen die Orte untereinander; Menüs und Texte stehen im durchsichtigen Raum
+// daneben, und die Leiste meldet dem Daemon, wo (leiste.raum): Nur dort nimmt ihr cog dann Klicks an.
 // Spricht nur mit der System-API des Daemons (gleicher Ursprung). Kein Framework, kein innerHTML.
 // Bewegung über die eigene kleine Hilfe in bewegung.js (FLIP mit der Web Animations API), Texte über texte.js.
 (function () {
@@ -178,6 +180,7 @@
     elemente: [{ name: "desktops", ort: "links" }, { name: "fenster", ort: "links" },
       { name: "favoriten", ort: "mitte" }] };
   const LEISTE_H = 52;          // = BAR_HEIGHT in core.py; darüber (Patch 0009) ein durchsichtiger Raum
+  const LEISTE_B = 64;          // = LEISTE_BREITE in core.py: links oder rechts (Patch 0021), daneben ein Raum
   // Was beim Umbau gleitet: die Elemente in den Orten und die Trennstriche (nie Kinder davon: doppelte Bewegung)
   const AUSWAHL = ".zone > .el, #dock > .trenner";
 
@@ -186,7 +189,9 @@
   let ersterLauf = true;
   let imUmbau = false;
   // Lage halten (haltAnker): wie weit das Dock gerade neben der Mitte steht, und wo der Zeiger zuletzt war
-  let haltVersatz = 0, zeigerX = -1;
+  let haltVersatz = 0, zeigerX = -1, zeigerY = -1;
+  // Rand der Leiste (renderRand): unten, oben, links oder rechts
+  let rand = "unten";
 
   // Jede Änderung, die Elemente zeigt, versteckt oder verschiebt, läuft hierüber: die Leiste gleitet. Steht der
   // Zeiger auf der Leiste, bleibt dabei das Element unter ihm (oder das nächste), wo es war (haltAnker).
@@ -205,7 +210,7 @@
         const anker = haltAnker();
         fn();
         haltNachziehen(anker);
-      }, { hintergrund: $("dock-hg") });
+      }, { hintergrund: $("dock-hg"), senkrecht: senkrecht() });
     } finally {
       imUmbau = false;
     }
@@ -224,6 +229,7 @@
       einpassen();
       energieNachfuehren();
     });
+    raumMelden();
     if (text) msgTimer = setTimeout(() => msg(""), 6000);
     // Ausgeblendet: Meldungen holen die Leiste (sonst sähe sie niemand); danach geht sie wieder
     if (text && versteckt()) zeigenWunsch(true);
@@ -285,6 +291,25 @@
 
   function ausgabe() {
     return (state.outputs || []).find((x) => x.name === output) || null;
+  }
+
+  // Leiste links oder rechts (PLAN.md 3zd): Die Orte stehen untereinander; was sonst entlang x geht (Lage halten,
+  // Rücken, Messen), geht dann entlang y (achse: Anfang, Ende und Länge eines Rechtecks entlang der Leiste).
+  function senkrecht() {
+    return document.body.classList.contains("seite");
+  }
+  function achse(r) {
+    return senkrecht() ? { a: r.top, b: r.bottom, l: r.height } : { a: r.left, b: r.right, l: r.width };
+  }
+  // Rand: so, wie der Daemon dieses cog gestartet hat (outputs[].leiste_rand; ein älterer Daemon meldet nur
+  // leiste_oben). shell.css spiegelt oben und stellt links und rechts die Orte untereinander.
+  function renderRand(o) {
+    if (o) rand = o.leiste_rand || (o.leiste_oben ? "oben" : "unten");
+    const c = document.body.classList;
+    c.toggle("oben", rand === "oben");
+    c.toggle("seite", rand === "links" || rand === "rechts");
+    c.toggle("links", rand === "links");
+    c.toggle("rechts", rand === "rechts");
   }
 
   function alleKacheln() {
@@ -389,7 +414,7 @@
   let leisteKey = "";
   function renderLeiste() {
     const cfg = state.leiste || STANDARD;
-    const k = JSON.stringify(cfg);
+    const k = JSON.stringify([cfg, rand]);
     if (k === leisteKey) return;
     leisteKey = k;
     leiste = cfg;
@@ -401,8 +426,11 @@
     // Standard: dunkle Leiste mit heller Schrift; helle Leistenfarbe -> dunkle Schrift und Flächen
     document.body.classList.toggle("leiste-hell", helligkeit(cfg.farbe) >= 150);
     document.body.classList.toggle("breit", cfg.form === "breit");
-    // Elemente auf die Orte verteilen (Reihenfolge der Liste); Hinweis, Anpassen und Meldung immer in der Mitte
-    const orte = { links: [], mitte: [$("hinweis"), $("anpassen-leiste")], rechts: [] };
+    // Elemente auf die Orte verteilen (Reihenfolge der Liste); Hinweis, Anpassen und Meldung immer in der Mitte, bei
+    // der senkrechten Leiste im Raum daneben (#seitenfeld, PLAN.md 3zd: in 50 px passt kein Text)
+    const seite = senkrecht();
+    const texte = [$("hinweis"), $("anpassen-leiste"), $("msg")];
+    const orte = { links: [], mitte: seite ? [] : texte.slice(0, 2), rechts: [] };
     const gezeigt = new Set();
     cfg.elemente.forEach((e) => {
       const id = ELEMENT_ID[e.name];
@@ -411,7 +439,7 @@
         gezeigt.add(id);
       }
     });
-    orte.mitte.push($("msg"));
+    if (!seite) orte.mitte.push($("msg"));
     Object.keys(ELEMENT_ID).forEach((name) => {
       const id = ELEMENT_ID[name];
       if (!gezeigt.has(id) && $(id).parentNode !== $("vorrat")) $("vorrat").appendChild($(id));
@@ -419,6 +447,7 @@
     kinderSetzen($("z-links"), orte.links);
     kinderSetzen($("z-mitte"), orte.mitte);
     kinderSetzen($("z-rechts"), orte.rechts);
+    kinderSetzen($("seitenfeld"), seite ? texte : []);
     if (!gezeigt.has("energie")) energie(false);
   }
 
@@ -526,12 +555,14 @@
   let adrKey = "", adrText = "", adrId = null;
   function vorneKuerzen(e, text) {
     e.textContent = text;
-    if (!text || e.clientWidth === 0 || e.scrollWidth <= e.clientWidth) return;
+    // Senkrecht (PLAN.md 3zd) steht die Domain hochkant: dann zählt die Höhe
+    const passt = senkrecht() ? () => e.scrollHeight <= e.clientHeight : () => e.scrollWidth <= e.clientWidth;
+    if (!text || e.clientWidth === 0 || passt()) return;
     let lo = 1, hi = text.length - 1;        // kleinste Zahl Zeichen, die vorne wegfallen müssen
     while (lo < hi) {
       const mitte = (lo + hi) >> 1;
       e.textContent = "…" + text.slice(mitte);
-      if (e.scrollWidth <= e.clientWidth) hi = mitte; else lo = mitte + 1;
+      if (passt()) hi = mitte; else lo = mitte + 1;
     }
     e.textContent = "…" + text.slice(lo);
   }
@@ -579,6 +610,7 @@
   // (siehe kinderSetzen).
   const DESKTOPS_KOMPAKT = 9, DESKTOPS_ENG = 4;
   const MINI_H = 28;                     // Höhe der Bilder (wie die Knöpfe der Leiste); die Breite folgt der Fläche
+  const MINI_B_SEITE = 40;               // senkrecht (PLAN.md 3zd): Breite der Bilder; die Höhe folgt der Fläche
   const ZUG_AB = 6;
   let deskKey = "";
   let plusZeigt = false;                 // Zeiger (oder Tastatur) auf „+“: Vorschau des nächsten Fensters
@@ -587,11 +619,14 @@
   const minis = [];                      // je Desktop ein Bild
   let neuFeld = null, blaettern = null;
 
-  function miniBreite(o) {
+  function miniMass(o) {
     const r = o.rect || {};
-    const h = (r.h | 0) - (o.leiste_aus ? 0 : LEISTE_H);
-    const v = h > 0 && r.w > 0 ? r.w / h : 16 / 9;
-    return Math.round(Math.max(34, Math.min(64, MINI_H * v)));
+    const seite = senkrecht();
+    const w = (r.w | 0) - (seite && !o.leiste_aus ? LEISTE_B : 0);
+    const h = (r.h | 0) - (!seite && !o.leiste_aus ? LEISTE_H : 0);
+    const v = h > 0 && w > 0 ? w / h : 16 / 9;
+    if (seite) return { b: MINI_B_SEITE, h: Math.round(Math.max(20, Math.min(40, MINI_B_SEITE / v))) };
+    return { b: Math.round(Math.max(34, Math.min(64, MINI_H * v))), h: MINI_H };
   }
   // Felder einer Aufteilung als Bruchteile [x0, y0, x1, y1]; beim Anpassen die des Entwurfs
   function feldLagen(s) {
@@ -667,16 +702,17 @@
     const seiten = vor ? jetzt.map((_s, i) => vor.seiten[i] || null) : jetzt;
     const einzeln = (vor ? vor.seiten.length : jetzt.length) === 1;
     const zeigen = vor && !kommt ? vor.seite : o.seite;      // beim Blättern: das Bild, in das es käme
-    const breite = miniBreite(o);
+    const mass = miniMass(o);
     const k = JSON.stringify([seiten, o.seite, zeigen, kommt, state.focused_tile, vor ? vor.feld : null,
-      anpassen ? state.anpassen.felder : null, breite, o.tiles.map((t) => [t.id, t.slot, fensterFarbe(t), fensterInfo(t)])]);
+      anpassen ? state.anpassen.felder : null, mass, o.tiles.map((t) => [t.id, t.slot, fensterFarbe(t), fensterInfo(t)])]);
     if (k === deskKey) return;
     deskKey = k;
     const n = jetzt.length;
     box.classList.toggle("viele", n > DESKTOPS_KOMPAKT);
     box.classList.toggle("etliche", n >= DESKTOPS_ENG);
     box.classList.toggle("mehrere", n > 1);
-    document.body.style.setProperty("--mini-b", breite + "px");    // auch für „+“ (gleich groß)
+    document.body.style.setProperty("--mini-b", mass.b + "px");    // auch für „+“ (gleich groß)
+    document.body.style.setProperty("--mini-h", mass.h + "px");
     $("fenster").classList.toggle("kommt", kommt);
     const bilder = seiten.map((s, i) => {
       if (!minis[i]) {
@@ -1003,18 +1039,29 @@
     const w = $("layout-wahl");
     if (layHaupt) layHaupt.setAttribute("aria-expanded", String(auf));
     w.hidden = !auf;
+    raumMelden();
     if (!auf) {
       haltLoesen();
       return;
     }
     const a = (anker || $("desktops")).getBoundingClientRect();
     const d = $("dock").getBoundingClientRect();
-    let x = a.left - d.left - 6;
-    w.style.left = x + "px";
-    const r = w.getBoundingClientRect();
-    if (r.right > window.innerWidth - 6) x -= r.right - (window.innerWidth - 6);
-    if (r.left < 6) x += 6 - r.left;
-    w.style.left = x + "px";
+    if (senkrecht()) {
+      // Senkrecht (PLAN.md 3zd): im Raum neben der Leiste (die Seite legt shell.css fest), mittig zum Anker, ganz im
+      // Bildschirm
+      let y = (a.top + a.bottom) / 2 - d.top - w.offsetHeight / 2;
+      y = Math.min(y, window.innerHeight - MENUE_RAND - d.top - w.offsetHeight);
+      w.style.top = Math.round(Math.max(y, MENUE_RAND - d.top)) + "px";
+      w.style.left = "";
+    } else {
+      let x = a.left - d.left - 6;
+      w.style.top = "";
+      w.style.left = x + "px";
+      const r = w.getBoundingClientRect();
+      if (r.right > window.innerWidth - 6) x -= r.right - (window.innerWidth - 6);
+      if (r.left < 6) x += 6 - r.left;
+      w.style.left = x + "px";
+    }
     layoutWahlTimer = setTimeout(() => layoutWahl(false), 8000);
   }
 
@@ -1218,9 +1265,16 @@
     if (!gezeigt("uhr")) return;
     const jetzt = new Date();
     const zone = (state.uhr && state.uhr.zeitzone) || null;
-    $("uhr-zeit").textContent = format(jetzt, leiste.sekunden ? { hour: "2-digit", minute: "2-digit", second: "2-digit" }
-      : { hour: "2-digit", minute: "2-digit" }, zone);
-    $("uhr-datum").textContent = leiste.datum ? format(jetzt, { weekday: "short", day: "numeric", month: "short" }, zone) : "";
+    // Senkrecht (PLAN.md 3zd) passt höchstens „14:05“ in eine Zeile: Sekunden und Datum (kürzer) in Zeilen darunter
+    const seite = senkrecht();
+    $("uhr-zeit").textContent = seite
+      ? format(jetzt, { hour: "2-digit", minute: "2-digit" }, zone) +
+        (leiste.sekunden ? "\n" + String(jetzt.getSeconds()).padStart(2, "0") : "")
+      : format(jetzt, leiste.sekunden ? { hour: "2-digit", minute: "2-digit", second: "2-digit" }
+        : { hour: "2-digit", minute: "2-digit" }, zone);
+    $("uhr-datum").textContent = !leiste.datum ? ""
+      : seite ? format(jetzt, { weekday: "short" }, zone) + "\n" + format(jetzt, { day: "numeric", month: "numeric" }, zone)
+        : format(jetzt, { weekday: "short", day: "numeric", month: "short" }, zone);
     $("uhr-datum").hidden = !leiste.datum;
     $("uhr").title = format(jetzt, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, zone) +
       (zone ? " · " + zone.replace(/_/g, " ") : "");
@@ -1314,6 +1368,20 @@
   // Zeiger lag beim Öffnen auf der Leiste
   function energiePlatz(m) {
     const e = $("energie");
+    if (senkrecht()) {
+      // Senkrecht (PLAN.md 3zd): als Pille im Raum neben der Leiste auf der Höhe des Knopfs, „Sperren“ am Knopf. Das
+      // Dock rückt nie (daneben ist immer Platz).
+      const links = rand === "links";
+      const d = $("dock").getBoundingClientRect(), r = e.getBoundingClientRect();
+      m.classList.add("daneben");
+      m.classList.toggle("gespiegelt", !links);
+      e.classList.remove("nach-rechts");
+      m.style.left = Math.round(links ? d.right + MENUE_LUFT - r.left : d.left - MENUE_LUFT - m.offsetWidth - r.left) + "px";
+      m.style.right = "auto";
+      dockRuecken(0);
+      mitteRuecken(0);
+      return links;
+    }
     let ziel = energieZiel(m.offsetWidth);
     if (ziel && ziel.versatz && energieFest) ziel = null;
     const k = ohneVersatz($("ein-aus").getBoundingClientRect());
@@ -1339,7 +1407,8 @@
   }
   function dockVersatzSetzen() {
     const v = energieVersatz + haltVersatz;
-    $("dock").style.transform = v ? "translateX(" + v + "px)" : "";
+    $("dock").style.transform = !v ? "" : (senkrecht() ? "translateY(" : "translateX(") + v + "px)";
+    raumMelden();               // ein offenes Menü rückt mit
   }
   // Form "breit": die Mitte gleitet (ihre Elemente gleiten im Umbau mit, wie beim Dock)
   function mitteRuecken(v) {
@@ -1356,36 +1425,40 @@
   // das Übrige gleitet; erst wenn er sie verlässt, gleitet das Dock zurück in die Mitte (haltLoesen), wie Tabs im
   // Browser beim Schließen.
   // Das Rücken für das Ein/Aus-Menü (energieVersatz) bleibt davon unberührt. Nur in der Form "schwebend": In der Form
-  // "breit" stehen die Orte an den Rändern fest.
+  // "breit" stehen die Orte an den Rändern fest. Senkrecht (PLAN.md 3zd) dasselbe entlang y (achse; dort rückt das
+  // Dock für das Menü nie, energieVersatz bleibt 0).
   const HALT_RAND = 12;          // wie einpassen(): das Dock bleibt 12 px vom Rand
   function haltAnker() {
-    if (!zeigerDrin || zeigerX < 0 || document.body.classList.contains("breit")) return null;
+    const z = senkrecht() ? zeigerY : zeigerX;
+    if (!zeigerDrin || z < 0 || document.body.classList.contains("breit")) return null;
     let el = null, x = 0, naechste = Infinity;
     $("dock").querySelectorAll(AUSWAHL).forEach((e) => {
       if (e.classList.contains("abbild")) return;                        // blendet nur noch aus (bewegung.js)
-      const r = e.getBoundingClientRect();
-      const d = Math.max(r.left - zeigerX, zeigerX - r.right, 0);         // 0: der Zeiger liegt darauf
-      if (r.width && d < naechste) {
+      const r = achse(e.getBoundingClientRect());
+      const d = Math.max(r.a - z, z - r.b, 0);                            // 0: der Zeiger liegt darauf
+      if (r.l && d < naechste) {
         naechste = d;
         el = e;
-        x = r.left - energieVersatz;
+        x = r.a - energieVersatz;
       }
     });
-    return { el: el, x: x, hg: ohneVersatz($("dock-hg").getBoundingClientRect()).left };
+    return { el: el, x: x, hg: achse($("dock-hg").getBoundingClientRect()).a - energieVersatz };
   }
   function haltNachziehen(a) {
     let d = 0;
     if (document.body.classList.contains("breit")) {
       d = -haltVersatz;
     } else if (a || haltVersatz) {
-      const hg = ohneVersatz($("dock-hg").getBoundingClientRect());
+      const r0 = achse($("dock-hg").getBoundingClientRect());
+      const hg = { a: r0.a - energieVersatz, b: r0.b - energieVersatz };
       if (a) {
-        const r = a.el && a.el.isConnected ? a.el.getBoundingClientRect() : null;
-        d = r && r.width ? a.x - (r.left - energieVersatz) : a.hg - hg.left;   // ist es weg: die linke Kante
+        const r = a.el && a.el.isConnected ? achse(a.el.getBoundingClientRect()) : null;
+        d = r && r.l ? a.x - (r.a - energieVersatz) : a.hg - hg.a;     // ist es weg: die linke (obere) Kante
       }
       // im Bildschirm bleiben, auch ohne Anker (gehalten, der Zeiger ist weg, ein Menü noch offen)
-      if (hg.left + d < HALT_RAND) d = HALT_RAND - hg.left;
-      if (hg.right + d > window.innerWidth - HALT_RAND) d = window.innerWidth - HALT_RAND - hg.right;
+      const n = senkrecht() ? window.innerHeight : window.innerWidth;
+      if (hg.a + d < HALT_RAND) d = HALT_RAND - hg.a;
+      if (hg.b + d > n - HALT_RAND) d = n - HALT_RAND - hg.b;
     }
     d = Math.round(d);
     if (!d) return;
@@ -1423,10 +1496,12 @@
       if (energieVersatz || mitteVersatz) umbau(() => { dockRuecken(0); mitteRuecken(0); });
       haltLoesen();
     }
+    raumMelden();
   }
   // Ändert sich die Leiste bei offenem Menü (Uhr, Meldung, Zustand): Platz neu bestimmen (innerhalb des Umbaus)
   function energieNachfuehren() {
     if (energieOffen && gezeigt("energie")) energiePlatz($("energie-menue"));
+    raumMelden();
   }
   function energieBefehl(name) {
     return () => {
@@ -1436,11 +1511,51 @@
     };
   }
 
+  // Raum neben der senkrechten Leiste (PLAN.md 3zd, cog ab Patch 0021): Was dort offen ist (Ein/Aus, Auswahl der
+  // Aufteilungen, Hinweis, Anpassen, Meldung), meldet die Leiste dem Daemon als ein Rechteck (leiste.raum, Pixel der
+  // Seite). Nur dort nimmt ihr cog dann Klicks an, und die Leiste liegt dafür über den Fenstern; sonst gehen Klicks
+  // neben der Leiste an die Fenster, und es liegt nichts über ihnen. Gemessen im nächsten Bild und noch einmal nach dem
+  // Gleiten (Menüs gleiten herein, die Leiste baut um); geschickt wird nur, was sich geändert hat. Nach dem Laden der
+  // Seite einmal ohne Rechteck (ein altes vom vorigen Laden fiele sonst nie weg).
+  const RAUM_NACH_MS = 350;
+  let raumGesendet = "", raumBild = 0, raumSpaeter = 0;
+  function raumRechteck() {
+    if (!senkrecht() || versteckt() || document.body.classList.contains("verdeckt")) return null;
+    const teile = Array.from($("seitenfeld").children).filter((c) => !c.hidden);
+    if (energieOffen && !$("energie-menue").hidden) teile.push($("energie-menue"));
+    if (layoutWahlOffen) teile.push($("layout-wahl"));
+    const rs = teile.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    if (!rs.length) return null;
+    const x = Math.max(0, Math.floor(Math.min(...rs.map((r) => r.left))));
+    const y = Math.max(0, Math.floor(Math.min(...rs.map((r) => r.top))));
+    const x1 = Math.min(window.innerWidth, Math.ceil(Math.max(...rs.map((r) => r.right))));
+    const y1 = Math.min(window.innerHeight, Math.ceil(Math.max(...rs.map((r) => r.bottom))));
+    return x1 > x && y1 > y ? [x, y, x1 - x, y1 - y] : null;
+  }
+  function raumSenden() {
+    if (!state || !senkrecht()) return;          // unten und oben steht alles in der Leiste
+    const r = raumRechteck();
+    const k = JSON.stringify(r);
+    if (k === raumGesendet) return;
+    raumGesendet = k;
+    befehl("leiste.raum", r ? { x: r[0], y: r[1], b: r[2], h: r[3], ausgabe: output } : { ausgabe: output })
+      .catch(() => { raumGesendet = ""; });
+  }
+  function raumMelden() {
+    if (raumBild) return;
+    raumBild = requestAnimationFrame(() => {
+      raumBild = 0;
+      raumSenden();
+      clearTimeout(raumSpaeter);
+      raumSpaeter = setTimeout(raumSenden, RAUM_NACH_MS);
+    });
+  }
+
   // Raum über der Leiste (cog ab Patch 0009): Die Seite ist höher als die Leiste, der Raum darüber durchsichtig und
   // ohne Klicks (shell.css, body.plus). Bis 8.12. abends stand dort ein Tipp zum Element unter dem Zeiger; deine
   // Rückmeldung: Die Texte unten verwirrten. Jetzt sagt das Element selbst, was es ist (Fenster mit Namen).
   function raumDarueber() {
-    return window.innerHeight - LEISTE_H >= 28;
+    return senkrecht() ? window.innerWidth - LEISTE_B >= 28 : window.innerHeight - LEISTE_H >= 28;
   }
 
   // Hover bliebe sonst stehen: Debians cog 0.18.5 meldet WebKit nicht, wenn der Zeiger die Leiste verlässt
@@ -1492,8 +1607,6 @@
         performance.now() - wunschSeit > 3000)) wunsch = null;
     const aus = ausblendModus();
     document.body.classList.toggle("ausblenden", aus);
-    // Leiste oben (PLAN.md 3y, cog ab Patch 0020): so, wie der Daemon dieses cog gestartet hat (shell.css spiegelt)
-    document.body.classList.toggle("oben", !!(o && o.leiste_oben));
     const v = versteckt();
     if (document.body.classList.contains("versteckt") !== v) {
       document.body.classList.toggle("versteckt", v);
@@ -1508,6 +1621,7 @@
     // Eben eingeschaltet (Knopf oder Einstellungen): Ist der Zeiger nicht über der Leiste, geht sie gleich
     if (aus && !warAus && !v && !zeigerDrin) verbergenBald();
     warAus = aus;
+    raumMelden();               // verborgen: nichts daneben
   }
   // Was die Leiste hält. Fokus nur, wenn er von der Tastatur kommt (Tab: :focus-visible); nach einem Mausklick hat der
   // Knopf auch den Fokus, und die Leiste bliebe stehen (7.12. in der VM gefunden, test_ausblenden)
@@ -1570,6 +1684,7 @@
   document.addEventListener("mousemove", (ev) => {
     zeigerDrin = true;
     zeigerX = ev.clientX;
+    zeigerY = ev.clientY;
     if (!zeigerPruefer) zeigerPruefer = setTimeout(zeigerPruefen, ZEIGER_PRUEFEN_MS);
     if (!ausblendModus()) return;
     clearTimeout(verbergenTimer);
@@ -1650,13 +1765,16 @@
     }
     const b = document.body;
     b.classList.toggle("plus", raumDarueber());  // Raum über der Leiste: Seite durchsichtig (shell.css)
-    const platz = b.classList.contains("breit") ? window.innerWidth : window.innerWidth - 24;
+    // Senkrecht (PLAN.md 3zd) zählt die Höhe
+    const seite = senkrecht();
+    const n = seite ? window.innerHeight : window.innerWidth;
+    const platz = b.classList.contains("breit") ? n : n - 24;
     $("adresse-text").textContent = adrText;     // gemessen mit der ganzen Domain (vorne gekürzt wäre sie schmaler)
     b.classList.add("messen");
     let s = 0;
     for (; s < ENG.length; s++) {
       stufeSetzen(s);
-      if ($("dock").offsetWidth <= platz) break;
+      if ((seite ? $("dock").offsetHeight : $("dock").offsetWidth) <= platz) break;
     }
     if (s === ENG.length) stufeSetzen(s);
     b.classList.remove("messen");
@@ -1674,6 +1792,7 @@
     // Dazu zeigt sie nichts und nimmt keine Klicks an, falls der Vorhang einmal fehlt.
     document.body.classList.toggle("verdeckt", !!(state.gesperrt || state.einrichtung));
     umbau(() => {
+      renderRand(ausgabe());
       renderDarstellung();
       renderLeiste();
       renderKontrast();
@@ -1693,6 +1812,7 @@
       energieNachfuehren();
     });
     renderVersteckt();
+    raumMelden();
     ersterLauf = false;
     if (fehler) msg(fehler);
   }
@@ -1784,6 +1904,7 @@
   // Neue Breite (andere Größe der Anzeige): neu einpassen
   window.addEventListener("resize", () => {
     if (state) umbau(() => { zonenPflegen(); einpassen(); energieNachfuehren(); });
+    raumMelden();
   });
   // Rechtsklick auf die Leiste: Einstellungen, gleich im Bereich "Leiste" (Farbe, Form, Elemente)
   $("dock").addEventListener("contextmenu", (e) => {

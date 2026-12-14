@@ -113,6 +113,15 @@ svg .voll { fill: currentColor; stroke: none; }
 /* Leiste oben (PLAN.md 3y): Kacheln darunter */
 .vorschau-desktop.oben i { top: 26px; bottom: var(--abstand); }
 .vorschau-desktop.oben b { top: 6px; bottom: auto; }
+/* Leiste links oder rechts (PLAN.md 3zd): Kacheln daneben */
+.vorschau-desktop.links i, .vorschau-desktop.rechts i { top: var(--abstand); bottom: var(--abstand);
+  width: calc(50% - 13px - var(--abstand)); }
+.vorschau-desktop.links i:first-child { left: 26px; }
+.vorschau-desktop.rechts i.aktiv { right: 26px; }
+.vorschau-desktop.links b, .vorschau-desktop.rechts b { top: 50%; bottom: auto; width: 14px; height: 80px;
+  margin: -40px 0 0; }
+.vorschau-desktop.links b { left: 6px; }
+.vorschau-desktop.rechts b { left: auto; right: 6px; }
 
 /* Elemente der Leiste */
 .elemente li { flex-wrap: wrap; row-gap: 6px; }
@@ -121,6 +130,7 @@ svg .voll { fill: currentColor; stroke: none; }
 .elemente li.versteckt .n { color: var(--leise); }
 .elemente .pfeil { width: 28px; height: 26px; padding: 0; font-size: 16px; line-height: 1; background: transparent; color: var(--dim); }
 .elemente .pfeil:hover:not(:disabled) { background: var(--flaeche-2); color: var(--fg); }
+.elemente .pfeil.senkrecht { rotate: 90deg; }      /* Leiste links oder rechts: hoch und runter (PLAN.md 3zd) */
 
 /* Sperrbildschirm: Passwort-Formular und Hintergründe als Vorschau-Kärtchen */
 .gruppe > .zeile + .pw-form { border-top: 1px solid var(--linie); }

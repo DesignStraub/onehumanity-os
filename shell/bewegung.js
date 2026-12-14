@@ -3,7 +3,7 @@
 // Quelle). Nutzt nur die Web Animations API (Element.animate). Aus, wenn die Einstellung "Animationen" aus ist
 // oder das System weniger Bewegung wünscht (prefers-reduced-motion).
 //
-//   Bewegung.flip(behaelter, auswahl, aendern, {hintergrund})
+//   Bewegung.flip(behaelter, auswahl, aendern, {hintergrund, senkrecht})
 //     FLIP: Lage aller sichtbaren Elemente (CSS-Auswahl im Behälter) merken (First), aendern() ausführen,
 //     neu messen (Last), den Unterschied umkehren (Invert) und abspielen (Play). Neue Elemente blenden ein,
 //     verschwundene blenden als Abbild an ihrer alten Stelle aus. "hintergrund" ist eine absolut liegende
@@ -13,6 +13,8 @@
 //     zogen durch verschwindende und neue hindurch (in Bildfolgen der Leiste gesehen).
 //     Wird ein Element breiter (ein Knopf mehr im Feld der Aufteilungen), zeigt es sich erst in der alten Breite
 //     und zieht beim Gleiten auf (clip-path). Sonst läge das Neue sofort unter dem Nachbarn, der noch wartet.
+//     senkrecht (Leiste links oder rechts, PLAN.md 3zd): dasselbe in der Höhe (die Fläche gleitet auf die neue Höhe,
+//     höher Gewordenes zieht nach unten auf).
 //   Bewegung.einblenden(element)
 //   Bewegung.gleiten(element, dx)          – von dx Pixeln seitlich her einblenden (Menüs)
 //   Bewegung.ausblenden(element, fertig)   – ausblenden, danach fertig() (ohne Animation sofort)
@@ -94,6 +96,7 @@ window.Bewegung = (function () {
       return;
     }
     const hg = (opt && opt.hintergrund) || null;
+    const senk = !!(opt && opt.senkrecht);
     const vorher = new Map();
     behaelter.querySelectorAll(auswahl).forEach((e) => {
       const r = lage(e);
@@ -116,7 +119,7 @@ window.Bewegung = (function () {
         neu.push(e);
         return;
       }
-      const dx = a.left - b.left, dy = a.top - b.top, dw = b.width - a.width;
+      const dx = a.left - b.left, dy = a.top - b.top, dw = senk ? b.height - a.height : b.width - a.width;
       if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5 || dw >= 0.5) bewegt.push([e, dx, dy, dw]);
     });
     const weg = [];
@@ -131,7 +134,7 @@ window.Bewegung = (function () {
       const von = { transform: "translate(" + dx + "px, " + dy + "px)" }, bis = { transform: "none" };
       if (dw >= 0.5) {
         const rund = " round " + (getComputedStyle(e).borderRadius || "0px") + ")";
-        von.clipPath = "inset(0px " + dw + "px 0px 0px" + rund;
+        von.clipPath = senk ? "inset(0px 0px " + dw + "px 0px" + rund : "inset(0px " + dw + "px 0px 0px" + rund;
         bis.clipPath = "inset(0px 0px 0px 0px" + rund;
       }
       e.animate([von, bis], { duration: GLEITEN, delay: start, easing: KURVE, fill: "backwards" });
@@ -139,9 +142,11 @@ window.Bewegung = (function () {
     if (hg && hgVorher) {
       const b = lage(hg);
       if (b) {
-        const l = hgVorher.left - b.left, re = b.right - hgVorher.right;
+        const l = senk ? hgVorher.top - b.top : hgVorher.left - b.left;
+        const re = senk ? b.bottom - hgVorher.bottom : b.right - hgVorher.right;
+        const [s0, s1] = senk ? ["top", "bottom"] : ["left", "right"];
         if (Math.abs(l) >= 0.5 || Math.abs(re) >= 0.5) {
-          hg.animate([{ left: l + "px", right: re + "px" }, { left: "0px", right: "0px" }],
+          hg.animate([{ [s0]: l + "px", [s1]: re + "px" }, { [s0]: "0px", [s1]: "0px" }],
             { duration: GLEITEN, delay: start, easing: KURVE, fill: "backwards" });
         }
       }

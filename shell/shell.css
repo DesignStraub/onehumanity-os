@@ -3,6 +3,7 @@
   --bg: #000000;          /* = DESKTOP_BG in core.py; zur Laufzeit aus state.darstellung (shell.js) */
   --accent: #ffffff;      /* = AKZENT in core.py */
   --h: 52px;              /* = BAR_HEIGHT in core.py */
+  --b: 64px;              /* = LEISTE_BREITE in core.py (Leiste links oder rechts, PLAN.md 3zd) */
   /* Farben auf der Leiste: Standard dunkel (Leiste schwarz); body.leiste-hell für eine helle Leistenfarbe */
   --fg: #f5f5f7;
   --dim: #98989d;
@@ -124,7 +125,7 @@ body.leiste-hell .adr-farbe.farbig { background: var(--f-hell); }
    Akzentfarbe; käme ein Desktop dazu, ist es „+“ selbst (gleich groß wie ein Bild, die Leiste behält ihre Breite).
    Fallen Desktops zusammen, bleiben ihre Plätze leer. Felder gleiten in ihre neue Lage (Einstellung Animationen). */
 .desktops { display: flex; align-items: center; gap: 6px; }
-.mini { position: relative; flex: none; width: var(--mini-b, 46px); height: 28px; border-radius: 6px;
+.mini { position: relative; flex: none; width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px;
   background: var(--flaeche); box-shadow: 0 0 0 1px var(--rand); opacity: .7;
   transition: opacity .15s ease, box-shadow .15s ease; }
 .mini.sichtbar { opacity: 1; box-shadow: 0 0 0 1.5px var(--fg); }
@@ -147,7 +148,7 @@ body.leiste-hell .feld.farbig { --fx: var(--f-hell); }
 .feld.neu { pointer-events: none; }
 .feld.neu::before { background: transparent; border: 1.5px dashed var(--akzent-leiste); }
 /* „+“ so groß wie ein Bild; steht es für einen kommenden Desktop: gestrichelt in der Akzentfarbe, leicht gefüllt */
-#fenster { width: var(--mini-b, 46px); border-radius: 6px; }
+#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; }
 #fenster svg { position: relative; }
 #fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste); outline-offset: -1.5px; }
 #fenster.kommt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 6px;
@@ -372,3 +373,72 @@ body.eng-3 .adr-domain { max-width: 100px; }
 body.eng-5 #anpassen:not([aria-pressed="true"]) { display: none; }
 body.eng-6 .favs { display: none; }
 body.eng-7 .adr-domain { display: none; }
+
+/* Leiste links oder rechts (14.12., PLAN.md 3zd, cog ab Patch 0021, outputs[].leiste_rand): eine Spalte von --b am Rand,
+   die Orte untereinander (links oben, mitte in der Mitte, rechts unten). Die Seite ist um den Raum für Menüs und Texte
+   breiter; er ist durchsichtig, Klicks gehen dort an die Fenster, außer auf ein offenes Menü oder einen Text
+   (leiste.raum, shell.js). Die schwebende Leiste hat 10 px Luft zum Rand und 4 px zur Kachel, die breite einen feinen
+   Strich zur Mitte. */
+body.seite { flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 0 0 10px; }
+body.seite.rechts { align-items: flex-end; padding: 0 10px 0 0; }
+body.plus.seite.links { background: linear-gradient(to right, var(--bg) var(--b), transparent var(--b)); }
+body.plus.seite.rechts { background: linear-gradient(to left, var(--bg) var(--b), transparent var(--b)); }
+body.plus.seite.ausblenden { background: transparent; }
+body.seite #dock { flex-direction: column; width: 50px; height: auto; max-width: none; max-height: calc(100% - 24px);
+  padding: 6px 0; }
+body.seite .zone { flex-direction: column; }
+body.seite .trenner { width: 20px; height: 1px; }
+body.seite .zone > .el.gruppe-neu { margin-left: 0; margin-top: 9px; }
+body.seite .zone > .el.gruppe-neu::before { left: 50%; top: -7px; width: 20px; height: 1px; margin: 0 0 0 -10px; }
+body.seite.breit { padding: 0; }
+body.seite.breit #dock { width: var(--b); height: 100%; max-height: none; padding: 10px 0; gap: 12px; }
+body.seite.breit.links #dock-hg { box-shadow: 1px 0 0 var(--rand); }
+body.seite.breit.rechts #dock-hg { box-shadow: -1px 0 0 var(--rand); }
+body.versteckt.seite.links #dock { translate: calc(-100% - 30px) 0; }
+body.versteckt.seite.rechts #dock { translate: calc(100% + 30px) 0; }
+body.seite.messen #dock { height: max-content !important; max-height: none !important; }
+/* Desktops untereinander, die Bilder gleich breit (die Höhe folgt der Fläche, shell.js miniMass); ‹ › zeigen hoch und
+   runter */
+body.seite .desktops { flex-direction: column; }
+body.seite .desk.pfeil .nr { rotate: 90deg; }
+/* Aufteilungen: der Knopf schmaler, der Pfeil zeigt zur Seite des Menüs; das Menü im Raum daneben (Höhe: shell.js) */
+body.seite .layouts > button.haupt { width: 42px; gap: 3px; }
+body.seite.links .layouts > button.haupt::after { margin: 0; rotate: 135deg; }
+body.seite.rechts .layouts > button.haupt::after { margin: 0; rotate: -45deg; }
+body.seite .layout-wahl { top: 0; margin-top: 0; height: auto; min-height: 40px; width: max-content; max-width: 420px;
+  flex-wrap: wrap; padding: 6px; }
+body.seite.links .layout-wahl { left: calc(100% + 8px); }
+body.seite.rechts .layout-wahl { left: auto; right: calc(100% + 8px); }
+/* Aktives Fenster untereinander, die Domain hochkant (vorne gekürzt wie sonst, shell.js vorneKuerzen) */
+body.seite .adresse { flex-direction: column; width: 36px; height: auto; padding: 2px 0; }
+body.seite .adr-farbe { margin: 6px 0; }
+body.seite .adr-domain { writing-mode: vertical-rl; width: 28px; height: auto; max-width: none; max-height: 150px;
+  min-height: 0; padding: 4px 0; }
+body.seite .adresse .schloss { margin: 0 0 5px; }
+body.seite .adresse-text { min-height: 0; }
+body.seite.eng-2 .adr-domain { max-height: 110px; }
+body.seite.eng-3 .adr-domain { max-height: 80px; }
+body.seite .favoriten, body.seite .favs { flex-direction: column; }
+body.seite .favs { overflow-x: hidden; overflow-y: auto; }
+body.seite .fav { width: 28px; padding: 0; justify-content: center; }
+body.seite .akku { flex-direction: column; width: 40px; height: auto; gap: 1px; padding: 3px 0; }
+/* Uhr: Datum (und Sekunden) in eigenen Zeilen darunter (shell.js, renderUhr) */
+body.seite .uhr { flex-direction: column; align-items: center; gap: 3px; padding: 4px 0; white-space: pre-line;
+  text-align: center; }
+body.seite .uhr-datum { font-size: 11px; line-height: 13px; }
+/* Ein/Aus: als Pille im Raum neben der Leiste, auf der Höhe des Knopfs (Abstand zur Leiste: shell.js, energiePlatz) */
+body.seite .energie-menue, body.seite.breit .energie-menue { top: 50%; bottom: auto; height: 38px; margin-top: -19px; }
+body.seite .energie-menue.daneben { border-radius: 13px; box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .14); }
+body.seite.dunkel .energie-menue.daneben { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
+/* Hinweis, Anpassen und Meldung: je eine Pille im Raum neben der Leiste, mittig */
+.seitenfeld { display: none; }
+body.seite .seitenfeld { position: fixed; top: 50%; translate: 0 -50%; display: flex; flex-direction: column; gap: 8px;
+  align-items: flex-start; max-width: calc(100% - var(--b) - 16px); }
+body.seite.links .seitenfeld { left: calc(var(--b) + 8px); }
+body.seite.rechts .seitenfeld { right: calc(var(--b) + 8px); align-items: flex-end; }
+body.seite .seitenfeld > .el { max-width: 100%; min-height: 38px; padding: 5px 8px; border-radius: 13px;
+  background: var(--leiste); box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .14); }
+body.seite.dunkel .seitenfeld > .el { box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .45); }
+body.seite .seitenfeld > .msg { line-height: 28px; }
+body.seite .seitenfeld .hinweis-text { max-width: 240px; }
+body.versteckt .seitenfeld { visibility: hidden; }

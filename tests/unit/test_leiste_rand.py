@@ -10,6 +10,7 @@ breiter (Menüs und Texte daneben, leiste.raum), nur als Ebene mit Raum für Tip
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -444,3 +445,73 @@ class Umgebung(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShellSeite(unittest.TestCase):
+    """Die Seite der Leiste links oder rechts (PLAN.md 3zd): Orte untereinander, Menüs und Texte im Raum daneben, dessen
+    Rechteck sie dem Daemon meldet (leiste.raum). Das Verhalten prüft tests/vm/test_leiste_seite.py in der VM."""
+
+    @classmethod
+    def setUpClass(cls):
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "shell")
+
+        def lesen(n):
+            with open(os.path.join(d, n), encoding="utf-8") as f:
+                return f.read()
+        cls.js, cls.css, cls.html = lesen("shell.js"), lesen("shell.css"), lesen("index.html")
+        cls.ejs, cls.ecss = lesen("einstellungen.js"), lesen("einstellungen.css")
+
+    def test_rand_aus_dem_zustand(self):
+        # so, wie der Daemon dieses cog gestartet hat; ein älterer Daemon meldet nur leiste_oben
+        self.assertIn('if (o) rand = o.leiste_rand || (o.leiste_oben ? "oben" : "unten");', self.js)
+        self.assertIn('c.toggle("seite", rand === "links" || rand === "rechts");', self.js)
+        self.assertIn("renderRand(ausgabe());", self.js)
+        self.assertNotIn('toggle("oben", !!(o && o.leiste_oben))', self.js)
+
+    def test_spalte(self):
+        self.assertIn("--b: 64px;", self.css)                 # = LEISTE_BREITE
+        self.assertIn("const LEISTE_B = 64;", self.js)
+        self.assertIn("body.seite #dock { flex-direction: column; width: 50px;", self.css)
+        self.assertIn("body.seite .zone { flex-direction: column; }", self.css)
+        self.assertIn("body.versteckt.seite.links #dock { translate: calc(-100% - 30px) 0; }", self.css)
+        self.assertIn("body.versteckt.seite.rechts #dock { translate: calc(100% + 30px) 0; }", self.css)
+        # eingepasst wird senkrecht nach der Höhe
+        self.assertIn('if ((seite ? $("dock").offsetHeight : $("dock").offsetWidth) <= platz) break;', self.js)
+        self.assertIn("body.seite.messen #dock { height: max-content !important; max-height: none !important; }", self.css)
+
+    def test_texte_im_raum_daneben(self):
+        self.assertIn('<div id="seitenfeld" class="seitenfeld"></div>', self.html)
+        self.assertIn('const texte = [$("hinweis"), $("anpassen-leiste"), $("msg")];', self.js)
+        self.assertIn('kinderSetzen($("seitenfeld"), seite ? texte : []);', self.js)
+        self.assertIn("body.versteckt .seitenfeld { visibility: hidden; }", self.css)
+
+    def test_raum_melden(self):
+        """Nur senkrecht; was offen ist, als ein Rechteck; verborgen, gesperrt oder ohne Menü: keins."""
+        rumpf = re.search(r"function raumRechteck\(\) \{\n(.*?)\n  \}\n", self.js, re.S).group(1)
+        self.assertIn('if (!senkrecht() || versteckt() || document.body.classList.contains("verdeckt")) return null;',
+                      rumpf)
+        self.assertIn('if (energieOffen && !$("energie-menue").hidden) teile.push($("energie-menue"));', rumpf)
+        self.assertIn('if (layoutWahlOffen) teile.push($("layout-wahl"));', rumpf)
+        senden = re.search(r"function raumSenden\(\) \{\n(.*?)\n  \}\n", self.js, re.S).group(1)
+        self.assertIn("if (!state || !senkrecht()) return;", senden)
+        self.assertIn('befehl("leiste.raum", r ? { x: r[0], y: r[1], b: r[2], h: r[3], ausgabe: output } : '
+                      '{ ausgabe: output })', senden)
+        for name in ("energie", "layoutWahl", "msg", "render", "renderVersteckt", "dockVersatzSetzen"):
+            rumpf = re.search(r"function %s\([^)]*\) \{\n(.*?)\n  \}\n" % name, self.js, re.S).group(1)
+            self.assertIn("raumMelden();", rumpf, name)
+
+    def test_menues_daneben(self):
+        platz = re.search(r"function energiePlatz\(m\) \{\n(.*?)\n  \}\n", self.js, re.S).group(1)
+        self.assertIn('m.classList.toggle("gespiegelt", !links);', platz)   # „Sperren“ am Knopf
+        self.assertIn("dockRuecken(0);", platz)
+        self.assertIn("body.seite.links .layout-wahl { left: calc(100% + 8px); }", self.css)
+        self.assertIn("body.seite.rechts .layout-wahl { left: auto; right: calc(100% + 8px); }", self.css)
+
+    def test_einstellungen(self):
+        self.assertIn('"rand.links": "Links"', self.ejs)
+        self.assertIn('"rand.links": "Left"', self.ejs)
+        self.assertIn('["oben", "links", "rechts"].forEach((k) => v.classList.toggle(k, r === k));', self.ejs)
+        self.assertIn(".vorschau-desktop.links b { left: 6px; }", self.ecss)
+        # Orte untereinander: links heißt oben, rechts unten
+        self.assertIn('const ortName = (ort) => T("ort." + (!senk ? ort : ort === "links" ? "oben" : ort === "rechts" '
+                      '? "unten" : ort));', self.ejs)

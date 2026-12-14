@@ -49,14 +49,16 @@
     "darst.groesse_anwenden": "Jetzt anwenden",
     "darst.groesse_wechsel": "Jetzt {jetzt} %, danach {dann} %", "darst.groesse_wechsel_von": "{name}: jetzt {jetzt} %, danach {dann} %",
     "leiste.text": "Farbe, Form, Position und was die Leiste zeigt", "leiste.farbe": "Farbe", "leiste.form": "Form",
-    "leiste.rand": "Position", "rand.unten": "Unten", "rand.oben": "Oben",
+    "leiste.rand": "Position", "rand.unten": "Unten", "rand.oben": "Oben", "rand.links": "Links",
+    "rand.rechts": "Rechts",
     "leiste.ausblenden": "Leiste automatisch ausblenden",
-    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz an ihrem Rand ruht. Fenster nutzen die ganze Höhe.",
+    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz an ihrem Rand ruht. Fenster nutzen den ganzen Bildschirm.",
     "leiste.datum": "Datum neben der Uhr", "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
     "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
     "leiste.elemente_text": "Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.",
     "leiste.links_hin": "{name} weiter nach links", "leiste.rechts_hin": "{name} weiter nach rechts",
+    "leiste.hoch_hin": "{name} weiter nach oben", "leiste.runter_hin": "{name} weiter nach unten",
     "leiste.ort": "Ort: {name}",
     "leiste.el.adresse": "Aktives Fenster", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Aufteilungen",
     "leiste.el.fenster": "Neues Fenster", "leiste.el.anpassen": "Aufteilung anpassen",
@@ -65,7 +67,8 @@
     "leiste.el.einstellungen": "Einstellungen", "leiste.el.energie": "Ein/Aus", "leiste.el.inbox": "Inbox",
     "leiste.el.anheften": "Anheften",
     "ort.links": "Links", "ort.mitte": "Mitte", "ort.rechts": "Rechts", "ort.aus": "Aus",
-    "form.schwebend": "Schwebend", "form.breit": "Volle Breite",
+    "ort.oben": "Oben", "ort.unten": "Unten",
+    "form.schwebend": "Schwebend", "form.breit": "Volle Breite", "form.breit_senkrecht": "Volle Höhe",
     "sperre.text": "Schützt die offenen Kacheln, wenn du nicht am Gerät bist", "sperre.jetzt": "Jetzt sperren",
     "sperre.sperren": "Sperren",
     "sperre.auto": "Automatisch sperren", "sperre.auto_text": "nach so vielen Minuten ohne Eingabe",
@@ -223,14 +226,16 @@
     "darst.groesse_wechsel": "Now {jetzt} %, then {dann} %", "darst.groesse_wechsel_von": "{name}: now {jetzt} %, then {dann} %",
     "leiste.text": "Colour, shape, position and what the bar shows", "leiste.farbe": "Colour",
     "leiste.form": "Shape", "leiste.datum": "Date next to the clock", "leiste.sekunden": "Seconds",
-    "leiste.rand": "Position", "rand.unten": "Bottom", "rand.oben": "Top",
+    "leiste.rand": "Position", "rand.unten": "Bottom", "rand.oben": "Top", "rand.links": "Left",
+    "rand.rechts": "Right",
     "leiste.ausblenden": "Hide the bar automatically",
-    "leiste.ausblenden_text": "It comes back when the pointer rests at its edge. Windows use the full height.",
+    "leiste.ausblenden_text": "It comes back when the pointer rests at its edge. Windows use the whole screen.",
     "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
     "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
     "leiste.zurueckgesetzt": "Bar reset",
     "leiste.elemente_text": "Choose a place; ‹ › moves within the place. Everything stays reachable through search.",
     "leiste.links_hin": "Move {name} left", "leiste.rechts_hin": "Move {name} right", "leiste.ort": "Place: {name}",
+    "leiste.hoch_hin": "Move {name} up", "leiste.runter_hin": "Move {name} down",
     "leiste.el.adresse": "Active window", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
     "leiste.el.fenster": "New window", "leiste.el.anpassen": "Adjust layout",
     "leiste.el.favoriten": "Favourites", "leiste.el.netz": "Network",
@@ -238,7 +243,8 @@
     "leiste.el.einstellungen": "Settings", "leiste.el.energie": "Power", "leiste.el.inbox": "Inbox",
     "leiste.el.anheften": "Pin",
     "ort.links": "Left", "ort.mitte": "Centre", "ort.rechts": "Right", "ort.aus": "Off",
-    "form.schwebend": "Floating", "form.breit": "Full width",
+    "ort.oben": "Top", "ort.unten": "Bottom",
+    "form.schwebend": "Floating", "form.breit": "Full width", "form.breit_senkrecht": "Full height",
     "sperre.text": "Protects your open tiles while you are away", "sperre.jetzt": "Lock now", "sperre.sperren": "Lock",
     "sperre.auto": "Lock automatically", "sperre.auto_text": "after this many minutes without input",
     "sperre.nie": "Never", "sperre.min": "{n} min", "sperre.passwort": "Password",
@@ -380,8 +386,8 @@
     ton: "ton lautstärke stumm sound volume mute audio",
     darstellung: "hintergrund farbe akzent fokus rahmen abstand helligkeit größe groesse skalierung zoom schrift " +
       "background colour color accent focus gap brightness size scale scaling text",
-    leiste: "leiste dock uhr datum symbole elemente akku position oben unten rand bar clock date icons items battery " +
-      "top bottom edge",
+    leiste: "leiste dock uhr datum symbole elemente akku position oben unten links rechts senkrecht rand bar clock date " +
+      "icons items battery top bottom left right vertical edge",
     sperre: "sperren sperrbildschirm hintergrundbild bild automatisch lock wallpaper image automatic",
     konto: "konto passwort ändern entfernen account password change remove abmelden anmeldungen cookies logout sign out",
     energie: "energie akku batterie neustart ausschalten bildschirm dunkel dimmen profil sparen stromsparen leistung " +
@@ -754,7 +760,8 @@
     v.style.setProperty("--vorschau-akzent", d.akzent);
     v.style.setProperty("--vorschau-leiste", (z.leiste || {}).farbe || "#000000");
     v.style.setProperty("--abstand", Math.max(0, d.abstand / 2) + "px");
-    v.classList.toggle("oben", (z.leiste || {}).rand === "oben" && !!(z.leiste || {}).rand_moeglich);   // PLAN.md 3y
+    const r = randWirksam(z.leiste);                    // PLAN.md 3y, 3zd
+    ["oben", "links", "rechts"].forEach((k) => v.classList.toggle(k, r === k));
   }
   // Größe der Anzeige (Skalierung): Die Automatik nennt ihren Wert, wenn es nur einen Bildschirm gibt. Eine Änderung
   // gilt sofort; wechselt sie zwischen 100 % und mehr, lädt der Daemon alle Fenster neu, diese Seite kommt bei
@@ -799,6 +806,15 @@
 
   // --- Leiste ----------------------------------------------------------------------------
   const ORT_RANG = { links: 0, mitte: 1, rechts: 2, aus: 3 };
+  // Rand, an dem die Leiste liegt: die Einstellung, wenn ihr cog ihn kann (raender: nur die möglichen), sonst unten
+  function randWirksam(l) {
+    return l && (l.raender || []).some((x) => x.name === l.rand) ? l.rand : "unten";
+  }
+  // Links oder rechts (PLAN.md 3zd) stehen die Orte untereinander: „links“ ist oben, „rechts“ unten
+  function senkrecht(l) {
+    const r = randWirksam(l);
+    return r === "links" || r === "rechts";
+  }
   let fokusNach = null;        // nach dem Neuaufbau der Elementliste: {name, knopf}
   const setzeLeiste = (args, text) => tun(() => befehl("leiste.setzen", args), text);
   const SCHALTER_LEISTE = ["ausblenden", "datum", "sekunden", "prozent", "animationen"];
@@ -828,7 +844,9 @@
   function renderElemente(l) {
     const titel = (n) => name("leiste.el." + n, n);
     const reihe = geordnet(l.elemente);
-    const key = JSON.stringify([reihe, window.Texte.sprache()]);
+    const senk = senkrecht(l);
+    const ortName = (ort) => T("ort." + (!senk ? ort : ort === "links" ? "oben" : ort === "rechts" ? "unten" : ort));
+    const key = JSON.stringify([reihe, window.Texte.sprache(), senk]);
     const ul = $("leiste-elemente");
     if (gebaut.elemente !== key) {
       gebaut.elemente = key;
@@ -840,7 +858,7 @@
         seg.setAttribute("role", "radiogroup");
         seg.setAttribute("aria-label", T("leiste.ort", { name: titel(e.name) }));
         l.orte.forEach((ort) => {
-          const b = el("button", { type: "button" }, [T("ort." + ort)]);
+          const b = el("button", { type: "button" }, [ortName(ort)]);
           b.setAttribute("role", "radio");
           b.setAttribute("aria-checked", String(ort === e.ort));
           b.dataset.ort = ort;
@@ -854,8 +872,10 @@
           seg.appendChild(b);
         });
         const pfeil = (zeichen, richtung, schritt, aus) => {
-          const b = el("button", { type: "button", className: "pfeil" }, [zeichen]);
-          b.setAttribute("aria-label", T(richtung === "links" ? "leiste.links_hin" : "leiste.rechts_hin", { name: titel(e.name) }));
+          const b = el("button", { type: "button", className: "pfeil" + (senk ? " senkrecht" : "") }, [zeichen]);
+          const text = richtung === "links" ? (senk ? "leiste.hoch_hin" : "leiste.links_hin")
+            : (senk ? "leiste.runter_hin" : "leiste.rechts_hin");
+          b.setAttribute("aria-label", T(text, { name: titel(e.name) }));
           b.title = b.getAttribute("aria-label");
           b.dataset.knopf = richtung;
           b.disabled = aus;
@@ -887,9 +907,11 @@
     if (!l) return;
     knopfgruppe("leiste-farben", l.farben.map((x) => ({ wert: x.name, titel: name("farbe." + x.titel, x.titel) })),
       l.farbe, farbknopf, (e) => setzeLeiste({ farbe: e.wert }, T("bereich.leiste") + ": " + e.titel));
-    knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: name("form." + x.name, x.titel) })), l.form,
+    const formName = (x) => name("form." + x.name + (x.name === "breit" && senkrecht(l) ? "_senkrecht" : ""), x.titel);
+    knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: formName(x) })), l.form,
       textknopf, (e) => setzeLeiste({ form: e.wert }, T("bereich.leiste") + ": " + e.titel));
-    // Position (PLAN.md 3y): oben braucht als Ebene unser cog ab Patch 0020 (sonst gibt es die Wahl nicht)
+    // Position (PLAN.md 3y, 3zd): oben braucht als Ebene unser cog ab Patch 0020, links und rechts ab Patch 0021 (es
+    // stehen nur die möglichen Ränder da; mit nur einem gibt es die Wahl nicht)
     $("leiste-rand-zeile").hidden = !l.rand_moeglich || !l.raender;
     if (l.raender) {
       knopfgruppe("leiste-raender", l.raender.map((x) => ({ wert: x.name, titel: name("rand." + x.name, x.titel) })),

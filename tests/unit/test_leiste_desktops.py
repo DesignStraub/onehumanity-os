@@ -44,8 +44,14 @@ class Desktops(unittest.TestCase):
     def test_bilder(self):
         # Bild im Seitenverhältnis der Fläche (ohne Leiste), so hoch wie die Knöpfe
         self.assertIn("const MINI_H = 28;", self.js)
-        self.assertIn("return Math.round(Math.max(34, Math.min(64, MINI_H * v)));", self.js)
-        self.assertIn(".mini { position: relative; flex: none; width: var(--mini-b, 46px); height: 28px;", self.css)
+        self.assertIn("return { b: Math.round(Math.max(34, Math.min(64, MINI_H * v))), h: MINI_H };", self.js)
+        self.assertIn(".mini { position: relative; flex: none; width: var(--mini-b, 46px); height: var(--mini-h, 28px);",
+                      self.css)
+        # Leiste links oder rechts (PLAN.md 3zd): gleich breit, die Höhe folgt der Fläche (ohne die Leiste daneben)
+        self.assertIn("const MINI_B_SEITE = 40;", self.js)
+        self.assertIn("if (seite) return { b: MINI_B_SEITE, h: Math.round(Math.max(20, Math.min(40, MINI_B_SEITE / v))) };",
+                      self.js)
+        self.assertIn("const w = (r.w | 0) - (seite && !o.leiste_aus ? LEISTE_B : 0);", self.js)
         # Felder in Bruchteilen der Fläche (dieselben wie die Aufteilung, beim Anpassen der Entwurf)
         self.assertIn('e.style.left = (f[0] * 100) + "%";', self.js)
         self.assertIn("if (s.entwurf && state.anpassen && Array.isArray(state.anpassen.felder)) "
@@ -65,8 +71,10 @@ class Desktops(unittest.TestCase):
         self.assertIn("const kommt = !!vor && vor.seite >= jetzt.length;", self.js)
         self.assertIn("const seiten = vor ? jetzt.map((_s, i) => vor.seiten[i] || null) : jetzt;", self.js)
         self.assertIn('$("fenster").classList.toggle("kommt", kommt);', self.js)
-        self.assertIn('document.body.style.setProperty("--mini-b", breite + "px");', self.js)
-        self.assertIn("#fenster { width: var(--mini-b, 46px); border-radius: 6px; }", self.css)
+        self.assertIn('document.body.style.setProperty("--mini-b", mass.b + "px");', self.js)
+        self.assertIn('document.body.style.setProperty("--mini-h", mass.h + "px");', self.js)
+        self.assertIn("#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; }",
+                      self.css)
         self.assertIn("#fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste);", self.css)
         self.assertIn(".mini.leer { visibility: hidden; }", self.css)      # zusammenfallende Desktops: Platz bleibt
         # Vorschau nur solange Zeiger oder Tastatur auf „+“; ein Klick beendet sie und öffnet die Suche
@@ -85,20 +93,29 @@ class Desktops(unittest.TestCase):
         # jede Änderung läuft über umbau(): Anker, Änderung und Nachziehen im selben FLIP (nichts springt, das Übrige
         # gleitet); den Anker erst, wenn flip laufende Bewegungen beendet hat (es zählt die Lage am Ende)
         self.assertIn('B.flip($("dock"), AUSWAHL, () => {\n        const anker = haltAnker();\n        fn();\n'
-                      '        haltNachziehen(anker);\n      }, { hintergrund: $("dock-hg") });', js)
+                      '        haltNachziehen(anker);\n      }, { hintergrund: $("dock-hg"), senkrecht: senkrecht() });', js)
         self.assertEqual(js.count("haltAnker();"), 1)                          # nur dort
         self.assertIn("zeigerX = ev.clientX;", js)
-        # Anker: das Element unter dem Zeiger, in einer Lücke oder neben dem Dock das nächste (Abstand 0 = darauf)
+        self.assertIn("zeigerY = ev.clientY;", js)
+        # Anker: das Element unter dem Zeiger, in einer Lücke oder neben dem Dock das nächste (Abstand 0 = darauf);
+        # entlang der Leiste (achse: x, links oder rechts y, PLAN.md 3zd)
         anker = re.search(r"function haltAnker\(\) \{\n(.*?)\n  \}\n", js, re.S).group(1)
         self.assertIn('$("dock").querySelectorAll(AUSWAHL).forEach((e) => {', anker)
-        self.assertIn("const d = Math.max(r.left - zeigerX, zeigerX - r.right, 0);", anker)
+        self.assertIn("const z = senkrecht() ? zeigerY : zeigerX;", anker)
+        self.assertIn("const r = achse(e.getBoundingClientRect());", anker)
+        self.assertIn("const d = Math.max(r.a - z, z - r.b, 0);", anker)
+        self.assertIn("return senkrecht() ? { a: r.top, b: r.bottom, l: r.height } : { a: r.left, b: r.right, l: r.width };",
+                      js)
         self.assertIn('if (e.classList.contains("abbild")) return;', anker)      # Abbild eines Trennstrichs
         # Halten und das Rücken für das Ein/Aus-Menü ergeben zusammen die Verschiebung; nur eine Stelle setzt sie
         self.assertIn("const v = energieVersatz + haltVersatz;", js)
         self.assertEqual(js.count('$("dock").style.transform'), 1)
         # nur in der Form "schwebend"; das Dock bleibt im Bildschirm
         self.assertIn('document.body.classList.contains("breit")', anker)
-        self.assertIn("if (hg.left + d < HALT_RAND) d = HALT_RAND - hg.left;", js)
+        self.assertIn("if (hg.a + d < HALT_RAND) d = HALT_RAND - hg.a;", js)
+        self.assertIn("if (hg.b + d > n - HALT_RAND) d = n - HALT_RAND - hg.b;", js)
+        self.assertIn('$("dock").style.transform = !v ? "" : (senkrecht() ? "translateY(" : "translateX(") + v + "px)";',
+                      js)
         # zurück in die Mitte erst ohne Zeiger, ohne offenes Menü und ohne Ziehen; versucht wird es bei jedem davon
         self.assertIn("if (!haltVersatz || zeigerDrin || energieOffen || layoutWahlOffen || feldZug) return;", js)
         for name in ("zeigerVerlassen", "energie", "layoutWahl", "feldZugEnde"):
