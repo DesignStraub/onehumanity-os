@@ -118,7 +118,7 @@ class Stromlage(Baum):
         self.quelle("BAT0", type="Battery", capacity=70, status="Discharging")
         self.quelle("AC", type="Mains", online=0)
         self.assertEqual(self.lage(10), {"systemakku": True, "gehaeuse": 10, "laptop": True, "netzteil": False,
-                                         "akkubetrieb": True})
+                                         "akkubetrieb": True, "vm": None})
 
     def test_wechsel_akku_netzteil(self):
         self.quelle("BAT0", type="Battery", capacity=70, status="Discharging")
@@ -136,14 +136,14 @@ class Stromlage(Baum):
     def test_nur_peripherie_akku(self):
         self.quelle("hidpp_battery_0", type="Battery", scope="Device", capacity=40, status="Discharging")
         self.quelle("ladeschale", type="Mains", scope="Device", online=0)        # Zubehör zählt nie
-        ohne = {"systemakku": False, "laptop": False, "netzteil": True, "akkubetrieb": False}
+        ohne = {"systemakku": False, "laptop": False, "netzteil": True, "akkubetrieb": False, "vm": None}
         self.assertEqual(self.lage(), dict(ohne, gehaeuse=None))
         self.assertEqual(self.lage(3), dict(ohne, gehaeuse=3))
 
     def test_mini_pc_mit_falsch_gemeldetem_akku(self):
         self.quelle("BAT0", type="Battery", capacity=0, status="Discharging")
         self.assertEqual(self.lage(35), {"systemakku": True, "gehaeuse": 35, "laptop": False, "netzteil": True,
-                                         "akkubetrieb": False})
+                                         "akkubetrieb": False, "vm": None})
         self.assertFalse(self.lage(3)["laptop"])                           # Desktop
         self.assertTrue(self.lage(2)["laptop"])                            # Unknown: Akku entscheidet allein
 
@@ -151,10 +151,25 @@ class Stromlage(Baum):
         self.quelle("battery", type="Battery", capacity=50, status="Discharging")
         self.assertEqual([self.lage()[k] for k in ("gehaeuse", "laptop", "akkubetrieb")], [None, True, True])
 
+    def test_virtuelle_maschine(self):
+        # Stromsparen in einer VM (PLAN.md 3ze): systemd-detect-virt --vm, einmal beim Start
+        self.assertEqual(G.virtuelle_maschine(("echo", "qemu")), "qemu")
+        self.assertIsNone(G.virtuelle_maschine(("echo", "none")))                  # echte Hardware
+        self.assertIsNone(G.virtuelle_maschine(("false",)))                        # Exit 1
+        self.assertIsNone(G.virtuelle_maschine(("/nonexistent",)))                 # Befehl fehlt
+        self.assertIsNone(G.virtuelle_maschine(("echo", "qemu; rm -rf /")))        # nur ein schlichter Name
+        self.assertIsNone(G.virtuelle_maschine(("sleep", "5"), timeout=0.2))       # antwortet nicht
+        self.assertEqual(G.stromlage({}, None, "qemu")["vm"], "qemu")
+        self.assertIsNone(G.stromlage({}, None, "")["vm"])
+        s = G.Status(lambda: None, strom=self.strom, netz_wurzel=self.netz, route="/nonexistent", funk="/nonexistent",
+                     bt=self.tmp, gehaeuse_pfad="/nonexistent", virt_befehl=("echo", "kvm"))
+        s.lokal()
+        self.assertEqual((s.vm, s.wert()["strom"]["vm"]), ("kvm", "kvm"))
+
     def test_mobil_ohne_akku_ist_kein_laptop(self):
         self.quelle("AC", type="Mains", online=1)
         self.assertEqual(self.lage(9), {"systemakku": False, "gehaeuse": 9, "laptop": False, "netzteil": True,
-                                        "akkubetrieb": False})
+                                        "akkubetrieb": False, "vm": None})
 
     def test_usb_c_ladepad_und_alte_usb_typen(self):
         self.quelle("BAT0", type="Battery", capacity=60, status="Not charging")
@@ -248,7 +263,7 @@ class Status(Baum):
                               {"adresse": "AA:BB:CC:DD:EE:02", "name": "", "verbunden": True},
                               {"adresse": "AA:BB:CC:DD:EE:03", "name": "Maus", "verbunden": False}]}}
         self.s = G.Status(self.melden, dienst=self.dienst, strom=self.strom, netz_wurzel=self.netz,
-                          route=self.route, funk=self.funk, bt=self.bt)
+                          route=self.route, funk=self.funk, bt=self.bt, virt_befehl=("/nonexistent",))
 
     def melden(self):
         self.meldungen += 1
@@ -275,13 +290,13 @@ class Status(Baum):
         dmi = os.path.join(self.tmp, "chassis_type")
         self.schreibe(dmi, "10\n")
         s = G.Status(self.melden, strom=self.strom, netz_wurzel=self.netz, route=self.route, funk=self.funk,
-                     bt=self.bt, gehaeuse_pfad=dmi)
+                     bt=self.bt, gehaeuse_pfad=dmi, virt_befehl=("/nonexistent",))
         self.assertEqual(s.wert()["strom"]["netzteil"], True)              # vor dem ersten Lesen: kein Akku
         self.quelle("BAT0", type="Battery", capacity=80, status="Discharging")
         self.quelle("AC", type="Mains", online=0)
         s.lokal()
         self.assertEqual(s.wert()["strom"], {"systemakku": True, "gehaeuse": 10, "laptop": True, "netzteil": False,
-                                             "akkubetrieb": True})
+                                             "akkubetrieb": True, "vm": None})
         n = self.meldungen
         self.quelle("AC", type="Mains", online=1)                         # Netzteil eingesteckt
         s.lokal()

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Stromsparen S1: Erkennung, Einstellung, Befehl, Variablen, Anzeige. Als root in der VM (Profil dev).
 
-Die VM hat keinen Akku (/sys/class/power_supply leer) und meldet als Gehäuse 1 (Other):
-- Standard „Automatisch“ ist dort aus, Grund „kein Systemakku“ – im Zustand (GET /api/state), in der
-  Einstellungs-Kachel (GET /api/einstellungen) und in den Variablen (stromsparen = aus, netzteil = ja).
+Die VM hat keinen Akku (/sys/class/power_supply leer), meldet als Gehäuse 1 (Other), und systemd-detect-virt erkennt sie:
+- Standard „Automatisch“ wirkt dort seit PLAN.md 3ze, Grund „virtuelle Maschine“, nur leichte Maßnahmen – im Zustand
+  (GET /api/state), in der Einstellungs-Kachel (GET /api/einstellungen) und in den Variablen (stromsparen = an,
+  netzteil = ja).
 - Echter Klick auf „An“ in Einstellungen › Energie: wirkt (Grund: am Netzteil nur leichte Maßnahmen),
   gemerkt in einstellungen.json, Variable stromsparen = an; bleibt nach einem Neustart des Daemons.
 - Die zentrale Suche findet den Befehl und darf ihn ausführen; Unsinn wird abgelehnt, die Vorlage darf nichts.
@@ -23,8 +24,8 @@ from lib import (STATE_DIR, _pixels, check, ctl, finish, http, info, restart_ser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
-AUS_VM = {"modus": "automatisch", "wirksam": False, "stark": False, "grund": "kein_akku", "laptop": False,
-          "netzteil": True}
+AUTO_VM = {"modus": "automatisch", "wirksam": True, "stark": False, "grund": "vm", "laptop": False,
+           "netzteil": True}
 
 
 def json_datei(name):
@@ -126,27 +127,28 @@ def ablauf():
     info("power_supply: %s; chassis_type: %s" % (sorted(os.listdir("/sys/class/power_supply"))
                                                  if os.path.isdir("/sys/class/power_supply") else "fehlt",
                                                  lies("/sys/class/dmi/id/chassis_type")))
-    # --- 1. Standard: Automatisch, in der VM aus („kein Systemakku“) ----------------------------------------
+    # --- 1. Standard: Automatisch, in der VM wirksam („virtuelle Maschine“, 3ze) -------------------------------
     s = ctl("state")[1] or {}
-    check("Zustand: Stromsparen automatisch, aus, Grund kein Systemakku", s.get("stromsparen") == AUS_VM,
+    check("Zustand: Stromsparen automatisch, wirkt, Grund virtuelle Maschine", s.get("stromsparen") == AUTO_VM,
           s.get("stromsparen"))
-    check("Stromlage der VM: kein Systemakku, kein Laptop, Netzteil",
-          (s.get("geraete") or {}).get("strom") == {"systemakku": False, "gehaeuse": None, "laptop": False,
-                                                    "netzteil": True, "akkubetrieb": False},
-          (s.get("geraete") or {}).get("strom"))
-    v = wait_until(lambda: variablen().get("stromsparen") == "aus" and variablen(), 8)
-    check("Variablen: stromsparen = aus, netzteil = ja", v and v.get("netzteil") == "ja", variablen())
+    strom = (s.get("geraete") or {}).get("strom") or {}
+    info("systemd-detect-virt: %s" % strom.get("vm"))
+    check("Stromlage der VM: kein Systemakku, kein Laptop, Netzteil, als VM erkannt",
+          dict(strom, vm=None) == {"systemakku": False, "gehaeuse": None, "laptop": False, "netzteil": True,
+                                   "akkubetrieb": False, "vm": None} and bool(strom.get("vm")), strom)
+    v = wait_until(lambda: variablen().get("stromsparen") == "an" and variablen(), 8)
+    check("Variablen: stromsparen = an, netzteil = ja", v and v.get("netzteil") == "ja", variablen())
 
     rc, r = ctl("befehl", "einstellungen.oeffnen", "bereich=energie")
     check("Einstellungen › Energie geöffnet", rc == 0 and wait_until(einstellungen_rect, 15), r)
     tok = wait_until(lambda: token("einstellungen"), 10)
     st, z = api("GET", "/api/einstellungen", tok)
     check("Einstellungs-Kachel: gleicher Stand und die drei Modi",
-          st == 200 and z.get("stromsparen") == AUS_VM and z.get("stromsparen_modi") == ["aus", "an", "automatisch"],
+          st == 200 and z.get("stromsparen") == AUTO_VM and z.get("stromsparen_modi") == ["aus", "an", "automatisch"],
           (st, z.get("stromsparen") if isinstance(z, dict) else z))
     rect = einstellungen_rect()
     knoepfe = wait_until(lambda: gewaehlte_knoepfe(rect), 10)
-    screenshot("s1-1-automatisch-aus")
+    screenshot("s1-1-automatisch-vm")
     check("Zeile Stromsparen sichtbar: gewählter Knopf (Automatisch) oben im Bereich", bool(knoepfe), knoepfe)
 
     # --- 2. Echter Klick auf „An“ (links neben „Automatisch“) ---------------------------------------------------

@@ -2,8 +2,9 @@
 """S4 (Stromsparen): Kacheln ohne Fokus drosseln (cpu.max), die Kachel mit Fokus nie. Als root in der VM (dev).
 
 - Zwei Kacheln nebeneinander: links eine Dauer-Animation (last.html) ohne Fokus, rechts die Zähler-Seite mit Fokus
-- CPU-Messung (cpu.stat der Kachel-cgroup, je 10 s): ohne Stromsparen (wirkt in der VM nicht), dann mit „An“. Ohne
-  Fokus höchstens ein Viertel eines Kerns; die Animation läuft weiter, nur mit weniger Bildern
+- CPU-Messung (cpu.stat der Kachel-cgroup, je 10 s): ohne Stromsparen („Aus“), dann mit „Automatisch“ (wirkt seit
+  PLAN.md 3ze auch in der VM). Ohne Fokus höchstens ein Viertel eines Kerns; die Animation läuft weiter, nur mit
+  weniger Bildern
 - Fokus auf die Animation: Ihre Grenze fällt sofort, die Zähler-Seite wird gedrosselt und läuft trotzdem normal weiter
   (Meldung jede Sekunde, Zähler alle 250 ms)
 - Stromsparen aus: keine Grenze mehr. Daemon, Leiste und System-Kacheln (cgroup kern) haben nie eine
@@ -91,7 +92,7 @@ def journal_seit(t):
 def ablauf():
     t_start = time.time() - 1
     info("VM: %d CPU-Kerne" % os.cpu_count())
-    check("Stromsparen automatisch: wirkt in der VM nicht (kein Akku)", stromsparen("automatisch") is False)
+    check("Stromsparen aus: wirkt nicht (Messung ohne Grenze)", stromsparen("aus") is False)
 
     # --- zwei Kacheln nebeneinander: links die Animation, rechts die Zähler-Seite mit Fokus ----------------------
     last = oeffnen(TEST + "/last.html")
@@ -110,8 +111,8 @@ def ablauf():
           % vorher["cpu_prozent"], vorher["cpu_prozent"] > 40, vorher)
     check("ohne Stromsparen: nichts gedrosselt", cpu_max(last) == FREI and cpu_max(zaehler) == FREI)
 
-    # --- nachher: Stromsparen an ---------------------------------------------------------------------------------
-    check("Stromsparen an", stromsparen("an") is True)
+    # --- nachher: Stromsparen automatisch (wirkt in der VM, 3ze) -------------------------------------------------
+    check("Stromsparen automatisch: wirkt in der VM (3ze)", stromsparen("automatisch") is True)
     t_an = time.time()
     gedrosselt = wait_until(lambda: cpu_max(last) == DROSSEL, 5, step=0.1)
     check("Animation (ohne Fokus) gedrosselt nach %.1f s" % (time.time() - t_an), gedrosselt, cpu_max(last))
@@ -147,7 +148,7 @@ def ablauf():
           mit_fokus["cpu_prozent"] > 40 and mit_fokus["gedrosselt_perioden"] == 0, mit_fokus)
 
     # --- Stromsparen aus: keine Grenze mehr; kern nie ------------------------------------------------------------
-    stromsparen("automatisch")
+    stromsparen("aus")
     t_aus = time.time()
     frei = wait_until(lambda: cpu_max(zaehler) == FREI, 4, step=0.1)
     check("Stromsparen aus: Grenze weg nach %.1f s" % (time.time() - t_aus), frei, cpu_max(zaehler))

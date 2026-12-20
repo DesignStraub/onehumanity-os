@@ -192,18 +192,21 @@ def stark_laden(pfad):
 
 def stromsparen_stand(modus, strom):
     """Reine Funktion (3f): Einstellung und Stromlage (geraete.stromlage) -> Stand fürs Stromsparen.
-    wirksam: "an", oder "automatisch" auf einem Laptop. stark: wirksam und Akkubetrieb (die stärkeren
-    Maßnahmen). grund: aus | kein_akku | kein_laptop | akkubetrieb | netzteil (für die Zeile in den Einstellungen)."""
+    wirksam: "an", oder "automatisch" auf einem Laptop oder in einer virtuellen Maschine (PLAN.md 3ze: Sie teilt die
+    Kerne ihres Wirts, oft selbst ein Laptop). stark: wirksam und Akkubetrieb (die stärkeren Maßnahmen). grund: aus |
+    vm | kein_akku | kein_laptop | akkubetrieb | netzteil (für die Zeile in den Einstellungen)."""
     akkubetrieb = bool(strom.get("akkubetrieb"))
     if modus == "aus":
         grund = "aus"
+    elif modus == "automatisch" and not strom.get("laptop") and strom.get("vm"):
+        grund = "vm"                     # ohne Akku: nur die leichten Maßnahmen (stark braucht Akkubetrieb)
     elif modus == "automatisch" and not strom.get("systemakku"):
         grund = "kein_akku"
     elif modus == "automatisch" and not strom.get("laptop"):
         grund = "kein_laptop"
     else:
         grund = "akkubetrieb" if akkubetrieb else "netzteil"
-    wirksam = grund in ("akkubetrieb", "netzteil")
+    wirksam = grund in ("akkubetrieb", "netzteil", "vm")
     return {"modus": modus, "wirksam": wirksam, "stark": wirksam and akkubetrieb, "grund": grund,
             "laptop": bool(strom.get("laptop")), "netzteil": not akkubetrieb}
 

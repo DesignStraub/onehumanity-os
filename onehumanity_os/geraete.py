@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import subprocess
 import threading
 import time
 
@@ -28,6 +29,9 @@ PHY = "/sys/class/ieee80211"
 # systemd-timesyncd legt die Datei bei jedem erfolgreichen Abgleich neu an (für alle lesbar, ohne root)
 ZEIT_SYNCHRON = "/run/systemd/timesync/synchronized"
 GEHAEUSE = "/sys/class/dmi/id/chassis_type"     # für alle lesbar; fehlt bei vielen ARM-Geräten
+# Stromsparen in einer VM (PLAN.md 3ze): systemd erkennt die Art (qemu, kvm, vmware, oracle, microsoft, apple …)
+VIRT_BEFEHL = ("systemd-detect-virt", "--vm")
+_VIRT_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 _NAME_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 # Stromsparen (3f): SMBIOS-Gehäusetypen, die als mobil gelten – 8 Portable, 9 Laptop, 10 Notebook, 11 Hand Held,
 # 14 Sub Notebook, 30 Tablet, 31 Convertible, 32 Detachable. 1 Other und 2 Unknown nennen keinen Typ.
@@ -100,16 +104,28 @@ def gehaeuse(pfad=GEHAEUSE):
     return None if n in _OHNE_TYP else n
 
 
-def stromlage(akku_wert, gehaeuse_typ):
-    """Für das Stromsparen (3f): {"systemakku", "gehaeuse", "laptop", "netzteil", "akkubetrieb"}. Reine Funktion.
+def virtuelle_maschine(befehl=VIRT_BEFEHL, timeout=5.0):
+    """Art der virtuellen Maschine laut systemd-detect-virt (z. B. "qemu"), sonst None: echte Hardware, oder der
+    Befehl fehlt bzw. antwortet nicht. Nur ein Prozess mit fester Argumentliste, keine Shell."""
+    try:
+        r = subprocess.run(list(befehl), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                           timeout=timeout, close_fds=True)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    art = r.stdout.decode("ascii", "replace").strip()
+    return art if r.returncode == 0 and art != "none" and _VIRT_RE.match(art) else None
+
+
+def stromlage(akku_wert, gehaeuse_typ, vm=None):
+    """Für das Stromsparen (3f): {"systemakku", "gehaeuse", "laptop", "netzteil", "akkubetrieb", "vm"}. Reine Funktion.
     Laptop = Systemakku (Regel von akku()) und ein mobiles oder unbestimmtes Gehäuse. Meldet das Gehäuse einen
     festen Typ (Desktop, Tower, Mini-PC …), gilt ein gemeldeter Akku als Fehlmeldung der Firmware.
-    Ohne geltenden Akku: Netzteil = ja."""
+    Ohne geltenden Akku: Netzteil = ja. vm: Art der virtuellen Maschine (virtuelle_maschine) oder None."""
     systemakku = bool(akku_wert.get("verfuegbar"))
     laptop = systemakku and (gehaeuse_typ is None or gehaeuse_typ in MOBILE_GEHAEUSE)
     netzteil = not laptop or bool(akku_wert.get("netzteil"))
     return {"systemakku": systemakku, "gehaeuse": gehaeuse_typ, "laptop": laptop, "netzteil": netzteil,
-            "akkubetrieb": not netzteil}
+            "akkubetrieb": not netzteil, "vm": vm or None}
 
 
 def _standard_route(route):
@@ -202,14 +218,15 @@ class Status:
     """
 
     def __init__(self, notify, dienst=None, takt=3.0, dienst_takt=30.0, strom=STROM, netz_wurzel=NETZ,
-                 route=ROUTE, funk=FUNK, bt=BLUETOOTH, gehaeuse_pfad=GEHAEUSE, nach_lesen=None):
+                 route=ROUTE, funk=FUNK, bt=BLUETOOTH, gehaeuse_pfad=GEHAEUSE, nach_lesen=None, virt_befehl=VIRT_BEFEHL):
         self.notify, self.dienst = notify, dienst
         self.nach_lesen = nach_lesen    # nach jedem Lesen im Takt (Stromsparen S5: stärkere Maßnahmen umschalten)
         self.takt, self.dienst_takt = takt, dienst_takt
         self.pfade = dict(strom=strom, netz_wurzel=netz_wurzel, route=route, funk=funk, bt=bt)
         self.gehaeuse = gehaeuse(gehaeuse_pfad)         # ändert sich nicht: einmal lesen
+        self.vm = virtuelle_maschine(virt_befehl)      # ebenso: einmal fragen
         self._lock = threading.Lock()
-        self._wert = {"akku": {"verfuegbar": False}, "strom": stromlage({}, self.gehaeuse),
+        self._wert = {"akku": {"verfuegbar": False}, "strom": stromlage({}, self.gehaeuse, self.vm),
                       "netz": {"art": "keins"}, "bluetooth": {"verfuegbar": False}, "ton": {"verfuegbar": False}}
         self._dienst_zuletzt = 0.0
         self._wecken = threading.Event()
@@ -234,7 +251,7 @@ class Status:
         p = self.pfade
         bt_da = bluetooth_adapter(p["bt"])
         a = akku(p["strom"])
-        teile = {"akku": a, "strom": stromlage(a, self.gehaeuse),
+        teile = {"akku": a, "strom": stromlage(a, self.gehaeuse, self.vm),
                  "netz": netz(p["netz_wurzel"], p["route"], p["funk"])}
         if not bt_da:
             teile["bluetooth"] = {"verfuegbar": False}

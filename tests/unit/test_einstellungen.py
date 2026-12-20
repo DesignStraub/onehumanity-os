@@ -580,14 +580,18 @@ class MitKern(Base):
 class StromsparenStand(unittest.TestCase):
     """Stromsparen (3f, S1): Einstellung + Stromlage -> wirksam, stark, Grund. Reine Funktion."""
     DESKTOP = geraete.stromlage({"verfuegbar": False}, 3)
-    VM = geraete.stromlage({"verfuegbar": False}, None)
+    OHNE_AKKU = geraete.stromlage({"verfuegbar": False}, None)                     # z. B. ARM-Gerät ohne DMI
+    VM = geraete.stromlage({"verfuegbar": False}, 1, "qemu")                       # wie die Test-VM (3ze)
+    VM_MIT_AKKU = geraete.stromlage({"verfuegbar": True, "netzteil": False}, None, "oracle")   # Akku vom Wirt
     MINI_PC = geraete.stromlage({"verfuegbar": True, "netzteil": False}, 35)       # Akku = Fehlmeldung
     LAPTOP_AKKU = geraete.stromlage({"verfuegbar": True, "netzteil": False}, 10)
     LAPTOP_NETZ = geraete.stromlage({"verfuegbar": True, "netzteil": True}, 10)
 
     def test_tabelle(self):
         for modus, lage, wirksam, stark, grund in (
-                ("automatisch", self.VM, False, False, "kein_akku"),
+                ("automatisch", self.VM, True, False, "vm"),                     # wie ein Laptop am Netzteil (3ze)
+                ("automatisch", self.VM_MIT_AKKU, True, True, "akkubetrieb"),    # meldet sie Akkubetrieb: stark
+                ("automatisch", self.OHNE_AKKU, False, False, "kein_akku"),
                 ("automatisch", self.DESKTOP, False, False, "kein_akku"),
                 ("automatisch", self.MINI_PC, False, False, "kein_laptop"),
                 ("automatisch", self.LAPTOP_AKKU, True, True, "akkubetrieb"),
@@ -602,11 +606,12 @@ class StromsparenStand(unittest.TestCase):
                              (modus, lage))
             self.assertEqual(st["netzteil"], not lage["akkubetrieb"])           # Variable netzteil: unabhängig vom Modus
         self.assertEqual(stromsparen_stand("automatisch", {})["grund"], "kein_akku")
+        self.assertEqual(stromsparen_stand("automatisch", {"vm": "qemu"})["grund"], "vm")
 
 
 class Stromsparen(MitKern):
-    def lage(self, akku_status=None, gehaeuse_typ=None, mains=None):
-        """Test-Backend: Attrappen von power_supply und DMI, Gerätestatus einmal lesen."""
+    def lage(self, akku_status=None, gehaeuse_typ=None, mains=None, vm=None):
+        """Test-Backend: Attrappen von power_supply, DMI und systemd-detect-virt, Gerätestatus einmal lesen."""
         strom = os.path.join(self.tmp, "ps")
         shutil.rmtree(strom, ignore_errors=True)
         os.makedirs(strom)
@@ -622,12 +627,20 @@ class Stromsparen(MitKern):
                     with open(os.path.join(strom, name, k), "w") as f:
                         f.write("%s\n" % v)
         self.e.geraete = geraete.Status(self.core.notify, strom=strom, netz_wurzel=self.tmp, route="/nonexistent",
-                                        funk="/nonexistent", bt=self.tmp, gehaeuse_pfad=dmi)
+                                        funk="/nonexistent", bt=self.tmp, gehaeuse_pfad=dmi,
+                                        virt_befehl=("echo", vm) if vm else ("/nonexistent",))
         self.e.geraete.lokal()
         return self.e.stromsparen_zustand()
 
+    def test_vm_automatisch_wirkt(self):
+        # Entscheidung vom 20.12. (PLAN.md 3ze): „automatisch“ spart auch in einer VM, ohne Akku nur leicht
+        st = self.lage(gehaeuse_typ=1, vm="qemu")                         # wie in der Test-VM
+        self.assertEqual(st, {"modus": "automatisch", "wirksam": True, "stark": False, "grund": "vm",
+                              "laptop": False, "netzteil": True})
+        self.assertEqual(self.e.geraete.wert()["strom"]["vm"], "qemu")
+
     def test_standard_automatisch_ohne_akku_aus(self):
-        st = self.lage()                                                  # wie in der VM
+        st = self.lage()                                                  # echte Hardware ohne Akku, keine VM
         self.assertEqual(st, {"modus": "automatisch", "wirksam": False, "stark": False, "grund": "kein_akku",
                               "laptop": False, "netzteil": True})
         z = self.e.zustand()

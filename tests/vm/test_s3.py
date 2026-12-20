@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """S3 (Stromsparen): unsichtbare Web-Kacheln nach 30 s einfrieren, vor dem Zeigen auftauen. Als root in der VM (dev).
 
-- Stromsparen wirkt nicht (VM ohne Akku, automatisch): auch nach mehr als 30 s auf Desktop 1 wird nichts eingefroren.
-  Stromsparen an: Kacheln, die schon so lange unsichtbar sind, frieren gleich ein; die sichtbare nie
+- Stromsparen aus: auch nach mehr als 30 s auf Desktop 1 wird nichts eingefroren. Stromsparen automatisch (wirkt seit
+  PLAN.md 3ze auch in der VM): Kacheln, die schon so lange unsichtbar sind, frieren gleich ein; die sichtbare nie
 - Zähler-Seite mit Eingabe: Zurück auf Desktop 1 ist sie sofort aufgetaut, läuft ohne Neuladen weiter, Stand und
   Eingabe sind erhalten, das Fenster liegt gleich richtig
 - Wieder unsichtbar: nach 20 s läuft sie noch, nach 30 s ist die cgroup eingefroren (cgroup.events frozen 1) und der
@@ -75,7 +75,7 @@ def stromsparen(modus):
 
 def ablauf():
     t_start = time.time() - 1
-    check("Stromsparen automatisch: wirkt in der VM nicht (kein Akku)", stromsparen("automatisch") is False)
+    check("Stromsparen aus: wirkt nicht", stromsparen("aus") is False)
 
     # --- Zähler-Seite mit Eingabe, dann zwei Kacheln: Desktop 2 sichtbar ---------------------------------------
     z = oeffnen(TEST + "/zaehler.html")
@@ -97,8 +97,8 @@ def ablauf():
     check("ohne Stromsparen nach %d s nichts eingefroren" % (WARTEZEIT + 3),
           gefroren(z) is False and gefroren(a) is False and gefroren(b) is False, (gefroren(z), gefroren(a)))
 
-    # --- Stromsparen an: was schon lange unsichtbar ist, friert gleich ein ---------------------------------------
-    check("Stromsparen an", stromsparen("an") is True)
+    # --- Stromsparen automatisch (wirkt in der VM, 3ze): was schon lange unsichtbar ist, friert gleich ein --------
+    check("Stromsparen automatisch: wirkt in der VM (3ze)", stromsparen("automatisch") is True)
     t_an = time.time()
     beide = wait_until(lambda: gefroren(z) and gefroren(a), 10)
     check("Zähler und A (seit %d s unsichtbar) nach %.1f s eingefroren" % (time.time() - unsichtbar_seit,
@@ -151,7 +151,7 @@ def ablauf():
     check("der Zähler steht", len(zaehler(lade)) <= n_frost + 1, (n_frost, len(zaehler(lade))))
 
     # --- Stromsparen aus: auftauen; wieder an: gleich wieder einfrieren -------------------------------------------
-    stromsparen("automatisch")
+    stromsparen("aus")
     t_aus = time.time()
     auf = wait_until(lambda: gefroren(z) is False, 4, step=0.1)
     check("Stromsparen aus: aufgetaut nach %.1f s" % (time.time() - t_aus), auf)
