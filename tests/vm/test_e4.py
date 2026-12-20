@@ -9,8 +9,8 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (PORT, TEST, _pixels, check, ctl, finish, http, info, reports, restart_service,  # noqa: E402
-                 screenshot, sh, start_probe_server, state, suche_window, tiles, wait_until, wayland_display,
-                 windows)
+                 screenshot, sh, start_probe_server, state, stop_service, suche_window, tiles, wait_until,
+                 wayland_display, windows)
 
 VORLAGE_JSON = "/home/one/.local/state/onehumanity-os/vorlage.json"
 
@@ -83,6 +83,7 @@ def main():
     print("E4 – Vorlagen-Kachel")
     start_probe_server()
     restart_service()
+    alt = vorlage_text()                  # am Ende wieder so (None: Standardtext, keine Datei)
     ctl("open", TEST + "/A.html")
     rc, r = ctl("befehl", "vorlage.oeffnen")
     check("vorlage.oeffnen öffnet eine Kachel", rc == 0 and r, r)
@@ -185,7 +186,17 @@ def main():
     check("nach Neustart wieder eine Vorlagen-Kachel (ggf. auf einem weiteren Desktop)",
           wait_until(lambda: [t for t in tiles().values() if t.get("art") == "vorlage"], 15), tiles())
     check("neues Token nach Neustart", wait_until(vorlage_token, 10) not in (None, tok))
+    # Vorlage wie vorher: Sonst zeigte die Test-VM danach „Neu: … {quatsch}“ (PLAN.md 3zf)
+    if alt is None:
+        stop_service()
+        try:
+            os.remove(VORLAGE_JSON)
+        except OSError:
+            pass
+    else:
+        ctl("befehl", "vorlage.setzen", alt)
     restart_service()
+    check("Vorlage wieder wie vor dem Test", vorlage_text() == alt, vorlage_text())
     finish()
 
 
