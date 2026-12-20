@@ -32,6 +32,8 @@ BAUM_Y = 142                    # erste Zeile des Baums, dann je 28 px
 LISTE_X = 210 + 200
 ZEILE_Y = 147                   # erste Zeile der Liste, dann je 34 px
 SYMBOL_X = 210 + 8 + 10 + 10    # Mitte des Symbols einer Zeile
+FREI_X = 210 + 430              # zwischen Name und „Geändert“: in jeder Zeile leer (Kachel 1256 px breit)
+DATUM_X = 210 + 540             # Spalte „Geändert“: in der Zeile eines neuen Ordners leer, solange er entsteht
 AKTION_Y = 72                   # Leiste der Aktionen
 
 
@@ -198,6 +200,7 @@ def main():
     time.sleep(0.8)
     tasten("-k", "F2")
     time.sleep(0.5)
+    screenshot("dateien-neu-4a-umbenennen")     # das Feld in der gewählten Zeile (Aussehen wie beim neuen Ordner)
     tasten("umbenannt")
     tasten("-k", "Return")
     check("F2: in der Zeile umbenannt, die Endung bleibt",
@@ -207,6 +210,21 @@ def main():
     tasten("-M", "ctrl", "-M", "shift", "-k", "n", "-m", "shift", "-m", "ctrl")
     time.sleep(0.6)
     screenshot("dateien-neu-4-neuer-ordner")
+    # Wie im Finder ist gleich der neue Ordner gewählt (oberste Zeile), nicht mehr umbenannt.txt darunter; bis 21.12.
+    # blieb es blau (PLAN.md 3zh). Esc legt keinen Ordner an und bringt die vorige Auswahl zurück.
+    w_px, _h_px, raw = _pixels()
+    punkt = lambda qx, qy: tuple(raw[(qy * w_px + qx) * 3:(qy * w_px + qx) * 3 + 3])  # noqa: E731
+    neu_p, alt_p = punkt(x + DATUM_X, y + zeile(0)), punkt(x + FREI_X, y + zeile(1))
+    check("Strg+Umschalt+N: gewählt ist der neue Ordner, nicht mehr die Datei davor",
+          gewaehlt(neu_p) and not gewaehlt(alt_p), (neu_p, alt_p))
+    tasten("-k", "Escape")
+    time.sleep(0.6)
+    zurueck_p = px(x + FREI_X, y + zeile(0))
+    check("Esc: kein neuer Ordner, die Datei wieder gewählt",
+          gewaehlt(zurueck_p) and sorted(os.listdir(D + "/Archiv")) == ["umbenannt.txt"],
+          (zurueck_p, sorted(os.listdir(D + "/Archiv"))))
+    tasten("-M", "ctrl", "-M", "shift", "-k", "n", "-m", "shift", "-m", "ctrl")
+    time.sleep(0.6)
     tasten("Bilder")
     tasten("-k", "Return")
     check("Strg+Umschalt+N: neuer Ordner im Archiv",

@@ -688,19 +688,34 @@
     if (artDerAnsicht() !== "ordner" || tiefe(ort) >= daten.max_tiefe) return;
     const ul = $("liste");
     if (ul.firstChild && ul.firstChild.classList.contains("leer")) ul.replaceChildren();
+    // Wie im Finder ist gleich der neue Ordner gewählt, solange sein Name entsteht. Die vorige Auswahl kommt nur
+    // zurück, wenn er nicht entsteht (Esc, leerer Name, Fehler). Bis 21.12. blieb sie dabei blau (PLAN.md 3zg).
+    const vorher = { gewaehlt: gewaehlt, anker: anker, cursor: cursor };
+    gewaehlt = new Set();
+    anker = cursor = null;
+    zeichneAuswahl();
     const li = el("li", { className: "ordner neu" }, [svg("ordner_voll", true), el("span", { className: "n" }),
       el("span", { className: "m" }), el("span", { className: "m groesse rechts" })]);
+    li.setAttribute("aria-selected", "true");
     ul.insertBefore(li, ul.firstChild);
     li.scrollIntoView({ block: "nearest" });
     const vorschlag = freierName("Neuer Ordner");
     const hier = ort;
+    const zurueck = () => {          // ohne Einträge, die es inzwischen nicht mehr gibt (wie in schleife)
+      gewaehlt = new Set(Array.from(vorher.gewaehlt).filter((k) => alle.has(k)));
+      anker = vorher.anker;
+      cursor = vorher.cursor;
+    };
     feldIn(li, vorschlag, vorschlag.length, async (name) => {
       li.remove();
-      if (!name) { render(); return; }
+      // Fokus wieder in die Liste wie nach dem Umbenennen: Pfeiltasten gehen weiter, die Auswahl bleibt blau
+      if (!name) { zurueck(); render(); $("liste").focus({ preventScroll: true }); return; }
       const r = await tun(() => befehl("ordner.anlegen", { name: verbinden(hier, name) }));
       if (r && ort === hier) {
         gewaehlt = new Set(["o:" + r.ergebnis.ordner]);
         anker = cursor = "o:" + r.ergebnis.ordner;
+      } else if (!r && ort === hier) {
+        zurueck();
       }
       render();
       $("liste").focus({ preventScroll: true });
