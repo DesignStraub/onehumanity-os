@@ -14,8 +14,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (_pixels, ctl, restart_service, screenshot, sh, state, swaymsg, tastatur_halten,  # noqa: E402
-                 tasten, tiles, wait_painted, wait_until, wayland_display, window_of_tile)
+from lib import (_pixels, ctl, log_von, restart_service, screenshot, sh, state, swaymsg,  # noqa: E402
+                 tastatur_halten, tasten, tiles, wait_painted, wait_until, wayland_display, window_of_tile)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EINST = ["", "darstellung", "leiste", "sperre", "konto", "energie", "sprache", "suche", "updates", "info"]
@@ -71,6 +71,11 @@ def ruhe(s=1.5):
 def kachel_mit(teil):
     t = [t for t in tiles().values() if teil in t["url"]]
     return t[0] if t else None
+
+
+def menue_zeilen(tid):
+    """Kontextmenüs der Kachel laut ihrem Log (Patch 0017), etwa „bild,link (Patch 0017)“ oder „leer (…)“."""
+    return [z.split("Kontextmenue: ", 1)[1] for z in log_von("tile-" + tid).splitlines() if "Kontextmenue: " in z]
 
 
 def rect_von(tid):
@@ -143,7 +148,14 @@ def ablauf():
         time.sleep(1.3)
         bild("kopfleiste")
         h.wait()
-        zeiger("rechtsklick", x + w // 2, y + 420)
+        # Rechtsklick auf das Bild „People“ (ein Bild in einem Link; debian.org bei halber Breite in Full HD): Das
+        # Menü kommt nur, wo es etwas anzubieten gibt (Patch 0017), hier „Bild herunterladen“ und „Link
+        # herunterladen“. Bis 20.12. ging der Klick daneben ins Leere, das Bild zeigte kein Menü. Das Foto der
+        # Konferenz ist für WebKit kein Bild (Menü „leer“).
+        vorher = len(menue_zeilen(web["id"]))
+        zeiger("rechtsklick", x + 63, y + 691)
+        neu = wait_until(lambda: menue_zeilen(web["id"])[vorher:], 5)
+        print("   Rechtsklick: Menü %s" % (neu[0] if neu else "fehlt im Log"))
         time.sleep(1.0)
         bild("rechtsklick")
         tasten("-k", "Escape")
