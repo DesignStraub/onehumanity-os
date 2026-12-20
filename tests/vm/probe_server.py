@@ -61,6 +61,9 @@
                     Seite ohne Bild (?ohne=1, meldet „bereit“ mit ohne=1)
 /kontext.png        Bild für /kontext.html (64 x 48, eine Farbe)
 /kontext-datei.bin  Anhang mit bösartigem Namen (filename* mit "../", U+202E und Punkt am Anfang)
+/schriften.html     Schriften (PLAN.md 3zf): Zeilen in den üblichen Schriftfamilien und Emoji (zum Ansehen); misst je
+                    Familie die Breite eines Textes (canvas, 40 px) und zählt gelbe Pixel eines gezeichneten 😀
+                    (nur eine Farbschrift hat welche); meldet seite=schriften, breiten (JSON), farbig, schwarz
 /speicher.html?mb=N Speicher (PLAN.md 3o): belegt N MiB (höchstens 2000) in Blöcken zu 1 MiB, jede 4-KiB-Seite
                     beschrieben, aber gut komprimierbar; meldet jede Sekunde Ladekennung, belegte MiB, fertig, Zähler
 
@@ -371,6 +374,48 @@ SKALA_JS = """const melden = () => {
 };
 melden();
 setInterval(melden, 1000);
+"""
+
+
+# Schriften (PLAN.md 3zf): Welche Schrift bekommt eine Website für sans-serif, Arial, system-ui …, und gibt es farbige
+# Emoji? Nur ASCII im Skript (Umlaute als \u-Folgen), die Seite selbst ist UTF-8.
+SCHRIFTEN_ZEILEN = (("sans-serif", "sans-serif"), ("serif", "serif"), ("monospace", "monospace"),
+                    ("system-ui", "system-ui"), ('-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+                                                 "-apple-system, BlinkMacSystemFont, Segoe UI"),
+                    ("Arial, sans-serif", "Arial"), ("Helvetica, sans-serif", "Helvetica"),
+                    ('"Times New Roman", serif', "Times New Roman"), ('"Courier New", monospace', "Courier New"))
+SCHRIFTEN_HTML = ('<!DOCTYPE html><html><head><meta charset="utf-8"><title>schriften</title>'
+                  '<script src="/schriften.js" defer></script></head>'
+                  '<body style="margin:0;padding:20px 24px;background:#fff;color:#111;font-size:26px;line-height:1.25">' +
+                  "".join('<p style="margin:0 0 12px;font-family:%s"><small style="display:block;font:13px '
+                          '\'DejaVu Sans Mono\',monospace;color:#888">%s</small>Schöne Grüße aus aller Welt – '
+                          'Qualität 0123</p>' % (f.replace('"', "&quot;"), n) for f, n in SCHRIFTEN_ZEILEN) +
+                  '<p style="margin:0;font-family:sans-serif"><small style="display:block;font:13px \'DejaVu Sans Mono\','
+                  'monospace;color:#888">Emoji</small>😀 👍 🎉 ❤️ 🌍 🇩🇪</p></body></html>')
+SCHRIFTEN_JS = r"""const TEXT = "Sch\u00f6ne Gr\u00fc\u00dfe \u2013 Quality 0123 AVWg";
+const FAM = ["sans-serif", "serif", "monospace", "system-ui", "-apple-system", "BlinkMacSystemFont", "Segoe UI",
+  "Arial", "Helvetica", "Times New Roman", "Courier New", "Inter Variable", "Liberation Sans", "Liberation Serif",
+  "Liberation Mono", "DejaVu Sans", "DejaVu Serif", "DejaVu Sans Mono"];
+const g = document.createElement("canvas").getContext("2d");
+const breiten = {};
+FAM.forEach((f) => {
+  g.font = "40px " + (f.indexOf(" ") >= 0 ? '"' + f + '"' : f);   // Generika und -apple-system ohne Anfuehrungszeichen
+  breiten[f] = Math.round(g.measureText(TEXT).width * 100) / 100;
+});
+const e = document.createElement("canvas");
+e.width = 80; e.height = 80;
+const h = e.getContext("2d");
+h.font = "56px sans-serif"; h.textBaseline = "top"; h.fillStyle = "#000";
+h.fillText("\ud83d\ude00", 8, 8);
+const d = h.getImageData(0, 0, 80, 80).data;
+let farbig = 0, schwarz = 0;
+for (let i = 0; i < d.length; i += 4) {
+  if (d[i + 3] < 200) continue;
+  if (d[i] > 180 && d[i + 1] > 120 && d[i + 2] < 110) farbig++;
+  else if (d[i] < 70 && d[i + 1] < 70 && d[i + 2] < 70) schwarz++;
+}
+fetch("/report?" + new URLSearchParams({seite: "schriften", breiten: JSON.stringify(breiten),
+  farbig: String(farbig), schwarz: String(schwarz)}));
 """
 
 
@@ -756,6 +801,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, SPEICHER_HTML, "text/html")
         elif u.path == "/speicher.js":
             self._send(200, SPEICHER_JS, "text/javascript")
+        elif u.path == "/schriften.html":
+            self._send(200, SCHRIFTEN_HTML, "text/html; charset=utf-8")
+        elif u.path == "/schriften.js":
+            self._send(200, SCHRIFTEN_JS, "text/javascript")
         elif u.path == "/skala.html":
             self._send(200, SKALA_HTML, "text/html")
         elif u.path == "/skala.js":

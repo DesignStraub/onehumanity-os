@@ -39,6 +39,9 @@ packages:
   # Werbeblocker: DNS-Sperre (nur das Programm, kein Dienst-Paket; Unit kommt von uns)
   - dnsmasq-base
   - fonts-inter-variable
+  # PLAN.md 3zf: Schriften für Websites (maßgleich zu Arial, Times, Courier) und farbige Emoji; Regeln: install.sh
+  - fonts-liberation
+  - fonts-noto-color-emoji
   - plymouth
   # F5 Einstellungs-Dienst: Lautstärke (amixer) und WLAN (iwd/iwctl)
   - alsa-utils
