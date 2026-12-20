@@ -2616,6 +2616,72 @@ Die Gründe:
 - Wie flüssig es sich anfühlt: Gemessen habe ich CPU und Speicher, nicht das Bild auf deinem Bildschirm.
 - In deiner Anzeige-VM ist nichts geändert, main ist unverändert, nichts gepusht.
 
+## 3zf. Rundgang aus Nutzersicht (20.12.)
+
+Deine Worte (20.12.): „baue weiter und schau wirklich mal aus consumer sicht drauf was wir noch verbessern muessen damit es ne runde sache ist das os es muss ueberall schick aussehen und sinn ergeben und auf ersten blick klar sein was man machen kann. bitte mach keine fehler“
+
+**Wie ich geschaut habe**
+- Neue Probe `tests/vm/probe_rundgang.py` (c918f3d): geht jede Oberfläche durch wie jemand, der das System zum ersten Mal sieht, und macht von jeder ein Bild (31 Bilder, Full HD, Größe auto).
+  - Leere Felder, Plus, Suche leer und mit Text, Adresse, Website, Kopfleiste, Rechtsklick, zwei und vier Fenster, Leiste mit Menüs und Aufteilungen, Sperrbildschirm.
+  - Alle Bereiche der Einstellungen, Dateien, Store, Inbox, Vorlage, Rechner, Notizen, Ladefehler.
+- Jedes Bild angesehen: Was versteht man nicht? Was sieht unfertig aus? Was sagt etwas Falsches?
+
+**Befunde und was daraus wurde** (Branch `rund`, von `schlank`)
+1. **Websites sahen alt aus (61cc324).**
+   - Wo einer Website ihre Schrift fehlte, bekam sie DejaVu Sans: bei `sans-serif`, Arial, Helvetica, `system-ui`, Segoe UI. Fast jede Seite war breit, Überschriften brachen um (debian.org: „THE OPERATING SYSTEM“ in zwei Zeilen). Emoji waren schwarz-weiß.
+   - Jetzt bekommen `sans-serif` und die Systemschriften von Mac und Windows Inter wie die Oberfläche. Arial, Helvetica, Times New Roman und Courier New bekommen die maßgleichen Liberation-Schriften, damit nichts umbricht. Emoji sind farbig.
+   - Zwei Pakete, `fonts-liberation` (4,2 MB) und `fonts-noto-color-emoji` (11 MB), beide ohne Abhängigkeiten (`docs/packages.md`). Dazu Regeln für fontconfig in `systemd/fontconfig-onehumanity.conf`, im Gerät `/etc/fonts/conf.d/52-onehumanity.conf`.
+   - Speicher mit debian.org und einer Seite voller Emoji, je zwei Läufe: PSS-Summe 933–935 MiB statt 933–941 MiB. Kein messbarer Unterschied; nur der Datei-Cache wächst um 35 MiB (gibt der Kernel bei Bedarf frei).
+   - Nicht gelöst: ❤️ mit Variationszeichen bleibt schwarz. WebKit nimmt dafür das Textzeichen aus DejaVu. 😀 👍 🎉 🌍 🇩🇪 sind farbig.
+2. **Verschiedene Wörter für dasselbe (c50329c, 7ca9d6d, 700b8c1, 253e041, 991fa4f).**
+   - Leiste und Suche sagten „Fenster“; Einstellungen, Store, Katalog und Inbox sagten „Kachel“, an einer Stelle „Web-Kachel“.
+   - Jetzt überall „Fenster“ (englisch „window“); wo Anmeldungen gemeint sind, „Webseiten“. Intern heißt es weiter Kachel.
+   - Das Changelog von 0.1.0 sagt jetzt auch „Fenster“, die Demo (`site/demo/`) zieht mit.
+   - Dasselbe bei den Aufteilungen (700b8c1): Leiste und Einstellungen sagten „Aufteilung“, die Suche „Layout: Viertel“, „Neues Layout entwerfen“. Jetzt überall „Aufteilung“. Wer „layout“ tippt, findet weiter alles.
+   - Auch die Meldungen, die die Suche als „Nicht möglich – …“ und die Leiste als Hinweis zeigen (253e041): „Keine aktive Kachel“ → „Kein Fenster aktiv“, „höchstens 16 Kacheln“ → „Höchstens 16 Fenster gleichzeitig“, „System-Kacheln … lassen sich nicht als Favorit merken“ → „Als Favorit merken geht nur bei Webseiten und Programmen“.
+   - Beim Prüfen in der Test-VM fiel der Rest auf (991fa4f): „Aktives Fenster schließen“ ohne Fenster meldete „keine Kachel hat den Fokus“, jetzt „Kein Fenster aktiv“. Ebenso „Fenster … gibt es nicht“, „Das Fenster hat keinen Upload-Ordner“, „Zum Tauschen zwei verschiedene Fenster angeben“ und „Diese Adresse ist gesperrt“. Die Fehlercodes bleiben.
+3. **Die leere Suche zeigte eine Zeile, die wie ein Treffer aussah (7ca9d6d, 0e1ae2b).**
+   - Ohne Eingabe stand blau markiert „Adresse, Favorit, Arbeitsraum oder Befehl eintippen – z. B. debian.org · viertel · speichern arbeit“. Enter tat nichts, und „viertel“ versteht niemand.
+   - Jetzt zeigt die leere Suche nur die Apps. Das Eingabefeld sagt selbst „Suchen, Adresse eingeben oder Befehl …“.
+   - Die Demo im Browser (`site/demo/`) zieht mit (0e1ae2b), in einer Vorschau am Mac geprüft. Die Website zeigt das erst nach dem nächsten Veröffentlichen.
+4. **Einstellungen sagten Dinge, die man nicht verstehen kann (b58a937, 53ce73b).**
+   - Netzwerk: „Über Kabel verbunden (enp0s1)“ → „Über Kabel verbunden“. Ohne Verbindung steht in der Seitenleiste „Offline“ statt „Aus“. Ohne WLAN im Gerät ist der graue Knopf „Netze suchen“ weg, der nichts tat.
+   - Konto: In der Seitenleiste stand „Aus“ oder „An“. Jetzt steht dort nichts, wenn ein Passwort gesetzt ist, sonst „Kein Passwort“.
+   - Passwort-Hilfe: Sie verwies auf eine „Geräteverwaltung“, die es nicht gibt. Jetzt ehrlich: „Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.“
+   - Zwischenspeicher: Die Hilfe sagte, Anmeldungen würden beim Schließen gelöscht. Mit Passwort bleiben sie seit H3. Jetzt: „Anmeldungen bei Websites gehören nicht dazu (siehe Konto).“
+   - Über dieses Gerät: unter „One Humanity OS“ die Version („Version 0.1.0“) statt ein zweites Mal Debian, das in der Zeile System steht.
+   - Sperrbildschirm: „Dämmerung“ war abgeschnitten („Dämmer…“); die Hintergründe stehen jetzt in breiteren Spalten. Der Hinweis zum eigenen Bild passt in eine Zeile.
+5. **Store (b58a937, c50329c).**
+   - Die Knöpfe „Öffnen“ standen in einer Reihe auf verschiedenen Höhen. Jetzt stehen sie unten an der Karte auf einer Linie.
+   - „Repo-Adresse direkt eingeben“ → „GitHub-Adresse direkt eingeben“.
+6. **Test-VM zeigte „{quatsch}“ in der Vorlage.** `test_e4` ließ seinen Testtext stehen; jetzt stellt er die Vorlage am Ende wieder her. Das betraf nur Test-VMs.
+
+**Offen, deine Entscheidung**
+- **Hell und dunkel gemischt.** Einstellungen, Store, Inbox und Rechner sind dunkel; Dateien, Notizen, Vorlage und Suche sind hell. Mit vier Fenstern sieht man beides nebeneinander. Vorschlag: alle System-Seiten in einem Aussehen (dunkel wie die Leiste), später eine Einstellung Hell/Dunkel.
+- **Rechtsklick ins Leere tut nichts.** Das Menü kommt nur, wo es etwas anzubieten gibt (Kopieren, Bild oder Link herunterladen; so gewollt seit 3t). Wer ein Menü wie im Browser erwartet, sieht nichts. Auch auf dem Foto der Konferenz auf debian.org kommt nichts: Für WebKit ist es kein Bild. Möglich wären „Zurück“ und „Neu laden“ im Menü; das ginge nur mit einem geänderten cog-Patch 0017.
+- **Leeres Feld zeigt nur ein Plus.** Wer das System zum ersten Mal sieht, weiß nicht sicher, was der Klick tut. Eine Beschriftung („Fenster öffnen“) kann die Ebene heute nicht zeichnen (`ebene.py` malt Formen, keinen Text); das wäre eigene Arbeit.
+- **Die Suche spricht nur Deutsch.** Mit Sprache English bleiben Platzhalter, Fußzeile, Editor und Treffer deutsch: `suche.html` und `suche.js` haben keine englischen Texte, die Titel kommen deutsch aus `suche.py` (im Code gesehen, nicht im Bild). Übersetzen wäre eigene Arbeit: Seite, Treffer im Daemon, VM-Tests.
+
+**Geprüft** (20.12., Test-VM `vm-fehler`, 1280 × 800 und für den Rundgang 1920 × 1080, 4 GB, 4 Kerne)
+- `make test`: 2677 grün (3 übersprungen), zuletzt auf dem Endstand; neu `tests/unit/test_schriften.py`.
+- Neuer VM-Test `test_schriften`: fc-match und eine Kachel, die je Schriftfamilie die Breite desselben Textes misst und ein 😀 auf gelbe Pixel prüft. Vor der Änderung 20 von 31 Prüfungen rot, danach 31 von 31 grün.
+- Rundgang noch dreimal: nach den Textänderungen, mit dem Endstand samt Schriften und „Aufteilung“, zuletzt mit allen Meldungen und dem neuen Rechtsklick (`artifacts/rundgang-nachher/`). Die ersten beiden Male alle 31 Bilder angesehen, beim letzten Mal mit dem Lauf davor verglichen: Außer Bild 08 unterscheiden sich nur Uhrzeit, Zeit einer Testnotiz, Zwischenspeicher, freier Platz und Laufzeit.
+  - Bild 08 (Rechtsklick) zeigte kein Menü: Der Klick ging ins Leere, und dort bietet das Menü nichts an (so gewollt seit 3t). Jetzt klickt der Rundgang auf das Bild „People“, das Menü zeigt „Bild herunterladen“ und „Link herunterladen“ (c3c8769).
+  - Die Uhr der Test-VM geht nach UTC (Zeitzone nie gewählt); auf dem Gerät wählt man sie bei der Einrichtung.
+- VM-Tests der betroffenen Bereiche, einzeln: alle grün.
+  - `test_suche` 33, `test_e4` 35, `test_schriften` 31, `test_g2` 40, `test_f5` 27, `test_a5` 37 Prüfungen.
+  - `test_a6` 22, `test_h2` 43, `test_h3` 75, `test_s1` 17, `test_sperre` 64, `test_cache` 33 Prüfungen.
+  - `test_h6` war zuerst bei 4 von 60 Prüfungen rot. Er klickte „Abmelden“ an einer festen Stelle, und der kürzere Passwort-Hinweis hatte den Knopf um 15 px gehoben. Jetzt sucht der Test den Knopf im Bild (f812adf); danach 61 von 61 grün.
+- Gesamtlauf: alle 90 VM-Tests aus `make vm-test`, jeder einzeln in `vm-fehler` (Stand f812adf, 17:46–18:36). Alle grün, keine Zeile „FEHLT“; die 88 Tests mit Summenzeile zusammen 2817 Prüfungen, 0 fehlgeschlagen.
+  - Danach geändert: nur Meldungstexte (253e041, 991fa4f), die Demo und die Probe des Rundgangs. Die Meldungen in `vm-fehler` nach Neustart des Daemons mit `onectl` geprüft: `kachel.schliessen` und `kachel.allein` ohne Fenster sagen „Kein Fenster aktiv“, `favorit.hinzufuegen` und `favorit.umschalten` auf der Vorlage „Als Favorit merken geht nur bei Webseiten und Programmen“.
+- Frische VM im Profil user (`tests/vm/test_user_profil.sh`, wie `make vm-test-user`, nur ohne den Schritt `vm-image`: Das Image lag schon geprüft vor): Beide Starts zeigen alle 26 Punkte des Selbsttests OK, kein SSH, keine Anmeldung auf der Konsole, 0 Fehler. Das erste Bild ist die Einrichtung (`artifacts/e2-user-profil.png`).
+- Bilder: `artifacts/rundgang-vorher/` und `artifacts/rundgang-nachher/` (je 31), `artifacts/schriften-vorher.png` und `artifacts/schriften-nachher.png` (debian.org und die Schriften-Testseite nebeneinander).
+
+**Ungetestet**
+- Geräte, die nur OS-Updates bekommen, erhalten die neuen Schriften nicht: Ein OS-Update bringt Code, keine Debian-Pakete (wie bei zram). Auf ihnen sieht es aus wie bisher.
+- Ob die frische VM im Profil user die beiden Schriftpakete wirklich hat, prüft ihr Selbsttest nicht, und ohne SSH kann ich nicht nachsehen. cloud-init installiert sie, install.sh holt sie sonst nach. Die Paketnamen sind dieselben, mit denen install.sh sie in `vm-fehler` installiert hat (`test_schriften` 31 von 31).
+- Echte Hardware, deine Anzeige-VM: nichts geändert. main ist unverändert, nichts gepusht.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
