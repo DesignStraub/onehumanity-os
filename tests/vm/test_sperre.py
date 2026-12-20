@@ -151,13 +151,29 @@ def ablauf(sprache_vorher):
     check("zwei Kacheln sichtbar", wait_until(lambda: len([t for t in tiles().values() if t["visible"]]) == 2, 15))
     time.sleep(1.0)
 
-    # --- 1. Sperr-Seite: läuft von Anfang an, versteckt, eigene Rolle ---------------------------------------
+    # --- 1. Ohne Sperren läuft keine Sperr-Seite (PLAN.md 3ze: spart eine ganze Webview) ---------------------
+    check("ungesperrt läuft keine Sperr-Seite", sperre_pid() is None and sperre_fenster() is None, sperre_pid())
+
+    # --- 2. Super+L sperrt: die Seite startet, nur sie ist sichtbar, Befehle bekommen 423 -----------------------
+    wait_painted()                      # beide Kachel-Fenster zeigt Sway (sonst fehlt eins im Vorher-Bild)
+    vorher = sichtbar()
+    t0 = time.monotonic()
+    key("-M", "logo", "-k", "l", "-m", "logo")
+    check("Super+L sperrt", wait_until(gesperrt, 5))
+    check("sofort: keine Kachel und keine Leiste mehr sichtbar (vor dem ersten Bild der Sperr-Seite)",
+          wait_until(lambda: set(sichtbar()) <= {sperre_pid()}, 2, step=0.02), sichtbar())
+    sp = sperre_pid()
+    luecke = [(w["pid"], w["scratch"]) for w in windows() if w["focused"] and w["pid"] != sp]
+    check("sofort: kein anderes Fenster hat den Fokus, auch keins im Scratchpad (Sperr-Seite %s)"
+          % ("schon da" if sperre_fenster() else "noch nicht da"), luecke == [], luecke)
+    check("nur die Sperr-Seite ist sichtbar (ganze Ausgabe); Kacheln, Leiste und Suche im Scratchpad",
+          wait_until(nur_sperre_sichtbar, 10, step=0.05), sichtbar())
+    info("Sperr-Seite nach %.2f s sichtbar (startet erst beim Sperren)" % (time.monotonic() - t0))
+    check("Sperr-Seite hat den Fokus", wait_until(lambda: (sperre_fenster() or {}).get("focused"), 5), sperre_fenster())
     tok = wait_until(sperre_token, 15)
     check("Sperr-Seite läuft mit eigenem Token", tok is not None and len(tok) >= 43)
-    check("Sperr-Seite ist versteckt (Scratchpad), solange nicht gesperrt",
-          wait_until(lambda: (sperre_fenster() or {}).get("scratch"), 15), sperre_fenster())
     st, z = api_json("GET", "/api/sperre", tok)
-    check("GET /api/sperre: nicht gesperrt, kein Passwort", st == 200 and z["gesperrt"] is False
+    check("GET /api/sperre: gesperrt, kein Passwort", st == 200 and z["gesperrt"] is True
           and z["passwort"] is False, (st, z))
     check("Antwort nennt keine Nutzernamen (nur Sperr-Zustand, Sprache, Uhr)", st == 200 and set(z) <= SCHLUESSEL,
           sorted(z or {}))
@@ -171,15 +187,6 @@ def ablauf(sprache_vorher):
     csp = kopf.get("Content-Security-Policy", "")
     check("/sperre: strenge CSP (Skripte nur von sich selbst, Bilder von sich selbst und blob:)",
           st == 200 and "script-src 'self';" in csp and "img-src 'self' blob:" in csp, csp)
-
-    # --- 2. Super+L sperrt: nur die Sperr-Seite sichtbar, Befehle bekommen 423 --------------------------------
-    wait_painted()                      # beide Kachel-Fenster zeigt Sway (sonst fehlt eins im Vorher-Bild)
-    vorher = sichtbar()
-    key("-M", "logo", "-k", "l", "-m", "logo")
-    check("Super+L sperrt", wait_until(gesperrt, 5))
-    check("nur die Sperr-Seite ist sichtbar (ganze Ausgabe); Kacheln, Leiste und Suche im Scratchpad",
-          wait_until(nur_sperre_sichtbar, 10), sichtbar())
-    check("Sperr-Seite hat den Fokus", wait_until(lambda: (sperre_fenster() or {}).get("focused"), 5), sperre_fenster())
     time.sleep(1.0)
     screenshot("s5-1-gesperrt")
     check("Hintergrund schwarz (Standard)", pixel(10, 10) == (0, 0, 0), pixel(10, 10))
@@ -190,8 +197,10 @@ def ablauf(sprache_vorher):
     stok = shell_token()
     st, r = api_json("POST", "/api/befehle/seite.weiter", stok, {})
     check("gesperrt: auch die Leiste bekommt 423", st == 423 and fehlercode(r) == "locked", (st, r))
+    pid_vorher = sperre_pid()
     rc, r = befehl("sperre.sperren")
-    check("gesperrt: noch einmal sperren geht (ändert nichts)", rc == 0 and gesperrt(), r)
+    check("gesperrt: noch einmal sperren geht (ändert nichts, dieselbe Seite)",
+          rc == 0 and gesperrt() and sperre_pid() == pid_vorher, (r, pid_vorher, sperre_pid()))
     check("gesperrt: keine neue Kachel", len(tiles()) == 2, len(tiles()))
 
     # --- 3. Ohne Passwort entsperrt eine Taste --------------------------------------------------------------
@@ -200,7 +209,7 @@ def ablauf(sprache_vorher):
     check("ohne Passwort: eine Taste entsperrt", wait_until(lambda: not gesperrt(), 5))
     check("Kacheln und Leiste stehen wieder genau an ihren Plätzen", wait_until(lambda: sichtbar() == vorher, 10),
           (sichtbar(), vorher))
-    check("Sperr-Seite wieder versteckt", (sperre_fenster() or {}).get("scratch"), sperre_fenster())
+    check("Sperr-Seite endet nach dem Entsperren (3ze)", wait_until(lambda: sperre_pid() is None, 10), sperre_pid())
 
     # --- 4. Mit Passwort: die Leiste sperrt (Menüpunkt "Sperren"), falsch/richtig getippt ---------------------
     rc, r = befehl("passwort.setzen", "neu=" + PW)

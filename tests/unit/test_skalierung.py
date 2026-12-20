@@ -329,8 +329,7 @@ class GroesseNeuStart(Groesse):
         self.core.sperre_url = lambda: "http://127.0.0.1:7777/sperre#token=p"
         self.core.einstellungen_url = lambda: "http://127.0.0.1:7777/einstellungen#token=e"
         with self.core.lock:
-            self.core._start_suche()
-            self.core._start_sperre()
+            self.core._start_suche()            # die Sperr-Seite startet erst beim Sperren (3ze)
         self.fenster()
 
     def nur_lebende(self, echt):
@@ -383,15 +382,16 @@ class GroesseNeuStart(Groesse):
         self.core.focus_tile(e)
         seit = len(self.ereignisse)
         self.setzen("100")
-        # Alle alten Prozesse enden: Kacheln höflich (Fenster zu, 2 s), Leiste, Suche und Sperr-Seite sofort
+        # Alle alten Prozesse enden: Kacheln höflich (Fenster zu, 2 s), Leiste und Suche sofort (eine Sperr-Seite
+        # läuft nur, solange gesperrt ist, 3ze)
         self.assertTrue(all(p.stopping for p in alt))
-        self.assertEqual([p.polite for p in alt], [2.0, 2.0, 0.0, 0.0, 0.0])
+        self.assertEqual([p.polite for p in alt], [2.0, 2.0, 0.0, 0.0])
         self.assertTrue(set(fenster) <= set(self.comp.closed))
         # Die neue Skalierung gilt, bevor ein neuer Prozess startet: der startet erst nach dem Ende des alten
         self.assertEqual(self.ereignisse[seit:], [("skala", "OUT-1", 1.0)])
         self.assertEqual(self.e.bereich_warten(-1, timeout=0)["bereich"], "darstellung")
         self.enden()
-        self.assertEqual(self.neu_gestartet(seit), sorted(["shell-OUT-1", "suche", "sperre", "tile-%s-2" % a,
+        self.assertEqual(self.neu_gestartet(seit), sorted(["shell-OUT-1", "suche", "tile-%s-2" % a,
                                                            "sys-einstellungen-%s" % e]))
         self.assertEqual(ta.proc.url, "https://a.example/seite?x=1")        # wie F5: die aktuelle Adresse
         self.assertEqual(sorted(self.core.tiles), sorted([a, e]))

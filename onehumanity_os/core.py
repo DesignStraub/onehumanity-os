@@ -199,7 +199,8 @@ class Shell:
 
 
 class SystemView:
-    """System-Webview ohne festen Platz (Suche, Sperr-Seite): liegt versteckt bereit, erscheint auf Befehl."""
+    """System-Webview ohne festen Platz: die Suche liegt versteckt bereit und erscheint auf Befehl; die Sperr-Seite
+    läuft nur, solange gesperrt ist (PLAN.md 3ze)."""
 
     def __init__(self, key):
         self.key = key
@@ -372,7 +373,7 @@ class Core(EventHandler):
         # Sperrbildschirm: gesperrt = alle Kacheln, Leisten und die Suche versteckt, nur die Sperr-Seite sichtbar.
         # Die Passwortprüfung macht sperre.py (Befehl sperre.entsperren); der Kern kennt nur gesperrt/entsperrt.
         self.sperre_url = sperre_url
-        self.sperre_view = None      # SystemView("sperre"), sobald gestartet
+        self.sperre_view = None      # SystemView("sperre"), ab dem ersten Sperren; proc nur, solange gesperrt (3ze)
         self.gesperrt = False
         self.sperre_seq = 0          # zählt Sperren und Entsperren (die Sperr-Seite wartet darauf)
         self.auto_sperre_s = 0       # automatisch sperren nach so vielen Sekunden ohne Eingabe (0 = nie; Ebene meldet)
@@ -1695,8 +1696,23 @@ class Core(EventHandler):
 
     def _sperre_neu(self):
         with self.lock:
-            if not self.shutting_down:
+            if not self.shutting_down and self.gesperrt and not self._sperre_laeuft():
                 self._start_sperre()
+
+    def _sperre_laeuft(self):
+        v = self.sperre_view
+        return v is not None and v.proc is not None and not v.proc.stopping
+
+    def _sperre_beenden(self):
+        """Nach dem Entsperren (PLAN.md 3ze): Die Sperr-Seite endet, beim nächsten Sperren startet sie neu. Solange
+        nicht gesperrt ist, spart das eine ganze Webview (rund 170 MiB, in 4K mit 200 % rund 250 MiB)."""
+        v = self.sperre_view
+        if v is None or v.proc is None:
+            return
+        p, v.proc = v.proc, None
+        v.win = v.applied = None
+        v.neustart = False
+        p.stop()
 
     def _start_einrichtung(self):
         v = self.einrichtung_view or SystemView("einrichtung")
@@ -2186,6 +2202,10 @@ class Core(EventHandler):
                 return
             v = self.sperre_view
             if v is not None and v.proc is proc and not proc.stopping:
+                if not self.gesperrt:
+                    v.proc = None            # nicht gesperrt: keine Seite nötig, sie startet beim Sperren (3ze)
+                    v.win = v.applied = None
+                    return
                 # Nie entsperren, weil die Seite endet: immer neu starten, bei Absturz-Serien langsamer
                 now = time.monotonic()
                 v.restarts = [r for r in v.restarts if now - r < 60] + [now]
@@ -2247,6 +2267,8 @@ class Core(EventHandler):
                 v.neustart = False
                 if v is self.einrichtung_view and not self.einrichtung and not self._einrichtung_bald:
                     self.einrichtung_view = None         # inzwischen fertig: keine neue Seite
+                elif v is self.sperre_view and not self.gesperrt:
+                    v.proc = None                        # inzwischen entsperrt: startet beim nächsten Sperren
                 else:
                     start()
                 return True
@@ -2478,7 +2500,7 @@ class Core(EventHandler):
                 if self.gesperrt:
                     self._vorhang_zeigen()
                 else:
-                    self.comp.hide(win)  # liegt versteckt bereit
+                    self.comp.hide(win)  # nicht gesperrt (seit 3ze nur noch im Übergang): versteckt lassen
                     if self.einrichtung:
                         self._vorhang_zeigen()           # Fokus zurück auf die Einrichtung
                     elif self.focused_tile in self.tiles and self.tiles[self.focused_tile].win is not None:
@@ -2800,8 +2822,8 @@ class Core(EventHandler):
             # Neue Ausgaben: Shell starten, heimatliche Kacheln zurückholen.
             if self.suche is None and self.suche_url is not None and new_names:
                 self._start_suche()
-            if self.sperre_view is None and self.sperre_url is not None and new_names:
-                self._start_sperre()
+            if self.gesperrt and not self._sperre_laeuft() and self.sperre_url is not None and new_names:
+                self._start_sperre()         # nur gesperrt (3ze); sonst startet sie erst beim Sperren
             if (self.einrichtung or self._einrichtung_bald) and self.einrichtung_view is None and \
                     self.einrichtung_url is not None and new_names:
                 self._start_einrichtung()
@@ -4115,8 +4137,8 @@ class Core(EventHandler):
                 self.sperre_seq += 1
 
     def sperren(self, grund="befehl"):
-        """Alles verstecken, nur die Sperr-Seite zeigen. Erst die Seite zeigen, dann den Rest verstecken: so
-        blitzt kein leerer Desktop auf. Ist die Seite noch nicht bereit, bleibt bis dahin nur der Hintergrund."""
+        """Alles verstecken, nur die Sperr-Seite zeigen. Die Seite startet erst jetzt (PLAN.md 3ze: ungesperrt
+        kostete sie ständig eine ganze WebKit-Instanz); bis ihr Fenster da ist, bleibt nur der Hintergrund."""
         with self.lock:
             if self.sperre_url is None:
                 raise ApiError(501, "not_available", "Sperrbildschirm nicht verfügbar")
@@ -4128,6 +4150,10 @@ class Core(EventHandler):
             self.gesperrt = True
             self.sperre_seq += 1
             log.info("Gesperrt (%s)", grund)
+            if not self._sperre_laeuft():
+                # Startet erst jetzt (3ze). Bis ihr Fenster da ist, ist alles versteckt und nur der Hintergrund zu
+                # sehen; das Fenster zeigt der Kern, sobald es erscheint (on_window_new).
+                self._start_sperre()
             self._anpassen_ende(anwenden=False)          # Anpassen endet ohne Speichern (alles wird versteckt)
             self._vorhang_zeigen()
             if self.einrichtung:
@@ -4154,12 +4180,14 @@ class Core(EventHandler):
                     v.applied = None
                 self._vorhang_zeigen()                   # die Einrichtung geht weiter (erst zeigen, dann weg)
                 self._view_verstecken(self.sperre_view)
+                self._sperre_beenden()
                 self._bump()
                 return {"gesperrt": False}
             self._apply_all()
             for s in self.shells.values():
                 self._place_shell(s)
             self._view_verstecken(self.sperre_view)
+            self._sperre_beenden()
             self._fokus_nach_vorhang()
             self._bump()
             return {"gesperrt": False}

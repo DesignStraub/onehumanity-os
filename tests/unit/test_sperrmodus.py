@@ -53,6 +53,12 @@ class SperrBasis(Base):
             if p.pid not in known and not p.stopping:
                 self.core.on_window_new(next(self._win), p.pid)
 
+    def sperren(self, **kw):
+        """Sperren, dann erscheint das Fenster der Sperr-Seite (sie startet erst beim Sperren, PLAN.md 3ze)."""
+        r = self.core.sperren(**kw)
+        self.map_all()
+        return r
+
     @property
     def sperr_win(self):
         return self.core.sperre_view.win
@@ -63,15 +69,53 @@ class SperrBasis(Base):
 
 
 class Sperren(SperrBasis):
-    def test_sperr_seite_liegt_versteckt_bereit(self):
+    def test_ohne_sperren_laeuft_keine_sperr_seite(self):
+        self.assertIsNone(self.core.sperre_view)                            # spart eine ganze Webview (3ze)
+        self.assertFalse([p for p in self.procs if p.key == "sperre"])
+        self.assertFalse(self.core.gesperrt)
+
+    def test_sperren_startet_die_seite_entsperren_beendet_sie(self):
+        self.core.sperren()
         v = self.core.sperre_view
         self.assertEqual(v.proc.key, "sperre")                     # nicht "tile-…": nicht in der Web-cgroup
-        self.assertIn(self.sperr_win, self.comp.hidden)
-        self.assertFalse(self.core.gesperrt)
+        alt = v.proc
+        self.map_all()
+        self.core.entsperren()
+        self.assertTrue(alt.stopping)
+        self.assertIsNone(v.proc)
+        self.assertIsNone(v.win)
+        self.core.sperren()                                         # nächstes Sperren: eine neue Seite
+        self.assertIsNot(self.core.sperre_view.proc, alt)
+        self.assertEqual([p.key for p in self.procs].count("sperre"), 2)
+
+    def test_bis_die_seite_da_ist_ist_alles_versteckt(self):
+        a = self.open("https://a.example/")
+        self.core.sperren()                                         # Fenster der Sperr-Seite noch nicht da
+        self.assertIn(self.core.tiles[a].win, self.comp.hidden)
+        self.assertIn(self.leiste_win, self.comp.hidden)
+        self.assertEqual(self.comp.shown, {})                       # nur der Hintergrund; versteckte Fenster
+                                                                    # (Scratchpad) bekommt Sway keine Tasten
+        with self.assertRaises(ApiError) as e:
+            self.core.open_search()
+        self.assertEqual(e.exception.status, 423)
+        self.map_all()                                              # jetzt erscheint sie und bekommt den Fokus
+        self.assertEqual(self.comp.shown, {self.sperr_win: (0, 0, 1280, 800)})
+        self.assertEqual(self.comp.focused, self.sperr_win)
+
+    def test_endet_die_seite_ohne_sperre_startet_sie_nicht_neu(self):
+        self.core.sperren()
+        self.map_all()
+        v = self.core.sperre_view
+        p = v.proc
+        self.core.gesperrt = False                                  # z. B. gerade entsperrt, Prozess endet selbst
+        p.proc = type("P", (), {"returncode": 0})()
+        p.on_exit(p)
+        self.assertIsNone(v.proc)
+        self.assertEqual([q.key for q in self.procs].count("sperre"), 1)
 
     def test_sperren_versteckt_alles_ausser_der_sperr_seite(self):
         a, b = self.open("https://a.example/"), self.open("https://b.example/")
-        self.assertEqual(self.core.sperren(), {"gesperrt": True})
+        self.assertEqual(self.sperren(), {"gesperrt": True})
         for w in (self.core.tiles[a].win, self.core.tiles[b].win, self.leiste_win):
             self.assertIn(w, self.comp.hidden)
         self.assertEqual(self.comp.shown, {self.sperr_win: (0, 0, 1280, 800)})   # ganze Ausgabe, auch die Leiste
@@ -82,10 +126,11 @@ class Sperren(SperrBasis):
     def test_entsperren_legt_alles_wieder_an(self):
         a, b = self.open("https://a.example/"), self.open("https://b.example/")
         vorher = dict(self.comp.shown)
-        self.core.sperren()
+        self.sperren()
+        sperr_win = self.sperr_win
         self.assertEqual(self.core.entsperren(), {"gesperrt": False})
         self.assertEqual(self.comp.shown, vorher)
-        self.assertIn(self.sperr_win, self.comp.hidden)
+        self.assertIn(sperr_win, self.comp.hidden)                          # erst versteckt, dann beendet
         self.assertEqual(self.comp.focused, self.core.tiles[b].win)          # zuletzt gewählte Kachel
         self.assertEqual(self.core.entsperren(), {"gesperrt": False})         # zweites Mal: nichts
 
@@ -97,18 +142,17 @@ class Sperren(SperrBasis):
 
     def test_spaetes_fenster_bleibt_versteckt(self):
         self.core.open_tile("https://spaet.example/")                        # Fenster kommt erst nach dem Sperren
-        self.core.sperren()
-        self.map_all()
+        self.sperren()
         t = next(iter(self.core.tiles.values()))
         self.assertIn(t.win, self.comp.hidden)
         self.assertEqual(self.comp.focused, self.sperr_win)
 
     def test_fokus_gehoert_der_sperr_seite(self):
         a = self.open("https://a.example/")
-        self.core.sperren()
+        self.sperren()
         self.core.on_window_focus(self.core.tiles[a].win)                    # z. B. Sway fokussiert selbst
         self.assertEqual(self.comp.focused, self.sperr_win)
-        self.core.sperren()                                                  # Super+L, während gesperrt
+        self.sperren()                                                       # Super+L, während gesperrt
         self.assertEqual(self.comp.focused, self.sperr_win)
 
     def test_suche_schliesst_und_oeffnet_nicht(self):
@@ -135,7 +179,7 @@ class Sperren(SperrBasis):
 
     def test_absturz_der_sperr_seite_entsperrt_nie(self):
         self.open("https://a.example/")
-        self.core.sperren()
+        self.sperren()
         alt, alt_win = self.core.sperre_view.proc, self.sperr_win
         alt.proc = type("P", (), {"returncode": -11})()
         self.comp.shown.pop(alt_win)                                          # Sway: Fenster weg
@@ -150,7 +194,7 @@ class Sperren(SperrBasis):
 
     def test_nachkontrolle_zeigt_nichts_versteckte_wieder(self):
         self.open("https://a.example/")
-        self.core.sperren()
+        self.sperren()
         self.assertEqual(self.core.shells["OUT-1"].applied, VERSTECKT)
         self.assertEqual(self.core.nachpruefen(), 0)
         self.comp.shown[self.sperr_win] = (0, 0, 640, 400)                  # Sway hat die Größe verändert
@@ -159,7 +203,7 @@ class Sperren(SperrBasis):
 
     def test_neue_ausgabe_waehrend_gesperrt(self):
         self.open("https://a.example/")
-        self.core.sperren()
+        self.sperren()
         self.comp._outputs.append(OUT2)
         self.core.sync_outputs()
         self.map_all()                                                      # neue Leiste erscheint

@@ -94,10 +94,11 @@ def webviews():
 
 
 def alle_neu(alt):
-    """Leisten, Suche und Sperr-Seite laufen wieder, jede mit neuem Prozess."""
+    """Leisten und Suche laufen wieder, jede mit neuem Prozess. Eine Sperr-Seite läuft nur, solange gesperrt ist
+    (PLAN.md 3ze): Ungesperrt kommt auch nach dem Neustart keine."""
     n = webviews()
     return n["leisten"] and not (n["leisten"] & alt["leisten"]) and \
-        n["suche"] not in (None, alt["suche"]) and n["sperre"] not in (None, alt["sperre"])
+        n["suche"] not in (None, alt["suche"]) and n["sperre"] is None
 
 
 def kachel_pid(tid):
@@ -182,7 +183,7 @@ def lauf():
     check("200 %: Kachel lädt neu und zeichnet mit devicePixelRatio 2 in logischer Größe", b, b or bericht(n1, bool))
     pid200 = wait_until(lambda: (lambda p: p if p and p != pid100 else None)(kachel_pid(tid)), 10)
     check("200 %: dieselbe Kachel, neuer Prozess", tid in tiles() and pid200, (pid100, kachel_pid(tid)))
-    check("200 %: Leisten, Suche und Sperr-Seite neu gestartet", wait_until(lambda: alle_neu(alt), 15),
+    check("200 %: Leisten und Suche neu gestartet (ungesperrt keine Sperr-Seite)", wait_until(lambda: alle_neu(alt), 15),
           (alt, webviews()))
     gut, r = leiste_unten(640, 400)
     check("200 %: Leiste über die ganze logische Breite, unten", gut, r)

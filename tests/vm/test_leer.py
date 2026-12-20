@@ -11,7 +11,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (RT, TEST, check, ctl, finish, info, reports, restart_service, screenshot, sh,  # noqa: E402
                  start_probe_server, state, suche_window, tasten, tiles, wait_painted, wait_until, wayland_display,
-                 window_of_tile, windows)
+                 window_of_tile)
 
 sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import ebene as E  # noqa: E402
@@ -36,12 +36,10 @@ def zeiger_halten(x, y, ms):
                              os.path.join(HERE, "zeiger.py"), "bewegen", str(x), str(y), str(W), str(H), str(ms)])
 
 
-def sperre_versteckt():
-    """Die Sperr-Seite (startet mit dem Daemon) hat ihr Fenster und liegt im Scratchpad."""
+def sperre_laeuft():
+    """Läuft eine Sperr-Seite? Ungesperrt nie (PLAN.md 3ze: sie startet erst beim Sperren)."""
     _rc, out, _ = sh(["pgrep", "-u", "one", "-f", "/sperre#token="])
-    pids = set(int(p) for p in out.split())
-    fenster = [w for w in windows() if w["pid"] in pids]
-    return bool(fenster) and all(w["scratch"] for w in fenster)
+    return bool(out.split())
 
 
 def bild(mit_zeiger=False):
@@ -125,8 +123,8 @@ def aus_der_suche(adresse):
 def pruefen():
     bg = rgb(state()["darstellung"]["bg"])
     info("Hintergrund %s" % (bg,))
-    # Die Sperr-Seite startet mit dem Daemon und blitzt kurz auf, bis der Kern ihr Fenster versteckt
-    check("Sperr-Seite bereit und versteckt", wait_until(sperre_versteckt, 20))
+    # Ungesperrt startet keine Sperr-Seite (3ze); bis 20.12. blitzte sie beim Start kurz auf
+    check("ungesperrt keine Sperr-Seite", not sperre_laeuft())
     time.sleep(0.5)
     ctl("befehl", "layout.setzen", "full")
     zeiger("bewegen", 4, 4)                                   # im Abstand neben dem Feld: kein Hover

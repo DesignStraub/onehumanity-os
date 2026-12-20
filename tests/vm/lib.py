@@ -213,7 +213,7 @@ def suche_pid():
 
 
 def sperre_pid():
-    """Sperr-Seite (S5): läuft von Anfang an und liegt versteckt im Scratchpad, solange nicht gesperrt ist."""
+    """Sperr-Seite (S5): läuft nur, solange gesperrt ist (PLAN.md 3ze); sonst None."""
     rc, out, _ = sh(["pgrep", "-u", "one", "-f", "^cog .*/sperre#token="])
     pids = [int(p) for p in out.split()]
     return pids[0] if pids else None

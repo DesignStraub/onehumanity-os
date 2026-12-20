@@ -281,7 +281,8 @@ def ablauf(alt):
     time.sleep(1.0)
     key(PW, "-k", "Return")
     check("entsperrt: wieder nur die Einrichtung", wait_until(lambda: nur(einr_pid()), 10), sichtbar())
-    check("Sperr-Seite läuft weiter (versteckt)", sp and seite_pid("/sperre") == sp)
+    check("Sperr-Seite endet nach dem Entsperren (3ze)", sp and wait_until(lambda: seite_pid("/sperre") is None, 10),
+          (sp, seite_pid("/sperre")))
     check("Einrichtung läuft noch", (state() or {}).get("einrichtung") is True)
 
     # 8. Fertig (nach dem Passwort direkt): Enter → Desktop

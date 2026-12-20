@@ -274,7 +274,7 @@ class ErsterStart(VorhangBasis):
         self.assertEqual(self.comp.shown, {self.einr_win: (0, 0, 1280, 800)})   # ganze Ausgabe, auch die Leiste
         self.assertEqual(self.comp.focused, self.einr_win)
         self.assertIn(self.leiste_win, self.comp.hidden)
-        self.assertIn(self.sperr_win, self.comp.hidden)
+        self.assertIsNone(self.core.sperre_view)                        # startet erst beim Sperren (3ze)
         self.assertTrue(self.core.snapshot()["einrichtung"])
         self.assertEqual(self.core._ebene_bild()["ausgaben"]["OUT-1"], {"kacheln": [], "fokus": None, "felder": [], "plus": []})
 
@@ -304,6 +304,7 @@ class ErsterStart(VorhangBasis):
     def test_sperren_mitten_drin_dann_geht_es_weiter(self):
         a = self.open("https://a.example/")
         self.core.sperren()
+        self.map_all()                                                   # Sperr-Seite startet erst jetzt (3ze)
         self.assertEqual(self.comp.shown, {self.sperr_win: (0, 0, 1280, 800)})
         self.assertEqual(self.comp.focused, self.sperr_win)
         self.assertIn(self.einr_win, self.comp.hidden)
@@ -429,12 +430,14 @@ class PasswortOhneMerker(VorhangBasis):
         self.assertIn(self.einr_win, self.comp.hidden)
         self.core.on_window_focus(self.einr_win)                         # holt nichts nach vorn
         self.assertEqual(self.comp.focused, self.sperr_win)
+        sperr_win = self.sperr_win
         self.core.entsperren()
         self.assertTrue(self.core.einrichtung)
         self.assertEqual(self.comp.shown, {self.einr_win: (0, 0, 1280, 800)})
         self.assertEqual(self.comp.focused, self.einr_win)
         self.assertIn(self.leiste_win, self.comp.hidden)
-        self.assertIn(self.sperr_win, self.comp.hidden)
+        self.assertIn(sperr_win, self.comp.hidden)                       # erst versteckt, dann beendet (3ze)
+        self.assertIsNone(self.core.sperre_view.proc)
 
     def test_startbild_endet_mit_der_sperr_seite(self):
         aufrufe = []

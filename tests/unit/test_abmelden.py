@@ -42,6 +42,7 @@ class KernAbmelden(SperrBasis):
         self.assertEqual(self.core.tiles, {})
         self.assertIsNone(self.core.focused_tile)
         self.assertTrue(self.core.gesperrt)
+        self.map_all()                                              # die Sperr-Seite startet beim Sperren (3ze)
         self.assertEqual(self.comp.shown, {self.sperr_win: (0, 0, 1280, 800)})
         n = len(self.procs)
         for p in prozesse:                                          # die Prozesse enden: nichts startet neu
