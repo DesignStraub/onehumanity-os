@@ -1,14 +1,20 @@
-/* Dateien-Kachel (seit 8.12. neu): hell und ruhig wie ein vertrauter Datei-Manager. Seitenleiste mit Orten und Ordnern
-   (ab 640 px, schmaler als Überlagerung), oben Pfad, Suche und Darstellung, darunter die Aktionen, dann Liste oder
-   Symbole, rechts die Vorschau (ab 900 px). Maße, die die VM-Tests kennen: Seitenleiste 210 px, Kopf 50 px,
-   Aktionen 44 px, Spaltenkopf 30 px, Zeilen 34 px ab 130 px (Mitte der ersten: 147). Seitenleiste: Orte ab 10 px
-   (Zuletzt, Dateien, Papierkorb: Mitte 24, 52, 80), Überschrift „Ordner“ 34 px, Baum ab 128 px (Mitte 142, 170, …),
-   Zeilen je 28 px, ab 8 px vom linken Rand. Schmal (unter 640 px) beginnt die Liste am linken Rand. */
+/* Dateien-Kachel (seit 8.12. neu): ruhig wie ein vertrauter Datei-Manager, dunkel wie alle System-Seiten (seit
+   20.12.). Seitenleiste mit Orten und Ordnern (ab 640 px, schmaler als Überlagerung), oben Pfad, Suche und
+   Darstellung, darunter die Aktionen, dann Liste oder Symbole, rechts die Vorschau (ab 900 px). Maße, die die
+   VM-Tests kennen: Seitenleiste 210 px, Kopf 50 px, Aktionen 44 px, Spaltenkopf 30 px, Zeilen 34 px ab 130 px (Mitte
+   der ersten: 147). Seitenleiste: Orte ab 10 px (Zuletzt, Dateien, Papierkorb: Mitte 24, 52, 80), Überschrift
+   „Ordner“ 34 px, Baum ab 128 px (Mitte 142, 170, …), Zeilen je 28 px, ab 8 px vom linken Rand. Schmal (unter
+   640 px) beginnt die Liste am linken Rand. */
 :root {
-  --bg: #ffffff; --seite: #f5f5f7; --fg: #1d1d1f; --dim: #6e6e73; --linie: rgba(0, 0, 0, .08);
-  --accent: #0071e3; --accent-hell: rgba(0, 113, 227, .10); --warn: #b25000; --gefahr: #d70015;
-  --wahl: #0064d2; --wahl-matt: rgba(0, 0, 0, .09);
+  --bg: #0c0c0d; --seite: #141415; --flaeche: #1c1c1e; --schwebe: #2c2c2e; --fg: #f5f5f7; --dim: #98989d;
+  --linie: rgba(255, 255, 255, .08);
+  /* Blau: --accent für Symbole, Ringe und Ziele auf dem dunklen Grund, --accent-voll als Fläche mit weißer Schrift
+     (Hauptknopf, Menü; 4,7 : 1). Rot ebenso: --gefahr als Schrift, --gefahr-voll als Fläche (5,4 : 1). */
+  --accent: #0a84ff; --accent-voll: #0071e3; --accent-hell: rgba(10, 132, 255, .18);
+  --gefahr: #ff6961; --gefahr-voll: #d70015;
+  --wahl: #0064d2; --wahl-matt: rgba(255, 255, 255, .1);
   --r: 10px;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -23,22 +29,22 @@ input, pre { -webkit-user-select: text; user-select: text; }
 button, input { font: inherit; color: inherit; }
 button {
   border: 0; border-radius: 8px; height: 28px; padding: 0 11px; cursor: pointer; white-space: nowrap;
-  background: rgba(0, 0, 0, .05); transition: background-color .12s ease, color .12s ease;
+  background: rgba(255, 255, 255, .08); transition: background-color .12s ease, color .12s ease;
   display: inline-flex; align-items: center; gap: 6px;
 }
-button:hover { background: rgba(0, 0, 0, .09); }
-button:disabled { opacity: .4; cursor: default; background: rgba(0, 0, 0, .05); }
+button:hover { background: rgba(255, 255, 255, .13); }
+button:disabled { opacity: .4; cursor: default; background: rgba(255, 255, 255, .08); }
 button.leise { background: transparent; color: var(--fg); }
-button.leise:hover { background: rgba(0, 0, 0, .06); }
+button.leise:hover { background: rgba(255, 255, 255, .08); }
 button.gefahr { color: var(--gefahr); }
-button.haupt { background: var(--accent); color: #fff; font-weight: 500; }
+button.haupt { background: var(--accent-voll); color: #fff; font-weight: 500; }
 button.haupt:hover { background: #0077ed; }
-button.bestaetigen { background: var(--gefahr); color: #fff; font-weight: 500; }
+button.bestaetigen { background: var(--gefahr-voll); color: #fff; font-weight: 500; }
 button.symbol { width: 30px; padding: 0; justify-content: center; background: transparent; color: var(--dim); }
-button.symbol:hover { background: rgba(0, 0, 0, .06); color: var(--fg); }
-button.symbol[aria-pressed="true"] { background: rgba(0, 0, 0, .09); color: var(--fg); }
+button.symbol:hover { background: rgba(255, 255, 255, .08); color: var(--fg); }
+button.symbol[aria-pressed="true"] { background: rgba(255, 255, 255, .13); color: var(--fg); }
 button:focus-visible, input:focus-visible, li:focus-visible {
-  outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .30);
+  outline: none; box-shadow: 0 0 0 3px rgba(10, 132, 255, .75);
 }
 svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7;
   stroke-linecap: round; stroke-linejoin: round; }
@@ -58,8 +64,8 @@ svg.voll { fill: currentColor; stroke: none; }
   display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 8px; border-radius: 7px;
   cursor: pointer; white-space: nowrap; color: var(--fg);
 }
-.baum li:hover { background: rgba(0, 0, 0, .05); }
-.baum li[aria-current="true"] { background: rgba(0, 0, 0, .09); font-weight: 600; }
+.baum li:hover { background: rgba(255, 255, 255, .06); }
+.baum li[aria-current="true"] { background: rgba(255, 255, 255, .1); font-weight: 600; }
 .baum li .n { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
 .baum li .zahl { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; }
 .baum li > svg { color: var(--accent); }
@@ -70,7 +76,7 @@ svg.voll { fill: currentColor; stroke: none; }
 .baum .auf.offen svg { transform: rotate(90deg); }
 .baum .auf.ohne { visibility: hidden; }
 .baum li.ziel { background: var(--accent-hell); box-shadow: inset 0 0 0 2px var(--accent); }
-.baum li.korb.ziel { background: rgba(215, 0, 21, .07); box-shadow: inset 0 0 0 2px var(--gefahr); }
+.baum li.korb.ziel { background: rgba(255, 105, 97, .14); box-shadow: inset 0 0 0 2px var(--gefahr); }
 /* Ziel eines Verschiebens oder Kopierens leuchtet kurz auf (statt einer Meldung) */
 #seite li.angekommen { animation: angekommen 1s ease; }
 @keyframes angekommen {
@@ -91,16 +97,16 @@ svg.voll { fill: currentColor; stroke: none; }
 #pfad button span { overflow: hidden; text-overflow: ellipsis; }
 #pfad button:last-child { color: var(--fg); flex-shrink: 0; max-width: 60%; }
 #pfad button:only-child { max-width: 100%; }          /* nur ein Teil (oberster Ordner): ganz, nicht 60 % (Punkt 2) */
-#pfad button:hover { background: rgba(0, 0, 0, .05); color: var(--fg); }
+#pfad button:hover { background: rgba(255, 255, 255, .06); color: var(--fg); }
 #pfad button.ziel { background: var(--accent-hell); box-shadow: inset 0 0 0 2px var(--accent); }
-#pfad .trenn { flex: none; color: #c7c7cc; font-size: 15px; }
+#pfad .trenn { flex: none; color: #636366; font-size: 15px; }
 #filter {
   width: 220px; max-width: 32%; height: 30px; border: 0; border-radius: 8px; padding: 0 10px; margin: 0 6px;
-  background: rgba(0, 0, 0, .05);
+  background: var(--flaeche);
 }
 #filter::placeholder { color: var(--dim); }
-#filter:focus { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .30); background: var(--bg); }
-.umschalter { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(0, 0, 0, .04); }
+#filter:focus { outline: none; box-shadow: 0 0 0 3px rgba(10, 132, 255, .75); }
+.umschalter { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(255, 255, 255, .06); }
 .umschalter button.symbol { height: 26px; width: 28px; }
 
 /* --- Aktionen --- */
@@ -109,7 +115,7 @@ svg.voll { fill: currentColor; stroke: none; }
   border-bottom: 1px solid var(--linie); overflow: hidden;
 }
 #werkzeuge button { background: transparent; flex: none; }
-#werkzeuge button:hover { background: rgba(0, 0, 0, .06); }
+#werkzeuge button:hover { background: rgba(255, 255, 255, .08); }
 #werkzeuge button:disabled { background: transparent; }
 #werkzeuge button svg { color: var(--dim); }
 #werkzeuge button.gefahr svg { color: var(--gefahr); }
@@ -118,10 +124,10 @@ svg.voll { fill: currentColor; stroke: none; }
 #werkzeuge .hinweis { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Dateiauswahl (K4): Öffnen als Hauptknopf, auch in der Leiste */
 #werkzeuge button.haupt, #werkzeuge button.haupt:hover { color: #fff; }
-#werkzeuge button.haupt { background: var(--accent); }
+#werkzeuge button.haupt { background: var(--accent-voll); }
 #werkzeuge button.haupt:hover { background: #0077ed; }
 #werkzeuge button.haupt svg { color: #fff; }
-#werkzeuge button.haupt:disabled { background: var(--accent); opacity: .45; }
+#werkzeuge button.haupt:disabled { background: var(--accent-voll); opacity: .45; }
 
 /* --- Liste und Symbole --- */
 #inhalt { flex: 1; min-height: 0; display: flex; }
@@ -149,12 +155,12 @@ svg.voll { fill: currentColor; stroke: none; }
 #liste li {
   height: 34px; padding: 0 10px; border-radius: 7px; cursor: default; position: relative;
 }
-#liste li:nth-child(even):not([aria-selected="true"]) { background: rgba(0, 0, 0, .018); }
-#liste li:hover:not([aria-selected="true"]) { background: rgba(0, 0, 0, .045); }
+#liste li:nth-child(even):not([aria-selected="true"]) { background: rgba(255, 255, 255, .025); }
+#liste li:hover:not([aria-selected="true"]) { background: rgba(255, 255, 255, .06); }
 #liste li[aria-selected="true"] { background: var(--wahl-matt); }
 #liste:focus li[aria-selected="true"], #liste:focus-within li[aria-selected="true"] { background: var(--wahl); color: #fff; }
 #liste:focus li[aria-selected="true"] .m, #liste:focus-within li[aria-selected="true"] .m { color: rgba(255, 255, 255, .82); }
-#liste li.cursor:not([aria-selected="true"]) { box-shadow: inset 0 0 0 1px rgba(0, 113, 227, .45); }
+#liste li.cursor:not([aria-selected="true"]) { box-shadow: inset 0 0 0 1px rgba(10, 132, 255, .6); }
 #liste li.ausgeschnitten { opacity: .5; }
 #liste li.ziel { background: var(--accent-hell); box-shadow: inset 0 0 0 2px var(--accent); color: var(--fg); }
 #liste li .n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
@@ -166,7 +172,7 @@ svg.voll { fill: currentColor; stroke: none; }
 /* Der Ring liegt innen: Das Feld steht in .n mit overflow: hidden, ein Ring außen wurde dort bis auf die Ecken
    abgeschnitten (20.12. im Bild gesehen). */
 input.umbenennen {
-  height: 26px; border: 0; border-radius: 6px; padding: 0 7px; background: var(--bg); color: var(--fg);
+  height: 26px; border: 0; border-radius: 6px; padding: 0 7px; background: var(--flaeche); color: var(--fg);
   box-shadow: inset 0 0 0 2px var(--accent); width: 100%; min-width: 0;
 }
 
@@ -184,7 +190,7 @@ input.umbenennen {
 #liste.raster li.ordner > svg { width: 64px; height: 56px; }
 #liste.raster li .typ { width: 52px; height: 60px; border-radius: 8px; font-size: 12px; }
 #liste.raster li .bildchen { width: 84px; height: 64px; object-fit: cover; border-radius: 6px;
-  box-shadow: 0 0 0 1px var(--linie); background: var(--seite); }
+  box-shadow: 0 0 0 1px var(--linie); background: var(--flaeche); }
 #liste.raster .leer { grid-column: 1 / -1; }
 
 /* Typsymbol: rundes Quadrat mit Kürzel */
@@ -194,7 +200,7 @@ input.umbenennen {
 }
 .typ.bild { background: #34c759; } .typ.pdf { background: #ff3b30; } .typ.text { background: #5e5ce6; }
 .typ.audio { background: #ff2d55; } .typ.video { background: #af52de; } .typ.archiv { background: #a2845e; }
-.typ.dokument { background: var(--accent); }
+.typ.dokument { background: var(--accent-voll); }
 
 /* --- Vorschau rechts --- */
 #vorschau {
@@ -202,7 +208,7 @@ input.umbenennen {
   display: flex; flex-direction: column; gap: 12px; background: var(--bg);
 }
 #v-flaeche {
-  height: 220px; flex: none; border-radius: var(--r); background: var(--seite); display: flex; align-items: center;
+  height: 220px; flex: none; border-radius: var(--r); background: var(--flaeche); display: flex; align-items: center;
   justify-content: center; overflow: hidden;
 }
 #v-flaeche img { max-width: 100%; max-height: 100%; object-fit: contain; }
@@ -223,11 +229,11 @@ input.umbenennen {
 body.zieht, body.zieht * { cursor: grabbing !important; }
 .geist {
   position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; display: flex; align-items: center; gap: 9px;
-  max-width: 260px; height: 36px; padding: 0 12px 0 7px; border-radius: 10px; background: var(--bg);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .18), 0 0 0 1px var(--linie);
+  max-width: 260px; height: 36px; padding: 0 12px 0 7px; border-radius: 10px; background: var(--schwebe);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .1);
 }
 .geist .n { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.geist .anzahl { min-width: 20px; height: 20px; border-radius: 10px; background: var(--gefahr); color: #fff;
+.geist .anzahl { min-width: 20px; height: 20px; border-radius: 10px; background: var(--gefahr-voll); color: #fff;
   font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; padding: 0 6px; }
 .geist > svg { width: 20px; height: 20px; color: #4aa3ff; }
 /* Strg beim Loslassen: kopieren statt verschieben */
@@ -240,14 +246,14 @@ body.draussen .geist { visibility: hidden; }
 
 /* --- Kontextmenü --- */
 #menue {
-  outline: none; position: fixed; z-index: 40; min-width: 200px; padding: 5px; border-radius: 10px; background: var(--bg);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .18), 0 0 0 1px var(--linie);
+  outline: none; position: fixed; z-index: 40; min-width: 200px; padding: 5px; border-radius: 10px; background: var(--schwebe);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .1);
 }
 #menue button { width: 100%; height: 28px; justify-content: flex-start; background: transparent; border-radius: 6px;
   padding: 0 10px; }
-#menue button:hover, #menue button:focus-visible, #menue button:focus { background: var(--accent); color: #fff; box-shadow: none; }
+#menue button:hover, #menue button:focus-visible, #menue button:focus { background: var(--accent-voll); color: #fff; box-shadow: none; }
 #menue button:disabled { background: transparent; color: var(--fg); }
-#menue button.gefahr:hover { background: var(--gefahr); }
+#menue button.gefahr:hover { background: var(--gefahr-voll); }
 #menue button .kurz { margin-left: auto; padding-left: 18px; color: var(--dim); font-size: 11px; }
 #menue button:hover .kurz, #menue button:focus .kurz { color: rgba(255, 255, 255, .8); }
 #menue button:disabled .kurz { color: var(--dim); }
@@ -255,12 +261,12 @@ body.draussen .geist { visibility: hidden; }
 
 /* --- Dialog: Zielordner wählen, endgültig löschen --- */
 #dialog-hg, #blick-hg {
-  position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .28); display: flex; align-items: center;
+  position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .5); display: flex; align-items: center;
   justify-content: center; padding: 20px;
 }
 #dialog {
   width: 420px; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 18px;
-  border-radius: 14px; background: var(--bg); box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+  border-radius: 14px; background: var(--flaeche); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 20px 50px rgba(0, 0, 0, .5);
 }
 #d-titel { margin: 0; font-size: 15px; }
 #d-text { margin: 0; color: var(--dim); }
@@ -275,17 +281,18 @@ body.draussen .geist { visibility: hidden; }
 /* --- Schnellansicht (Leertaste) --- */
 #blick {
   width: min(900px, 100%); height: min(640px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 16px;
-  border-radius: 14px; background: var(--bg); box-shadow: 0 20px 50px rgba(0, 0, 0, .25);
+  border-radius: 14px; background: var(--flaeche); box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 20px 50px rgba(0, 0, 0, .5);
 }
 #blick .titel { font-weight: 650; font-size: 14px; }
 #blick .flaeche { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
-  border-radius: var(--r); background: var(--seite); overflow: hidden; }
+  border-radius: var(--r); background: var(--bg); overflow: hidden; }
 #blick img { max-width: 100%; max-height: 100%; object-fit: contain; }
 #blick .typ { width: 80px; height: 96px; border-radius: 12px; font-size: 18px; }
 
 #meldung {
   position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: calc(100% - 28px);
-  background: rgba(29, 29, 31, .92); color: #fff; border-radius: 10px; padding: 8px 14px; font-size: 12px;
+  background: var(--fg); color: #000; border-radius: 10px; padding: 8px 14px; font-size: 12px; font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none;
   opacity: 0; transition: opacity .18s ease; z-index: 20;
 }
@@ -304,7 +311,7 @@ body.draussen .geist { visibility: hidden; }
   #werkzeuge button.wahl .wort { display: inline; }
 }
 @media (max-width: 639px) {
-  #seite { position: absolute; z-index: 25; left: 0; top: 0; bottom: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .2);
+  #seite { position: absolute; z-index: 25; left: 0; top: 0; bottom: 0; box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
     display: none; }
   body.seite-offen #seite { display: block; }
   #seite-zeigen { display: inline-flex; }

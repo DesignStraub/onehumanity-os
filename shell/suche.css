@@ -1,14 +1,23 @@
-/* Zentrale Suche – liegt als transparente Ebene über der aktiven Kachel. */
+/* Zentrale Suche – liegt als transparente Ebene über der aktiven Kachel. Dunkel wie alle System-Seiten (seit 20.12.,
+   3zg): Karte wie die Gruppen der Einstellungen, die Auswahl bleibt blau mit weißer Schrift. */
 :root {
-  --fg: #1d1d1f;
-  --dim: #6e6e73;
-  --accent: #0071e3;
+  --fg: #f5f5f7;
+  --dim: #98989d;
+  --accent: #0071e3;          /* Fläche mit weißer Schrift: Auswahl, Hauptknöpfe (4,7 : 1) */
+  --accent-hell: #409cff;     /* Blau als Schrift und Ring auf der dunklen Karte */
+  --gefahr: #ff6961;
+  --feld: #2c2c2e;            /* Eingabefelder der Editoren */
+  --linie: rgba(255, 255, 255, .08);
   --r: 14px;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; height: 100%; overflow: hidden;
-  background: rgba(20, 20, 28, .18);  /* Kachel darunter leicht abgedunkelt */
+  /* Kachel darunter abgedunkelt: auf hellen Websites deutlich, auf dunklen Seiten kaum (dort hebt der feine Rand die
+     Karte ab). Nicht ganz schwarz: Über einem freien Feld bleibt wie vorher etwa (4, 4, 5); genau Schwarz hielten die
+     VM-Tests (lib.unpainted_tiles) für ein Fenster, das noch nicht gezeichnet hat. */
+  background: rgba(12, 12, 16, .3);
   font: 500 14px/1.3 "Inter Variable", "Inter", "DejaVu Sans", sans-serif;
   -webkit-font-smoothing: antialiased;
   color: var(--fg);
@@ -22,9 +31,9 @@ html:not(.gezeigt) #karte { opacity: 0; }
 #karte {
   width: 100%; max-width: 620px; max-height: 100%;
   display: flex; flex-direction: column;
-  background: rgba(250, 250, 252, .97);
+  background: rgba(28, 28, 30, .97);
   border-radius: var(--r);
-  box-shadow: 0 0 0 .5px rgba(0, 0, 0, .12), 0 24px 64px rgba(0, 0, 0, .28), 0 4px 14px rgba(0, 0, 0, .10);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 24px 64px rgba(0, 0, 0, .5), 0 4px 14px rgba(0, 0, 0, .3);
   overflow: hidden;
 }
 #kopf { display: flex; align-items: center; gap: 10px; padding: 0 16px; height: 54px; flex: none; }
@@ -41,10 +50,10 @@ html:not(.gezeigt) #karte { opacity: 0; }
   flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
   font: inherit; font-size: 20px; font-weight: 400; color: var(--fg);
 }
-#q::placeholder { color: #a1a1a6; }
+#q::placeholder { color: #8e8e93; }
 #liste {
   list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1 1 auto; min-height: 0;
-  border-top: 1px solid rgba(0, 0, 0, .07);
+  border-top: 1px solid var(--linie);
 }
 #liste:empty { display: none; }
 /* Apps-Raster (G) bei leerer Eingabe. Eigene Klasse für die Knöpfe: „app“ ist auch eine Trefferart (.v.app) der Liste.
@@ -53,15 +62,15 @@ html:not(.gezeigt) #karte { opacity: 0; }
    Platz an die Liste ab (die scrollt). Vorher teilten sich beide die Höhe, und bei 150 % schnitt ein Viertel die Namen
    der zweiten Reihe ab. max-height zählt die Linie oben mit (1px), dazu Abstände und Rand oben und unten. */
 #apps { --reihe: 75px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
-  grid-auto-rows: var(--reihe); gap: 4px; padding: 10px 10px 8px; border-top: 1px solid rgba(0, 0, 0, .07);
+  grid-auto-rows: var(--reihe); gap: 4px; padding: 10px 10px 8px; border-top: 1px solid var(--linie);
   flex: none; max-height: calc(1px + 3 * var(--reihe) + 2 * 4px + 18px); overflow-y: auto; }
 #apps:empty { display: none; }
 #karte.bearbeiten #apps, #karte.layout #apps { display: none; }
 .rasterapp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px 6px; border: 0; border-radius: 10px;
   background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; color: var(--fg); min-width: 0; }
-.rasterapp:hover, .rasterapp:focus-visible { background: rgba(0, 0, 0, .05); outline: none; }
+.rasterapp:hover, .rasterapp:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }
 .rasterapp .sym { width: 40px; height: 40px; border-radius: 11px; display: flex; align-items: center; justify-content: center;
-  color: #fff; font-size: 19px; font-weight: 700; box-shadow: inset 0 0 0 .5px rgba(0, 0, 0, .1), 0 1px 3px rgba(0, 0, 0, .12); }
+  color: #fff; font-size: 19px; font-weight: 700; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .14), 0 1px 3px rgba(0, 0, 0, .4); }
 .rasterapp .sym img { display: block; width: 100%; height: 100%; border-radius: 11px; object-fit: contain; }
 .rasterapp .n { max-width: 100%; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v.app .ic { background: #ff9f0a; }
@@ -71,7 +80,7 @@ html:not(.gezeigt) #karte { opacity: 0; }
 }
 .v .ic {
   width: 28px; height: 28px; flex: none; border-radius: 7px; display: flex; align-items: center; justify-content: center;
-  font-size: 13px; font-weight: 600; color: #fff; background: #8e8e93;
+  font-size: 13px; font-weight: 600; color: #fff; background: #636366;
 }
 .v.kachel .ic { background: #34c759; }
 .v.favorit .ic { background: #ff9f0a; }
@@ -83,17 +92,17 @@ html:not(.gezeigt) #karte { opacity: 0; }
 .v .txt { min-width: 0; flex: 1; }
 .v .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v .d { color: var(--dim); font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* Hinweis einer App (9.12.): was nach dem Schließen bleibt, eine Zeile unter der Beschreibung (Kontrast 5,6 : 1) */
-.v .h { color: #9a5800; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Hinweis einer App (9.12.): was nach dem Schließen bleibt, eine Zeile unter der Beschreibung (Kontrast 9,5 : 1) */
+.v .h { color: #ffb340; font-size: 12px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v[aria-selected="true"] { background: var(--accent); color: #fff; }
 .v[aria-selected="true"] .d { color: rgba(255, 255, 255, .8); }
 .v[aria-selected="true"] .h { color: #fff; }
 .v[aria-selected="true"] .ic { background: rgba(255, 255, 255, .22); }
 #fuss {
   display: flex; gap: 16px; justify-content: flex-end; padding: 7px 16px; flex: none;
-  color: var(--dim); font-size: 11px; border-top: 1px solid rgba(0, 0, 0, .06); background: rgba(0, 0, 0, .02);
+  color: var(--dim); font-size: 11px; border-top: 1px solid var(--linie); background: rgba(0, 0, 0, .14);
 }
-#fehler { color: #b25000; }
+#fehler { color: #ffb340; }
 .lupe-w { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; position: relative; margin: -2px 0 0 -2px; }
 .lupe-w::after {
   content: ""; position: absolute; width: 2px; height: 5px; background: #fff;
@@ -145,61 +154,63 @@ html:not(.gezeigt) #karte { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { #karte.auf { animation: none; } }
 
 /* Vorlage bearbeiten (E4): Textfeld, Variablen als Chips, Speichern */
-#editor { padding: 0 14px 14px; border-top: 1px solid rgba(0, 0, 0, .07); }
+#editor { padding: 0 14px 14px; border-top: 1px solid var(--linie); }
 #editor[hidden] { display: none; }
 #karte.bearbeiten #liste, #karte.bearbeiten #fuss { display: none; }
 #vtext {
   display: block; width: 100%; margin-top: 12px; resize: none; padding: 10px 12px;
   font: inherit; font-size: 15px; font-weight: 400; line-height: 1.45; color: var(--fg);
-  background: #fff; border: 1px solid rgba(0, 0, 0, .12); border-radius: 10px; outline: none;
+  background: var(--feld); border: 1px solid var(--linie); border-radius: 10px; outline: none;
 }
-#vtext:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 113, 227, .2); }
-#vtext[aria-invalid="true"] { border-color: #d70015; box-shadow: 0 0 0 3px rgba(215, 0, 21, .14); }
+#vtext:focus { border-color: var(--accent-hell); box-shadow: 0 0 0 3px rgba(64, 156, 255, .25); }
+#vtext[aria-invalid="true"] { border-color: var(--gefahr); box-shadow: 0 0 0 3px rgba(255, 105, 97, .2); }
 #chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 #chips button, #vfuss button {
   font: inherit; font-size: 12px; border: 0; cursor: pointer; border-radius: 999px; padding: 5px 11px;
-  background: rgba(0, 113, 227, .09); color: var(--accent);
+  background: rgba(64, 156, 255, .14); color: var(--accent-hell);
 }
-#chips button:hover { background: rgba(0, 113, 227, .16); }
+#chips button:hover { background: rgba(64, 156, 255, .24); }
 #vfuss { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 #vfehler { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); }
-#vfehler.fehler { color: #d70015; }
-#vfuss button { font-size: 13px; padding: 7px 14px; border-radius: 8px; background: rgba(0, 0, 0, .06); color: var(--fg); }
+#vfehler.fehler { color: var(--gefahr); }
+#vfuss button { font-size: 13px; padding: 7px 14px; border-radius: 8px; background: rgba(255, 255, 255, .08); color: var(--fg); }
 #vfuss button.primaer { background: var(--accent); color: #fff; }
-#vfuss button:focus-visible, #chips button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
+#vfuss button:focus-visible, #chips button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(64, 156, 255, .7); }
 
 /* Layout-Editor (E5): Raster 12 × 12, Felder aufziehen */
-#leditor { padding: 0 14px 14px; border-top: 1px solid rgba(0, 0, 0, .07); display: flex; flex-direction: column; min-height: 0; }
+#leditor { padding: 0 14px 14px; border-top: 1px solid var(--linie); display: flex; flex-direction: column; min-height: 0; }
 #leditor[hidden] { display: none; }
 #karte.layout #liste, #karte.layout #fuss { display: none; }
 body.layout { padding-top: 16px; }
 #lkopf { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
 #lname {
   flex: 1 1 180px; min-width: 0; padding: 8px 11px; font: inherit; font-size: 14px; font-weight: 400; color: var(--fg);
-  background: #fff; border: 1px solid rgba(0, 0, 0, .12); border-radius: 9px; outline: none;
+  background: var(--feld); border: 1px solid var(--linie); border-radius: 9px; outline: none;
 }
-#lname:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 113, 227, .2); }
-#lname[aria-invalid="true"] { border-color: #d70015; box-shadow: 0 0 0 3px rgba(215, 0, 21, .14); }
+#lname:focus { border-color: var(--accent-hell); box-shadow: 0 0 0 3px rgba(64, 156, 255, .25); }
+#lname[aria-invalid="true"] { border-color: var(--gefahr); box-shadow: 0 0 0 3px rgba(255, 105, 97, .2); }
 #lstart { display: flex; gap: 4px; }
 #lstart button {
   width: 30px; height: 22px; padding: 2px; border: 0; border-radius: 6px; cursor: pointer;
-  background: rgba(0, 0, 0, .05);
+  background: rgba(255, 255, 255, .07);
 }
-#lstart button:hover { background: rgba(0, 113, 227, .14); }
+#lstart button:hover { background: rgba(64, 156, 255, .22); }
 #lstart .ikon { display: block; position: relative; width: 100%; height: 100%; }
-#lstart .ikon i { position: absolute; box-sizing: border-box; border: 1px solid #fff; border-radius: 3px; background: #8e8e93; }
+/* Die Fugen zwischen den Feldern sind durchsichtig: Dort scheint der Knopf durch (wie die Symbole der Leiste) */
+#lstart .ikon i { position: absolute; box-sizing: border-box; border: 1px solid transparent; border-radius: 3px;
+  background: #8e8e93; background-clip: padding-box; }
 #lraster {
   position: relative; margin: 12px auto 0; flex: none;
   width: min(100%, calc((100vh - 200px) * 1.6)); aspect-ratio: 16 / 10;
-  border-radius: 12px; background-color: #e8e8ed; outline: none; cursor: crosshair; touch-action: none; user-select: none;
+  border-radius: 12px; background-color: #2c2c2e; outline: none; cursor: crosshair; touch-action: none; user-select: none;
   /* Rasterlinien nur aus Verläufen */
   background-image:
-    linear-gradient(to right, rgba(0, 0, 0, .07) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(0, 0, 0, .07) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, .08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, .08) 1px, transparent 1px);
   background-size: calc(100% / 12) calc(100% / 12);
   background-position: -0.5px -0.5px;
 }
-#lraster:focus-visible { box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
+#lraster:focus-visible { box-shadow: 0 0 0 3px rgba(64, 156, 255, .7); }
 #lraster .f, #lraster .geist {
   position: absolute; box-sizing: border-box; border-radius: 9px;
   display: flex; align-items: center; justify-content: center;
@@ -209,22 +220,22 @@ body.layout { padding-top: 16px; }
 #lraster .f { background: #0071e3; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .9); cursor: pointer; }
 #lraster .f:nth-child(3n+2) { background: #2a85e8; }
 #lraster .f:nth-child(3n+3) { background: #4a97ec; }
-#lraster .f.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px rgba(0, 0, 0, .55); }
+#lraster .f.sel { box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px rgba(255, 255, 255, .5); }
 #lraster .f .x {
   position: absolute; top: 5px; right: 5px; width: 20px; height: 20px; border-radius: 50%;
   border: 0; padding: 0; cursor: pointer; font: 600 13px/20px sans-serif; color: #fff; background: rgba(0, 0, 0, .25);
   opacity: 0; transition: opacity .12s;
 }
 #lraster .f:hover .x, #lraster .f.sel .x { opacity: 1; }
-#lraster .geist { background: rgba(0, 113, 227, .28); box-shadow: inset 0 0 0 2px #0071e3; pointer-events: none; }
-#lraster .geist.schlecht { background: rgba(215, 0, 21, .16); box-shadow: inset 0 0 0 2px #d70015; }
+#lraster .geist { background: rgba(64, 156, 255, .25); box-shadow: inset 0 0 0 2px var(--accent-hell); pointer-events: none; }
+#lraster .geist.schlecht { background: rgba(255, 105, 97, .2); box-shadow: inset 0 0 0 2px var(--gefahr); }
 #lfuss { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 #lstatus { flex: 1; min-width: 0; font-size: 12px; color: var(--dim); }
-#lstatus.fehler { color: #d70015; }
+#lstatus.fehler { color: var(--gefahr); }
 #lfuss button {
   font: inherit; font-size: 13px; border: 0; cursor: pointer; padding: 7px 14px; border-radius: 8px;
-  background: rgba(0, 0, 0, .06); color: var(--fg);
+  background: rgba(255, 255, 255, .08); color: var(--fg);
 }
 #lfuss button.primaer { background: var(--accent); color: #fff; }
 #lfuss button:disabled { opacity: .45; cursor: default; }
-#lfuss button:focus-visible, #lstart button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(0, 113, 227, .35); }
+#lfuss button:focus-visible, #lstart button:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(64, 156, 255, .7); }

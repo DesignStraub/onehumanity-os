@@ -2,7 +2,9 @@
    war die Breite 62 % der Höhe, ab etwa 350 px Höhe passte das nicht mehr (im Neuntel 410 × 233 fehlten oben die
    Anzeige und unten „0 , =“). Jetzt folgt die Breite der Höhe so, dass alles hineinpasst; wo runde Tasten zu klein
    würden (unter 340 px Höhe), werden sie Pillen und füllen das Feld. */
-:root { --bg: #1c1c1e; --taste: #3a3a3c; --f: #a5a5aa; --o: #ff9f0a; --fg: #fff;
+/* Grund seit 20.12. (3zg) wie alle System-Seiten (#0c0c0d, vorher #1c1c1e): in einem Aussehen mit Notizen, Dateien und
+   Einstellungen. */
+:root { --bg: #0c0c0d; --taste: #3a3a3c; --f: #a5a5aa; --o: #ff9f0a; --fg: #fff;
   --fa: clamp(36px, 9vh, 72px); --fv: clamp(13px, 2.4vh, 18px); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
