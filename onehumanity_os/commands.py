@@ -1015,7 +1015,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         if t.get("art") == "programm":
             return favs().add_programm(t["programm"], t.get("titel"))
         if t.get("art", "web") != "web":
-            raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
+            raise ApiError(409, "not_a_web_tile", "Als Favorit merken geht nur bei Webseiten und Programmen")
         return favs().add_tile(t["current_url"], feld=t["slot"])
 
     def fav_toggle():
@@ -1023,7 +1023,7 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         if t.get("art") == "programm":
             return favs().toggle_programm(t["programm"], t.get("titel"))
         if t.get("art", "web") != "web":
-            raise ApiError(409, "not_a_web_tile", "System-Kacheln (Vorlage, Dateien) lassen sich nicht als Favorit merken")
+            raise ApiError(409, "not_a_web_tile", "Als Favorit merken geht nur bei Webseiten und Programmen")
         return favs().toggle_tile(t["current_url"], feld=t["slot"])
 
     def fav_open(nummer):

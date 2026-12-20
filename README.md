@@ -78,7 +78,7 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 - Nach zwei gescheiterten Starts hintereinander beginnt das System mit leerem Raster; das Dock bietet „Letzten Zustand trotzdem laden“ an.
 - Tastenkürzel (vollständig in `docs/shortcuts.md`):
   - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
-  - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktive Kachel als Favorit merken
+  - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktives Fenster als Favorit merken
   - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+↑` / `↓`: ins Feld darüber/darunter; `Super+Shift+→`: anderer Bildschirm
   - `Super+Tab` / `Super+Shift+Tab`: nächster / voriger Desktop; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste
   - `Super+1`–`9` ist für Arbeitsräume reserviert

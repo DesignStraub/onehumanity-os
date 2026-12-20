@@ -2111,7 +2111,7 @@ class Core(EventHandler):
         with self.lock:
             t = self.tiles.get(tid if tid is not None else self.focused_tile)
             if t is None:
-                raise ApiError(404, "unknown_tile", "Kachel nicht gefunden" if tid is not None else "keine Kachel aktiv")
+                raise ApiError(404, "unknown_tile", "Fenster nicht gefunden" if tid is not None else "Kein Fenster aktiv")
             if t.art == PROGRAMM:
                 return {"id": t.id, "wie": None}     # Programme: Zurück gehört dem Programm (Alt+Pfeil)
             feld = t.zurueck if richtung == V.ZURUECK else t.vor
@@ -3068,7 +3068,7 @@ class Core(EventHandler):
                 url = info["url"]
             elif art in SYSTEM_ARTEN:
                 if self._system_url(art) is None:
-                    raise ApiError(501, "not_available", "%s-Kachel nicht verfügbar" % SYSTEM_TITEL[art])
+                    raise ApiError(501, "not_available", "%s nicht verfügbar" % SYSTEM_TITEL[art])
                 url = SYSTEM_ARTEN[art]
             elif art != "web":
                 raise bad_request("bad_art", "unbekannte Kachel-Art")
@@ -3079,7 +3079,7 @@ class Core(EventHandler):
                     raise bad_request("bad_url", str(e))
             # Wer eine Kachel ersetzt, bringt keine dazu (sie geht gleich)
             if len(self.tiles) - (1 if ersetze is not None and ersetze.id in self.tiles else 0) >= MAX_TILES:
-                raise ApiError(409, "too_many_tiles", "höchstens %d Kacheln" % MAX_TILES)
+                raise ApiError(409, "too_many_tiles", "Höchstens %d Fenster gleichzeitig" % MAX_TILES)
             if ersetze is not None:
                 output = ersetze.output
             if output in (None, "", "focused") and self._suche_offen() and self._suche_ziel is not None:
@@ -3328,7 +3328,7 @@ class Core(EventHandler):
         with self.lock:
             t = self.tiles.get(self.focused_tile)
             if t is None:
-                raise ApiError(409, "no_tile", "Keine aktive Kachel")
+                raise ApiError(409, "no_tile", "Kein Fenster aktiv")
             return dict({"id": t.id, "art": t.art, "url": t.url, "current_url": t.current_url,
                          "output": t.output, "slot": self._eff(t)}, **self._app_felder(t))
 
@@ -3431,7 +3431,7 @@ class Core(EventHandler):
                 self._ordnen(name)
                 reihe += self._reihe(name)
             if not reihe:
-                raise ApiError(409, "no_tile", "Keine Kachel offen")
+                raise ApiError(409, "no_tile", "Kein Fenster offen")
             ids = [t.id for t in reihe]
             i = ids.index(self.focused_tile) if self.focused_tile in ids else (-1 if schritt > 0 else 0)
             t = reihe[(i + schritt) % len(reihe)]
@@ -3445,7 +3445,7 @@ class Core(EventHandler):
         with self.lock:
             t = self.tiles.get(self.focused_tile)
             if t is None:
-                raise ApiError(409, "no_tile", "Keine aktive Kachel")
+                raise ApiError(409, "no_tile", "Kein Fenster aktiv")
             name = t.output
             vorher = self._vor_allein.pop(name, None)
             if self.layouts[name] == "full":
