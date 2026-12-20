@@ -26,8 +26,8 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_h3 as H  # noqa: E402
-from lib import (PORT, check, ctl, finish, http, info, reports, restart_service, screenshot, sh,  # noqa: E402
-                 start_probe_server, tiles, wait_until, wayland_display)
+from lib import (PORT, _pixels, check, ctl, finish, http, info, nahe, reports, restart_service,  # noqa: E402
+                 screenshot, sh, start_probe_server, tiles, wait_until, wayland_display)
 
 PW, FALSCH = H.PW, H.FALSCH
 WEB = H.PROFIL + "/web"
@@ -72,6 +72,25 @@ def klick(x, y):
     sh(["runuser", "-u", "one", "--", "env", "WAYLAND_DISPLAY=" + wayland_display(),
         "python3", os.path.join(HERE, "zeiger.py"), "klick", str(x), str(y), "1280", "800"], check_rc=True)
     time.sleep(0.6)
+
+
+def knopf_mitte(x, erwartet):
+    """Senkrechte Mitte des Knopfs in Spalte x, der erwartet am nächsten liegt (höchstens 40 px daneben), oder None.
+    In den Einstellungen ist alles, was weder Seite (#0c0c0d) noch Gruppe (#1c1c1e) ist, ein Knopf, ein Feld oder eine
+    Trennlinie; ein Knopf ist 22–36 px hoch (seine Schrift liegt darin). Seit 3zf statt einer festen Lage: Kürzere
+    Texte darüber (eine Zeile weniger im Passwort-Hinweis) hoben den Knopf um 15 px, der Klick ging darunter."""
+    w, h, raw = _pixels()
+    laeufe, anfang = [], None
+    for y in range(h + 1):
+        p = tuple(raw[(y * w + x) * 3:(y * w + x) * 3 + 3]) if y < h else (12, 12, 13)
+        drin = not (nahe(p, (28, 28, 30), 3) or nahe(p, (12, 12, 13), 3))
+        if drin and anfang is None:
+            anfang = y
+        elif not drin and anfang is not None:
+            laeufe.append((anfang, y - 1))
+            anfang = None
+    mitten = [(a + b) // 2 for a, b in laeufe if 22 <= b - a + 1 <= 36 and abs((a + b) // 2 - erwartet) <= 40]
+    return min(mitten, key=lambda m: abs(m - erwartet)) if mitten else None
 
 
 def anmelden(was="angemeldet"):
@@ -204,8 +223,9 @@ def entfernen(tok):
 def knopf():
     """Echter Klick auf „Abmelden“ in Einstellungen › Konto. Lage bei zwei Kacheln nebeneinander (1280×800, die
     Einstellungen rechts, 622×724; Bild h6-1-konto): der Knopf rechts in der Gruppe „Anmeldungen bei Websites“, 32 px
-    vom rechten Rand der Kachel und 469 px unter ihrer Oberkante. Geklickt wird 20 px links von seinem rechten Rand:
-    Das trifft auch die breitere Frage „Wirklich abmelden?“ (rechtsbündig)."""
+    vom rechten Rand der Kachel und etwa 455 px unter ihrer Oberkante (bis 20.12. 469 px; die Höhe sucht knopf_mitte
+    im Bild). Geklickt wird 20 px links von seinem rechten Rand: Das trifft auch die breitere Frage „Wirklich
+    abmelden?“ (rechtsbündig)."""
     for t in list(tiles().values()):                          # Lage wie im Bild: erst die Testseite, dann rechts
         ctl("close", t["id"])                                   # die Einstellungen
     wait_until(lambda: not tiles() and not kachel_cogs(), 15)
@@ -220,8 +240,14 @@ def knopf():
     if not e:
         return
     r = e[0]["rect"]
-    x, y = r["x"] + r["w"] - 32 - 20, r["y"] + 469
+    x = r["x"] + r["w"] - 32 - 20
     time.sleep(1.5)
+    y = knopf_mitte(x, r["y"] + 455)
+    check("Knopf „Abmelden“ im Bild gefunden", y is not None, x)
+    if y is None:
+        screenshot("h6-2-wirklich")
+        return
+    info("Knopf „Abmelden“: %d px unter der Oberkante der Kachel" % (y - r["y"]))
     klick(x, y)
     screenshot("h6-2-wirklich")
     check("erster Klick auf „Abmelden“: fragt nur (nicht gesperrt, Speicher offen)",
