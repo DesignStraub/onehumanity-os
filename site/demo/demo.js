@@ -444,7 +444,7 @@
       i.suche !== undefined ? "DuckDuckGo: „" + i.suche + "“" : a ? a.beschreibung : "Website"]));
     kinder.push(el("div", { className: "ph-hinweis" }, [i.art === "web"
       ? "Im System läuft hier die Website in einem eigenen Fenster. Die Demo lädt keine fremden Seiten."
-      : "Diese System-Kachel gibt es nur im System, nicht in der Demo."]));
+      : "Diese App gibt es nur im System, nicht in der Demo."]));
     return el("div", { className: "platzhalter" }, kinder);
   }
   // Eigene Seiten (Notizen, Rechner): Klicks darin setzen den Fokus, Strg+K und Esc wirken auch dort
@@ -729,10 +729,8 @@
     treffer.sort((a, b) => (b[0] - a[0]) || (a[1] - b[1]) || (a[2] - b[2]));
     const leer = !anfrage.trim();
     const out = treffer.map((t) => t[3]).slice(0, leer ? MAX_TREFFER : MAX_TREFFER - 1);
-    if (leer && !out.length) {
-      out.push({ art: "hinweis", titel: "App, Adresse oder Suchbegriff eintippen", detail: "z. B. rechner · debian.org · viertel",
-        tun: null });
-    }
+    // Ohne Eingabe und ohne Treffer keine Erklärzeile, wie im System seit 3zf: Sie sah aus wie ein Treffer, den Enter
+    // nicht ausführte. Das Feld sagt selbst, was man eintippen kann.
     if (!leer) {
       const text = anfrage.trim();
       out.push({ art: "web", titel: "Im Web suchen: " + text, detail: "DuckDuckGo",
