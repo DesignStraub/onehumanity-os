@@ -58,7 +58,9 @@ section { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 22px 28px; }
   display: flex; align-items: flex-start; gap: 12px;
   padding: 14px; border-radius: var(--r); background: var(--flaeche); animation: rein .2s cubic-bezier(.2, .8, .2, 1);
 }
-.karte .inhalt { flex: 1; min-width: 0; }
+.karte .inhalt { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
+/* Knöpfe unten an der Karte (3zf): Karten einer Reihe sind gleich hoch, die Knöpfe stehen auf einer Linie */
+.karte .inhalt > .aktion { margin-top: auto; padding-top: 12px; }
 @keyframes rein { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .sym {
   width: 44px; height: 44px; border-radius: 11px; display: flex; align-items: center; justify-content: center;

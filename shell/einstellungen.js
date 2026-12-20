@@ -24,12 +24,12 @@
     "dateien.hilfe": "Eine App bekommt nur die Dateien, die du mit ihr öffnest, und nur, wenn du sie hier gewählt hast. Apps, die Dateien öffnen, findest du im App-Store.",
     "netz.text": "Verbindung über Kabel (LAN) oder WLAN", "netz.verbindung": "Verbindung", "netz.wlan": "WLAN",
     "netz.trennen": "Trennen", "netz.suchen": "Netze suchen", "netz.passwort": "WLAN-Passwort",
-    "netz.verbinden": "Verbinden", "netz.lan": "Über Kabel verbunden ({g})", "netz.wlan_an": "Über WLAN verbunden ({g})",
+    "netz.verbinden": "Verbinden", "netz.lan": "Über Kabel verbunden", "netz.wlan_an": "Über WLAN verbunden",
     "netz.lan_ohne": "Kabel steckt, aber keine Verbindung", "netz.keins": "Nicht verbunden",
     "netz.verbunden_mit": "Verbunden mit {ssid}", "netz.nicht_verbunden": "Nicht verbunden",
     "netz.kein_wlan": "Kein WLAN in diesem Gerät", "netz.sucht": "Suche …", "netz.offen": "offen",
     "netz.geschuetzt": "geschützt", "netz.keine_netze": "Keine Netze gefunden", "st.lan": "LAN", "st.wlan": "WLAN",
-    "st.aus": "Aus", "st.an": "An",
+    "st.aus": "Aus", "st.an": "An", "st.offline": "Offline", "st.kein_passwort": "Kein Passwort",
     "bt.text": "Kopfhörer, Lautsprecher, Mäuse und Tastaturen", "bt.meine": "Meine Geräte",
     "bt.keine": "Noch keine Geräte gekoppelt", "bt.naehe": "Geräte in der Nähe", "bt.suchen": "Suchen",
     "bt.suchen_text": "Gerät in den Kopplungsmodus bringen und „Suchen“ wählen",
@@ -93,7 +93,7 @@
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
     "sperre.pw_wirklich": "Wirklich entfernen?",
-    "sperre.pw_hilfe": "4 bis 128 Zeichen. Ein vergessenes Passwort lässt sich nur über die Geräteverwaltung zurücksetzen.",
+    "sperre.pw_hilfe": "4 bis 128 Zeichen. Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.",
     "sperre.pw_kurz": "Das Passwort braucht mindestens 4 Zeichen", "sperre.pw_ungleich": "Die beiden neuen Passwörter sind verschieden",
     "sperre.pw_alt_fehlt": "Bitte zuerst das bisherige Passwort eingeben", "sperre.pw_gesetzt": "Passwort gesetzt",
     "sperre.pw_geaendert": "Passwort geändert", "sperre.pw_entfernt": "Passwort entfernt",
@@ -129,7 +129,7 @@
     "cache.geleert": "Zwischenspeicher geleert", "cache.geleert_spaeter": "Geleert – offene Fenster ({n}) beim Schließen",
     "cache.ist_an": "Zwischenspeicher an", "cache.ist_aus": "Zwischenspeicher aus und gelöscht",
     "cache.hilfe": "Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Anmeldungen bei Websites gehören nicht dazu (siehe Konto).",
-    "info.system": "System", "info.geraet": "Gerät", "info.prozessor": "Prozessor", "info.kerne": "{n} Kerne",
+    "info.version": "Version {v}", "info.system": "System", "info.geraet": "Gerät", "info.prozessor": "Prozessor", "info.kerne": "{n} Kerne",
     "info.speicher": "Arbeitsspeicher", "info.platte": "Speicherplatz", "info.frei": "{a} frei von {b}",
     "info.kernel": "Kernel", "info.laufzeit": "Läuft seit", "info.updates": "Updates",
     "info.auto": "Sicherheitsupdates automatisch", "info.auto_aus": "Automatische Updates aus",
@@ -204,12 +204,12 @@
     "dateien.hilfe": "An app only gets the files you open with it, and only if you chose it here. Apps that open files are in the App Store.",
     "netz.text": "Connection via cable (Ethernet) or Wi-Fi", "netz.verbindung": "Connection", "netz.wlan": "Wi-Fi",
     "netz.trennen": "Disconnect", "netz.suchen": "Find networks", "netz.passwort": "Wi-Fi password",
-    "netz.verbinden": "Connect", "netz.lan": "Connected via cable ({g})", "netz.wlan_an": "Connected via Wi-Fi ({g})",
+    "netz.verbinden": "Connect", "netz.lan": "Connected via cable", "netz.wlan_an": "Connected via Wi-Fi",
     "netz.lan_ohne": "Cable plugged in, but not connected", "netz.keins": "Not connected",
     "netz.verbunden_mit": "Connected to {ssid}", "netz.nicht_verbunden": "Not connected",
     "netz.kein_wlan": "No Wi-Fi in this device", "netz.sucht": "Searching …", "netz.offen": "open",
     "netz.geschuetzt": "secured", "netz.keine_netze": "No networks found", "st.lan": "Ethernet", "st.wlan": "Wi-Fi",
-    "st.aus": "Off", "st.an": "On",
+    "st.aus": "Off", "st.an": "On", "st.offline": "Offline", "st.kein_passwort": "No password",
     "bt.text": "Headphones, speakers, mice and keyboards", "bt.meine": "My devices",
     "bt.keine": "No devices paired yet", "bt.naehe": "Nearby devices", "bt.suchen": "Search",
     "bt.suchen_text": "Put the device into pairing mode and choose “Search”",
@@ -272,7 +272,7 @@
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
     "sperre.pw_wirklich": "Really remove?",
-    "sperre.pw_hilfe": "4 to 128 characters. A forgotten password can only be reset through device administration.",
+    "sperre.pw_hilfe": "4 to 128 characters. Remember it well: a forgotten password cannot be reset.",
     "sperre.pw_kurz": "The password needs at least 4 characters", "sperre.pw_ungleich": "The two new passwords differ",
     "sperre.pw_alt_fehlt": "Please enter the current password first", "sperre.pw_gesetzt": "Password set",
     "sperre.pw_geaendert": "Password changed", "sperre.pw_entfernt": "Password removed",
@@ -308,7 +308,7 @@
     "cache.geleert": "Cache cleared", "cache.geleert_spaeter": "Cleared – open windows ({n}) when they close",
     "cache.ist_an": "Cache on", "cache.ist_aus": "Cache off and cleared",
     "cache.hilfe": "Images, scripts and fonts stay on disk so pages load faster (512 MB at most in total). Website sign-ins are not part of it (see Account).",
-    "info.system": "System", "info.geraet": "Device", "info.prozessor": "Processor", "info.kerne": "{n} cores",
+    "info.version": "Version {v}", "info.system": "System", "info.geraet": "Device", "info.prozessor": "Processor", "info.kerne": "{n} cores",
     "info.speicher": "Memory", "info.platte": "Storage", "info.frei": "{a} free of {b}",
     "info.kernel": "Kernel", "info.laufzeit": "Running for", "info.updates": "Updates",
     "info.auto": "Security updates automatic", "info.auto_aus": "Automatic updates off",
@@ -575,16 +575,17 @@
   function renderNetz(z) {
     const n = (z.geraete_status || {}).netz || {};
     const verbunden = !!n.verbunden;
-    $("netz-status").textContent = n.art === "lan" ? (verbunden ? T("netz.lan", { g: n.geraet }) : T("netz.lan_ohne"))
-      : n.art === "wlan" ? T("netz.wlan_an", { g: n.geraet }) : T("netz.keins");
+    $("netz-status").textContent = n.art === "lan" ? (verbunden ? T("netz.lan") : T("netz.lan_ohne"))
+      : n.art === "wlan" ? T("netz.wlan_an") : T("netz.keins");
     $("netz-punkt").classList.toggle("an", verbunden);
-    $("st-netz").textContent = verbunden ? T(n.art === "wlan" ? "st.wlan" : "st.lan") : T("st.aus");
+    $("st-netz").textContent = verbunden ? T(n.art === "wlan" ? "st.wlan" : "st.lan") : T("st.offline");
     const w = (z.geraete || {}).wlan || {};
     const da = verfuegbar("g-wlan", w);
     $("wlan-info").textContent = !da ? T("netz.kein_wlan")
       : w.verbunden ? T("netz.verbunden_mit", { ssid: w.verbunden }) : T("netz.nicht_verbunden");
     $("wlan-trennen").hidden = !(da && w.verbunden);
     $("wlan-suchen").disabled = !da;
+    $("wlan-suchen").hidden = !da;          // ohne WLAN im Gerät kein grauer Knopf, der nichts tut (PLAN.md 3zf)
   }
 
   $("wlan-suchen").addEventListener("click", async () => {
@@ -999,7 +1000,7 @@
     const s = z.sperre;
     if (!s) return;
     $("st-sperre").textContent = s.auto ? T("sperre.min", { n: s.auto }) : "";
-    $("st-konto").textContent = s.passwort ? T("st.an") : T("st.aus");
+    $("st-konto").textContent = s.passwort ? "" : T("st.kein_passwort");   // „Konto: Aus“ verstand niemand (3zf)
     $("sperre-fehler").hidden = !s.fehler;
     $("sperre-fehler").textContent = s.fehler || "";
     $("konto-fehler").hidden = !s.konto_fehler;
@@ -1310,7 +1311,14 @@
     const dl = $("info");
     dl.replaceChildren();
     zeilen.forEach(([k, v]) => { dl.appendChild(el("dt", {}, [k])); dl.appendChild(el("dd", {}, [v])); });
-    $("info-kurz").textContent = i.basis || "";
+    infoKurz();
+  }
+  // Unter dem Namen die Version des Systems (aus update.verlauf, wie unter Updates), nicht noch einmal Debian: Das
+  // steht in der Zeile System (PLAN.md 3zf). Ohne bekannte Version bleibt die Zeile leer.
+  function infoKurz() {
+    const u = upd || {};
+    $("info-kurz").textContent = !u.aktiv ? "" : T("info.version", {
+      v: u.kanal === "vorschau" ? T("updates.version_vorschau", { v: u.aktiv }) : u.aktiv });
   }
 
   // --- Updates (Updater U5c) ----------------------------------------------------------------
@@ -1391,6 +1399,7 @@
     $("upd-neustart-titel").textContent = empfohlen ? T("updates.neustart_empfohlen") : T("updates.neustart_noetig");
     $("upd-z-neustart").classList.toggle("empfohlen", empfohlen);
     $("upd-version").textContent = !u.aktiv ? "–" : u.kanal === "vorschau" ? T("updates.version_vorschau", { v: u.aktiv }) : u.aktiv;
+    infoKurz();
     $("upd-pruefung").textContent = pruefungText(u);
     $("upd-pruefen").disabled = !!u.prueft || !u.kanaele;     // ohne kanaele: keine OS-Updates im Daemon
     $("upd-z-neustart").hidden = !neustart;
