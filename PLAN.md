@@ -2657,7 +2657,7 @@ Deine Worte (20.12.): „baue weiter und schau wirklich mal aus consumer sicht d
 6. **Test-VM zeigte „{quatsch}“ in der Vorlage.** `test_e4` ließ seinen Testtext stehen; jetzt stellt er die Vorlage am Ende wieder her. Das betraf nur Test-VMs.
 
 **Offen, deine Entscheidung**
-- **Hell und dunkel gemischt.** Einstellungen, Store, Inbox und Rechner sind dunkel; Dateien, Notizen, Vorlage und Suche sind hell. Mit vier Fenstern sieht man beides nebeneinander. Vorschlag: alle System-Seiten in einem Aussehen (dunkel wie die Leiste), später eine Einstellung Hell/Dunkel.
+- **Hell und dunkel gemischt.** Einstellungen, Store, Inbox und Rechner sind dunkel; Dateien, Notizen, Vorlage und Suche sind hell. Mit vier Fenstern sieht man beides nebeneinander. Vorschlag: alle System-Seiten in einem Aussehen (dunkel wie die Leiste), später eine Einstellung Hell/Dunkel. → Entschieden (20.12.): „Ja, alle dunkel“, umgesetzt in 3zg.
 - **Rechtsklick ins Leere tut nichts.** Das Menü kommt nur, wo es etwas anzubieten gibt (Kopieren, Bild oder Link herunterladen; so gewollt seit 3t). Wer ein Menü wie im Browser erwartet, sieht nichts. Auch auf dem Foto der Konferenz auf debian.org kommt nichts: Für WebKit ist es kein Bild. Möglich wären „Zurück“ und „Neu laden“ im Menü; das ginge nur mit einem geänderten cog-Patch 0017.
 - **Leeres Feld zeigt nur ein Plus.** Wer das System zum ersten Mal sieht, weiß nicht sicher, was der Klick tut. Eine Beschriftung („Fenster öffnen“) kann die Ebene heute nicht zeichnen (`ebene.py` malt Formen, keinen Text); das wäre eigene Arbeit.
 - **Die Suche spricht nur Deutsch.** Mit Sprache English bleiben Platzhalter, Fußzeile, Editor und Treffer deutsch: `suche.html` und `suche.js` haben keine englischen Texte, die Titel kommen deutsch aus `suche.py` (im Code gesehen, nicht im Bild). Übersetzen wäre eigene Arbeit: Seite, Treffer im Daemon, VM-Tests.
@@ -2681,6 +2681,56 @@ Deine Worte (20.12.): „baue weiter und schau wirklich mal aus consumer sicht d
 - Geräte, die nur OS-Updates bekommen, erhalten die neuen Schriften nicht: Ein OS-Update bringt Code, keine Debian-Pakete (wie bei zram). Auf ihnen sieht es aus wie bisher.
 - Ob die frische VM im Profil user die beiden Schriftpakete wirklich hat, prüft ihr Selbsttest nicht, und ohne SSH kann ich nicht nachsehen. cloud-init installiert sie, install.sh holt sie sonst nach. Die Paketnamen sind dieselben, mit denen install.sh sie in `vm-fehler` installiert hat (`test_schriften` 31 von 31).
 - Echte Hardware, deine Anzeige-VM: nichts geändert. main ist unverändert, nichts gepusht.
+
+## 3zg. Alle System-Seiten dunkel (20.12.)
+
+Deine Antwort (20.12.) auf meine Frage aus 3zf („Sollen alle System-Seiten dunkel werden wie die Leiste?“): „Ja, alle dunkel“
+
+**Vorher**
+- Dunkel: Einstellungen, Store, Inbox, Rechner, Ansicht, Sperre, Einrichtung, Hinweise, Fehlerseiten und die Leiste (Standard).
+- Hell: Dateien, Notizen, Vorlage und die Suche mit ihren Editoren („Vorlage bearbeiten“, „Aufteilung entwerfen“). Mit vier Fenstern sah man beides nebeneinander.
+
+**Jetzt** (Farben wie `basis.css` der Einstellungen; Branch `rund`)
+- Grund #0c0c0d, Seitenleisten #141415, Felder, Vorschau und Dialoge #1c1c1e, Menüs #2c2c2e, Schrift #f5f5f7, leise Schrift #98989d (6,8 : 1).
+- Blau als Fläche mit weißer Schrift weiter #0071e3 (4,7 : 1), so auch die gewählte Zeile der Suche. Als Schrift, Symbol oder Ring auf dem dunklen Grund heller: #0a84ff in Dateien (5,1 : 1), #409cff in Suche und Vorlage (6,9 : 1).
+- Rot ebenso: als Schrift #ff6961 (6,9 : 1), als Fläche #d70015 (weiße Schrift 5,4 : 1).
+- Notizen behalten ihr Gelb. Das Plus darauf ist jetzt dunkel (9,7 : 1; ein weißes hätte 1,7 : 1).
+- Meldungen unten in Notizen und Dateien: hell auf dunkel wie in den Einstellungen.
+- Fokusringe deutlicher als vorher: in Dateien 3,4 : 1, in der Suche 3,6 bis 3,9 : 1, in Notizen 3,0 : 1 (hell waren es 1,2 bis 1,5 : 1).
+- Rechner: Grund #0c0c0d statt #1c1c1e, damit er neben den anderen nicht heller aussieht.
+- Die Suche dunkelt die Kachel darunter etwas stärker ab (30 % statt 18 %), damit sich die dunkle Karte auch von hellen Websites abhebt.
+- Websites bleiben, wie sie sind.
+- Demo im Browser (`site/demo/`) zieht mit: Suche, Notizen, Rechner, die Platzhalter der Apps (Websites bleiben hell). Am Mac in einer Vorschau angesehen; die Website zeigt das erst nach dem nächsten Veröffentlichen.
+- README: „Design: dunkel und ruhig …“
+
+**Beim Ansehen gefunden und behoben**
+- Umbenennen in Dateien: Vom blauen Ring um das Namensfeld waren nur die Ecken zu sehen. Er lag außen am Feld, und das Element darum schneidet ab (`overflow: hidden`); jetzt liegt er innen. Das lag am CSS, nicht an den Farben.
+- Notizen: Das Datum der gewählten Notiz hätte auf dem Gelb nur 4,0 : 1 gehabt, jetzt 5,1 : 1.
+- Dateien in der Symbolansicht: Ohne Fokus war die Auswahl unsichtbar („1 von 4 ausgewählt“, nichts hervorgehoben), ebenso der Hintergrund des Ziels beim Ziehen. Eine Regel der Symbolansicht setzte den Hintergrund zurück und gewann, weil sie gleich stark ist und später steht. Der Fehler war seit 8.12. da, hell wie dunkel; kein VM-Test nutzt die Symbolansicht.
+
+**VM-Tests angepasst**: Fünf hingen an den hellen Seiten. Ein Agent hat alle VM-Tests danach durchsucht; jede Stelle habe ich selbst nachgesehen.
+- `test_e5` fand das Raster des Editors an seiner hellen Farbe (#e8e8ed). Jetzt #2c2c2e auf einer großen Fläche um die Mitte, weil Namensfeld und Knöpfe dieselbe Farbe haben.
+- `test_teilen` sah über der weißen Seite von Notizen nach der dunklen Kontur. Auf der dunklen Seite war das schon vor dem Ziehen erfüllt: Der Test drückte Esc zu früh, und 3 von 32 Prüfungen wurden rot. Jetzt prüft er wie beim Rechner die Tönung, dazu Ring und Kreis in der Akzentfarbe, nur an Punkten, die vorher nicht schon so aussahen (etwa weiße Schrift bei weißem Akzent), und vorher, dass nichts davon zu sehen ist; mit der Leiste oben ist das eine Prüfung mehr (33).
+- `test_dateien_neu`: „leere Zeile“ hieß weiß, und „Menü zu“ hieß „nicht dunkel“. Jetzt der Grund der Liste und „nicht blau“.
+- `test_leiste_ansicht`: „nichts tritt zurück“ zählte nur Stichproben, die sich deutlich vom schwarzen Desktop abheben; auf den dunklen Seiten waren es zu wenige. Jetzt: Die Stichproben sehen aus wie vorher.
+- `test_bereit` blieb grün, prüfte aber weniger: Schwarz (noch nicht gezeichnet) liegt nur 37 neben dem dunklen Grund und galt als „gleich“. Jetzt strengere Grenzen (unter 24 statt 48; „fast schwarz“ höchstens 6 statt 10).
+
+**Geprüft** (20.12., Test-VM `vm-fehler`, 1280 × 800, für den Rundgang 1920 × 1080, 4 GB, 4 Kerne)
+- `make test`: 2677 grün, 3 übersprungen (mit dem Endstand).
+- Rundgang mit dem Endstand (31 Bilder, Full HD) angesehen, dazu Bilder der Teile, die der Rundgang nicht zeigt (1280 × 800): Suche mit Hinweis, beide Editoren (mit drei Feldern), Dateien mit Auswahl, Menü, neuem Ordner, Symbolansicht, Schnellansicht und Dialog „Kopieren nach …“, Notizen schmal im Sechstel, vier Fenster mit und ohne Suche.
+- Gesamtlauf, alle 90 VM-Tests einzeln wie `make vm-test`, zweimal:
+  - Mit dem Stand vor den letzten Änderungen (ohne die stärkere Abdunkelung hinter der Suche und ohne vier der angepassten Tests): 86 grün, 2810 von 2817 Prüfungen. Rot die drei Tests in alter Fassung (siehe oben) und `test_u2`: deb.debian.org lief über IPv4 in eine Zeitüberschreitung, über IPv6 war es erreichbar; einzeln danach 23 von 23.
+  - Mit dem Endstand: 89 grün, 2817 von 2818 Prüfungen. Rot nur `test_ansicht`: Nach dem Neustart der PDF-Ansicht stand nach den festen 4 s erst ihre Werkzeugleiste, die Seite noch nicht; einzeln danach 44 von 44. Die PDF-Ansicht nutzt keine der geänderten Dateien.
+  - Danach den Fix der Symbolansicht eingespielt: `test_ansicht` 44 von 44, `test_dateien_neu` 21 von 21, `test_dateien_ziehen` 10 von 10, `test_dateien_kopieren` 8 von 8, die Bilder der Teile neu.
+- Bilder: `artifacts/rundgang-dunkel/` (31) und `artifacts/dunkel-teile/` (15).
+
+**Offen**
+- Neuer Ordner (Strg+Umschalt+N): Solange der Name noch nicht steht, bleibt die vorige Auswahl blau; im Finder ist dann schon der neue Ordner gewählt. Nur das Aussehen, nicht geändert.
+
+**Ungetestet**
+- Echte Hardware und deine Anzeige-VM: nicht angesehen.
+- Eine Einstellung Hell/Dunkel gibt es nicht; das wäre eigene Arbeit.
+- main ist unverändert, nichts gepusht.
 
 ## 4. Repo-Struktur (geplant)
 

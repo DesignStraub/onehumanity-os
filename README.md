@@ -12,7 +12,7 @@ Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. K
 - Netzsperre: Web-Kacheln erreichen weder Loopback noch private Netze (nftables je cgroup).
 - Zwei Profile: `dev` (SSH für Tests) und `user` (kein SSH, kein Konsolen-Login).
 - Werbeblocker: die Standard-Filterlisten von uBlock Origin als DNS-Sperre für das ganze System, täglich aktualisiert.
-- Design: hell und ruhig, 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken und den Fokusrahmen zeichnet eine eigene System-Ebene (Debians Sway kann es nicht). Hintergrund zwischen den Kacheln, Akzentfarbe und Abstand stellt man in den Einstellungen ein.
+- Design: dunkel und ruhig (Suche und alle System-Kacheln, die Leiste standardmäßig), 12 px Abstand zwischen den Kacheln, Schrift Inter. Runde Fensterecken und den Fokusrahmen zeichnet eine eigene System-Ebene (Debians Sway kann es nicht). Hintergrund zwischen den Kacheln, Akzentfarbe und Abstand stellt man in den Einstellungen ein.
 - Leiste: Farbe, Form (schwebend oder volle Breite), Position (unten oder oben seit 11.12., links oder rechts seit 14.12.), Uhr mit Datum/Sekunden und Ort und Reihenfolge jedes Elements sind einstellbar; Rechtsklick auf die Leiste öffnet die Einstellungen.
 - Einstellungen (eigene Kachel, root-Teil nur über einen Dienst mit festen Befehlen): Ton, Helligkeit, WLAN, Darstellung, Leiste, Tastatur, Zeitzone, Suchmaschine, Geräte-Infos, Neu starten/Ausschalten.
 - Mitgelieferte Apps (`docs/apps.md`): Notizen und Rechner offline als eigene Kacheln; Dokument, Tabelle, Präsentation und Aufgaben (CryptPad, verschlüsselt), Whiteboard (Excalidraw), Diagramm (diagrams.net), Karten (OpenStreetMap), Wikipedia als Web-Kacheln.
