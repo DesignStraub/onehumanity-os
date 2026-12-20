@@ -13,7 +13,7 @@ from lib import (STATE_DIR, TEST, _pixels, check, ctl, finish, info, restart_ser
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYOUTS_JSON = os.path.join(STATE_DIR, "layouts.json")
 WINDRAD = "0,0,8,4;8,0,4,8;4,8,8,4;0,4,4,8;4,4,4,4"
-RASTER_BG = (0xE8, 0xE8, 0xED)
+RASTER_BG = (0x2C, 0x2C, 0x2E)       # #lraster in shell/suche.css (dunkel seit 20.12., 3zg; vorher #e8e8ed)
 
 
 def key(*args):
@@ -55,18 +55,21 @@ def nah(a, b, tol=5):
 
 
 def raster_finden():
-    """Raster des Editors im Bildschirmfoto: Fläche in #e8e8ed (mit dunkleren Linien) in der hellen Karte.
+    """Raster des Editors im Bildschirmfoto: Fläche in RASTER_BG (mit helleren Linien, ≈ 61) in der dunklen Karte.
 
-    Karte ≈ 245, Raster 232, Linien ≈ 216; Hintergrund außerhalb der Karte ist abgedunkelt (< 200)."""
+    Karte ≈ 27; außerhalb der Karte liegt die abgedunkelte Kachel (Testseiten bleiben deutlich heller). Dieselbe Farbe
+    haben auch das Namensfeld und die Knöpfe des Editors, die aber viel kleiner sind: Darum muss sie auf einer großen
+    Fläche um die Mitte stimmen (300 × 100 px; das Raster ist bei 1280 × 800 etwa 592 × 370 px groß)."""
     w, h, raw = _pixels()
     cx = w // 2
 
     def rasterfarbe(p):
-        return 205 <= p[0] <= 238 and 205 <= p[2] <= 242
+        return all(RASTER_BG[k] - 6 <= p[k] <= RASTER_BG[k] + 22 for k in range(3))
 
     oben = None
-    for y in range(0, h - 40):
-        if all(rasterfarbe(px(raw, w, cx + dx, y + dy)) for dx in (-40, 3, 47) for dy in (0, 10, 30)):
+    for y in range(0, h - 110):
+        if all(rasterfarbe(px(raw, w, cx + dx, y + dy)) for dx in (-150, -40, 3, 47, 150)
+               for dy in (0, 10, 30, 60, 100)):
             oben = y
             break
     if oben is None:

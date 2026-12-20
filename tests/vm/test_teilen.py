@@ -6,13 +6,13 @@ geteilt, das Fenster bleibt in der anderen Hälfte, und die Suche liegt in der n
 
 Geprüft mit dem virtuellen Zeiger (zeiger.py pfad: Taste auf „+“ drücken, über den Bildschirm ziehen, loslassen):
 - Die Leiste bekommt die Bewegungen außerhalb ihrer Fläche (Wayland, wie beim Ziehen einer Datei aus Dateien)
-- Voll, rechts gehalten: Die Ebene zeigt die rechte Hälfte (über der weißen Seite von Notizen die dunkle Kontur innen
-  am Rand und das Plus in der Mitte), links bleibt alles; losgelassen: Hälften, Notizen links, die Suche rechts; Esc:
-  wieder Voll
+- Voll, rechts gehalten: Die Ebene zeigt die rechte Hälfte (getönt, innen am Rand der Ring, in der Mitte der Kreis
+  mit Plus; Notizen ist seit 20.12. dunkel wie alle System-Seiten, 3zg), links bleibt alles; losgelassen: Hälften,
+  Notizen links, die Suche rechts; Esc: wieder Voll
 - Esc beim Ziehen: Hervorhebung weg, losgelassen passiert nichts (wie beim Ziehen einer Datei aus Dateien)
 - unten losgelassen: eine eigene Ansicht (oben, unten), nicht in der Auswahl; Rechner aus der Suche kommt unten hin
-- links auf Rechner (dunkel: dort ist die Tönung zu sehen): Rechner rückt nach rechts, die Suche liegt links unten;
-  Esc: wieder wie vorher
+- links auf Rechner (die Tönung des unteren Feldes): Rechner rückt nach rechts, die Suche liegt links unten; Esc:
+  wieder wie vorher
 - Klick auf „+“ in der eigenen Ansicht: das größte Feld wird geteilt (oben, nebeneinander)
 - über der Leiste losgelassen: nichts passiert
 - Leiste oben (leiste.setzen rand=oben): „+“ von oben auf Notizen gezogen teilt ebenso (die Lage zählt von der
@@ -97,13 +97,39 @@ def anteil(vorher, jetzt, rect, akzent, alpha):
     return round(treffer / float(len(pts)), 2) if pts else 0.0
 
 
-def kontur(raw, rect):
-    """Über einer hellen Seite: Anteil der Punkte innen am linken Rand von rect (Kontur in der Hintergrundfarbe,
-    ebene.NEU_KONTUR: 2,5 bis 4,5 px innen), die dunkel sind, und ist das Plus in der Mitte dunkel?"""
-    x = rect[0] + 3
-    ys = list(range(rect[1] + 40, rect[1] + rect[3] - 40, 40))
-    dunkel = sum(1 for y in ys if max(px(raw, x, y)) < 140)
-    return round(dunkel / float(len(ys)), 2), max(px(raw, rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)) < 100
+def nah_farbe(p, q, d=40):
+    return all(abs(a - b) <= d for a, b in zip(p, q))
+
+
+def hervorhebung(vorher, jetzt, rect, akzent):
+    """Hebt die Ebene rect als neues Feld hervor (ebene._neues_feld)? Zu sehen sind die Tönung in der Akzentfarbe
+    (NEU_TOENUNG), innen am Rand der Ring (RING_BREITE, 0 bis 2,5 px innen; geprüft 1 px innen am linken Rand) und
+    in der Mitte der Kreis um das Plus (KREIS, 64 px; geprüft an vier Punkten neben dem Plus), Ring und Kreis in der
+    Akzentfarbe. Sie zählen nur an Punkten, die vorher nicht schon so aussahen (etwa weiße Schrift bei weißem Akzent):
+    So ist die Prüfung auf keiner Seite und mit keinem Akzent von selbst wahr.
+    Gibt zurück: (Anteil getönt, Anteil des Rings, Kreis zu sehen, Anteil der Randpunkte, an denen ein Ring zu sehen
+    wäre). Bis 20.12. sah der Test über der weißen Seite von Notizen nach der dunklen Kontur und dem Plus; seit alle
+    System-Seiten dunkel sind (3zg), war das schon vor dem Ziehen erfüllt."""
+    x0, y0, w, h = rect
+    rand = [(x0 + 1, y) for y in range(y0 + 40, y0 + h - 40, 40)]
+    frei = [q for q in rand if not nah_farbe(px(vorher, *q), akzent)]
+    ring = sum(1 for q in frei if nah_farbe(px(jetzt, *q), akzent))
+    cx, cy = x0 + w // 2, y0 + h // 2
+    mitte = [q for q in ((cx + dx, cy + dy) for dx in (-18, 18) for dy in (-18, 18))
+             if not nah_farbe(px(vorher, *q), akzent)]
+    toenung = anteil(vorher, jetzt, rect, akzent, NEU_TOENUNG)
+    kreis = bool(mitte) and all(nah_farbe(px(jetzt, *q), akzent) for q in mitte)
+    return toenung, round(ring / float(len(frei)), 2) if frei else 0.0, kreis, round(len(frei) / float(len(rand)), 2)
+
+
+def gezeigt_ist(k):
+    return k[0] >= 0.8 and k[1] >= 0.8 and k[2]
+
+
+def ohne_ist(k):
+    """Nichts hervorgehoben, und an den meisten Randpunkten wäre ein Ring zu sehen (die Seite hat dort nicht schon die
+    Akzentfarbe)."""
+    return k[0] <= 0.1 and k[1] == 0.0 and not k[2] and k[3] >= 0.8
 
 
 def ziehen_halten(px_plus, ziel, halten_ms, loslassen=True, y=DOCK_Y):
@@ -149,17 +175,19 @@ def main():
     plus = plus_x(links)
     akzent = rgb(state()["darstellung"]["akzent"])
 
-    # 1. Rechts halten: Die Ebene zeigt die rechte Hälfte, die Aufteilung bleibt noch. Notizen ist dort weiß, wie die
-    # Akzentfarbe: zu sehen sind die dunkle Kontur innen am Rand und das Plus in der Mitte
+    # 1. Rechts halten: Die Ebene zeigt die rechte Hälfte, die Aufteilung bleibt noch. Über Notizen (dunkel) zu sehen:
+    # Tönung, Ring innen am Rand und der Kreis mit Plus in der Mitte
     time.sleep(0.5)
     vorher = _pixels()
-    check("Vorher: rechts keine Kontur, kein Plus", kontur(vorher, RECHTS) == (0.0, False), kontur(vorher, RECHTS))
+    check("Vorher: rechts nicht getönt, kein Ring, kein Kreis (die Prüfung unten ist nicht von selbst wahr)",
+          ohne_ist(hervorhebung(vorher, vorher, RECHTS, akzent)), hervorhebung(vorher, vorher, RECHTS, akzent))
     p = ziehen_halten(plus, (1100, 400), 3000)
-    gezeigt = wait_until(lambda: (lambda k: k[0] >= 0.8 and k[1])(kontur(_pixels(), RECHTS)), 5)
+    gezeigt = wait_until(lambda: gezeigt_ist(hervorhebung(vorher, _pixels(), RECHTS, akzent)), 5)
     jetzt = _pixels()
     screenshot("teilen-1-rechts-gehalten")
-    check("„+“ über die rechte Seite von Notizen gezogen: Die Ebene zeigt die rechte Hälfte, Kontur und Plus (die "
-          "Leiste bekommt die Bewegungen außerhalb ihrer Fläche)", gezeigt, kontur(jetzt, RECHTS))
+    check("„+“ über die rechte Seite von Notizen gezogen: Die Ebene zeigt die rechte Hälfte, getönt, mit Ring und "
+          "Kreis (die Leiste bekommt die Bewegungen außerhalb ihrer Fläche)", gezeigt,
+          hervorhebung(vorher, jetzt, RECHTS, akzent))
     check("  die linke Hälfte bleibt, wie sie war", anteil(vorher, jetzt, LINKS, akzent, 0.0) >= 0.8,
           anteil(vorher, jetzt, LINKS, akzent, 0.0))
     check("  dabei bleibt die Aufteilung Voll (nur gezeigt)", layout() == "full", layout())
@@ -177,10 +205,11 @@ def main():
     time.sleep(0.8)
 
     # 1b. Esc beim Ziehen (die Leiste hat dabei die Tastatur?): Hervorhebung weg, losgelassen passiert nichts
+    vorher = _pixels()
     p = ziehen_halten(plus, (1100, 400), 2600)
-    gezeigt = wait_until(lambda: (lambda k: k[0] >= 0.8 and k[1])(kontur(_pixels(), RECHTS)), 5)
+    gezeigt = wait_until(lambda: gezeigt_ist(hervorhebung(vorher, _pixels(), RECHTS, akzent)), 5)
     tasten("-k", "Escape")
-    weg = wait_until(lambda: kontur(_pixels(), RECHTS) == (0.0, False), 2)
+    weg = wait_until(lambda: ohne_ist(hervorhebung(vorher, _pixels(), RECHTS, akzent)), 2)
     p.wait()
     time.sleep(1.0)
     check("Esc beim Ziehen: erst mit Hervorhebung, nach Esc ohne", gezeigt and weg, (gezeigt, weg))
@@ -269,11 +298,17 @@ def main():
     # 5b. Leiste oben: dasselbe von oben (die Leiste meldet die Lage in ihrer Seite, der Kern zählt sie von oben)
     try:
         leiste_oben(True, notizen, farben)
+        zeiger("bewegen", *WEG)
+        time.sleep(0.5)
+        vorher = _pixels()
+        check("Leiste oben, vorher: rechts auf Notizen nicht getönt, kein Ring, kein Kreis",
+              ohne_ist(hervorhebung(vorher, vorher, OBEN_RECHTS_T, akzent)),
+              hervorhebung(vorher, vorher, OBEN_RECHTS_T, akzent))
         p = ziehen_halten(plus, (1150, 200), 3000, y=DOCK_Y_OBEN)
-        gezeigt = wait_until(lambda: (lambda k: k[0] >= 0.8 and k[1])(kontur(_pixels(), OBEN_RECHTS_T)), 5)
+        gezeigt = wait_until(lambda: gezeigt_ist(hervorhebung(vorher, _pixels(), OBEN_RECHTS_T, akzent)), 5)
         screenshot("teilen-8-oben-gehalten")
         check("Leiste oben, „+“ rechts auf Notizen gezogen: Die Ebene zeigt dessen rechte Hälfte", gezeigt,
-              kontur(_pixels(), OBEN_RECHTS_T))
+              hervorhebung(vorher, _pixels(), OBEN_RECHTS_T, akzent))
         p.wait()
         ok = wait_until(lambda: suche_ueber(OBEN_RECHTS_T), 5)
         check("  losgelassen: die Suche liegt oben rechts, Notizen oben links, Rechner bleibt unten", ok and

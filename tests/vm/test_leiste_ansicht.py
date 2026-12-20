@@ -22,7 +22,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import (BILD_UNTEN_Y, DOCK_Y, MINI_B, _pixels, aktives_fenster, bilder_links, check, ctl,  # noqa: E402
                  felder_im_bild, fenster_rgb, finish, info, kopf_knopf, kopf_zeigen, menue_eintrag_x, nahe, plus_x,
-                 restart_service, rgb, screenshot, sh, state, suche_window, tasten, tiles, wait_painted, wait_until,
+                 restart_service, screenshot, sh, state, suche_window, tasten, tiles, wait_painted, wait_until,
                  wayland_display, zeiger_pfad)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -83,16 +83,14 @@ def stichproben(raw=None, rand=40, schritt=24):
             if abs(x - cx) >= 60 or abs(y - cy) >= 60]
 
 
-def zurueckgetreten(vorher, jetzt, bg, abdecken=0.72):
-    """Vorschau zu „+“ (ebene._vorschau): Was im Feld liegt, tritt zurück – die Ebene legt den Hintergrund mit
-    VORSCHAU_ABDECKEN darüber. Anteil der Stichproben, die so aussehen, unter denen, bei denen man es sehen kann
-    (vorher deutlich anders als der Hintergrund). None: zu wenige solche Stichproben."""
-    sichtbar = [(v, j) for v, j in zip(vorher, jetzt) if max(abs(c - b) for c, b in zip(v, bg)) > 40]
-    if len(sichtbar) < 20:
-        return None
-    treffer = sum(1 for v, j in sichtbar
-                  if all(abs(jc - (vc * (1 - abdecken) + bc * abdecken)) <= 14 for vc, jc, bc in zip(v, j, bg)))
-    return round(treffer / float(len(sichtbar)), 2)
+def unveraendert(vorher, jetzt, toleranz=6):
+    """Anteil der Stichproben, die aussehen wie vorher (je Kanal höchstens toleranz anders). Eine Vorschau zu „+“
+    (früher ebene._vorschau: den Hintergrund mit 72 % darüber) änderte fast jede: Auch der Grund der dunklen
+    System-Seiten (#0c0c0d, seit 20.12., 3zg) würde dabei 9 dunkler, die Seitenleisten (#141415) 14. Vorher zählte
+    der Test nur Stichproben, die sich deutlich vom Hintergrund des Desktops abheben; auf den dunklen Seiten waren
+    das zu wenige."""
+    gleich = sum(1 for v, j in zip(vorher, jetzt) if all(abs(a - b) <= toleranz for a, b in zip(v, j)))
+    return round(gleich / float(len(vorher)), 2) if vorher else 0.0
 
 
 def menue_index(name):
@@ -179,18 +177,17 @@ def main():
     # „+“: Zeiger darauf zeigt im Bild, wohin das nächste Fenster käme (drei Spalten wachsen zu Vierteln). Auf dem
     # Bildschirm gibt es dafür seit 11.12. (PLAN.md 3u) keine Vorschau mehr: Ein Klick legt die Ansicht gleich um
     px = plus_x(links)
-    bg = rgb(state()["darstellung"]["bg"])
     time.sleep(0.5)
     vorher = stichproben()
     z = zeiger_halten(px, DOCK_Y, 3500)
     time.sleep(1.2)
     raw = _pixels()
-    anteil = zurueckgetreten(vorher, stichproben(raw), bg)
+    anteil = unveraendert(vorher, stichproben(raw))
     pos3 = felder_im_bild(f, raw)
     screenshot("leiste-ansicht-3-plus-unter-dem-zeiger")
     z.wait()
     check("„+“ unter dem Zeiger: auf dem Bildschirm keine Vorschau mehr (seit 11.12.), nichts tritt zurück",
-          anteil is not None and anteil <= 0.2, anteil)
+          anteil >= 0.8, anteil)
     check("  im Bild schon die Viertel (ein Feld unten)", any(p[1] == BILD_UNTEN_Y for p in pos3.values()), pos3)
     check("  dabei bleibt alles offen, wie es war (nur eine Vorschau)", sorted(kennungen()) == sorted(ARTEN) and
           state()["outputs"][0]["layout"] == "columns", (kennungen(), state()["outputs"][0]["layout"]))

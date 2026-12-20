@@ -70,9 +70,10 @@ def pixel(bild, rect):
 
 
 def art(px):
-    """"schwarz" (über 90 % fast schwarz), "gelb" (über 50 % Kachel A) oder "neu"."""
+    """"schwarz" (über 90 % fast schwarz), "gelb" (über 50 % Kachel A) oder "neu". Fast schwarz: höchstens 6 je Kanal;
+    der Grund der dunklen System-Seiten (#0c0c0d, seit 20.12., 3zg) hat 12 und 13."""
     n = float(len(px))
-    if sum(1 for p in px if max(p) <= 10) / n > 0.9:
+    if sum(1 for p in px if max(p) <= 6) / n > 0.9:
         return "schwarz"
     if sum(1 for p in px if abs(p[0] - GELB[0]) + abs(p[1] - GELB[1]) + abs(p[2] - GELB[2]) < 40) / n > 0.5:
         return "gelb"
@@ -80,8 +81,9 @@ def art(px):
 
 
 def gleich(a, b):
-    """Anteil der Pixel, die sich kaum unterscheiden."""
-    return sum(1 for p, q in zip(a, b) if abs(p[0] - q[0]) + abs(p[1] - q[1]) + abs(p[2] - q[2]) < 48) / float(len(a))
+    """Anteil der Pixel, die sich kaum unterscheiden (Summe über die Kanäle unter 24). Vorher unter 48; seit 20.12.
+    (3zg) sind die System-Seiten dunkel, und Schwarz (noch nicht gezeichnet) liegt nur 37 neben ihrem Grund #0c0c0d."""
+    return sum(1 for p, q in zip(a, b) if abs(p[0] - q[0]) + abs(p[1] - q[1]) + abs(p[2] - q[2]) < 24) / float(len(a))
 
 
 def dateien_vorbereiten():

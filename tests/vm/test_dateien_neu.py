@@ -98,7 +98,14 @@ def ordner_symbol(p):
 
 
 def leer(p):
-    return min(p) > 236
+    """Keine Zeile: Grund der Liste (#0c0c0d; dunkel wie alle System-Seiten seit 20.12., 3zg). Unter der letzten
+    Zeile gibt es keine Streifen."""
+    return max(abs(a - b) for a, b in zip(p, (12, 12, 13))) <= 6
+
+
+def blau(p):
+    """Markierter Punkt im Kontextmenü (#0071e3)."""
+    return p[2] > 180 and p[0] < 60
 
 
 def schreiben(pfad, inhalt):
@@ -221,10 +228,10 @@ def main():
     time.sleep(0.5)
     punkt = px(x + LISTE_X + 60, y + zeile(0) + 5 + 14)
     screenshot("dateien-neu-6-kontextmenue")
-    check("Kontextmenü offen, erster Punkt markiert (blau)", punkt[2] > 180 and punkt[0] < 60, punkt)
+    check("Kontextmenü offen, erster Punkt markiert (blau)", blau(punkt), punkt)
     tasten("-k", "Escape")
     time.sleep(0.5)
-    check("  Esc schließt es", not (px(x + LISTE_X + 60, y + zeile(0) + 19)[0] < 60),
+    check("  Esc schließt es", not blau(px(x + LISTE_X + 60, y + zeile(0) + 19)),
           px(x + LISTE_X + 60, y + zeile(0) + 19))
 
     # 7) Papierkorb: erste Zeile wiederherstellen (erster Knopf der Aktionen), dann leeren (rechte Taste auf die
