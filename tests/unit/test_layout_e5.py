@@ -245,10 +245,15 @@ class Suche(unittest.TestCase):
         from onehumanity_os import suche
         q = {"layouts": ["windrad"]}
         titel = [v["titel"] for v in suche.vorschlaege("windrad", q)]
-        self.assertIn("Layout: windrad", titel)
-        self.assertIn("Layout bearbeiten: windrad", titel)
-        v = [v for v in suche.vorschlaege("layout entwerfen", q) if v["befehl"] == "layout.bearbeiten"]
-        self.assertTrue(v)
+        # Wie Leiste und Einstellungen: „Aufteilung“ (3zf); „layout“ findet sie weiter
+        self.assertIn("Aufteilung: windrad", titel)
+        self.assertIn("Aufteilung bearbeiten: windrad", titel)
+        for frage in ("layout entwerfen", "aufteilung entwerfen"):
+            v = [v for v in suche.vorschlaege(frage, q) if v["befehl"] == "layout.bearbeiten"]
+            self.assertTrue(v, frage)
+        for frage in ("löschen layout", "löschen aufteilung"):
+            weg = [v for v in suche.vorschlaege(frage, q) if v["befehl"] == "layout.loeschen"]
+            self.assertEqual([v["titel"] for v in weg], ["Aufteilung löschen: windrad"], frage)
         weg = [v for v in suche.vorschlaege("löschen windrad", q) if v["befehl"] == "layout.loeschen"]
         self.assertEqual(weg[0]["args"], {"name": "windrad"})
         self.assertIn("layout.speichern", suche.BEFEHLE)

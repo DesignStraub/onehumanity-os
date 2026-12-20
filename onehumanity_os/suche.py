@@ -39,7 +39,7 @@ LAYOUT_NAMEN = {
 }
 
 # Systembefehle, die die Suche anbietet: (Titel, Stichwörter, Befehl, Argumente)
-SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setzen", {"name": name})
+SYSTEM = [("Aufteilung: %s" % titel, "layout aufteilung raster anordnung " + name, "layout.setzen", {"name": name})
           for name, titel in LAYOUT_NAMEN.items()] + [
     ("Aufteilung anpassen (Ränder ziehen)", "aufteilung anpassen ränder raender ziehen breiter schmaler groesse "
      "größe teilung layout eigenes", "aufteilung.anpassen", {}),
@@ -60,7 +60,7 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
     ("Vorlage bearbeiten", "vorlage variablen text platzhalter bearbeiten", "vorlage.bearbeiten", {}),
     # Nur in der Such-Seite: Layout-Editor (Raster 12 × 12)
-    ("Neues Layout entwerfen", "layout editor raster eigenes neu entwerfen aufteilung", "layout.bearbeiten", {}),
+    ("Neue Aufteilung entwerfen", "neues layout entwerfen editor raster eigenes aufteilung neu", "layout.bearbeiten", {}),
 ]
 # Jeder Bereich der Einstellungen direkt aus der Suche (Namen wie einstellungen.BEREICHE; Test prüft das)
 EINSTELLUNGS_BEREICHE = [
@@ -241,11 +241,11 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Fenster",
              "befehl": "raum.laden", "args": {"name": name}})
     for name in quellen.get("layouts", []):
-        add(_punkte(q, "Layout: " + name, "layout raster anordnung eigenes") if q else 0, 4,
-            {"art": "system", "titel": "Layout: " + name, "detail": "Eigenes Layout", "befehl": "layout.setzen",
+        add(_punkte(q, "Aufteilung: " + name, "layout aufteilung raster anordnung eigenes") if q else 0, 4,
+            {"art": "system", "titel": "Aufteilung: " + name, "detail": "Eigene Aufteilung", "befehl": "layout.setzen",
              "args": {"name": name}})
-        add(_punkte(q, "Layout bearbeiten: " + name, "layout editor ändern") if q else 0, 5,
-            {"art": "system", "titel": "Layout bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
+        add(_punkte(q, "Aufteilung bearbeiten: " + name, "layout bearbeiten editor ändern aufteilung") if q else 0, 5,
+            {"art": "system", "titel": "Aufteilung bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
              "befehl": "layout.bearbeiten", "args": {"name": name}})
     # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an). Bilder, Text und PDF
     # öffnet Enter gleich in einer Ansicht (7.12.), Typen mit gewählter App in der App (Standard-Öffner, oeffnen.py),
@@ -270,7 +270,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         name = anfrage.strip().split(" ", 1)[1].strip() if len(teile) > 1 else ""
         if name and schema.valid_name(name):
             treffer.append((90, 0, 0, {"art": "system", "titel": "Arbeitsraum speichern: " + name,
-                                       "detail": "Alle offenen Fenster samt Layout",
+                                       "detail": "Alle offenen Fenster samt Aufteilung",
                                        "befehl": "raum.speichern", "args": {"name": name}}))
         else:
             treffer.append((90, 0, 0, {"art": "hinweis", "titel": "Arbeitsraum speichern",
@@ -286,8 +286,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                                                       "detail": "Favorit %d" % f["nummer"],
                                                       "befehl": "favorit.entfernen", "args": {"nummer": f["nummer"]}}))
         for name in quellen.get("layouts", []):
-            if not rest or rest in _norm(name) or rest in "layout":
-                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Layout löschen: " + name,
+            if not rest or rest in _norm(name) or rest in "layout" or rest in "aufteilung":
+                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Aufteilung löschen: " + name,
                                                       "detail": "Bildschirme damit wechseln auf Hälften",
                                                       "befehl": "layout.loeschen", "args": {"name": name}}))
 

@@ -700,7 +700,7 @@
     else sucheZeigen(naechstesRect(), { frei: true });
   }
 
-  const SYSTEM = R.LAYOUT_NAMES.map((name) => ["Layout: " + LAYOUT_TITEL[name], "layout raster anordnung " + name,
+  const SYSTEM = R.LAYOUT_NAMES.map((name) => ["Aufteilung: " + LAYOUT_TITEL[name], "layout aufteilung raster anordnung " + name,
     () => setLayout(name)]).concat([
     ["Aktives Fenster schließen", "fenster kachel schliessen zu beenden", () => { const t = kachel(Z.fokus); if (t) schliessen(t); }],
     ["Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", () => { seiteWechseln(1); render(); }],

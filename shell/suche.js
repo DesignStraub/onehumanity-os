@@ -344,7 +344,7 @@
     lname.setAttribute("aria-invalid", name && !nameOk ? "true" : "false");
     let text;
     if (fehler) text = fehler;
-    else if (name && !nameOk) { fehler = true; text = lstandard.indexOf(name.toLowerCase()) >= 0 ? "Name eines Standard-Layouts" : "Name: A–Z, 0–9, _ . - (max. 64)"; }
+    else if (name && !nameOk) { fehler = true; text = lstandard.indexOf(name.toLowerCase()) >= 0 ? "Name einer festen Aufteilung" : "Name: A–Z, 0–9, _ . - (max. 64)"; }
     else if (!lfelder.length) text = "Im Raster Felder aufziehen (mind. " + minSeite() + " × " + minSeite() + ")";
     else {
       const frei = R * R - lfelder.reduce((s, f) => s + f[2] * f[3], 0);
@@ -426,13 +426,13 @@
       $("karte").classList.add("layout");
       document.body.classList.add("layout");
       $("leditor").hidden = false;
-      q.value = vorhanden ? "Layout bearbeiten: " + name : "Neues Layout";
+      q.value = vorhanden ? "Aufteilung bearbeiten: " + name : "Neue Aufteilung";
       q.readOnly = true;
       lzeichnen();
       if (li.fehler) lstatusSetzen(li.fehler);
       (vorhanden ? raster : lname).focus();
     } catch (e) {
-      items = [{ art: "hinweis", titel: "Layout-Editor nicht verfügbar", detail: e.message, befehl: null, args: {} }];
+      items = [{ art: "hinweis", titel: "Editor für Aufteilungen nicht verfügbar", detail: e.message, befehl: null, args: {} }];
       sel = 0;
       zeichnen();
     }
