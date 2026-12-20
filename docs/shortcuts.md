@@ -43,7 +43,7 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 
 - **Super+1 … 9 ist für Arbeitsräume reserviert** und deshalb nicht belegt. Bis zum MVP lagen dort die Layouts (Super+1 … 5). Die Layouts liegen jetzt auf **Super+Strg+1 … 5**. Wie Super+Zahl einen Arbeitsraum wählt (nummerierte Arbeitsräume), ist noch nicht festgelegt.
 - **Super+Shift+1 … 9** (Favoriten): vorher frei. Sway wertet `Shift+1` als Taste `1` mit Shift aus (wie in der Sway-Standardkonfiguration). Das ist in der VM mit `wtype` geprüft.
-- **Super+M** für "Aktive Kachel merken": vorher frei, gut zu merken ("merken"). Super+D/S/F wären ebenfalls frei. M ist gewählt, weil es nichts mit Fenstersteuerung in anderen Systemen kollidiert, die Nutzer gewohnt sind (Super+D = Desktop zeigen, Super+L = Sperren).
+- **Super+M** für "Aktives Fenster merken" (bis 20.12. „Aktive Kachel merken“): vorher frei, gut zu merken ("merken"). Super+D/S/F wären ebenfalls frei. M ist gewählt, weil es nichts mit Fenstersteuerung in anderen Systemen kollidiert, die Nutzer gewohnt sind (Super+D = Desktop zeigen, Super+L = Sperren).
 - **Super+L** sperrt (S5), wie in Windows und GNOME. Ersatz Strg+Alt+L (in GNOME früher ebenfalls Sperren). Beide waren frei.
 - **Super+R** passt die Aufteilung an ("Ränder", "resize"; Schritt 9). Ersatz Strg+Alt+R. Beide waren frei; in Sway-Standardkonfigurationen ist Mod+R der Größen-Modus – hier dasselbe Bild.
 - **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.

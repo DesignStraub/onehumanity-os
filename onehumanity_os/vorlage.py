@@ -22,7 +22,7 @@ VARIABLEN = (
     ("netz", "Netzverbindung"),
     ("arbeitsraum", "zuletzt geladener oder gespeicherter Arbeitsraum"),
     ("layout", "Aufteilung des aktiven Bildschirms"),
-    ("kacheln_anzahl", "Zahl der offenen Kacheln"),
+    ("kacheln_anzahl", "Zahl der offenen Fenster"),
     ("stromsparen", "Stromsparen wirkt gerade (an/aus)"),
     ("netzteil", "Gerät hängt am Netzteil (ja/nein; ohne Akku immer ja)"),
 )

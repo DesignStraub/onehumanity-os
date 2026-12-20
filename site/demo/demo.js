@@ -702,7 +702,7 @@
 
   const SYSTEM = R.LAYOUT_NAMES.map((name) => ["Layout: " + LAYOUT_TITEL[name], "layout raster anordnung " + name,
     () => setLayout(name)]).concat([
-    ["Aktive Kachel schließen", "kachel schliessen zu beenden", () => { const t = kachel(Z.fokus); if (t) schliessen(t); }],
+    ["Aktives Fenster schließen", "fenster kachel schliessen zu beenden", () => { const t = kachel(Z.fokus); if (t) schliessen(t); }],
     ["Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", () => { seiteWechseln(1); render(); }],
     ["Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", () => { seiteWechseln(-1); render(); }],
   ]);
@@ -718,7 +718,7 @@
     Z.kacheln.forEach((t) => {
       const titel = titelVon(t.inhalt), stich = t.inhalt.art === "web" ? t.inhalt.url : t.inhalt.app;
       add(punkte(qn, titel, stich), 1, { art: "kachel", titel: titel,
-        detail: "Offene Kachel" + (t.id === Z.fokus ? " (aktiv)" : ""), tun: () => kachelZeigen(t) });
+        detail: "Offenes Fenster" + (t.id === Z.fokus ? " (aktiv)" : ""), tun: () => kachelZeigen(t) });
     });
     if (qn) {
       APPS.forEach((a) => add(punkte(qn, a.titel, a.stichwoerter || ""), 1, { art: "app", titel: a.titel,

@@ -85,7 +85,7 @@
 
     <!-- Darstellung -->
     <section class="bereich" id="b-darstellung" data-bereich="darstellung" hidden>
-      <header><h1 data-t="bereich.darstellung">Darstellung</h1><p data-t="darst.text">Größe, Hintergrund zwischen den Kacheln, Fokusrahmen und Abstände</p></header>
+      <header><h1 data-t="bereich.darstellung">Darstellung</h1><p data-t="darst.text">Größe, Hintergrund zwischen den Fenstern, Fokusrahmen und Abstände</p></header>
       <div class="vorschau-desktop" id="vorschau" aria-hidden="true"><i></i><i class="aktiv"></i><b></b></div>
       <div class="gruppe" id="g-hell">
         <div class="zeile"><div class="z-text"><div class="t" data-t="darst.helligkeit">Helligkeit</div><div class="d" id="hell-info"></div></div></div>
@@ -100,7 +100,7 @@
         <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.hintergrund">Hintergrund</div></div>
           <div class="z-wert"><div id="hintergruende" class="farben" role="radiogroup" data-t-label="darst.hintergrund"></div>
             <form id="hex-form" class="hex"><span id="hex-vorschau" class="hex-punkt" aria-hidden="true"></span><input id="hex" type="text" maxlength="7" spellcheck="false" autocomplete="off" data-t-label="darst.eigene_farbe" placeholder="#rrggbb"></form></div></div>
-        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.akzent">Fokusrahmen</div><div class="d" data-t="darst.akzent_text">Rahmen um die aktive Kachel</div></div>
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.akzent">Fokusrahmen</div><div class="d" data-t="darst.akzent_text">Rahmen um das aktive Fenster</div></div>
           <div class="z-wert"><div id="akzente" class="farben" role="radiogroup" data-t-label="darst.akzent"></div></div></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="darst.abstand">Abstand</div></div>
           <div id="abstaende" class="segmente" role="radiogroup" data-t-label="darst.abstand"></div></div>
@@ -133,7 +133,7 @@
 
     <!-- Sperrbildschirm: jetzt und automatisch sperren, Hintergrund (das Passwort steht unter Konto) -->
     <section class="bereich" id="b-sperre" data-bereich="sperre" hidden>
-      <header><h1 data-t="bereich.sperre">Sperrbildschirm</h1><p data-t="sperre.text">Schützt die offenen Kacheln, wenn du nicht am Gerät bist</p></header>
+      <header><h1 data-t="bereich.sperre">Sperrbildschirm</h1><p data-t="sperre.text">Schützt die offenen Fenster, wenn du nicht am Gerät bist</p></header>
       <p class="hinweis" id="sperre-fehler" hidden></p>
       <div class="gruppe">
         <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.jetzt">Jetzt sperren</div><div class="d">Super+L</div></div><button id="sperre-jetzt" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
@@ -167,14 +167,14 @@
       <!-- H6: Abmelden (nur mit Passwort) und alle Anmeldungen entfernen; beides mit Rückfrage (zweiter Klick) -->
       <h2 data-t="konto.anmeldungen">Anmeldungen bei Websites</h2>
       <div class="gruppe">
-        <div class="zeile" id="z-abmelden"><div class="z-text"><div class="t" data-t="konto.abmelden">Abmelden</div><div class="d" data-t="konto.abmelden_text">Schließt alle Kacheln und verschließt die Anmeldungen, bis du das Gerät wieder entsperrst</div></div><button id="konto-abmelden" type="button" class="klein" data-t="konto.abmelden">Abmelden</button></div>
+        <div class="zeile" id="z-abmelden"><div class="z-text"><div class="t" data-t="konto.abmelden">Abmelden</div><div class="d" data-t="konto.abmelden_text">Schließt alle Fenster und verschließt die Anmeldungen, bis du das Gerät wieder entsperrst</div></div><button id="konto-abmelden" type="button" class="klein" data-t="konto.abmelden">Abmelden</button></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="konto.entfernen">Alle Anmeldungen entfernen</div><div class="d" id="anmeldungen-info"></div></div><button id="anmeldungen-entfernen" type="button" class="klein gefahr" data-t="konto.entfernen_knopf">Entfernen</button></div>
       </div>
     </section>
 
     <!-- Energie -->
     <section class="bereich" id="b-energie" data-bereich="energie" hidden>
-      <header><h1 data-t="bereich.energie">Energie</h1><p data-t="energie.text">Offene Kacheln kommen nach dem Start wieder</p></header>
+      <header><h1 data-t="bereich.energie">Energie</h1><p data-t="energie.text">Offene Fenster kommen nach einem Neustart wieder</p></header>
       <div class="gruppe akku-karte" id="g-akku" hidden>
         <div class="zeile"><div class="z-text"><div class="t" data-t="energie.akku">Akku</div><div class="d" id="akku-info"></div></div><div class="akku-zahl" id="akku-zahl"></div></div>
         <div class="akku-balken" aria-hidden="true"><i id="akku-balken"></i></div>
@@ -216,10 +216,10 @@
       <div class="gruppe" id="g-cache">
         <div class="zeile"><div class="z-text"><div class="t" data-t="cache.behalten">Webseiten zwischenspeichern</div><div class="d" id="cache-info"></div></div>
           <button id="cache-schalter" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="cache.behalten"><span></span></button></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.leeren">Zwischenspeicher leeren</div><div class="d" data-t="cache.leeren_text">Für alle Websites; offene Kacheln beim Schließen</div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.leeren">Zwischenspeicher leeren</div><div class="d" data-t="cache.leeren_text">Für alle Websites; offene Fenster beim Schließen</div></div>
           <button id="cache-leeren" type="button" class="klein" data-t="cache.leeren_knopf">Leeren</button></div>
       </div>
-      <p class="hilfe" data-t="cache.hilfe">Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Cookies und Anmeldungen löscht das System beim Schließen einer Kachel weiterhin.</p>
+      <p class="hilfe" data-t="cache.hilfe">Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Anmeldungen bei Websites gehören nicht dazu (siehe Konto).</p>
     </section>
 
     <!-- Dateien (Standard-Öffner, PLAN 3l Vorschlag 4): je Typ, womit sich eine Datei öffnet (oeffnen.setzen).

@@ -32,7 +32,7 @@ from .urlcheck import check_url
 # Ende der Kachel gelöscht (tiles.py); Downloads gehen in cog nicht (docs/webview.md, F3). CryptPad: Mit Konto
 # liegen die Dokumente im CryptDrive beim Dienst und sind nach dem Anmelden wieder da.
 HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar"
-HINWEIS_RAM = "Bleibt nur, bis die Kachel geschlossen wird"
+HINWEIS_RAM = "Bleibt nur, bis das Fenster geschlossen wird"
 
 # name, titel, beschreibung, art | url, farbe (Symbol), zeichen (Symbol), stichwoerter, hinweis
 APPS = [
