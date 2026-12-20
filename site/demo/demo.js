@@ -445,7 +445,7 @@
     kinder.push(el("div", { className: "ph-hinweis" }, [i.art === "web"
       ? "Im System läuft hier die Website in einem eigenen Fenster. Die Demo lädt keine fremden Seiten."
       : "Diese App gibt es nur im System, nicht in der Demo."]));
-    return el("div", { className: "platzhalter" }, kinder);
+    return el("div", { className: i.art === "web" ? "platzhalter" : "platzhalter app" }, kinder);
   }
   // Eigene Seiten (Notizen, Rechner): Klicks darin setzen den Fokus, Strg+K und Esc wirken auch dort
   function rahmenVerbinden(t, rahmen) {
