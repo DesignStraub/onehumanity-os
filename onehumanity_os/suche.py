@@ -43,8 +43,8 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
           for name, titel in LAYOUT_NAMEN.items()] + [
     ("Aufteilung anpassen (Ränder ziehen)", "aufteilung anpassen ränder raender ziehen breiter schmaler groesse "
      "größe teilung layout eigenes", "aufteilung.anpassen", {}),
-    ("Aktive Kachel merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
-    ("Aktive Kachel schließen", "kachel schliessen zu beenden", "kachel.schliessen", {}),
+    ("Aktives Fenster merken", "favorit merken stern lesezeichen", "favorit.hinzufuegen", {}),
+    ("Aktives Fenster schließen", "fenster kachel schliessen zu beenden", "kachel.schliessen", {}),
     ("Nächster Desktop", "desktop seite weiter naechster wechseln tab bildschirm", "seite.weiter", {}),
     ("Voriger Desktop", "desktop seite zurueck voriger wechseln tab bildschirm", "seite.zurueck", {}),
     ("Bildschirm sperren", "sperren lock bildschirm weggehen pause", "sperre.sperren", {}),
@@ -56,7 +56,7 @@ SYSTEM = [("Layout: %s" % titel, "layout raster anordnung " + name, "layout.setz
     # Allgemein; die einzelnen Bereiche (WLAN, Ton, …) haben unten eigene Einträge mit ihren Stichwörtern
     ("Einstellungen öffnen", "einstellungen settings system optionen konfiguration", "einstellungen.oeffnen", {}),
     ("Dateien öffnen", "dateien ordner eingang downloads dokumente papierkorb", "dateien.oeffnen", {}),
-    ("Vorlage als Kachel öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
+    ("Vorlage als Fenster öffnen", "vorlage variablen uhr zeit akku widget text", "vorlage.oeffnen", {}),
     # Nur in der Such-Seite: wechselt in den Bearbeiten-Modus (kein Daemon-Befehl)
     ("Vorlage bearbeiten", "vorlage variablen text platzhalter bearbeiten", "vorlage.bearbeiten", {}),
     # Nur in der Such-Seite: Layout-Editor (Raster 12 × 12)
@@ -208,7 +208,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
             stich = k["art"] if system else k["url"]
         add(_punkte(q, titel, stich), 1,
-            {"art": "kachel", "titel": titel, "detail": "Offene Kachel" + (" (aktiv)" if k.get("aktiv") else ""),
+            {"art": "kachel", "titel": titel, "detail": "Offenes Fenster" + (" (aktiv)" if k.get("aktiv") else ""),
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
     # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster). Mit "hinweis" (was nach dem
     # Schließen bleibt, apps.py): Die Seite zeigt ihn als eigene Zeile unter der App, nur als Text (9.12., PLAN.md 3m).
@@ -238,7 +238,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
                    "befehl": "favorit.oeffnen", "args": {"nummer": f["nummer"]}})
     for name in quellen.get("raeume", []):
         add(_punkte(q, name, "raum arbeitsraum laden") if q else 0, 3,
-            {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Kacheln",
+            {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Fenster",
              "befehl": "raum.laden", "args": {"name": name}})
     for name in quellen.get("layouts", []):
         add(_punkte(q, "Layout: " + name, "layout raster anordnung eigenes") if q else 0, 4,
@@ -270,7 +270,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         name = anfrage.strip().split(" ", 1)[1].strip() if len(teile) > 1 else ""
         if name and schema.valid_name(name):
             treffer.append((90, 0, 0, {"art": "system", "titel": "Arbeitsraum speichern: " + name,
-                                       "detail": "Alle offenen Kacheln samt Layout",
+                                       "detail": "Alle offenen Fenster samt Layout",
                                        "befehl": "raum.speichern", "args": {"name": name}}))
         else:
             treffer.append((90, 0, 0, {"art": "hinweis", "titel": "Arbeitsraum speichern",
@@ -296,9 +296,9 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     # zuerst: Findet die Suche sonst nichts, sucht Enter im Web, nicht im Store (Wunsch vom 10.12., PLAN.md 3t).
     store = _store_eintrag(anfrage.strip(), url) if anfrage.strip() else None
     out = [t[3] for t in treffer][:limit - 1 - (store is not None) if anfrage.strip() else limit]
-    if not anfrage.strip() and not out:
-        out.append({"art": "hinweis", "titel": "Adresse, Favorit, Arbeitsraum oder Befehl eintippen",
-                    "detail": "z. B. debian.org · viertel · speichern arbeit", "befehl": None, "args": {}})
+    # Ohne Eingabe und ohne Treffer bleibt die Liste leer: Die Suche zeigt dann nur die Apps, das Feld sagt selbst,
+    # was man eintippen kann. Bis 20.12. stand hier eine Erklärzeile mit Befehlen („viertel“, „speichern arbeit“),
+    # markiert wie ein Treffer, den Enter aber nicht ausführte (PLAN.md 3zf).
     if anfrage.strip():
         name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
         out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,
