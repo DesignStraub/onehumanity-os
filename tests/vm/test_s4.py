@@ -119,7 +119,7 @@ def ablauf():
     check("Zähler-Seite (Fokus) nicht gedrosselt", cpu_max(zaehler) == FREI, cpu_max(zaehler))
     time.sleep(1)
     nachher = messen(last)
-    info("Stromsparen an, ohne Fokus: %s" % nachher)
+    info("Stromsparen automatisch, ohne Fokus: %s" % nachher)
     check("gedrosselt: höchstens ein Viertel eines Kerns (%.1f %%)" % nachher["cpu_prozent"],
           nachher["cpu_prozent"] <= 27.0, nachher)
     check("der Kernel hat wirklich gedrosselt (%d Perioden)" % nachher["gedrosselt_perioden"],

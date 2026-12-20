@@ -481,7 +481,7 @@ Geprüft:
 - **Hardware-Videodekodierung** hängt am Gerät (Intel/AMD: VA-API, Raspberry Pi: V4L2) und braucht zuerst die Video-Pakete. In der VM (virtio-gpu) nicht prüfbar (Frage 3).
 
 **Entscheidungen** (Vorschläge, freigegeben am 5.12.)
-- **Einstellung** `stromsparen` in `einstellungen.json`: `aus | an | automatisch`, Standard `automatisch`. Wirksam = `an`, oder `automatisch` auf einem Laptop. Die stärkeren Maßnahmen kommen dazu, solange Stromsparen wirkt und das Gerät am Akku läuft – bei `an` wie bei `automatisch`; ohne Akku also nie.
+- **Einstellung** `stromsparen` in `einstellungen.json`: `aus | an | automatisch`, Standard `automatisch`. Wirksam = `an`, oder `automatisch` auf einem Laptop (seit 20.12. auch in einer virtuellen Maschine, 3ze). Die stärkeren Maßnahmen kommen dazu, solange Stromsparen wirkt und das Gerät am Akku läuft – bei `an` wie bei `automatisch`; ohne Akku also nie.
 - **Laptop** = Systemakku (Regel wie heute) und ein passendes Gehäuse. Als mobil gelten die SMBIOS-Werte 8 Portable, 9 Laptop, 10 Notebook, 11 Hand Held, 14 Sub Notebook, 30 Tablet, 31 Convertible, 32 Detachable. Nennt das Gehäuse keinen Typ (Datei fehlt wie bei vielen ARM-Geräten, 1 Other, 2 Unknown), entscheidet der Akku allein. Meldet es einen anderen, festen Typ (z. B. 3 Desktop, 7 Tower, 35 Mini PC), gilt ein gemeldeter Akku als Fehlmeldung der Firmware. Mobil ohne Akku (z. B. ausgebaut) ist kein Laptop – laut Auftrag gilt ohne Systemakku „aus“. Die Einstellungen nennen den Grund.
 - **Netzteil** = ein `power_supply` vom Typ `Mains`, `USB` (auch die alten `USB_*`) oder `Wireless`, nicht `scope=Device`, mit `online=1`. Gibt es keinen solchen Eintrag, entscheidet der Akku-Status (`Discharging` = Akkubetrieb). Ohne Systemakku: Netzteil = ja.
 - **Erkennung** im vorhandenen 3-s-Takt von `geraete.py`: beim Start und bei jedem Wechsel, ohne zusätzlichen Thread. Ein Wechsel schaltet die Maßnahmen sofort um.
@@ -2576,21 +2576,35 @@ Dazu kommt 4K mit 200 %: Mit vier Fenstern kostet es ein Drittel mehr Speicher a
 - Die Sitzung wartet auf `systemd-user-sessions`. Davor ordnet sich cloud-init ein: `cloud-init-network` braucht 3,0 s, nach `systemd-networkd-wait-online` mit 2,1 s.
 - cloud-init dient nur der VM-Einrichtung (`docs/packages.md`). Was am 6.12. schneller war, habe ich nicht untersucht. Nicht geändert.
 
+**Stromsparen auch in VMs (20.12., umgesetzt)**
+
+Deine Antwort „Ja, auch in VMs“ auf „Soll Stromsparen „automatisch“ auch in VMs greifen?“.
+- **Gebaut (9f60b6f):**
+  - Der Gerätestatus fragt beim Start einmal `systemd-detect-virt --vm` (feste Argumentliste, keine Shell). `geraete.strom.vm` nennt die Art (`qemu`) oder `null`.
+  - „Automatisch“ wirkt dann mit Grund `vm`, aber nur mit den leichten Maßnahmen: Kacheln ohne Fokus höchstens ¼ Kern, unsichtbare nach 30 s eingefroren. Die stärkeren (früher dimmen, Profil) brauchen Akkubetrieb.
+  - Meldet eine VM einen Akku vom Wirt, gilt die Laptop-Regel.
+  - Die Einstellungen zeigen „Aktiv – Automatisch: virtuelle Maschine, nur leichte Maßnahmen“.
+- **Tests:**
+  - Unit-Tests für Erkennung und Regel.
+  - `test_s1`, `test_s3`, `test_s4` und `test_e4` sind umgestellt: `s3` und `s4` messen ohne Stromsparen mit „Aus“ und prüfen Einfrieren und Drosseln jetzt mit „Automatisch“.
+  - **Gesamtlauf aller VM-Tests** (20.12., 14:03–14:52, `vm-fehler`, 1280 × 800, 4 GB, 4 Kerne; Stromsparen dabei immer wirksam): 91 von 91 Schritten grün, 87 Tests mit 2784 Prüfungen, 0 fehlgeschlagen.
+    - Während des Laufs startete der Daemon 196-mal mit „Einfrieren unsichtbarer Kacheln: an“. Im Journal stehen 290 Zeilen zum Drosseln und 6 eingefrorene Kacheln.
+    - `test_s4`: Die Animation ohne Fokus braucht ohne Stromsparen 152 % CPU (58 Bilder/s), mit „Automatisch“ 24 % (3,6 Bilder/s).
+    - `test_s1`: `systemd-detect-virt` meldet `qemu`; die Abfrage dauert in der VM 2,5–3 ms.
+    - `test_m7`: Oberfläche ohne Kachel 430 MiB PSS, mit vier Kacheln 862 MiB. Bis zur Shell 9,00 s, am Morgen 8,55 s. Der Unterschied liegt schon vor der Sitzung: `graphical.target` kam nach 8,52 statt 8,15 s.
+- **Deine Anzeige-VM** bekommt das erst mit dem nächsten Einspielen (nicht gemacht).
+
+**Bleibt, wie entschieden:** 4K mit 200 % nur am 4K-Bildschirm, sonst Full HD (deine Regel vom 13.12.). Was 4K kostet, steht oben: ein Drittel mehr Speicher, und eine animierte Seite braucht 392 statt 150 % CPU.
+
 **Offen: deine Entscheidung**
-1. **Stromsparen in VMs:**
-   - Frage: Soll „automatisch“ auch in einer VM gelten, wie auf einem Laptop?
-   - Dann bekämen Kacheln ohne Fokus höchstens ¼ Kern, und unsichtbare Kacheln würden nach 30 s eingefroren.
-   - Freigegeben ist seit 5.12. „Wirksam = an, oder automatisch auf einem Laptop“.
-   - Ohne Codeänderung geht es auch: Stromsparen in deiner Anzeige-VM auf „An“ stellen.
-2. **4K oder Full HD in der Anzeige-VM:** 4K mit 200 % ist am 4K-Bildschirm schärfer. Es kostet aber ein Drittel mehr Speicher, und eine animierte Seite braucht dort 392 statt 150 % CPU.
-3. **Speicher der Anzeige-VM:**
+1. **Speicher der Anzeige-VM:**
    - 6 statt 4 GB kosten den Mac auf Dauer 2 GB mehr.
    - Mit vier Fenstern sind 1,6 GB (Full HD) bis 2,3 GB (4K) benutzt.
    - In der Test-VM mit 4 GB und zram laufen sechs Kacheln mit je 450 MiB, ohne dass der Kernel einen Seitenprozess beendet (`test_speicher`, heute 714 MiB in zram, am 10.12. 945 MiB).
    - Die 6 GB stammen vom 9.12. (3o, drei CryptPad-Kacheln mit 150 %), noch ohne zram und mit Sperr-Seite. Ob 4 GB in 4K mit echten CryptPad-Kacheln jetzt reichen, habe ich nicht gemessen.
 
 **Ungetestet**
-- Kein Gesamtlauf aller VM-Tests und kein `make vm-test-user` (frische VM im Profil user).
+- Kein `make vm-test-user` (frische VM im Profil user).
 - Echte Hardware: Dort setzt der Kern keinen Takt, die Grafik gibt ihn vor (gewollt).
 - Der Takt im Vollbild von QEMU (144 Hz an deinem 4K-Bildschirm): nicht ausprobiert, nur ohne Fenster (75 Hz, Full HD und 4K).
 - Wie flüssig es sich anfühlt: Gemessen habe ich CPU und Speicher, nicht das Bild auf deinem Bildschirm.
