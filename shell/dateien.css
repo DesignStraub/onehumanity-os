@@ -179,9 +179,11 @@ input.umbenennen {
 /* Symbole (Raster) */
 #liste.raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); grid-auto-rows: 124px;
   gap: 6px; padding: 12px; align-content: start; }
+/* Ohne eigenen Hintergrund: „background: none“ hier verdeckte die Auswahl ohne Fokus (--wahl-matt) und das Ziel beim
+   Ziehen, weil diese Regel gleich stark ist und später steht. „1 von 4 ausgewählt“, aber nichts hervorgehoben (20.12.). */
 #liste.raster li {
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; height: auto;
-  padding: 10px 6px 6px; border-radius: 10px; background: none;
+  padding: 10px 6px 6px; border-radius: 10px;
 }
 #liste.raster li:nth-child(even):not([aria-selected="true"]) { background: none; }
 #liste.raster li .m { display: none; }
