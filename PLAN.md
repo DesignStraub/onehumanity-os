@@ -2596,12 +2596,18 @@ Deine Antwort „Ja, auch in VMs“ auf „Soll Stromsparen „automatisch“ au
 
 **Bleibt, wie entschieden:** 4K mit 200 % nur am 4K-Bildschirm, sonst Full HD (deine Regel vom 13.12.). Was 4K kostet, steht oben: ein Drittel mehr Speicher, und eine animierte Seite braucht 392 statt 150 % CPU.
 
-**Offen: deine Entscheidung**
-1. **Speicher der Anzeige-VM:**
-   - 6 statt 4 GB kosten den Mac auf Dauer 2 GB mehr.
-   - Mit vier Fenstern sind 1,6 GB (Full HD) bis 2,3 GB (4K) benutzt.
-   - In der Test-VM mit 4 GB und zram laufen sechs Kacheln mit je 450 MiB, ohne dass der Kernel einen Seitenprozess beendet (`test_speicher`, heute 714 MiB in zram, am 10.12. 945 MiB).
-   - Die 6 GB stammen vom 9.12. (3o, drei CryptPad-Kacheln mit 150 %), noch ohne zram und mit Sperr-Seite. Ob 4 GB in 4K mit echten CryptPad-Kacheln jetzt reichen, habe ich nicht gemessen.
+**Speicher der Anzeige-VM: 4 GB ab dem nächsten Start (entschieden 20.12.)**
+
+Deine Antwort „Ja, 4 GB“ auf „Soll deine Anzeige-VM ab dem nächsten Start 4 statt 6 GB bekommen?“.
+- Gestartet wird sie dann mit `VM_MEM=4096`, sonst wie bisher (4K-Bildschirm: 8 Kerne, 3840 × 2160, Größe 200 %).
+- Sie läuft gerade nicht, alle VMs sind aus. Den Stand hat sie weiterhin aus 3zc; die Neuerungen von 3ze bekommt sie erst mit dem nächsten Einspielen.
+- zram wächst mit (`min(ram, 8192)`, `systemd/zram-generator.conf`): Mit 4 GB passen bis zu 4 GB Daten komprimiert in den Arbeitsspeicher.
+
+Die Gründe:
+- 6 statt 4 GB kosten den Mac auf Dauer 2 GB mehr.
+- Mit vier Fenstern sind 1,6 GB (Full HD) bis 2,3 GB (4K) benutzt.
+- In der Test-VM mit 4 GB und zram laufen sechs Kacheln mit je 450 MiB, ohne dass der Kernel einen Seitenprozess beendet (`test_speicher`, heute 714 MiB in zram, am 10.12. 945 MiB).
+- Die 6 GB stammen vom 9.12. (3o, drei CryptPad-Kacheln mit 150 %), noch ohne zram und mit Sperr-Seite. Ob 4 GB in 4K mit echten CryptPad-Kacheln jetzt reichen, habe ich nicht gemessen.
 
 **Ungetestet**
 - Kein `make vm-test-user` (frische VM im Profil user).
