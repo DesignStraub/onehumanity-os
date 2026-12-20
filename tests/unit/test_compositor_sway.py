@@ -1,5 +1,6 @@
 """Sway-Adapter ohne Sway: neue Fenster erscheinen nie in der Mitte (Befund vom 6.12.: sie "flogen" von dort an ihren
 Platz). Sway legt sie per for_window sofort unsichtbar in den Scratchpad; show() zeigt und platziert in einem Befehl."""
+import os
 import threading
 import unittest
 from unittest import mock
@@ -466,6 +467,81 @@ class Meldungen(unittest.TestCase):
         e = self.lauf([("window", {"change": "close", "container": {"id": 3}})], self.Kern(),
                       ende=IpcError("Verbindung zu"))
         self.assertEqual(e, [("zu", 3), ("ende",)])
+
+class Bildtakt(unittest.TestCase):
+    """VM ohne Bildtakt (PLAN.md 3ze): virtio-gpu erkennen, Sway taktet, Ausgabe mit höchstens 60 Hz."""
+
+    def drm(self, karten):
+        import tempfile
+        d = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, d)
+        for name, (hersteller, geraet) in karten.items():
+            os.makedirs(os.path.join(d, name, "device"))
+            with open(os.path.join(d, name, "device", "vendor"), "w") as f:
+                f.write(hersteller + "\n")
+            with open(os.path.join(d, name, "device", "device"), "w") as f:
+                f.write(geraet + "\n")
+        os.makedirs(os.path.join(d, "card0-Virtual-1"))      # Anschluss, keine Karte
+        return d
+
+    def test_virtio_gpu_erkannt(self):
+        self.assertTrue(CS.virtuelle_grafik(self.drm({"card0": ("0x1af4", "0x1050")})))
+        self.assertFalse(CS.virtuelle_grafik(self.drm({"card0": ("0x8086", "0x46a6")})))     # Intel
+        self.assertFalse(CS.virtuelle_grafik(self.drm({"card0": ("0x1af4", "0x1041")})))     # virtio-net, keine Grafik
+        self.assertTrue(CS.virtuelle_grafik(self.drm({"card0": ("0x8086", "0x46a6"), "card1": ("0x1af4", "0x1050")})))
+        self.assertFalse(CS.virtuelle_grafik("/nirgends"))
+
+    def test_modus_hoechstens(self):
+        modi = [(1920, 1080, 50000), (1920, 1080, 60000), (1920, 1080, 74998), (3840, 2160, 59940),
+                (3840, 2160, 60000), (3840, 2160, 144000)]
+        self.assertEqual(CS.modus_hoechstens((1920, 1080, 74998), modi), (1920, 1080, 60000))
+        self.assertEqual(CS.modus_hoechstens((3840, 2160, 144000), modi), (3840, 2160, 60000))
+        self.assertIsNone(CS.modus_hoechstens((1920, 1080, 60000), modi))                  # schon im Rahmen
+        self.assertIsNone(CS.modus_hoechstens((3840, 2160, 59940), modi))
+        self.assertIsNone(CS.modus_hoechstens((2560, 1440, 75000), modi))                  # nichts Passendes
+        self.assertEqual(CS.modus_hoechstens((3840, 2160, 144000), [(3840, 2160, 59940), (3840, 2160, 144000)]),
+                         (3840, 2160, 59940))
+
+    def test_konfiguration_nur_auf_virtio_gpu(self):
+        vm = self.drm({"card0": ("0x1af4", "0x1050")})
+        self.assertIn("output * max_render_time 1", SwayCompositor("/nirgends", [], drm=vm).config_text().splitlines())
+        self.assertNotIn("max_render_time", SwayCompositor("/nirgends", [], drm=self.drm({"card0": ("0x8086", "0x46a6")})).config_text())
+        self.assertNotIn("max_render_time", SwayCompositor("/nirgends", [], headless=True, drm=vm).config_text())
+
+    def ausgabe(self, refresh, name="Virtual-1"):
+        return {"name": name, "active": True, "focused": True, "rect": {"x": 0, "y": 0, "width": 1920, "height": 1080},
+                "current_mode": {"width": 1920, "height": 1080, "refresh": refresh},
+                "modes": [{"width": 1920, "height": 1080, "refresh": r} for r in (50000, 60000, 74998)]}
+
+    def compositor(self, ausgaben, vm=True):
+        c = SwayCompositor("/nirgends", [], drm=self.drm({"card0": ("0x1af4", "0x1050") if vm else ("0x8086", "1")}))
+        c.ipc = FakeIpc()
+        c.ipc.get_outputs = lambda: ausgaben
+        return c
+
+    def test_ausgabe_bekommt_60_hz(self):
+        c = self.compositor([self.ausgabe(74998)])
+        self.assertEqual([o.name for o in c.outputs()], ["Virtual-1"])
+        self.assertEqual(c.ipc.befehle, ["output Virtual-1 mode 1920x1080@60.000Hz"])
+
+    def test_im_rahmen_ohne_vm_oder_seltsamer_name_nichts(self):
+        for c in (self.compositor([self.ausgabe(60000)]), self.compositor([self.ausgabe(74998)], vm=False),
+                  self.compositor([self.ausgabe(74998, name="X; exec foot")])):
+            c.outputs()
+            self.assertEqual(c.ipc.befehle, [])
+
+    def test_nur_ein_versuch_je_fall(self):
+        # Übernimmt Sway den Modus nicht, meldet sich die Ausgabe weiter mit 75 Hz: kein zweiter Befehl (keine Schleife)
+        c = self.compositor([self.ausgabe(74998)])
+        c.outputs()
+        c.outputs()
+        self.assertEqual(c.ipc.befehle, ["output Virtual-1 mode 1920x1080@60.000Hz"])
+
+    def test_fehler_von_sway_bricht_nichts_ab(self):
+        c = self.compositor([self.ausgabe(74998)])
+        c.ipc.fehler = ["Unknown mode"]
+        self.assertEqual([o.name for o in c.outputs()], ["Virtual-1"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -45,16 +45,61 @@ HEADLESS_OUTPUTS = [
     ("HEADLESS-2", 1280, 800, 1280, 0),
 ]
 
+# Virtuelle Grafik ohne Bildtakt (PLAN.md 3ze): virtio-gpu (PCI 1af4:1050, QEMU) meldet jeden Bildwechsel sofort als
+# fertig. Ohne Takt zeichnet Sway so oft es kann, und die Seiten zeichnen mit (Test-VM 20.12., Full HD, animiertes
+# Spendenbanner auf Wikipedia: 404 % CPU für diese eine Kachel, Sway 23 %). Gegenmittel nur dort: Sway zeichnet
+# höchstens einmal je Bildwechsel der Ausgabe (max_render_time 1; gemessen 176 % und 10 %), und die Ausgabe läuft mit
+# höchstens 60 Hz; QEMU bot 1920 × 1080 und 3840 × 2160 mit 75 Hz an (gemessen 150 % und 9 %), im Vollbild die Rate
+# des Mac-Bildschirms (144 Hz, PLAN.md 3zb). Echte Grafik gibt den Takt selbst vor; dort bleibt beides wie üblich.
+VIRTIO_GPU = ("0x1af4", "0x1050")
+BILDRATE_HOECHSTENS = 60500      # mHz: 60 und 59,94 Hz bleiben, 75 und 144 Hz nicht
+_AUSGABE_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def virtuelle_grafik(drm="/sys/class/drm"):
+    """True, wenn eine Grafikkarte virtio-gpu ist (VM ohne Bildtakt). Liest nur sysfs."""
+    try:
+        namen = os.listdir(drm)
+    except OSError:
+        return False
+    for n in sorted(namen):
+        if not re.match(r"^card[0-9]+$", n):
+            continue
+        try:
+            with open(os.path.join(drm, n, "device", "vendor")) as f:
+                hersteller = f.read().strip()
+            with open(os.path.join(drm, n, "device", "device")) as f:
+                geraet = f.read().strip()
+        except OSError:
+            continue
+        if (hersteller, geraet) == VIRTIO_GPU:
+            return True
+    return False
+
+
+def modus_hoechstens(aktuell, modi, hoechstens=BILDRATE_HOECHSTENS):
+    """Reine Funktion: aktueller Modus (Breite, Höhe, mHz) und alle angebotenen -> derselbe Bildpunkt-Umfang mit der
+    höchsten Bildrate bis hoechstens, wenn der aktuelle darüber liegt; sonst None (auch ohne passenden Modus)."""
+    w, h, r = aktuell
+    if r <= hoechstens:
+        return None
+    passend = [m for m in modi if m[0] == w and m[1] == h and 0 < m[2] <= hoechstens]
+    return max(passend, key=lambda m: m[2]) if passend else None
+
 
 class SwayCompositor(Compositor):
-    def __init__(self, runtime_dir, bindings, headless=False, log_path=None, bg="#000000", akzent="#ffffff"):
+    def __init__(self, runtime_dir, bindings, headless=False, log_path=None, bg="#000000", akzent="#ffffff",
+                 drm="/sys/class/drm"):
         """bg/akzent: Farben schon in der ersten Sway-Konfiguration (gespeicherte Darstellung), damit beim Start
-        nicht erst die Standardfarbe erscheint."""
+        nicht erst die Standardfarbe erscheint. drm: sysfs der Grafikkarten (virtuelle_grafik)."""
         if not (_FARBE_RE.match(bg) and _FARBE_RE.match(akzent)):
             raise ValueError("ungültige Farbe")
         self.rt = runtime_dir
         self.bindings = list(bindings)
         self.headless = headless
+        # Ohne Bildschirm taktet das Headless-Backend selbst (60 Hz); nur echte Sitzungen auf virtio-gpu brauchen es
+        self.ohne_bildtakt = not headless and virtuelle_grafik(drm)
+        self._bildrate_versucht = set()  # (Ausgabe, Modus, Ziel): je Fall nur ein Versuch, auch wenn Sway ihn nicht übernimmt
         self.log_path = log_path
         self.proc = None
         self.ipc = None
@@ -103,6 +148,8 @@ class SwayCompositor(Compositor):
         if self.headless:
             for name, w, h, x, y in HEADLESS_OUTPUTS:
                 lines.append("output %s resolution %dx%d position %d %d" % (name, w, h, x, y))
+        if self.ohne_bildtakt:
+            lines.append("output * max_render_time 1")        # höchstens ein Bild je Bildwechsel (VIRTIO_GPU)
         for keys, args in self.bindings:
             geste = bool(_GESTE_RE.match(keys))
             if not (geste or _KEYS_RE.match(keys)) or not all(_ARG_RE.match(a) for a in args):
@@ -198,10 +245,35 @@ class SwayCompositor(Compositor):
         for o in self.ipc.get_outputs():
             if not o.get("active"):
                 continue
+            if self.ohne_bildtakt:
+                self._bildrate_begrenzen(o)
             r = o["rect"]
             outs.append(Output(o["name"], r["x"], r["y"], r["width"], r["height"], bool(o.get("focused"))))
         outs.sort(key=lambda o: (o.x, o.y, o.name))
         return outs
+
+    def _bildrate_begrenzen(self, o):
+        """VM ohne Bildtakt (VIRTIO_GPU): dieselbe Auflösung mit höchstens 60 Hz. Die Ausgabe meldet sich danach neu
+        (sync_outputs); dann liegt sie im Rahmen, und es geschieht nichts mehr."""
+        m = o.get("current_mode") or {}
+        try:
+            aktuell = (int(m["width"]), int(m["height"]), int(m["refresh"]))
+            modi = [(int(x["width"]), int(x["height"]), int(x["refresh"])) for x in o.get("modes") or []]
+        except (KeyError, TypeError, ValueError):
+            return
+        ziel = modus_hoechstens(aktuell, modi)
+        name = o.get("name") or ""
+        if ziel is None or not _AUSGABE_RE.match(name) or (name, aktuell, ziel) in self._bildrate_versucht:
+            return
+        # Nur einmal je Fall: Übernähme Sway den Modus nicht, meldete sich die Ausgabe neu, und outputs() versuchte es
+        # sonst immer wieder (Schleife über sync_outputs).
+        self._bildrate_versucht.add((name, aktuell, ziel))
+        try:
+            self.ipc.command("output %s mode %dx%d@%.3fHz" % (name, ziel[0], ziel[1], ziel[2] / 1000.0))
+            log.info("Ausgabe %s: %d × %d mit %.3f Hz statt %.3f Hz (VM ohne Bildtakt)", name, ziel[0], ziel[1],
+                     ziel[2] / 1000.0, aktuell[2] / 1000.0)
+        except IpcError as e:
+            log.warning("Ausgabe %s: Bildrate nicht begrenzt: %s", name, e)
 
     def modi(self):
         out = {}
