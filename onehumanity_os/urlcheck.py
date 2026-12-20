@@ -95,7 +95,7 @@ def check_url(url, blocked_ports=()):
             raise UrlError("ungültiger Hostname")
     effective_port = port if port is not None else _DEFAULT_PORTS[scheme]
     if effective_port in blocked_ports and _is_loopback_host(host):
-        raise UrlError("Diese Adresse ist für Kacheln gesperrt")
+        raise UrlError("Diese Adresse ist gesperrt")
     return urlunsplit((scheme, parts.netloc, parts.path, parts.query, parts.fragment))
 
 

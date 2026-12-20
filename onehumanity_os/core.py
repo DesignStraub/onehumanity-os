@@ -617,9 +617,9 @@ class Core(EventHandler):
         if tid == "focused":
             tid = self.focused_tile
             if tid not in self.tiles:
-                raise not_found("keine Kachel hat den Fokus")
+                raise not_found("Kein Fenster aktiv")
         if tid not in self.tiles:
-            raise not_found("Kachel %r gibt es nicht" % (tid,))
+            raise not_found("Fenster %r gibt es nicht" % (tid,))
         return self.tiles[tid]
 
     def _tiles_on(self, name):
@@ -1106,7 +1106,7 @@ class Core(EventHandler):
                 raise ApiError(400, "single_file", "Hier geht nur eine Datei")
             ordner = getattr(w.proc, "dateiwahl_ordner", None)
             if not ordner or self.hochladen is None:
-                raise ApiError(409, "no_upload_dir", "Die Kachel hat keinen Upload-Ordner")
+                raise ApiError(409, "no_upload_dir", "Das Fenster hat keinen Upload-Ordner")
             return ordner
 
     def dateiwahl_fertig(self, anfrage, pfade):
@@ -3688,7 +3688,7 @@ class Core(EventHandler):
         with self.lock:
             t, u = self._get_tile(tid), self._get_tile(mit)
             if t is u:
-                raise bad_request("bad_params", "Zum Tauschen zwei verschiedene Kacheln angeben")
+                raise bad_request("bad_params", "Zum Tauschen zwei verschiedene Fenster angeben")
             alt = t.output
             self._ordnen(alt)
             if u.output != alt:
