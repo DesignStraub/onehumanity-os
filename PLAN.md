@@ -2511,6 +2511,91 @@ Deine Antwort „Leiste links/rechts“ auf „Was soll als Nächstes kommen?“
 - Ausgeblendet nimmt der Streifen von 2 px am Rand den Kacheln dort den Zeiger, wie unten und oben.
 - Ein Wechsel des Randes startet die Leiste neu; sie ist dabei kurz weg.
 
+## 3ze. Schlank und flüssig, auch in der VM (20.12.)
+
+Deine Worte (20.12.): „Wir müssen das ganze System noch rund bekommen. Ich glaube, wir haben hier noch ein bisschen Grundsatzproblem. […] Ich will hier ein System aufbauen, was im Gegensatz zu Windows lange nicht so viel Arbeitsspeicher frisst, möglichst schlank ist und auch in meiner VM flüssig läuft, hier auf macOS.“
+
+**Befund: drei Grundsatzprobleme** (alle Messwerte in `docs/webview.md`, „Speicher und Bildrate in der VM“)
+1. **Jede Fläche ist ein ganzer Browser.**
+   - Leiste, Suche, Sperr-Seite und jede Kachel sind je eine WebKit-Instanz mit fünf Prozessen: 155–175 MiB bei 1280 × 800, 210–265 MiB in 4K mit 200 %.
+   - Drei davon liefen immer, auch die unsichtbare Sperr-Seite.
+   - Die eigene Instanz je Kachel bleibt (Abschottung, gewollt). Sparen lässt sich nur an dem, was ständig läuft.
+2. **In der VM zeichnet die CPU alles, und das ohne Takt.**
+   - Die VM hat keine Grafikkarte: QEMU aus Homebrew kann keine 3D-Beschleunigung, es gibt nur `virtio-gpu-pci`.
+   - virtio-gpu meldet jeden Bildwechsel sofort als fertig. Sway zeichnete deshalb so oft es konnte, und die Seiten zeichneten mit.
+   - Eine einzige animierte Seite, das Spendenbanner auf Wikipedia, brauchte rund 4 Kerne, in Full HD wie in 4K.
+   - Stromsparen greift in der VM nicht, also weder das Drosseln ohne Fokus noch das Einfrieren unsichtbarer Kacheln. „Automatisch“ zählt nur auf einem Laptop mit Akku, und die VM hat keinen.
+3. **macOS bekommt Speicher der VM nicht zurück.**
+   - Was der Gast einmal belegt hat, bleibt beim Mac. Das gilt auch mit Ballon und „free page reporting“ (gemessen).
+   - Auf Dauer zahlt der Mac also die eingestellte Größe; deine Anzeige-VM hat 6 GB.
+   - Dein Mac hatte beim Messen 9,7 von 10 GB ausgelagert.
+
+Dazu kommt 4K mit 200 %: Mit vier Fenstern kostet es ein Drittel mehr Speicher als Full HD (1868 statt 1407 MiB PSS), und die animierte Seite braucht 392 statt 150 % CPU.
+
+**Umgesetzt (Branch `schlank`, von `leiste-seite`)**
+- **Sperr-Seite nur, solange gesperrt (e465f06):**
+  - Sie startet beim Sperren und endet nach dem Entsperren.
+  - Gesperrt ist trotzdem sofort: Der Daemon versteckt alles schon vor ihrem Start. Bis ihr erstes Bild da ist (in der Test-VM 0,4 s), sieht man nur den Hintergrund, und kein Fenster hat den Fokus.
+  - Das spart ständig eine ganze Instanz. In 4K ohne Fenster sinkt PSS von 902 auf 697–703 MiB (gut ein Fünftel weniger), mit vier Fenstern von 2080 auf 1866–1870 MiB.
+- **Takt in der VM (01698a5):**
+  - Auf virtio-gpu zeichnet Sway höchstens einmal je Bildwechsel (`max_render_time 1`), und die Ausgabe läuft mit höchstens 60 Hz. QEMU bot 75 Hz an, im Vollbild die Rate deines Bildschirms (3zb: 144 Hz).
+  - Die animierte Seite in Full HD braucht jetzt 150 statt 404 % CPU, Sway 9 statt 23 %.
+  - In 4K bringt es wenig, 392 statt 401–413 %: Dort ist schon ein einzelnes Bild so teuer.
+  - Echte Grafik gibt den Takt selbst vor; dort ändert sich nichts.
+- **Messwerkzeug `tests/vm/probe_bedarf.py` (dcf9c72):** Speicher (PSS, USS) und CPU je Webview, Daemon und Sway.
+- **Doku:** `docs/webview.md` (neuer Abschnitt), `docs/api.md` und `docs/security.md` (Sperr-Seite).
+
+**Ausprobiert, ohne nennenswerte Wirkung (nicht übernommen)**
+- WebKit-Schalter für Teil-Neuzeichnen, `--doc-viewer`, `--web-mem-limit`.
+- Weniger llvmpipe-Threads: Das spart CPU nur, weil weniger Bilder entstehen.
+- JIT aus für System-Seiten: zusammen etwa 30 MiB.
+- Der Ballon: macOS gibt nichts frei.
+
+**Nicht gemacht:** Die Suche erst beim ersten Öffnen starten. Das spart 160–260 MiB, aber Super öffnet sie dann erst nach etwa einer Sekunde. Die Suche soll sofort da sein, so steht es seit den Messwerten zu F7 und G in `docs/webview.md`.
+
+**Geprüft (20.12., Test-VM `vm-fehler`, 1280 × 800, 4 GB, 4 Kerne)**
+- `make test`: 2667 grün (3 übersprungen).
+- VM-Tests: 23 betroffene Tests grün, 873 Prüfungen:
+  - `m7`, `sperre`, `absturz`, `einrichtung`, `leer`, `skalierung`, `h2`, `h6`, `h3`, `neuladen`, `ausblenden`, `leiste_ebene`;
+  - `bereit`, `m5`, `s5`, `fokus`, `a2`, `a4`, `s0`, `cog_paket`, `leiste_halten`, `e2`, `u2`.
+- `test_sperre` mit der neuen Prüfung für die Lücke noch einmal: 64 von 64.
+  - Die Prüfung lief, bevor die Sperr-Seite da war: Kein Fenster hatte den Fokus.
+  - Die Seite stand nach 0,42 s.
+- `test_speicher` auf dem neuen Stand: 14 von 14. Sechs Kacheln mit je 450 MiB liefen, kein Seitenprozess wurde beendet; danach lagen 714 MiB in zram (10.12.: 945 MiB).
+- `test_m7` (echter Start auf tty1), Oberfläche (PSS von `one`):
+  - ohne Kachel 457 MiB (6.12.: 564 MiB);
+  - mit vier Kacheln 928 MiB (6.12.: 1078 MiB).
+- Messungen in der Test-VM in 4K (3840 × 2160, 200 %, 8 Kerne, 6 GB) und in Full HD.
+- Bilder in `artifacts/`:
+  - `schlank-4k-zwei-kacheln.png` und `schlank-fullhd-zwei-kacheln.png`: Testseite A und Wikipedia mit dem Spendenbanner als Hälften (angesehen);
+  - `s5-1-gesperrt.png`: die Sperr-Seite mit Uhr und „Entsperren“, eine Sekunde nach dem Sperren (angesehen);
+  - dazu `m7-*.png` und `speicher-voll.png` aus den Tests.
+
+**Nebenbefund: Der Start in der VM ist 3 s langsamer als am 6.12.**
+- Bis zur Shell vergehen 8,55 statt 5,49 s.
+- Die Sitzung wartet auf `systemd-user-sessions`. Davor ordnet sich cloud-init ein: `cloud-init-network` braucht 3,0 s, nach `systemd-networkd-wait-online` mit 2,1 s.
+- cloud-init dient nur der VM-Einrichtung (`docs/packages.md`). Was am 6.12. schneller war, habe ich nicht untersucht. Nicht geändert.
+
+**Offen: deine Entscheidung**
+1. **Stromsparen in VMs:**
+   - Frage: Soll „automatisch“ auch in einer VM gelten, wie auf einem Laptop?
+   - Dann bekämen Kacheln ohne Fokus höchstens ¼ Kern, und unsichtbare Kacheln würden nach 30 s eingefroren.
+   - Freigegeben ist seit 5.12. „Wirksam = an, oder automatisch auf einem Laptop“.
+   - Ohne Codeänderung geht es auch: Stromsparen in deiner Anzeige-VM auf „An“ stellen.
+2. **4K oder Full HD in der Anzeige-VM:** 4K mit 200 % ist am 4K-Bildschirm schärfer. Es kostet aber ein Drittel mehr Speicher, und eine animierte Seite braucht dort 392 statt 150 % CPU.
+3. **Speicher der Anzeige-VM:**
+   - 6 statt 4 GB kosten den Mac auf Dauer 2 GB mehr.
+   - Mit vier Fenstern sind 1,6 GB (Full HD) bis 2,3 GB (4K) benutzt.
+   - In der Test-VM mit 4 GB und zram laufen sechs Kacheln mit je 450 MiB, ohne dass der Kernel einen Seitenprozess beendet (`test_speicher`, heute 714 MiB in zram, am 10.12. 945 MiB).
+   - Die 6 GB stammen vom 9.12. (3o, drei CryptPad-Kacheln mit 150 %), noch ohne zram und mit Sperr-Seite. Ob 4 GB in 4K mit echten CryptPad-Kacheln jetzt reichen, habe ich nicht gemessen.
+
+**Ungetestet**
+- Kein Gesamtlauf aller VM-Tests und kein `make vm-test-user` (frische VM im Profil user).
+- Echte Hardware: Dort setzt der Kern keinen Takt, die Grafik gibt ihn vor (gewollt).
+- Der Takt im Vollbild von QEMU (144 Hz an deinem 4K-Bildschirm): nicht ausprobiert, nur ohne Fenster (75 Hz, Full HD und 4K).
+- Wie flüssig es sich anfühlt: Gemessen habe ich CPU und Speicher, nicht das Bild auf deinem Bildschirm.
+- In deiner Anzeige-VM ist nichts geändert, main ist unverändert, nichts gepusht.
+
 ## 4. Repo-Struktur (geplant)
 
 ```

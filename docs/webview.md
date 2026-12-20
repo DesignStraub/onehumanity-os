@@ -573,3 +573,67 @@ Bilder: `artifacts/leiste-seite-*.png` (13, von `1-links` bis `8-wieder-unten`, 
 
 **Geprüft am 10.12. (Test-VM):** `tests/vm/test_medien.py` 17 von 17 (Video, Audio, Web Audio, Sprache: Die Seite läuft nach 8 s noch, kein „Seite beendet“); yalantis.com, das vorher jedes Mal abstürzte, läuft. `tests/vm/test_speicher.py` 14 von 14 (sechs Kacheln mit je 450 MiB, 945 MiB in zram, kein Seitenprozess beendet); Gegenprobe ohne zram: Der Kernel beendete einen Seitenprozess. Mit eingeschalteten Desktop-Programmen (sie bringen `gstreamer1.0-plugins-base` und `-good` mit, 105 Plugins, ohne Tonausgabe) startet cog mit Medien; dieselben Seiten und yalantis.com laufen, keine Seite beendet.
 
+
+## Speicher und Bildrate in der VM (PLAN.md 3ze, 20.12.2026)
+
+**Was Speicher kostet:** Jede Fläche ist eine eigene WebKit-Instanz: Leiste, Suche, Sperr-Seite und jede Kachel. Eine Instanz besteht aus cog, `WPEWebProcess`, `WPENetworkProcess` und zwei `bwrap`. Sie kostet 155–175 MiB PSS bei 1280 × 800 und 210–265 MiB in 4K mit 200 %. Ständig laufen nur noch Leiste und Suche; die Sperr-Seite läuft seit 3ze nur, solange gesperrt ist.
+
+**Gemessen** mit `tests/vm/probe_bedarf.py`:
+- Echte Sitzung auf tty1, VM mit 8 Kernen und 6 GB.
+- Vier Fenster: Notizen, Einstellungen, Testseite A und Wikipedia „Debian“ mit animiertem Spendenbanner. Die letzten beiden sind als Hälften sichtbar.
+- PSS ist die Summe über alle Prozesse.
+- „Benutzt“ ist `MemTotal − MemAvailable`. Es schwankt zwischen zwei Läufen um bis zu 140 MiB, PSS um höchstens 6 MiB.
+
+| | ohne Fenster | vier Fenster |
+|---|---|---|
+| 4K, 200 %, vorher | PSS 902 MiB (benutzt 1137) | PSS 2080 MiB (benutzt 2397) |
+| 4K, 200 %, ohne Sperr-Seite | PSS 697–703 MiB (benutzt 917–1053) | PSS 1866–1870 MiB (benutzt 2168–2314) |
+| Full HD, 100 %, ohne Sperr-Seite | PSS 630 MiB (benutzt 772) | PSS 1406–1408 MiB (benutzt 1631–1634) |
+
+`test_m7` (1280 × 800, 4 GB, 4 Kerne, Größe auto), Oberfläche (PSS von `one`):
+
+| Fenster | 6.12. | 20.12. |
+|---|---|---|
+| 0 | 564 MiB | 457 MiB |
+| 1 | 710 MiB | 585 MiB |
+| 4 | 1078 MiB | 928 MiB |
+
+**CPU einer animierten Seite:** Das Spendenbanner auf Wikipedia, die Kachel hat den Fokus. Gemessen über 10–20 s mit `cpu.stat` der Kachel-cgroup; für Sway die Zeit aus `/proc`. 100 % ist ein Kern.
+
+| VM (8 Kerne) | Kachel | Sway |
+|---|---|---|
+| Full HD, 75 Hz, vorher | 389–404 % | 23 % |
+| Full HD, nur `max_render_time 1` | 176 % | 10 % |
+| Full HD, `max_render_time 1` und 60 Hz (jetzt) | 150 % | 9 % |
+| 4K, 200 %, 75 Hz, vorher | 401–413 % | 27–28 % |
+| 4K, 200 %, jetzt | 392 % | 26 % |
+
+- **Warum ohne Takt:** virtio-gpu meldet jeden Bildwechsel sofort als fertig. Sway zeichnete so oft es konnte, die Seiten zeichneten mit.
+- **Was jetzt gilt:** Auf virtio-gpu setzt der Kern `max_render_time 1` (höchstens ein Bild je Bildwechsel) und wählt dieselbe Auflösung mit höchstens 60 Hz. QEMU bot 75 Hz an, im Vollbild die Rate des Mac-Bildschirms. Das steckt in `compositor_sway.py`, siehe `virtuelle_grafik` und `modus_hoechstens`.
+- **4K:** Hier bringt es wenig, weil schon ein Bild so teuer ist. Die Kachel brauchte vorher nur 2–5 % mehr CPU, zeichnete also kaum mehr Bilder als jetzt.
+
+**Wo die CPU hingeht:**
+- Den größten Teil brauchen die Threads `llvmpipe-0` bis `-7` im `WPEWebProcess`: Mesa setzt dort die Ebenen der Seite auf der CPU zusammen. In 4K braucht jeder etwa 50 %.
+- Dazu kommt der Compositor-Thread von WebKit mit 16 %.
+- WPE 2.48 mit libwpe/fdo setzt in jedem Bild die ganze Fläche neu zusammen. Die Schalter `PropagateDamagingInformation` und `UnifyDamagedRegions` ändern daran nichts (gemessen).
+- **Mehr oder weniger Threads** (`LP_NUM_THREADS`, Standard: so viele wie Kerne) ändern nur, wie viele Bilder entstehen. Eines kostet gleich viel. In 4K, Kachel/Sway:
+
+| Threads | Kachel | Sway |
+|---|---|---|
+| 8 | 401 % | 27,8 % |
+| 4 | 270 % | 21,9 % |
+| 2 | 165 % | 13,7 % |
+| 1 | 94 % | 7,8 % |
+
+  Nimmt man für 8 Threads 60 Bilder/s an, sind das nach der Arbeit von Sway etwa 47, 30 und 17 Bilder/s. Ein Bild kostet dann 55–67 ms CPU.
+
+**Ohne nennenswerte Wirkung:**
+- `--doc-viewer`: PSS gleich.
+- `LP_NUM_THREADS=0`: 47 Threads weniger, PSS gleich.
+- `--web-mem-limit=150` für System-Seiten: 0–4 MiB weniger.
+- `JSC_useJIT=false` für System-Seiten: 4–10 MiB weniger je Seite, zusammen etwa 30 MiB. Nicht übernommen.
+
+**Mac als Wirt:** QEMU 11.1.4 mit HVF.
+- **Speicher, den der Gast einmal benutzt hat, bekommt macOS nicht zurück.** Gast-Kernel und QEMU können einen Ballon mit „free page reporting“, doch er ändert nichts. In der Spalte MEM von `top` stand die VM nach dem Start bei 2890 MiB. Nachdem der Gast 1,5 GB belegt und freigegeben hatte, stand sie bei 4360 MiB, nach 45 s noch immer.
+- Auf Dauer zahlt der Mac also die eingestellte Größe (`VM_MEM`) plus QEMU. Eine Test-VM mit 4 GB stand bei 5546 MiB, davon 5110 MiB komprimiert.
+- **Keine 3D-Beschleunigung:** QEMU aus Homebrew kennt nur `virtio-gpu-pci`, kein `virtio-gpu-gl-pci`. Alles zeichnet die CPU: llvmpipe in WebKit, pixman in Sway.
