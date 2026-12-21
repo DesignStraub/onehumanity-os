@@ -13,6 +13,9 @@
 /zum-download.html  Ladefehler (Patch 0015): ruft 1,5 s nach dem Laden /download.bin auf (wie ein Klick auf
                     einen Download-Link); Farbe C
 /zu-mailto.html     Ladefehler: ruft 1,5 s nach dem Laden mailto:test@example.invalid auf; Farbe D
+/adresse.html       Adressen ohne Ladevorgang (cog-Patch 0024): tut den Schritt, den der Test über
+                    /adresse-schritt?setzen=N setzt (#-Teil wie CryptPad, pushState, neuer #-Teil,
+                    schnelle Folge, Zurück in der Seite, Download ohne Klick); Farbe B
 /zaehler.html       S3: Zähler (alle 250 ms) und Eingabefeld; meldet jede Sekunde Ladekennung, Stand und Eingabe
 /ton.html           S3b: Dauerton über Web Audio (leise), Zähler; meldet jede Sekunde Zustand und Stand;
                     dazu einmal, ob getUserMedia (Mikrofon) angeboten wird
@@ -81,6 +84,26 @@ API = sys.argv[2] if len(sys.argv) > 2 else "7777"
 COLORS = {"A": "#f6c560", "B": "#62b6f0", "C": "#c49bf2", "D": "#8fe08a", "E": "#f08a8a"}
 REPORTS = []
 HITS = []
+
+# Adressen ohne Ladevorgang (cog-Patch 0024, PLAN.md 3zj): /adresse.html fragt alle 150 ms /adresse-schritt und tut
+# jeden Schritt bis zu dem, den der Test gesetzt hat. Nichts davon lädt die Seite neu (bis auf den Download, den WebKit
+# ohne Klick gar nicht annimmt): Die Adresse ändert sich nur in der Seite.
+ADRESSE_SCHRITT = [0]
+ADRESSE_JS = """let getan = 0;
+const schritte = {
+  1: () => history.replaceState(null, "", "#/2/presentation/edit/AbC-1_x/"),
+  2: () => history.pushState(null, "", "/adresse.html?seite=2#weiter"),
+  3: () => { location.hash = "#ende"; },
+  4: () => { let i = 0; const t = setInterval(() => { history.replaceState(null, "", "#karte=" + (++i));
+                                                       if (i === 50) clearInterval(t); }, 10); },
+  5: () => history.back(),
+  6: () => { location.href = "/download.bin"; },
+};
+setInterval(() => fetch("/adresse-schritt", {cache: "no-store"}).then(r => r.text()).then(t => {
+  const n = parseInt(t, 10);
+  while (getan < n) { getan++; if (schritte[getan]) schritte[getan](); }
+}).catch(() => {}), 150);
+"""
 
 # E2: no-cors-Anfragen. Erreichbarer Server -> Antwort "opaque"; Netzsperre -> TypeError.
 NETZ_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>netz</title>
@@ -727,6 +750,17 @@ class H(BaseHTTPRequestHandler):
                             ' "&languages=" + encodeURIComponent((navigator.languages || []).join(",")) +'
                             ' "&intl=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().locale));',
                             "text/javascript")
+        elif u.path == "/adresse.html":
+            self._send(200, '<!DOCTYPE html><html><head><script src="/adresse.js"></script></head>'
+                            '<body style="margin:0;background:%s;font:64px sans-serif"><h1 style="margin:20px">Adresse'
+                            '</h1></body></html>' % COLORS["B"], "text/html")
+        elif u.path == "/adresse.js":
+            self._send(200, ADRESSE_JS, "text/javascript")
+        elif u.path == "/adresse-schritt":
+            q = dict(parse_qsl(u.query))
+            if q.get("setzen", "").isdigit():
+                ADRESSE_SCHRITT[0] = int(q["setzen"])
+            self._send(200, str(ADRESSE_SCHRITT[0]), "text/plain")
         elif u.path == "/langsam.html":
             # Startgröße (7.12.): Antwort erst nach 3 s, wie eine Seite im Internet, die lange lädt. Bis dahin zeigt
             # die Kachel nur ihr erstes Bild (ohne Patch 0003: 1024 x 768, mittig im Feld).

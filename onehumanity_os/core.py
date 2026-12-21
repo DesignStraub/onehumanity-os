@@ -143,7 +143,7 @@ class Tile:
     def __init__(self, tid, url, output, slot):
         self.id = tid
         self.url = url              # Start-URL
-        self.current_url = url      # zuletzt festgeschriebene Navigation (von cog gemeldet, geprüft)
+        self.current_url = url      # zuletzt festgeschriebene Navigation oder Adresse ohne Laden (cog, geprüft)
         self.output = output        # aktuelle Ausgabe
         self.home_output = output   # Ausgabe, auf die die Kachel zurückkehrt
         self.slot = slot            # gespeichertes Feld
@@ -1579,6 +1579,12 @@ class Core(EventHandler):
             kopf = self.kopf_cog and getattr(t.proc, "on_nav", None) is not None
             t.proc.kopf = self._kopf_name(t) if kopf else None
             t.proc.on_kopf = self._on_kopf if kopf else None
+            if hasattr(t.proc, "on_adresse"):
+                # Adressen ohne Ladevorgang (Patch 0024) kommen über die Pipe der Kopfleiste: nur von Web- und
+                # App-Kacheln, geprüft wie jede Navigation (_on_url). Eine Ansicht meldet ihre Ziele an
+                # _on_ansicht_url und öffnet sie daneben; ihr #-Teil (Seite der PDF) ist keins.
+                web = kopf and t.art in ("web", "app")
+                t.proc.on_adresse = self._on_url if web else None
         if hasattr(t.proc, "on_dateiwahl"):
             # Dateiauswahl (K4): Web- und App-Kacheln. Ansichten und System-Kacheln nie (Seiten des Daemons).
             wahl = self.dateiwahl_cog and self.hochladen is not None and t.art in ("web", "app")

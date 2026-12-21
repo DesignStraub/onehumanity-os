@@ -1,0 +1,138 @@
+Description: Adressen ohne Ladevorgang an den Daemon (One Humanity OS)
+ Ändert eine Seite ihre Adresse, ohne zu laden (history.pushState und replaceState, ein neuer #-Teil, Zurück und Vor
+ darin), schrieb cog nichts auf stderr. Der Daemon kannte nur die Adresse beim Laden: Eine CryptPad-Präsentation kam
+ nach dem Neustart des Geräts leer zurück, weil ihr Dokument im #-Teil steht, ebenso Dokument, Tabelle, Aufgaben und
+ Excalidraw; ein Favorit öffnete ein neues, leeres Dokument. Jetzt meldet cog jede neue Adresse über die Pipe der
+ Kopfleiste (Patch 0018, nur cog schreibt dort) als Zeile „adresse <URI>“: gesammelt, höchstens eine je 300 ms (die
+ letzte), nur druckbares ASCII bis 2048 Byte. Während eines Ladevorgangs bis zum Festschreiben nicht: Dort ist die
+ Adresse nur vorläufig, die festgeschriebene meldet cog ohnehin („<URI> Loading...“). Ohne Pipe meldet cog nichts.
+ Plan und Befund: PLAN.md 3zj (Anzeige-VM, 21.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-21
+---
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -3477,6 +3477,114 @@
+     oh_kopf_darstellen();
+ }
+ 
++/* One Humanity OS (Patch 0024, PLAN.md 3zj): Adressen ohne Ladevorgang an den Daemon. Ändert eine Seite ihre Adresse,
++ * ohne zu laden (history.pushState und replaceState, ein neuer #-Teil, Zurück und Vor darin), schreibt cog nichts auf
++ * stderr: Der Daemon kannte nur die Adresse beim Laden, und eine CryptPad-Präsentation kam nach dem Neustart leer zurück
++ * (ihr Dokument steht im #-Teil). Jetzt meldet cog jede neue Adresse über die Pipe der Kopfleiste (Patch 0018) als Zeile
++ * „adresse <URI>“: gesammelt, höchstens eine je OH_ADR_TAKT_MS (die letzte), nur druckbares ASCII und höchstens
++ * OH_ADR_LAENGE Byte (mehr nimmt der Daemon nicht; eine Zeile bleibt so unter PIPE_BUF und kommt in einem Stück).
++ * Während eines Ladevorgangs bis zum Festschreiben nicht: Dort ist die Adresse nur vorläufig (Ziel, Weiterleitung), und
++ * die festgeschriebene meldet cog ohnehin („<URI> Loading...“). Kehrt die Adresse nach einem Ladefehler zurück, ist sie
++ * wieder die gemeldete. Ohne Pipe (keine Kopfleiste) meldet cog nichts. */
++#define OH_ADR_LAENGE  2048
++#define OH_ADR_TAKT_MS 300
++
++static struct {
++    WebKitWebView *web_view;
++    char          *gemeldet;   /* zuletzt gemeldete oder festgeschriebene Adresse */
++    bool           vorlaeufig; /* ein Ladevorgang läuft und ist noch nicht festgeschrieben */
++    guint          takt_id;    /* geplante Meldung */
++} oh_adr;
++
++static bool
++oh_adr_gueltig(const char *uri)
++{
++    size_t n = 0;
++    for (const unsigned char *p = (const unsigned char *) uri; *p != '\0'; p++, n++) {
++        if (n >= OH_ADR_LAENGE || *p < 0x21 || *p > 0x7e)
++            return false;
++    }
++    return n > 0;
++}
++
++static gboolean
++oh_adr_takt(gpointer data)
++{
++    oh_adr.takt_id = 0;
++    if (oh_adr.web_view == NULL || oh_adr.vorlaeufig || oh_kopf.kanal == -1)
++        return G_SOURCE_REMOVE;
++    const char *uri = webkit_web_view_get_uri(oh_adr.web_view);
++    if (uri == NULL || g_strcmp0(uri, oh_adr.gemeldet) == 0 || !oh_adr_gueltig(uri))
++        return G_SOURCE_REMOVE;
++    g_free(oh_adr.gemeldet);
++    oh_adr.gemeldet = g_strdup(uri);
++    char *zeile = g_strdup_printf("adresse %s\n", uri);
++    oh_kopf_melden(zeile);
++    g_free(zeile);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++oh_adr_planen(void)
++{
++    if (oh_adr.takt_id == 0 && oh_kopf.kanal != -1)
++        oh_adr.takt_id = g_timeout_add(OH_ADR_TAKT_MS, oh_adr_takt, NULL);
++}
++
++static void
++oh_adr_uri(WebKitWebView *view, GParamSpec *spec, gpointer data)
++{
++    oh_adr_planen();
++}
++
++/* is-loading wird wahr, sobald ein Ladevorgang angefordert ist, noch vor WEBKIT_LOAD_STARTED (die Adresse ist dann schon
++ * die angeforderte), und falsch vor WEBKIT_LOAD_FINISHED. */
++static void
++oh_adr_laedt(WebKitWebView *view, GParamSpec *spec, gpointer data)
++{
++    if (webkit_web_view_is_loading(view))
++        oh_adr.vorlaeufig = true;
++    else {
++        oh_adr.vorlaeufig = false;
++        oh_adr_planen();
++    }
++}
++
++static void
++oh_adr_laden(WebKitWebView *view, WebKitLoadEvent ereignis, gpointer data)
++{
++    switch (ereignis) {
++    case WEBKIT_LOAD_STARTED:
++        oh_adr.vorlaeufig = true;
++        break;
++    case WEBKIT_LOAD_COMMITTED:
++        /* festgeschrieben: diese Adresse meldet cog selbst auf stderr */
++        oh_adr.vorlaeufig = false;
++        g_free(oh_adr.gemeldet);
++        oh_adr.gemeldet = g_strdup(webkit_web_view_get_uri(view));
++        break;
++    case WEBKIT_LOAD_FINISHED:
++        /* auch nach einem Fehler vor dem Festschreiben: Stimmt die Adresse nicht mehr mit der gemeldeten, melden */
++        oh_adr.vorlaeufig = false;
++        oh_adr_planen();
++        break;
++    default:
++        break;
++    }
++}
++
++/* Aus init_web_view(), nach oh_kopf_web_view(). */
++static void
++oh_adr_web_view(WebKitWebView *view)
++{
++    oh_adr.web_view = view;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_adr.web_view);
++    oh_adr.vorlaeufig = webkit_web_view_is_loading(view);
++    g_signal_connect(view, "notify::uri", G_CALLBACK(oh_adr_uri), NULL);
++    g_signal_connect(view, "notify::is-loading", G_CALLBACK(oh_adr_laedt), NULL);
++    g_signal_connect(view, "load-changed", G_CALLBACK(oh_adr_laden), NULL);
++}
++
+ /* Aus init_web_view(): Domain und Zurück/Vor folgen der Seite. */
+ static void
+ oh_kopf_web_view(WebKitWebView *view)
+@@ -5849,6 +5957,7 @@
+     oh_nav_web_view(view); /* One Humanity OS (Patch 0016): Zurück und Vor über den Anfang der Seite hinaus */
+     oh_km_web_view(view);  /* One Humanity OS (Patch 0017): Kontextmenü, Downloads */
+     oh_kopf_web_view(view); /* One Humanity OS (Patch 0018): Kopfleiste */
++    oh_adr_web_view(view);  /* One Humanity OS (Patch 0024): Adressen ohne Ladevorgang an den Daemon */
+ }
+ 
+ static WebKitInputMethodContext *

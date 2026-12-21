@@ -27,7 +27,7 @@ import time
 from . import app_eingang, webprofil as webprofil_mod
 from .dateiwahl import antwort as wahl_antwort, parse_choose
 from .cgroups import KachelGruppe
-from .urlcheck import APP_SCHEMA
+from .urlcheck import APP_SCHEMA, MAX_URL_LEN
 from .webcache import ordner_name
 
 log = logging.getLogger("onehumanity_os.tiles")
@@ -203,6 +203,23 @@ def parse_download_line(line):
 # fälschen. Längste Zeile: „zug ende -2147483648 -2147483648“.
 KOPF_ZEILE = 64
 _KOPF_RE = re.compile(r"(schliessen|voll|zug start|zug abbruch)|zug (ende )?(-?[0-9]{1,10}) (-?[0-9]{1,10})")
+
+
+# Unser cog ab Patch 0024 (PLAN.md 3zj): Adressen ohne Ladevorgang (history.pushState und replaceState, ein neuer
+# #-Teil, Zurück und Vor darin) über dieselbe Pipe, je Zeile „adresse <URI>“: nur druckbares ASCII, die Adresse höchstens
+# so lang, wie urlcheck sie nimmt. Ohne sie kannte der Daemon nur die Adresse beim Laden, und eine CryptPad-Präsentation
+# kam nach dem Neustart leer zurück (ihr Dokument steht im #-Teil). Längste Zeile der Pipe damit ADRESSE_ZEILE.
+ADRESSE_ZEILE = len(b"adresse ") + MAX_URL_LEN
+_ADRESSE_RE = re.compile(rb"adresse ([\x21-\x7e]{1,%d})" % MAX_URL_LEN)
+
+
+def parse_adresse_line(zeile):
+    """Adresse aus einer Zeile der Pipe der Kopfleiste (cog ab Patch 0024, ohne Zeilenende), sonst None. Prüfen muss sie
+    der Kern wie jede gemeldete Adresse (urlcheck)."""
+    if not isinstance(zeile, (bytes, bytearray)) or len(zeile) > ADRESSE_ZEILE:
+        return None
+    m = _ADRESSE_RE.fullmatch(bytes(zeile))
+    return m.group(1).decode("ascii") if m else None
 
 
 def parse_kopf_line(zeile):
@@ -382,6 +399,9 @@ class WebviewProcess:
         # Schreib-Ende einer eigenen Pipe, das Lese-Ende liest hier ein eigener Thread.
         self.kopf = None
         self.on_kopf = None
+        # Adressen ohne Ladevorgang (cog ab Patch 0024) über dieselbe Pipe: on_adresse(proc, url), setzt der Kern nur
+        # für Web- und App-Kacheln (Ansichten melden Ziele an on_url, System-Kacheln nichts)
+        self.on_adresse = None
         self._feld_bits = None      # zuletzt an cog gesendet: (Feld kann zurück, Feld kann vor)
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
@@ -609,8 +629,8 @@ class WebviewProcess:
             return True
 
     def _read_kopf(self, fd):
-        """Meldungen der Kopfleiste (Patch 0018) lesen, bis cog endet (eigener Thread), und dem Kern melden. Zu lange
-        Zeilen fallen ganz weg."""
+        """Meldungen der Kopfleiste (Patch 0018) und Adressen ohne Ladevorgang (Patch 0024) lesen, bis cog endet (eigener
+        Thread), und dem Kern melden. Zu lange Zeilen fallen ganz weg."""
         rest, verwerfen = b"", False
         try:
             while True:
@@ -627,7 +647,7 @@ class WebviewProcess:
                         verwerfen = False           # Ende einer zu langen Zeile
                         continue
                     self._kopf_melden(z)
-                if len(rest) > KOPF_ZEILE:
+                if len(rest) > ADRESSE_ZEILE:
                     rest, verwerfen = b"", True
         finally:
             os.close(fd)
@@ -704,6 +724,15 @@ class WebviewProcess:
             s.close()
 
     def _kopf_melden(self, zeile):
+        if zeile.startswith(b"adresse "):
+            url = parse_adresse_line(zeile)
+            if url is None or self.stopping or self.on_adresse is None:
+                return
+            try:
+                self.on_adresse(self, url)
+            except Exception:  # Meldung darf den Leser nie beenden
+                log.exception("Kachel %s: Adresse", self.key)
+            return
         ereignis = parse_kopf_line(zeile)
         if ereignis is None or self.stopping or self.on_kopf is None:
             return

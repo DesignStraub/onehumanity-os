@@ -13,8 +13,9 @@ cog kann weder Dateien hochladen noch herunterladen (docs/webview.md) – ein Bi
 Speichern wäre nutzlos.
 
 Was ein Dienst speichert, liegt bei ihm bzw. im Kachel-Profil – und das Profil liegt im RAM: Nach dem Schließen
-der Kachel ist es weg. Favoriten helfen bei diesen Apps nicht: Sie merken die zuletzt geladene Adresse, die
-Apps ändern danach nur noch den #-Teil (docs/api.md, "Aktuelle URL"). Darauf weist "hinweis" hin: Die Suche
+der Kachel ist es weg. Bis 21.12. halfen Favoriten bei diesen Apps nicht: Die Apps ändern nach dem Laden nur noch
+den #-Teil, und den meldete cog erst ab Patch 0024 (docs/api.md, "Aktuelle URL"). Ohne Favorit ist der Link nach dem
+Schließen weiter weg. Darauf weist "hinweis" hin: Die Suche
 zeigt ihn in der Trefferliste unter der App, der App-Store in ihrer Karte – dort, wo man die App wählt. Bis 8.12.
 zeigte die Leiste ihn nach dem Öffnen 10 s lang (state.meldung); das verwirrte (PLAN.md 3m), seit 9.12. gibt es
 state.meldung nicht mehr.

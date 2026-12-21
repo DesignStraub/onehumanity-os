@@ -1,6 +1,6 @@
-"""Kopfleiste am Fenster (PLAN.md 3u, cog ab Patch 0018).
+"""Kopfleiste am Fenster (PLAN.md 3u, cog ab Patch 0018), über ihre Pipe auch Adressen ohne Ladevorgang (Patch 0024).
 
-- rein: Zeilen der Kopfleiste (tiles.parse_kopf_line), Name in der Mitte (core.kopf_name), Griffe und Ziehen im Bild
+- rein: Zeilen der Kopfleiste (tiles.parse_kopf_line, tiles.parse_adresse_line), Name in der Mitte (core.kopf_name), Griffe und Ziehen im Bild
   der Ebene (koepfe_von, ziehen_von, eingabe_rects, kopf_pille) und die Pille gezeichnet.
 - WebviewProcess: eigene Pipe für die Meldungen (Schreib-Ende an cog), Befehle B/b, F/f und K über die Pipe aus
   Patch 0016, zu lange und falsche Zeilen fallen weg.
@@ -43,6 +43,18 @@ class Zeilen(unittest.TestCase):
                        b"zug 1 2 3", b"zug 12345678901 1", b"zug +1 2", b"zug \xd9\xa1 2", b"voll\r",
                        "zug ١ 2", b"schliessen" + b" " * 80, None, 5):
             self.assertIsNone(tiles.parse_kopf_line(falsch), falsch)
+
+    def test_adresse(self):
+        p = tiles.parse_adresse_line
+        doc = "https://cryptpad.fr/presentation/#/2/presentation/edit/AbC-1_x+y/"
+        self.assertEqual(p(b"adresse " + doc.encode("ascii")), doc)
+        self.assertEqual(p(bytearray(b"adresse https://a.example/?q=%C3%A4")), "https://a.example/?q=%C3%A4")
+        self.assertEqual(p(b"adresse " + b"a" * 2048), "a" * 2048)                # so lang, wie urlcheck sie nimmt
+        for falsch in (b"adresse ", b"adresse", b"adresse  https://a.example/", b"adresse https://a.example/ ",
+                       b"adresse https://a.example/#a b", b"adresse https://\xc3\xa4.example/",
+                       b"adresse https://a.example/\r", b"adresse https://a.example/\x00", b"Adresse https://a.example/",
+                       b"adresse " + b"a" * 2049, "adresse https://a.example/", None, 5):
+            self.assertIsNone(p(falsch), falsch)
 
 
 class Name(unittest.TestCase):
@@ -200,6 +212,44 @@ class Prozess(unittest.TestCase):
         self.assertFalse(p.kopf_zeigen())
         self.assertFalse(p.feld_verlauf(False, False))
 
+    def test_adressen_ohne_laden(self):
+        p, g, ende = self.starten()
+        adressen = []
+        p.on_adresse = lambda proc, url: adressen.append(url)
+        w = g["fds"]["ONEHUMANITY_COG_KOPF_FD"]
+        lang = WA + "#" + "k" * 1900                                            # länger als jede Zeile der Leiste
+        os.write(w, b"adresse " + lang.encode("ascii") + b"\nvoll\n")
+        os.write(w, b"adresse " + b"x" * 2100)                                  # zu lang: fällt ganz weg
+        os.write(w, b"x" * 100 + b"\nadresse " + WB.encode("ascii") + b"#a b\n")
+        os.write(w, b"adresse " + WB.encode("ascii") + b"#doc\nschliessen\n")
+        os.close(w)
+        self.warten_auf(2)
+        for _ in range(200):
+            if len(adressen) >= 2:
+                break
+            threading.Event().wait(0.01)
+        self.assertEqual(adressen, [lang, WB + "#doc"])
+        self.assertEqual(self.ereignisse, [("voll",), ("schliessen",)])         # an die Leiste geht keine
+        ende.set()
+        self.assertTrue(p.warten(5))
+
+    def test_adressen_nur_mit_kern_und_nicht_beim_beenden(self):
+        p, g, _ende = self.starten()
+        w = g["fds"]["ONEHUMANITY_COG_KOPF_FD"]
+        os.write(w, b"adresse " + WA.encode("ascii") + b"#1\nvoll\n")         # on_adresse fehlt: nichts
+        self.warten_auf(1)
+        p.on_adresse = mock.Mock(side_effect=[RuntimeError("kaputt"), None])
+        with self.assertLogs("onehumanity_os.tiles", level="ERROR"):
+            os.write(w, b"adresse " + WA.encode("ascii") + b"#2\nadresse " + WA.encode("ascii") + b"#3\n")
+            for _ in range(200):
+                if p.on_adresse.call_count == 2:
+                    break
+                threading.Event().wait(0.01)
+        self.assertEqual(p.on_adresse.call_args[0][1], WA + "#3")
+        p.stopping = True
+        p._kopf_melden(b"adresse " + WA.encode("ascii") + b"#4")               # beim Beenden nichts mehr
+        self.assertEqual(p.on_adresse.call_count, 2)
+
     def test_kern_fehler_beendet_leser_nicht(self):
         p, g, _ende = self.starten()
         p.on_kopf = mock.Mock(side_effect=[RuntimeError("kaputt"), None])
@@ -220,6 +270,7 @@ class KopfProc(NavProc):
         NavProc.__init__(self, *args)
         self.kopf = None
         self.on_kopf = None
+        self.on_adresse = None
         self.sprache = "de"
         self.bits = []
         self.gezeigt = 0
@@ -279,6 +330,29 @@ class Kern(KopfBasis):
         b = self.open(WB)
         self.assertIsNone(self.proc(b).kopf)
         self.assertIsNone(self.proc(b).on_kopf)
+
+    def test_adressen_ohne_laden(self):
+        doc = "https://a.example/presentation/#/2/presentation/edit/AbC/"
+        a = self.open(WA)
+        p = self.proc(a)
+        self.assertEqual(p.on_adresse, self.core._on_url)
+        v = self.core.version
+        p.on_adresse(p, doc)
+        self.assertEqual(self.core.tiles[a].current_url, doc)                   # mit dem #-Teil
+        self.assertGreater(self.core.version, v)                                # zuletzt.json speichert sie
+        p.on_adresse(p, "javascript:alert(1)")                                  # geprüft wie jede Navigation
+        self.assertEqual(self.core.tiles[a].current_url, doc)
+        r = self.core.open_tile(None, art="app", app="rechner2")["id"]
+        self.assertEqual(self.proc(r).on_adresse, self.core._on_url)            # nur Adressen dieser App
+        n = self.core.open_tile(None, art="notizen")["id"]
+        self.assertIsNone(self.proc(n).on_adresse)
+        t = self.core.tiles[a]
+        t.art = "ansicht"                                                       # Ziele gehen an _on_ansicht_url
+        self.core._proc_starten(t)
+        self.assertIsNone(t.proc.on_adresse)
+        self.core.kopf_cog = False                                              # älteres cog: keine Pipe
+        b = self.open(WB)
+        self.assertIsNone(self.proc(b).on_adresse)
 
     def test_name_auf_englisch(self):
         t = self.core.tiles[self.open(WA)]
