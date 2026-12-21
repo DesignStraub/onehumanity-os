@@ -11,7 +11,7 @@ body { overflow-y: auto; }
 .karte.neu .titel::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
   background: var(--fg); margin-right: 8px; vertical-align: 1px; }
 .karte.wichtig .titel::before { background: var(--warn); }
-.karte .zeit { color: var(--leise); font-size: 12px; white-space: nowrap; }
+.karte .zeit { color: var(--dim); font-size: 12px; white-space: nowrap; }
 .karte p, .karte ul.punkte { color: var(--dim); margin-top: 6px; }
 .karte ul.punkte { padding-left: 18px; }
 .karte ul.punkte li + li { margin-top: 3px; }
@@ -31,5 +31,5 @@ body { overflow-y: auto; }
 .karte ul.apps .rechte { color: var(--warn); font-size: 12px; }
 .karte ul.apps button { margin-left: auto; }
 .karte .aktionen { display: flex; gap: 8px; margin-top: 12px; }
-.leer { color: var(--leise); text-align: center; padding: 28px 0; }
+.leer { color: var(--dim); text-align: center; padding: 28px 0; }
 .fehler { color: var(--gefahr); margin-bottom: 12px; }

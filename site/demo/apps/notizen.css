@@ -11,15 +11,13 @@ html, body {
   font: 400 13px/1.4 "Inter Variable", "Inter", "DejaVu Sans", sans-serif; -webkit-font-smoothing: antialiased;
 }
 button, input, textarea { font: inherit; color: inherit; }
-input::placeholder, textarea::placeholder { color: var(--leise); }
+input::placeholder, textarea::placeholder { color: var(--dim); }
 button {
   border: 0; border-radius: 8px; height: 28px; padding: 0 12px; cursor: pointer; background: rgba(255, 255, 255, .08);
   transition: background-color .12s ease;
 }
 button:hover { background: rgba(255, 255, 255, .13); }
 button:disabled { opacity: .4; cursor: default; }
-button.leise { background: transparent; }
-button.leise:hover:not(:disabled) { background: rgba(255, 255, 255, .08); }
 button.gefahr { color: var(--gefahr); }
 button:focus-visible, input:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(255, 184, 0, .45); }
 
