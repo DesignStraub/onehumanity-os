@@ -1038,6 +1038,20 @@
   // Auswahl der Aufteilungen: legt sich über die Leiste (wie das Ein/Aus-Menü) an den Anker, bleibt im Bildschirm; zu
   // nach der Wahl, mit Esc, einem Klick daneben oder nach 8 s.
   let layoutWahlOffen = false, layoutWahlTimer = 0;
+  // Was das Menü über der Leiste nur zum Teil verdeckt, tritt so lange zurück (21.12.: sonst stand etwa die letzte
+  // Ziffer der Uhr neben „Anpassen“). Ohne Zeiger: Ein Klick dorthin schließt das Menü wie jeder Klick daneben.
+  function halbVerdeckte() {
+    const w = $("layout-wahl");
+    $("dock").querySelectorAll(".unter-wahl").forEach((e) => e.classList.remove("unter-wahl"));
+    if (w.hidden || senkrecht()) return;
+    const r = w.getBoundingClientRect();
+    $("dock").querySelectorAll(AUSWAHL).forEach((e) => {
+      const b = e.getBoundingClientRect();
+      if (b.width && b.right > r.left && b.left < r.right && (b.left < r.left || b.right > r.right)) {
+        e.classList.add("unter-wahl");
+      }
+    });
+  }
   function layoutWahl(auf, anker) {
     clearTimeout(layoutWahlTimer);
     layoutWahlOffen = auf;
@@ -1046,6 +1060,7 @@
     w.hidden = !auf;
     raumMelden();
     if (!auf) {
+      halbVerdeckte();
       haltLoesen();
       return;
     }
@@ -1067,6 +1082,7 @@
       if (r.left < 6) x += 6 - r.left;
       w.style.left = x + "px";
     }
+    halbVerdeckte();
     layoutWahlTimer = setTimeout(() => layoutWahl(false), 8000);
   }
 

@@ -228,6 +228,8 @@ body.leiste-hell .ikon i.app { --feld: var(--app-hell); }
   box-shadow: 0 0 0 1px var(--rand), 0 6px 18px rgba(0, 0, 0, .3);
 }
 .layout-wahl .wahl-anpassen { width: auto; padding: 0 11px; margin-left: 4px; color: var(--fg); background: var(--flaeche); }
+/* Halb unter dem Menü (shell.js, halbVerdeckte): ausgeblendet, solange es offen ist */
+.unter-wahl { opacity: 0; pointer-events: none; }
 
 /* Desktops blättern: über 9 Desktops oder schmaler Bildschirm (eng-4 ab 4, eng-8 ab 2) nur der sichtbare mit
    ‹ 4 / 16 › (zeigt der Zeiger auf „+“: der, in den das neue Fenster käme) */
