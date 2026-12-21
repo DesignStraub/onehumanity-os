@@ -271,7 +271,12 @@ class WenigerElemente(unittest.TestCase):
     def test_schloss_vor_der_domain(self):
         html = lesen("index.html")
         self.assertIn('<span id="adr-domain" class="adr-domain"><svg class="schloss"', html)
-        self.assertIn(".adresse.unsicher .schloss { display: none; }", lesen("shell.css"))
+        css = lesen("shell.css")
+        self.assertIn(".adresse.unsicher .schloss { display: none; }", css)
+        # unverschlüsselt: offenes Schloss in Warnfarbe statt „http · “ (21.12., Befund D12)
+        self.assertIn('<svg class="schloss-offen"', html)
+        self.assertIn(".adresse.unsicher .schloss-offen { display: block; color: var(--warn); }", css)
+        self.assertNotIn('content: "http', css)
 
 
 class Anpassen(unittest.TestCase):
