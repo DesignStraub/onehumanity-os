@@ -45,7 +45,7 @@
     "s.anwenden": "Save & apply", "s.feld_loeschen": "Delete area", "s.min_feld": "Area at least {m} × {m}",
     "s.ueberlappt": "overlaps area {n}", "s.max_felder": "at most {n} areas",
     "s.name_fest": "Name of a built-in layout", "s.abbrechen": "Cancel",
-    "s.name_regel": "Name only with letters a–z, digits and - _ . (up to 64 characters)",
+    "s.name_regel": "Name only with unaccented letters, digits and - _ . (up to 64 characters)",
     "s.aufziehen": "Drag out areas in the grid (at least {m} × {m})", "s.ein_feld": "1 area", "s.felder": "{n} areas",
     "s.frei_einheiten": " · {n} cells free (gaps allowed)", "s.voll": " · all filled",
     "s.layout_bearbeiten": "Edit layout: {name}", "s.layout_neu": "New layout",
