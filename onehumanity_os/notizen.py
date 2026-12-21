@@ -52,6 +52,12 @@ def _ohne_zaehler(basis):
     return _ZAEHLER.sub("", basis)
 
 
+def _steht_fuer(basis, titel):
+    """Steht der Name (ohne Endung) für den Titel: genau so oder mit Zähler " (2)" dahinter? Der Titel selbst darf auf
+    " (2)" enden ("Kapitel (2)"); bis zur Durchsicht vom 21.12. zählte nur der Name ohne Zähler."""
+    return titel == basis or titel == _ohne_zaehler(basis)
+
+
 def einfuegbar(roh):
     """Text einer abgelegten Datei für eine Notiz: UTF-8 (Ungültiges als U+FFFD), Zeilenenden als \\n, ohne
     Steuerzeichen außer Tab und Zeilenumbruch (die nähme notiz.speichern nicht an)."""
@@ -102,20 +108,22 @@ class Notizen:
         """Ohne Namen: neue Notiz, benannt nach ihrer ersten Zeile (titel_aus_text), ohne sie "Notiz JJJJ-MM-TT
         HH.MM.txt"; bei Gleichstand mit Zähler " (2)". Mit Namen: überschreiben; heißt die Notiz automatisch oder wie ihre
         bisherige erste Zeile (Zähler zählt nicht), folgt ihr Name der neuen ersten Zeile. Wer sie selbst anders
-        benannt hat, behält den Namen. Rückgabe {"ordner", "name"} mit dem Namen danach."""
+        benannt hat, behält den Namen. Leer gemacht (keine brauchbare Zeile mehr), bekommt eine solche Notiz wieder einen
+        automatischen Namen und folgt so der nächsten ersten Zeile. Rückgabe {"ordner", "name"} mit dem Namen danach."""
         data = text.encode("utf-8")
         if len(data) > MAX_TEXT:
             raise ApiError(413, "too_large", "Notiz zu groß (höchstens %d KB)" % (MAX_TEXT // 1024))
         titel = titel_aus_text(text)
         if name is not None:
             name = self._name(name)
-            folgt = titel is not None and self._folgt(name)
+            folgt = self._folgt(name)                  # liest den bisherigen Text, also vor dem Schreiben
             r = self.dateien.text_schreiben(ORDNER, name, data)
-            if folgt and _ohne_zaehler(anzeige(name)) != titel:
+            if folgt and titel is not None and not _steht_fuer(anzeige(name), titel):
                 r = self._umbenennen_frei(name, titel) or r
+            elif folgt and titel is None and not _AUTOMATISCH.match(_ohne_zaehler(anzeige(name))):
+                r = self._umbenennen_frei(name, self._automatisch()) or r
             return r
-        praefix = PRAEFIX.get(self.sprache(), PRAEFIX["de"])
-        basis = titel or time.strftime(praefix + " %Y-%m-%d %H.%M", time.localtime(self.uhr()))
+        basis = titel or self._automatisch()
         for i in range(1, 100):
             kandidat = basis + (".txt" if i == 1 else " (%d).txt" % i)
             try:
@@ -125,16 +133,23 @@ class Notizen:
                     raise
         raise ApiError(409, "exists", "zu viele Notizen mit diesem Namen")
 
+    def _automatisch(self):
+        """Automatischer Name ohne Endung: "Notiz JJJJ-MM-TT HH.MM" (englisch "Note …")."""
+        praefix = PRAEFIX.get(self.sprache(), PRAEFIX["de"])
+        return time.strftime(praefix + " %Y-%m-%d %H.%M", time.localtime(self.uhr()))
+
     def _folgt(self, name):
-        """Folgt der Name der ersten Zeile? Ja, wenn er automatisch ist oder gleich dem Titel des bisherigen Texts."""
-        basis = _ohne_zaehler(anzeige(name))
-        if _AUTOMATISCH.match(basis):
+        """Folgt der Name der ersten Zeile? Ja, wenn er automatisch ist oder für den Titel des bisherigen Texts steht
+        (_steht_fuer). Ohne bisherigen Titel (leere Datei) nein: Dann weiß niemand, ob man ihn selbst gewählt hat."""
+        basis = anzeige(name)
+        if _AUTOMATISCH.match(_ohne_zaehler(basis)):
             return True
         try:
             alt, _typ, _mime, _zu_gross = self.dateien.inhalt(ORDNER, name, limit=MAX_TEXT)
         except ApiError:
             return False                    # neu unter diesem Namen oder nicht lesbar: so lassen
-        return titel_aus_text(alt.decode("utf-8", "replace")) == basis
+        alt_titel = titel_aus_text(alt.decode("utf-8", "replace"))
+        return alt_titel is not None and _steht_fuer(basis, alt_titel)
 
     def _umbenennen_frei(self, name, titel):
         """Umbenennen auf titel, sonst "titel (2)" … – None, wenn alles vergeben ist (dann bleibt der Name)."""

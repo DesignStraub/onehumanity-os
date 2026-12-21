@@ -389,8 +389,24 @@ class Notizen(NotizenBasis):
         self.assertEqual(self.n.speichern("Liste", name="Einkaufsliste.txt")["name"], "Liste (2).txt")
         self.assertEqual(self.n.speichern("Liste\nzwei", name="Liste (2).txt")["name"], "Liste (2).txt")
         self.assertEqual(self.n.speichern("Neu", name="Liste (2).txt")["name"], "Neu.txt")
-        # leer gemacht: Name bleibt
-        self.assertEqual(self.n.speichern("", name="Neu.txt")["name"], "Neu.txt")
+        # leer gemacht (Durchsicht 21.12.): wieder ein automatischer Name, dann folgt er der nächsten ersten Zeile;
+        # bis dahin blieb „Neu“ für immer, auch wenn man danach etwas ganz anderes schrieb
+        auto = time.strftime("Notiz %Y-%m-%d %H.%M", time.localtime(self.jetzt[0])) + ".txt"
+        self.assertEqual(self.n.speichern("", name="Neu.txt")["name"], auto)
+        self.assertEqual(self.n.speichern("", name=auto)["name"], auto)                 # automatisch bleibt
+        self.assertEqual(self.n.speichern("Arzt am Montag", name=auto)["name"], "Arzt am Montag.txt")
+        # selbst umbenannt und leer gemacht: bleibt, auch mit neuem Text
+        self.assertEqual(self.n.speichern("", name="Arzt.txt")["name"], "Arzt.txt")
+        self.assertEqual(self.n.speichern("Etwas anderes", name="Arzt.txt")["name"], "Arzt.txt")
+        # Titel, der selbst auf " (2)" endet, folgt weiter (bis 21.12. blieb er hängen)
+        k = self.n.speichern("Kapitel (2)")["name"]
+        self.assertEqual(k, "Kapitel (2).txt")
+        self.assertEqual(self.n.speichern("Kapitel (2)\nText", name=k)["name"], k)       # gleicher Titel: bleibt
+        self.assertEqual(self.n.speichern("Kapitel (2) Entwurf", name=k)["name"], "Kapitel (2) Entwurf.txt")
+        n1 = self.n.speichern("Todo (1")["name"]                                          # Schritt für Schritt getippt
+        n2 = self.n.speichern("Todo (1)", name=n1)["name"]
+        self.assertEqual(n2, "Todo (1).txt")
+        self.assertEqual(self.n.speichern("Todo (1) kaufen", name=n2)["name"], "Todo (1) kaufen.txt")
         # .md behält die Endung
         self.n.speichern("Plan", name="Plan.md")
         self.assertEqual(self.n.speichern("Wochenplan", name="Plan.md")["name"], "Wochenplan.md")

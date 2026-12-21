@@ -29,6 +29,7 @@
   let gespeichert = "";     // zuletzt gespeicherter Text
   let speicherTimer = 0;
   let speichernLaeuft = Promise.resolve();
+  let titelBeimFokus = null;  // Wert des Titelfelds beim Betreten (null: Feld ohne Fokus)
 
   function el(tag, props, kinder) {
     const e = document.createElement(tag);
@@ -115,8 +116,12 @@
         const r = await befehl("notiz.speichern", args);
         aktuell = r.ergebnis.name;
         gespeichert = inhalt;
-        // Der Name folgt der ersten Zeile (notizen.py), bis man ihn selbst ändert; nicht ins Feld, während man es tippt
-        if (aktuell !== vorher && document.activeElement !== titel) titel.value = anzeige(aktuell);
+        // Der Name folgt der ersten Zeile (notizen.py), bis man ihn selbst ändert. Ins Feld auch, wenn es den Fokus hat,
+        // solange man darin nichts getippt hat (Durchsicht 21.12.: sonst blieb dort der alte Name oder nichts stehen)
+        if (aktuell !== vorher && (document.activeElement !== titel || titel.value === titelBeimFokus)) {
+          titel.value = anzeige(aktuell);
+          if (document.activeElement === titel) titelBeimFokus = titel.value;
+        }
         status(T("n.gespeichert"));
       } catch (e) {
         status(T("n.nicht_gespeichert"));
@@ -180,6 +185,13 @@
     if (e.key === "Escape") { titel.value = aktuell ? anzeige(aktuell) : ""; text.focus(); }
   });
   titel.addEventListener("change", umbenennen);
+  // Wert beim Betreten des Felds: Verlässt man es unverändert, steht danach der aktuelle Name darin (change kommt dann
+  // nicht; ein Speichern kann ihn inzwischen geändert haben)
+  titel.addEventListener("focus", () => { titelBeimFokus = titel.value; });
+  titel.addEventListener("blur", () => {
+    if (titel.value === titelBeimFokus) titel.value = aktuell ? anzeige(aktuell) : "";
+    titelBeimFokus = null;
+  });
   $("neu").addEventListener("click", neu);
   $("filter").addEventListener("input", zeichnen);
 
