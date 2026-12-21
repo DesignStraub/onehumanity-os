@@ -187,7 +187,8 @@ svg .voll { fill: currentColor; stroke: none; }
   #bereiche .ik { width: 26px; height: 26px; }
   #bereiche .ik svg { width: 16px; height: 16px; }
   #inhalt { padding: 20px 18px 40px; }
-  .segmente button { padding: 0 8px; }      /* „Auto (100 %)“ bis „200 %“, „Nie“ bis „30 min“ in einer Reihe (in der Hälfte sonst zwei) */
+  /* „Auto (100 %)“ bis „200 %“, „Nie“ bis „30 min“ in einer Reihe (in der Hälfte sonst zwei) */
+  .segmente button, .segmente.klein button { padding: 0 7px; }
 }
 /* --- Schmaler: Seitenleiste nur mit Symbolen --------------------------------- */
 @media (max-width: 600px) {
