@@ -3,8 +3,15 @@
 // Nur lesend: eigenes Token (Rolle "vorlage"), einziger Endpunkt GET /api/variablen.
 // Alles wird mit textContent gesetzt – Vorlagentext und Werte werden nie als HTML gelesen.
 (function () {
-  const token = new URLSearchParams(location.hash.slice(1)).get("token");
+  const frag = new URLSearchParams(location.hash.slice(1));
+  const token = frag.get("token");
+  // Sprache des Systems (21.12.): Text und Werte liefert der Daemon schon übersetzt; hier nur Titel und Fehler
+  const EN = frag.get("sprache") === "en";
   history.replaceState(null, "", "/vorlage");  // Token aus der Adresse entfernen
+  if (EN) {
+    document.documentElement.lang = "en";
+    document.title = "Template";
+  }
   const out = document.getElementById("text");
   const FEHLT = "–";
 
@@ -55,7 +62,7 @@
       try {
         render(await holen());
       } catch (e) {
-        out.replaceChildren(span("fehler", "Variablen nicht erreichbar (" + e.message + ")"));
+        out.replaceChildren(span("fehler", (EN ? "Values not reachable (" : "Variablen nicht erreichbar (") + e.message + ")"));
         teileKey = "";
       }
       window.Bereit.melden();             // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)

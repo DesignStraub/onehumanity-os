@@ -62,6 +62,7 @@ class Rein(unittest.TestCase):
                 with open(os.path.join(ps, name, "status"), "w") as f:
                     f.write(status)
         self.assertEqual(V.akku(root), "87 % (lädt)")
+        self.assertEqual(V.akku(root, "en"), "87% (charging)")
         proc = os.path.join(root, "proc")
         os.makedirs(os.path.join(proc, "net"))
         with open(os.path.join(proc, "net", "route"), "w") as f:
@@ -108,6 +109,30 @@ class MitKern(Base):
         self.v._cache_t -= 10
         w = self.v.werte()
         self.assertEqual([w["stromsparen"], w["netzteil"]], ["an", "nein"])
+
+    def test_englisch(self):
+        """3zh (21.12.): Werte, Beschreibungen und Standardtext in der Sprache des Systems; ein eigener Text bleibt."""
+        self.open("https://a.example/")
+        self.core.extra_state["stromsparen"] = lambda: {"wirksam": True, "netzteil": False}
+        w = self.v.werte("en")
+        self.assertEqual([w["datum"], w["layout"], w["netz"], w["stromsparen"], w["netzteil"], w["zeit"]],
+                         ["04/12/2026", "Halves", "disconnected", "on", "no", "21:05:09"])
+        de = self.v.werte("de")                                   # derselbe Zwischenspeicher, deutsch
+        self.assertEqual([de["datum"], de["layout"], de["netz"], de["stromsparen"], de["netzteil"]],
+                         ["04.12.2026", "Hälften", "getrennt", "an", "nein"])
+        self.core.extra_state["sprache"] = lambda: "en"
+        k = self.v.fuer_kachel()
+        self.assertEqual(k["teile"], V.zerlegen(V.STANDARD_TEXT_EN))
+        self.assertEqual(k["werte"]["layout"], "Halves")
+        b = self.v.fuer_bearbeiten()
+        self.assertEqual(b["text"], V.STANDARD_TEXT_EN)
+        self.assertEqual({x["name"]: x["beschreibung"] for x in b["variablen"]}, V.VARIABLEN_EN)
+        self.assertEqual(set(V.VARIABLEN_EN), set(V.NAMEN))
+        self.v.setzen("Hallo {zeit}")                              # eigener Text: bleibt in jeder Sprache
+        self.assertEqual(self.v.fuer_kachel()["teile"], V.zerlegen("Hallo {zeit}"))
+        self.core.extra_state["sprache"] = lambda: "de"
+        self.assertEqual(self.v.fuer_bearbeiten()["text"], "Hallo {zeit}")
+        self.assertEqual(V.Vorlage(self.core, self.dir).fuer_bearbeiten()["text"], "Hallo {zeit}")
 
     def test_langsame_werte_hoechstens_alle_5_s(self):
         self.assertEqual(self.v.werte()["kacheln_anzahl"], "0")

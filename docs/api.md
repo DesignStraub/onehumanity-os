@@ -244,6 +244,7 @@ Text mit Platzhaltern, den das System ersetzt, z. B. `Es ist {zeit}. Akku: {akku
 
 - `GET /api/variablen` (nur Rolle `vorlage`) → `{"teile": [["text", s] | ["var", name] | ["unbekannt", "{x}"]], "werte": {name: text}}`. `zeit`/`datum` bei jeder Anfrage frisch, alles andere höchstens alle 5 s neu ermittelt. Die Seite fragt jede Sekunde und setzt alles mit `textContent`.
 - `GET /api/vorlage` (Shell, Suche) → `{"text", "variablen": [{"name", "beschreibung"}], "unbekannt": ["{x}"], "fehler", "max": 2000}`.
+- Sprache (seit 21.12.): Werte (`connected`, `85% (charging)`, `Halves`, `on`/`off`, `yes`/`no`, Datum `TT/MM/JJJJ`), Beschreibungen und der Standardtext („It’s {zeit}. Battery: …“) folgen der Sprache des Systems, solange kein eigener Text gespeichert ist. Ein gespeicherter Text bleibt, wie er ist.
 - Befehle `vorlage.oeffnen [ausgabe]` (System-Kachel im nächsten freien Feld) und `vorlage.setzen TEXT` (höchstens 2000 Zeichen, Zeilenumbrüche erlaubt, keine anderen Steuerzeichen). Gespeichert in `~/.local/state/onehumanity-os/vorlage.json` (`0600`, nur `{"text": …}`).
 - Bearbeiten: in der Suche "vorlage" tippen → "Vorlage bearbeiten": Textfeld, Variablen zum Anklicken, unbekannte Platzhalter rot markiert, Strg+Enter speichert.
 - Im Arbeitsraum steht die Kachel als `{"art": "vorlage", "slot": n}` – ohne URL und ohne Token. `GET /api/state` nennt je Kachel `art` (`web`/`vorlage`).
