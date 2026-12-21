@@ -83,6 +83,8 @@
     "meine.entfernen": "Entfernen", "meine.oeffnen": "Öffnen",
     "meine.update": "Update verfügbar: Version {v}",
     "meine.update_nicht": "Neues Release {tag} lässt sich nicht installieren: {grund}",
+    "meine.update_nicht_kurz": "Neues Release {tag} lässt sich nicht installieren",
+    "store.nicht_installierbar": "Lässt sich nicht installieren",
     "upd.hinweis_1": "Update für „{name}“: Version {v}", "upd.hinweis": "Updates für {n} Apps",
     "upd.ansehen": "Ansehen", "upd.verfuegbar": "Update verfügbar", "upd.sucht": "Sieht nach Updates …",
     "upd.geprueft": "Zuletzt nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
@@ -151,6 +153,8 @@
     "meine.entfernen": "Remove", "meine.oeffnen": "Open",
     "meine.update": "Update available: version {v}",
     "meine.update_nicht": "New release {tag} cannot be installed: {grund}",
+    "meine.update_nicht_kurz": "New release {tag} cannot be installed",
+    "store.nicht_installierbar": "Can’t be installed",
     "upd.hinweis_1": "Update for “{name}”: version {v}", "upd.hinweis": "Updates for {n} apps",
     "upd.ansehen": "Show", "upd.verfuegbar": "Update available", "upd.sucht": "Checking for updates …",
     "upd.geprueft": "Last checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
@@ -293,7 +297,8 @@
       if (a.vorher) info.push(T("meine.vorher", { v: a.vorher }));
       const text = [el("div", { className: "name" }, [a.titel]), el("div", { className: "repo" }, [info.join(" · ")])];
       if (neu) text.push(el("div", { className: "upd-zeile" }, [T("meine.update", { v: u.manifest.version })]));
-      else if (u) text.push(el("div", { className: "upd-zeile nein" }, [T("meine.update_nicht", { tag: u.release.tag, grund: u.grund || "" })]));
+      else if (u) text.push(grundZeile("div", "upd-zeile nein", u.grund, (g) => g ? T("meine.update_nicht", { tag: u.release.tag, grund: g })
+        : T("meine.update_nicht_kurz", { tag: u.release.tag })));
       const li = el("li", { className: "zeile" }, [sym, el("div", { className: "text" }, text), el("div", { className: "knoepfe" }, knoepfe)]);
       li.dataset.app = a.name;
       ul.appendChild(li);
@@ -419,6 +424,15 @@
     try { await befehl("store.web_oeffnen", { repo: repo, ziel: ziel, feld: feld(ev) }); } catch (e) { melden(T("store.fehler", { text: e.message })); }
   }
 
+  // Warum nicht installierbar: Den Grund schreibt der Daemon auf Deutsch (store.py, apppaket.py). Auf Englisch steht
+  // nur der Satz ohne ihn da, der Grund im Tooltip (21.12., PLAN.md 3zh). text(g) bekommt den Grund oder "".
+  function grundZeile(tag, klasse, grund, text) {
+    const en = window.Texte.sprache() === "en";
+    const z = el(tag, { className: klasse }, [text(en ? "" : grund)]);
+    if (en && grund) z.title = grund;
+    return z;
+  }
+
   function karte(t) {
     // App: installieren (oder installiert); Webseite: als Kachel öffnen; sonst nur die Seite auf GitHub
     const app = t.art === "app" || !!t.installiert;
@@ -444,7 +458,7 @@
     // Ohne „Öffnen“ (Befund B10, 21.12.): warum – die Adresse im Repo ist abgelehnt, oder es gibt keine Webseite
     else if (!app && t.webseite_abgelehnt) inhalt.appendChild(el("p", { className: "grund" }, [T("store.web_abgelehnt")]));
     else if (!app && !geprueft) inhalt.appendChild(el("p", { className: "grund" }, [T("store.nur_github")]));
-    if (t.grund) inhalt.appendChild(el("p", { className: "grund" }, [t.grund]));   // warum nicht installierbar
+    if (t.grund) inhalt.appendChild(grundZeile("p", "grund", t.grund, (g) => g || T("store.nicht_installierbar")));
     inhalt.appendChild(aktion);
     const li = el("li", { className: "karte" }, [sym, inhalt]);
     li.dataset.repo = t.repo;
