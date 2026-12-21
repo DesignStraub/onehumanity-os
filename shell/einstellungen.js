@@ -37,7 +37,6 @@
     "bt.aus": "Aus", "bt.verbunden": "Verbunden", "bt.getrennt": "Nicht verbunden", "bt.verbinden": "Verbinden",
     "bt.trennen": "Trennen", "bt.entfernen": "Entfernen", "bt.wirklich": "Wirklich entfernen?",
     "bt.sucht": "Suche …", "bt.nichts": "Keine neuen Geräte gefunden", "bt.unbenannt": "Unbenanntes Gerät",
-    "bt.verbunden_mit": "Verbunden mit {name}",
     "ton.text": "Lautstärke der Lautsprecher und Kopfhörer", "ton.lautstaerke": "Lautstärke", "ton.an": "Ton an",
     "ton.stumm": "Stumm", "ton.keine_karte": "Keine Soundkarte in diesem Gerät",
     "darst.text": "Größe, Hintergrund zwischen den Fenstern, Fokusrahmen und Abstände", "darst.helligkeit": "Helligkeit",
@@ -52,14 +51,15 @@
     "leiste.rand": "Position", "rand.unten": "Unten", "rand.oben": "Oben", "rand.links": "Links",
     "rand.rechts": "Rechts",
     "leiste.ausblenden": "Leiste automatisch ausblenden",
-    "leiste.ausblenden_text": "Sie kommt, wenn der Zeiger kurz an ihrem Rand ruht. Fenster nutzen den ganzen Bildschirm.",
+    "leiste.ausblenden_text": "Sie erscheint, wenn der Zeiger kurz an ihrem Bildschirmrand bleibt. Fenster nutzen dann den ganzen Bildschirm.",
     "leiste.datum": "Datum neben der Uhr", "leiste.datum_senkrecht": "Datum unter der Uhr",
     "leiste.sekunden": "Sekunden", "leiste.prozent": "Akku in Prozent",
     "leiste.prozent_text": "nur auf Geräten mit Akku", "leiste.animationen": "Ein- und Ausblenden animieren",
-    "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen", "leiste.zurueckgesetzt": "Leiste zurückgesetzt",
-    "leiste.elemente_text": "Ort wählen; ‹ › verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche erreichbar.",
-    "leiste.elemente_text_senkrecht": "Ort wählen; ˄ ˅ verschiebt innerhalb des Ortes. Alles bleibt auch über die Suche "
-      + "erreichbar.",
+    "leiste.elemente": "Elemente", "leiste.zurueck": "Zurücksetzen",
+    "leiste.elemente_text": "Wähle, wo jedes Element in der Leiste steht; mit ‹ › rückt es dort weiter. Was aus ist, "
+      + "erreichst du über die Suche.",
+    "leiste.elemente_text_senkrecht": "Wähle, wo jedes Element in der Leiste steht; mit ˄ ˅ rückt es dort weiter. Was aus "
+      + "ist, erreichst du über die Suche.",
     "leiste.links_hin": "{name} weiter nach links", "leiste.rechts_hin": "{name} weiter nach rechts",
     "leiste.hoch_hin": "{name} weiter nach oben", "leiste.runter_hin": "{name} weiter nach unten",
     "leiste.ort": "Ort: {name}",
@@ -88,7 +88,7 @@
     "konto.websites": "Für {n} Websites gespeichert; offene Webseiten laden neu",
     "konto.websites_eins": "Für eine Website gespeichert; offene Webseiten laden neu",
     "konto.websites_keine": "Keine gespeichert",
-    "konto.websites_aus": "Offene Webseiten laden abgemeldet neu", "konto.entfernt": "Alle Anmeldungen entfernt",
+    "konto.websites_aus": "Offene Webseiten laden abgemeldet neu",
     "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
@@ -101,7 +101,7 @@
     "sperre.hg.graphit": "Graphit", "sperre.hg.daemmerung": "Dämmerung", "sperre.hg.wald": "Wald", "sperre.hg.meer": "Meer",
     "sperre.hg.bild": "Eigenes Bild", "sperre.eigenes": "Eigenes Bild aus Dateien",
     "sperre.eigenes_text": "PNG, JPEG, GIF oder WebP, bis 16 MB", "sperre.keine_bilder": "Keine Bilder in Dateien",
-    "sperre.nehmen": "Übernehmen", "sperre.bild_gesetzt": "Bild übernommen",
+    "sperre.nehmen": "Übernehmen",
     "energie.text": "Offene Fenster kommen nach einem Neustart wieder", "energie.akku": "Akku",
     "energie.neustart": "Neu starten", "energie.aus": "Ausschalten", "energie.wirklich_neu": "Wirklich neu starten?",
     "energie.wirklich_aus": "Wirklich ausschalten?", "energie.laedt": "Lädt", "energie.voll": "Voll geladen",
@@ -123,11 +123,10 @@
     "sprache.einrichtung_starten": "Erneut starten",
     "suche.text": "Für „Im Web suchen“ in der Suche (Super antippen)", "suche.maschine": "Suchmaschine",
     "cache.titel": "Zwischenspeicher", "cache.behalten": "Webseiten zwischenspeichern",
-    "cache.info": "{a} für {n} Websites", "cache.info_eins": "{a} für 1 Website", "cache.info_leer": "Noch nichts gespeichert", "cache.info_aus": "Aus – nichts bleibt auf der Platte",
+    "cache.info": "{a} für {n} Websites", "cache.info_eins": "{a} für eine Website", "cache.info_leer": "Noch nichts gespeichert", "cache.info_aus": "Aus – nichts bleibt auf der Platte",
     "cache.info_fehlt": "Auf diesem Gerät nicht eingerichtet", "cache.leeren": "Zwischenspeicher leeren",
     "cache.leeren_text": "Für alle Websites; offene Fenster beim Schließen", "cache.leeren_knopf": "Leeren",
-    "cache.geleert": "Zwischenspeicher geleert", "cache.geleert_spaeter": "Geleert – offene Fenster ({n}) beim Schließen",
-    "cache.ist_an": "Zwischenspeicher an", "cache.ist_aus": "Zwischenspeicher aus und gelöscht",
+    "cache.geleert_spaeter": "Geleert – offene Fenster ({n}) beim Schließen",
     "cache.hilfe": "Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Anmeldungen bei Websites gehören nicht dazu (siehe Konto).",
     "info.version": "Version {v}", "info.system": "System", "info.geraet": "Gerät", "info.prozessor": "Prozessor", "info.kerne": "{n} Kerne",
     "info.speicher": "Arbeitsspeicher", "info.platte": "Speicherplatz", "info.frei": "{a} frei von {b}",
@@ -217,7 +216,6 @@
     "bt.aus": "Off", "bt.verbunden": "Connected", "bt.getrennt": "Not connected", "bt.verbinden": "Connect",
     "bt.trennen": "Disconnect", "bt.entfernen": "Remove", "bt.wirklich": "Really remove?",
     "bt.sucht": "Searching …", "bt.nichts": "No new devices found", "bt.unbenannt": "Unnamed device",
-    "bt.verbunden_mit": "Connected to {name}",
     "ton.text": "Volume of speakers and headphones", "ton.lautstaerke": "Volume", "ton.an": "Sound on",
     "ton.stumm": "Muted", "ton.keine_karte": "No sound card in this device",
     "darst.text": "Size, background between the windows, focus ring and gaps", "darst.helligkeit": "Brightness",
@@ -234,13 +232,13 @@
     "leiste.rand": "Position", "rand.unten": "Bottom", "rand.oben": "Top", "rand.links": "Left",
     "rand.rechts": "Right",
     "leiste.ausblenden": "Hide the bar automatically",
-    "leiste.ausblenden_text": "It comes back when the pointer rests at its edge. Windows use the whole screen.",
+    "leiste.ausblenden_text": "It appears when the pointer stays at its screen edge for a moment. Windows then use the whole screen.",
     "leiste.prozent": "Battery in percent", "leiste.prozent_text": "only on devices with a battery",
     "leiste.animationen": "Animate showing and hiding", "leiste.elemente": "Items", "leiste.zurueck": "Reset",
-    "leiste.zurueckgesetzt": "Bar reset",
-    "leiste.elemente_text": "Choose a place; ‹ › moves within the place. Everything stays reachable through search.",
-    "leiste.elemente_text_senkrecht": "Choose a place; ˄ ˅ moves within the place. Everything stays reachable through "
-      + "search.",
+    "leiste.elemente_text": "Choose where each item sits in the bar; ‹ › moves it along there. Items that are off stay "
+      + "reachable through search.",
+    "leiste.elemente_text_senkrecht": "Choose where each item sits in the bar; ˄ ˅ moves it along there. Items that are off "
+      + "stay reachable through search.",
     "leiste.links_hin": "Move {name} left", "leiste.rechts_hin": "Move {name} right", "leiste.ort": "Place: {name}",
     "leiste.hoch_hin": "Move {name} up", "leiste.runter_hin": "Move {name} down",
     "leiste.el.adresse": "Active window", "leiste.el.desktops": "Desktops", "leiste.el.layouts": "Layouts",
@@ -267,7 +265,7 @@
     "konto.websites": "Saved for {n} websites; open web pages reload",
     "konto.websites_eins": "Saved for one website; open web pages reload",
     "konto.websites_keine": "None saved",
-    "konto.websites_aus": "Open web pages reload signed out", "konto.entfernt": "All logins removed",
+    "konto.websites_aus": "Open web pages reload signed out",
     "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
@@ -280,7 +278,7 @@
     "sperre.hg.graphit": "Graphite", "sperre.hg.daemmerung": "Dusk", "sperre.hg.wald": "Forest", "sperre.hg.meer": "Ocean",
     "sperre.hg.bild": "Own picture", "sperre.eigenes": "Own picture from Files",
     "sperre.eigenes_text": "PNG, JPEG, GIF or WebP, up to 16 MB", "sperre.keine_bilder": "No pictures in Files",
-    "sperre.nehmen": "Use", "sperre.bild_gesetzt": "Picture applied",
+    "sperre.nehmen": "Use",
     "energie.text": "Open windows come back after a restart", "energie.akku": "Battery",
     "energie.neustart": "Restart", "energie.aus": "Shut down", "energie.wirklich_neu": "Really restart?",
     "energie.wirklich_aus": "Really shut down?", "energie.laedt": "Charging", "energie.voll": "Fully charged",
@@ -302,11 +300,10 @@
     "sprache.einrichtung_starten": "Start again",
     "suche.text": "For “Search the web” in search (tap Super)", "suche.maschine": "Search engine",
     "cache.titel": "Cache", "cache.behalten": "Keep a cache of websites",
-    "cache.info": "{a} for {n} websites", "cache.info_eins": "{a} for 1 website", "cache.info_leer": "Nothing stored yet", "cache.info_aus": "Off – nothing stays on disk",
+    "cache.info": "{a} for {n} websites", "cache.info_eins": "{a} for one website", "cache.info_leer": "Nothing stored yet", "cache.info_aus": "Off – nothing stays on disk",
     "cache.info_fehlt": "Not set up on this device", "cache.leeren": "Clear cache",
     "cache.leeren_text": "For all websites; open windows when they close", "cache.leeren_knopf": "Clear",
-    "cache.geleert": "Cache cleared", "cache.geleert_spaeter": "Cleared – open windows ({n}) when they close",
-    "cache.ist_an": "Cache on", "cache.ist_aus": "Cache off and cleared",
+    "cache.geleert_spaeter": "Cleared – open windows ({n}) when they close",
     "cache.hilfe": "Images, scripts and fonts stay on disk so pages load faster (512 MB at most in total). Website sign-ins are not part of it (see Account).",
     "info.version": "Version {v}", "info.system": "System", "info.geraet": "Device", "info.prozessor": "Processor", "info.kerne": "{n} cores",
     "info.speicher": "Memory", "info.platte": "Storage", "info.frei": "{a} free of {b}",
@@ -381,6 +378,19 @@
   });
   window.Texte.anwenden(document);
 
+  // Seitenleiste nur mit Symbolen (schmal, wie in einstellungen.css): Der Name steht dann im title (Tooltip) und im
+  // aria-label (Vorleser), denn der versteckte Text zählt nicht als Name des Knopfs. Breit steht er daneben.
+  const nurSymbole = window.matchMedia("(max-width: 760px)");
+  function bereichsNamen() {
+    document.querySelectorAll("#bereiche button").forEach((b) => {
+      const n = b.querySelector(".n").textContent;
+      if (nurSymbole.matches) { b.title = n; b.setAttribute("aria-label", n); }
+      else { b.removeAttribute("title"); b.removeAttribute("aria-label"); }
+    });
+  }
+  nurSymbole.addEventListener("change", bereichsNamen);
+  bereichsNamen();
+
   // Übersetzung mit Rückfall auf den gelieferten Namen (Farben, Tastaturen kommen auf Deutsch vom Daemon)
   function name(schluessel, sonst) {
     const t = T(schluessel);
@@ -447,10 +457,14 @@
     clearTimeout(meldTimer);
     meldTimer = setTimeout(() => m.classList.remove("sichtbar"), 3200);
   }
+  // Meldung nur, wenn sie etwas sagt, das die Seite nicht zeigt (Passwort geändert, Speicher erst beim Schließen
+  // geleert) und bei Fehlern. Seit 3zh keine Bestätigung mehr für eine Wahl, die man gerade selbst getroffen hat und
+  // sieht („Stromsparen: An“); sie widersprach der Regel „keine Erfolgsmeldungen“.
   async function tun(f, ok) {
     try {
       const r = await f();
-      if (ok) melden(typeof ok === "function" ? ok(r) : ok);
+      const text = typeof ok === "function" ? ok(r) : ok;
+      if (text) melden(text);
       await laden();
       return r;
     } catch (e) {
@@ -625,8 +639,7 @@
     const args = { ssid: wlanWahl.ssid };
     if (wlanWahl.sicherheit !== "open") args.passwort = $("wlan-pw").value;
     $("wlan-pw").value = "";     // Passwort nicht im Feld stehen lassen
-    const ssid = wlanWahl.ssid;
-    tun(() => befehl("wlan.verbinden", args), T("netz.verbunden_mit", { ssid: ssid }));
+    tun(() => befehl("wlan.verbinden", args));                 // die Zeile darüber zeigt „Verbunden mit …“
   });
   $("wlan-trennen").addEventListener("click", () => tun(() => befehl("wlan.trennen")));
 
@@ -669,7 +682,7 @@
     liste.forEach((d) => {
       const verbinden = el("button", { type: "button", className: "klein" }, [d.verbunden ? T("bt.trennen") : T("bt.verbinden")]);
       verbinden.addEventListener("click", () => tun(() => befehl(d.verbunden ? "bluetooth.trennen" : "bluetooth.verbinden",
-        { adresse: d.adresse }), d.verbunden ? null : T("bt.verbunden_mit", { name: d.name || d.adresse })));
+        { adresse: d.adresse })));
       const weg = el("button", { type: "button", className: "klein leer" }, [T("bt.entfernen")]);
       zweiSchritte(weg, "bt.wirklich", () => tun(() => befehl("bluetooth.entfernen", { adresse: d.adresse })));
       ul.appendChild(el("li", {}, [el("span", { className: "n", title: d.adresse }, [d.name || T("bt.unbenannt")]),
@@ -693,8 +706,8 @@
         const k = el("button", { type: "button", className: "klein haupt" }, [T("bt.verbinden")]);
         k.addEventListener("click", () => {
           k.disabled = true;
-          tun(() => befehl("bluetooth.verbinden", { adresse: d.adresse }),
-            T("bt.verbunden_mit", { name: d.name || d.adresse })).then(() => { ul.replaceChildren(); $("bt-gefunden-leer").hidden = false; });
+          tun(() => befehl("bluetooth.verbinden", { adresse: d.adresse }))
+            .then(() => { ul.replaceChildren(); $("bt-gefunden-leer").hidden = false; });
         });
         ul.appendChild(el("li", {}, [el("span", { className: "n", title: d.adresse }, [d.name || T("bt.unbenannt")]), k]));
       });
@@ -743,7 +756,7 @@
 
   // --- Darstellung ---------------------------------------------------------------------
   const FARBE = /^#[0-9a-fA-F]{6}$/;
-  const setzeDarstellung = (args, text) => tun(() => befehl("darstellung.setzen", args), text);
+  const setzeDarstellung = (args) => tun(() => befehl("darstellung.setzen", args));
   function renderDarstellung(z) {
     const d = z.darstellung;
     const h = (z.geraete || {}).helligkeit || {};
@@ -755,9 +768,9 @@
     }
     const farben = (liste) => liste.map((x) => ({ wert: x.name, titel: name("farbe." + x.titel, x.titel) }));
     knopfgruppe("hintergruende", farben(d.hintergruende), d.hintergrund, farbknopf,
-      (e) => setzeDarstellung({ hintergrund: e.wert }, T("darst.hintergrund") + ": " + e.titel));
+      (e) => setzeDarstellung({ hintergrund: e.wert }));
     knopfgruppe("akzente", farben(d.akzente), d.akzent, farbknopf,
-      (e) => setzeDarstellung({ akzent: e.wert }, T("darst.akzent") + ": " + e.titel));
+      (e) => setzeDarstellung({ akzent: e.wert }));
     knopfgruppe("abstaende", d.abstaende.map((a) => ({ wert: a, titel: a ? a + " px" : T("darst.ohne") })), d.abstand,
       textknopf, (e) => setzeDarstellung({ abstand: e.wert }));
     renderGroesse(z.anzeige || {});
@@ -811,7 +824,7 @@
     });
     feld.addEventListener("blur", () => { if (zustand) feld.value = aktuell(); });
   }
-  hexFeld("hex", () => zustand.darstellung.hintergrund, (v) => setzeDarstellung({ hintergrund: v }, T("darst.hintergrund") + ": " + v));
+  hexFeld("hex", () => zustand.darstellung.hintergrund, (v) => setzeDarstellung({ hintergrund: v }));
 
   // --- Leiste ----------------------------------------------------------------------------
   const ORT_RANG = { links: 0, mitte: 1, rechts: 2, aus: 3 };
@@ -825,7 +838,7 @@
     return r === "links" || r === "rechts";
   }
   let fokusNach = null;        // nach dem Neuaufbau der Elementliste: {name, knopf}
-  const setzeLeiste = (args, text) => tun(() => befehl("leiste.setzen", args), text);
+  const setzeLeiste = (args) => tun(() => befehl("leiste.setzen", args));
   const SCHALTER_LEISTE = ["ausblenden", "datum", "sekunden", "prozent", "animationen"];
 
   // Anzeige: nach Ort (links, mitte, rechts, aus), innerhalb des Ortes in Listenreihenfolge
@@ -915,16 +928,16 @@
     const l = z.leiste;
     if (!l) return;
     knopfgruppe("leiste-farben", l.farben.map((x) => ({ wert: x.name, titel: name("farbe." + x.titel, x.titel) })),
-      l.farbe, farbknopf, (e) => setzeLeiste({ farbe: e.wert }, T("bereich.leiste") + ": " + e.titel));
+      l.farbe, farbknopf, (e) => setzeLeiste({ farbe: e.wert }));
     const formName = (x) => name("form." + x.name + (x.name === "breit" && senkrecht(l) ? "_senkrecht" : ""), x.titel);
     knopfgruppe("leiste-formen", l.formen.map((x) => ({ wert: x.name, titel: formName(x) })), l.form,
-      textknopf, (e) => setzeLeiste({ form: e.wert }, T("bereich.leiste") + ": " + e.titel));
+      textknopf, (e) => setzeLeiste({ form: e.wert }));
     // Position (PLAN.md 3y, 3zd): oben braucht als Ebene unser cog ab Patch 0020, links und rechts ab Patch 0021 (es
     // stehen nur die möglichen Ränder da; mit nur einem gibt es die Wahl nicht)
     $("leiste-rand-zeile").hidden = !l.rand_moeglich || !l.raender;
     if (l.raender) {
       knopfgruppe("leiste-raender", l.raender.map((x) => ({ wert: x.name, titel: name("rand." + x.name, x.titel) })),
-        l.rand, textknopf, (e) => setzeLeiste({ rand: e.wert }, T("bereich.leiste") + ": " + e.titel));
+        l.rand, textknopf, (e) => setzeLeiste({ rand: e.wert }));
     }
     SCHALTER_LEISTE.forEach((k) => schalter("leiste-" + k, l[k]));
     // Ausblenden braucht unser cog ab Patch 0009 (sonst gibt es den Schalter nicht)
@@ -945,14 +958,14 @@
     if (art === "t") e.textContent = T(k);
     else e.setAttribute("aria-label", T(k));
   }
-  hexFeld("leiste-hex", () => zustand.leiste.farbe, (v) => setzeLeiste({ farbe: v }, T("bereich.leiste") + ": " + v));
+  hexFeld("leiste-hex", () => zustand.leiste.farbe, (v) => setzeLeiste({ farbe: v }));
   SCHALTER_LEISTE.forEach((k) => {
     $("leiste-" + k).addEventListener("click", () => {
       const an = $("leiste-" + k).getAttribute("aria-checked") === "true";
       setzeLeiste({ [k]: an ? "aus" : "an" });
     });
   });
-  $("leiste-zurueck").addEventListener("click", () => tun(() => befehl("leiste.zuruecksetzen"), T("leiste.zurueckgesetzt")));
+  $("leiste-zurueck").addEventListener("click", () => tun(() => befehl("leiste.zuruecksetzen")));
 
   // --- Sperrbildschirm --------------------------------------------------------------------
   let sperreBildNr = -1, sperreBildUrl = null, bilderZeit = 0;
@@ -1006,7 +1019,7 @@
     $("konto-fehler").hidden = !s.konto_fehler;
     $("konto-fehler").textContent = s.konto_fehler || "";
     knopfgruppe("sperre-auto", s.auto_werte.map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
-      s.auto, textknopf, (e) => tun(() => befehl("sperre.automatisch", { minuten: e.wert }), T("sperre.auto") + ": " + e.titel));
+      s.auto, textknopf, (e) => tun(() => befehl("sperre.automatisch", { minuten: e.wert })));
     $("pw-punkt").classList.toggle("an", s.passwort);
     $("pw-status").textContent = T(s.passwort ? "sperre.pw_an" : "sperre.pw_aus");
     // H3: Das Passwort schützt auch den Speicher für Anmeldungen; ohne Passwort gibt es keinen (nur Profil dev).
@@ -1031,7 +1044,7 @@
     const hg = s.hintergruende.map((n) => ({ wert: n, titel: T("sperre.hg." + n) }));
     if (s.bild) hg.push({ wert: "bild", titel: T("sperre.hg.bild") });
     knopfgruppe("sperre-hg", hg, s.hintergrund, musterknopf, (e) => {
-      if (e.wert !== "bild") tun(() => befehl("sperre.hintergrund", { name: e.wert }), T("sperre.hintergrund") + ": " + e.titel);
+      if (e.wert !== "bild") tun(() => befehl("sperre.hintergrund", { name: e.wert }));
     });
     if (s.bild && s.bild_nr !== sperreBildNr) eigenesBildLaden(s.bild_nr);
     bilderLaden(false);
@@ -1056,14 +1069,15 @@
     const r = await tun(() => befehl("passwort.entfernen", { alt }), T("sperre.pw_entfernt"));
     if (r) $("pw-alt").value = "";
   });
-  // Abmelden schließt auch diese Seite (alle Kacheln): keine Meldung. Entfernen lädt die Web-Kacheln neu.
+  // Abmelden schließt auch diese Seite (alle Kacheln): keine Meldung. Entfernen lädt die Web-Kacheln neu; danach steht
+  // „Keine gespeichert“ da, und der Knopf ist aus (keine Meldung).
   zweiSchritte($("konto-abmelden"), "konto.abmelden_wirklich", () => tun(() => befehl("konto.abmelden")));
   zweiSchritte($("anmeldungen-entfernen"), "konto.entfernen_wirklich",
-    () => tun(() => befehl("konto.sitzungen_entfernen"), T("konto.entfernt")));
+    () => tun(() => befehl("konto.sitzungen_entfernen")));
   $("sperre-bild-nehmen").addEventListener("click", () => {
     const v = $("sperre-bilder").value, i = v.indexOf("/");
     if (i <= 0) return;
-    tun(() => befehl("sperre.bild", { ordner: v.slice(0, i), name: v.slice(i + 1) }), T("sperre.bild_gesetzt"));
+    tun(() => befehl("sperre.bild", { ordner: v.slice(0, i), name: v.slice(i + 1) }));   // die Vorschau zeigt es
   });
 
   // --- Energie -------------------------------------------------------------------------
@@ -1071,19 +1085,19 @@
     // Stromsparen (3f): Auswahl und eine Zeile mit Stand und Grund, z. B. „Aus – Automatisch: kein Systemakku“
     const sp = z.stromsparen || {};
     knopfgruppe("stromsparen", (z.stromsparen_modi || []).map((m) => ({ wert: m, titel: T("energie.sp." + m) })),
-      sp.modus, textknopf, (e) => tun(() => befehl("stromsparen.setzen", { modus: e.wert }), T("energie.stromsparen") + ": " + e.titel));
+      sp.modus, textknopf, (e) => tun(() => befehl("stromsparen.setzen", { modus: e.wert })));
     $("stromsparen-stand").textContent = !sp.modus ? "" : sp.grund === "aus" ? T("energie.sp.inaktiv")
       : T("energie.sp.zeile", { stand: T(sp.wirksam ? "energie.sp.aktiv" : "energie.sp.inaktiv"),
         modus: T("energie.sp." + sp.modus), grund: T("energie.sp.g." + sp.grund) });
     knopfgruppe("bildschirm-aus", (z.bildschirm_aus_minuten || []).map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
-      z.bildschirm_aus, textknopf, (e) => tun(() => befehl("bildschirm.automatisch", { minuten: e.wert }), T("energie.bildschirm") + ": " + e.titel));
+      z.bildschirm_aus, textknopf, (e) => tun(() => befehl("bildschirm.automatisch", { minuten: e.wert })));
     // Energieprofil nur, wenn das Gerät mindestens zwei anbietet (platform_profile, EPP oder Governor)
     const p = (z.geraete || {}).profil || {};
     const angebot = p.verfuegbar ? (p.profile || []) : [];
     $("z-profil").hidden = angebot.length < 2;
     if (angebot.length >= 2) {
       knopfgruppe("energie-profil", angebot.map((n) => ({ wert: n, titel: T("energie.p." + n) })),
-        p.profil, textknopf, (e) => tun(() => befehl("energieprofil.setzen", { profil: e.wert }), T("energie.profil") + ": " + e.titel));
+        p.profil, textknopf, (e) => tun(() => befehl("energieprofil.setzen", { profil: e.wert })));
     }
     const a = (z.geraete_status || {}).akku || {};
     $("g-akku").hidden = !a.verfuegbar;
@@ -1130,7 +1144,7 @@
   }
   function renderSprache(z) {
     knopfgruppe("sprachen", (z.sprachen || []).map((x) => ({ wert: x.name, titel: x.titel })), z.sprache, textknopf,
-      (e) => tun(() => befehl("sprache.setzen", { sprache: e.wert }), e.titel));
+      (e) => tun(() => befehl("sprache.setzen", { sprache: e.wert })));
     $("st-sprache").textContent = ((z.sprachen || []).find((x) => x.name === z.sprache) || {}).titel || "";
     const t = z.tastaturen.map((x) => ({ wert: x.name, titel: name("tastatur." + x.name, x.titel) }));
     if (!z.tastatur) t.unshift({ wert: "", titel: T("sprache.standard_tastatur") });
@@ -1151,11 +1165,11 @@
   }
   $("tastatur").addEventListener("change", () => {
     const v = $("tastatur").value;
-    if (v) tun(() => befehl("tastatur.setzen", { layout: v }), T("sprache.tastatur") + ": " + $("tastatur").selectedOptions[0].textContent);
+    if (v) tun(() => befehl("tastatur.setzen", { layout: v }));
   });
   $("zeitzone").addEventListener("change", () => {
     const v = $("zeitzone").value;
-    tun(() => befehl("zeitzone.setzen", { zone: v }), T("sprache.zeitzone") + ": " + Zeitzonen.titel(v, laender));
+    tun(() => befehl("zeitzone.setzen", { zone: v }));
   });
   $("zeit-sync").addEventListener("click", () => {
     melden(T("sprache.gleicht_ab"));
@@ -1182,7 +1196,7 @@
       const li = el("li", { tabIndex: 0 }, [el("span", { className: "n" }, [m.titel]), haken]);
       li.setAttribute("role", "radio");
       li.setAttribute("aria-checked", String(m.name === z.suchmaschine));
-      const waehlen = () => tun(() => befehl("suchmaschine.setzen", { name: m.name }), T("suche.maschine") + ": " + m.titel);
+      const waehlen = () => tun(() => befehl("suchmaschine.setzen", { name: m.name }));
       li.addEventListener("click", waehlen);
       li.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); waehlen(); } });
       ul.appendChild(li);
@@ -1230,14 +1244,14 @@
   }
   $("cache-schalter").addEventListener("click", () => {
     const an = $("cache-schalter").getAttribute("aria-checked") !== "true";
-    tun(() => befehl("cache.schalten", { an: an ? "an" : "aus" }), T(an ? "cache.ist_an" : "cache.ist_aus"));
+    tun(() => befehl("cache.schalten", { an: an ? "an" : "aus" }));   // die Zeile zeigt „Aus – nichts bleibt …“
   });
   $("cache-leeren").addEventListener("click", () => {
-    tun(() => befehl("cache.leeren"),
-        (r) => {
-          const n = ((r && r.ergebnis) || {}).beim_schliessen;
-          return n ? T("cache.geleert_spaeter", { n: n }) : T("cache.geleert");
-        });
+    // Meldung nur, wenn offene Fenster ihren Teil erst beim Schließen verlieren; sonst zeigt die Zeile den Stand
+    tun(() => befehl("cache.leeren"), (r) => {
+      const n = ((r && r.ergebnis) || {}).beim_schliessen;
+      return n ? T("cache.geleert_spaeter", { n: n }) : "";
+    });
   });
 
   // --- Desktop-Programme (3i) -----------------------------------------------------------------
@@ -1482,6 +1496,7 @@
     // Sprache gewechselt (hier oder anderswo): feste Texte neu, Listen neu bauen
     if (window.Texte.setzen(z.sprache || "de")) {
       window.Texte.anwenden(document);
+      bereichsNamen();
       gebaut = {};
       filtern();
     }

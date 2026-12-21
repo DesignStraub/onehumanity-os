@@ -397,7 +397,7 @@ class Oberflaeche(unittest.TestCase):
         benutzt |= set(re.findall(r'"(konto\.[a-z_]+)"', code)) - befehle
         self.assertEqual(befehle, {"konto.abmelden", "konto.sitzungen_entfernen"})
         for k in ("konto.abmelden", "konto.abmelden_wirklich", "konto.entfernen_wirklich", "konto.websites",
-                  "konto.websites_eins", "konto.websites_keine", "konto.websites_aus", "konto.entfernt"):
+                  "konto.websites_eins", "konto.websites_keine", "konto.websites_aus"):
             self.assertIn(k, benutzt)
         for k in sorted(benutzt):
             self.assertIn(k, de, k)
