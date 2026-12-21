@@ -2832,6 +2832,65 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
 - Echte Hardware und deine Anzeige-VM: nicht angesehen.
 - Nichts gepusht.
 
+## 3zi. Zweite Runde aus Nutzersicht: Einstellungen in der Hälfte, eine Form für Zeit und Größe, Suche (21.12. vormittags)
+
+Dein Auftrag: „mach dannach weiter“, nach dem Fast-Forward von `rund` auf `main` (543e3ed). Gebaut auf `rund`, Test-VM `vm-fehler`.
+
+**Vorgehen:** Drei Agents haben die Bilder aus 3zh noch einmal mit den Augen eines Erstnutzers durchgesehen: System-Seiten, Store und Apps, Desktop und Leiste. Jeden Befund habe ich im Code oder im Bild nachgesehen, bevor ich etwas geändert habe. Was ich nicht geändert habe, steht unten mit Grund.
+
+**Behoben**
+- Karten: Symbol „◎“ statt „⌖“, für das keine Schrift ein Zeichen hatte (in der Suche ein Kästchen mit „2316“). `test_schriften` prüft jetzt jedes Zeichen in den Symbolen der mitgelieferten Apps gegen die installierten Schriften (`fc-list :charset`).
+- Store:
+  - Kein grünes „Geprüft“ mehr neben „Unbekannte Quelle“, „Version 1.0.0“ ohne Haken, dazu „★ 3 auf GitHub“ und „Lizenz: MIT“.
+  - Im Update-Dialog stehen „neu“ und „entfällt“ nur, wenn es das gibt.
+  - Nach „Zurück auf 1.0.0“ kein Punkt am Reiter und keine Zeile für das Update auf die Version, von der man kam; „Öffnen“ bleibt der Hauptknopf.
+  - „Installiert“ ohne Apps: Knopf „Apps entdecken“.
+  - Hinweis der CryptPad-Apps: „Ohne CryptPad-Konto findest du deine Arbeit später nicht wieder“; Aufgaben „in Spalten planen“.
+- Einstellungen:
+  - In der Hälfte (bis 760 px breit) Suchfeld und Namen statt 14 Symbolen; nur unter 600 px bleiben es Symbole. Die Wahl der Größe und von „Bildschirm aus“ passt dort in eine Reihe.
+  - Texte deutsch und englisch klarer, etwa „Wiederholen“, „Keine neue Version“, „Nach so vielen Minuten ohne Eingabe; kurz vorher wird er dunkler“, „This device has no Wi-Fi“.
+  - Neustart empfohlen: ein Satz („Ein Sicherheitsupdate wartet seit 8 Tagen“) statt drei aneinandergereihter.
+  - Die Passwortregel steht in der Karte unter den Feldern.
+- Eine Form für Zeitpunkte und Größen auf allen Seiten (`Texte.wann`, `Texte.groesse` in `texte.js`): „Heute, 08:32“, „Gestern, 23:59“, sonst „30. Sept. 2026“, mit Uhrzeit, wo Platz ist; „27 Byte“, „12,6 MB“, nie „1.000 KB“. Ordner ohne Inhalt: „Leer“ statt „0 Objekte“. Vorher hatte jede Seite ihre eigene Form, und der Zwischenspeicher hieß bei kleinen Mengen „0 MB“. Das ersetzt die Ausnahme aus 3zh: Auch die Spalte „Geändert“ in Dateien zeigt „Heute, 08:33“, ältere Tage ohne Uhrzeit (passt in die schmale Spalte); die Uhrzeit steht rechts in den Angaben.
+- Lesbarkeit: Hilfe-, Leer- und Platzhaltertexte in `--dim` (mindestens 4,5 : 1) statt `--leise` (2,8 bis 3,3 : 1). Leise Knöpfe mit dünnem Rand; „Löschen“ in Notizen ist ein Knopf.
+- Suche:
+  - Neues Fenster („+“, freies Feld, Super+N) ohne Text: nichts vorgewählt. Vorher war es das offene Fenster in der ersten Zeile, und Enter holte es nur nach vorn, obwohl unten „als neues Fenster öffnen“ stand.
+  - Die Fußzeile folgt der gewählten Zeile: bei einem offenen Fenster „↵ zum Fenster wechseln“.
+  - Editor „Neue Aufteilung“: Knopf „Abbrechen“ (vorher nur Esc), oben keine Lupe mehr, Hinweise ohne Technik („3 Felder · alles belegt“ statt „Raster voll“, „Kästchen“ statt „Einheiten“, die Namensregel als Satz).
+- Leiste:
+  - Das Menü der Aufteilungen blendet aus, was es nur halb verdeckt; vorher stand neben „Anpassen“ die letzte Ziffer der Uhr.
+  - Startmeldungen ohne Fachwort: „Der Desktop startete 2-mal nicht richtig und beginnt diesmal leer.“, „Eigene Aufteilungen ließen sich nicht laden; die anderen gehen weiter.“
+- Griffe über den Fenstern heller: #626262 statt #454545 auf Schwarz (3,4 : 1).
+- Dateiauswahl: „Datei für 127.0.0.1 wählen“ in normaler Schrift statt klein und grau.
+- Tests:
+  - `test_programme1` liest die Höhe des Knopfs vor jedem Klick aus dem Bild. Der feste Abstand fiel in 3zh und jetzt wieder um, sobald ein Text der Seite umbrach.
+  - `test_programme2` räumt weg, was flatpak bei den Versuchen als `one` in `/var/tmp` liegen lässt (je Lauf bis 100 MB). Nach 20 Läufen seit 9.12. war die Platte der Test-VM fast voll.
+
+**Geprüft** (21.12. vormittags, Test-VM `vm-fehler`, 1280 × 800)
+- `make test`: 2693 grün, 3 übersprungen (Stand aa1e94b).
+- VM-Tests mit Bildern nach den Änderungen, alle grün: `probe_einst_schmal` 20 (alle Bereiche in der Hälfte, deutsch und englisch), `probe_seiten21` 17, `test_u6` 8, `test_dateien_neu` 23, `test_a5` 37, `test_a6` 22, `test_einrichtung` 47, `test_leiste_farben` 13, `test_teilen` 33, `test_fenster` 20, `test_leer` 24, `test_leiste_ansicht` 24, `test_kopfleiste` 27, `test_e3` 24, `test_e5` 29, `test_f3` 12, `test_dateiwahl` 151, `test_suche` 33.
+- Angesehen: Einstellungen in der Hälfte (Darstellung, Energie, Updates, Konto, Sprache, Browser, Info), Notizen, Inbox, Dateien mit älterem Tag und im Viertel, Papierkorb, Store-Dialog, Suche im Modus „Neues Fenster“, Editor, Menü der Aufteilungen, beide Startmeldungen, Dateiauswahl, Desktop-Programme mit „Wirklich einschalten?“.
+- Gesamtlauf aller VM-Tests (Stand b9467b6, 09:53–10:42): 90 von 92 Schritten grün, 2821 Prüfungen, 11 fehlgeschlagen, alle in den zwei Tests oben unter „Tests“. Danach auf dem Stand 5e00de5 grün: `test_programme1` 43, `test_programme2` 50, `test_leiste_farben` 13 (für die letzte Änderung an der Leiste).
+
+**Nicht geändert, mit Grund**
+- Fehlerseite ohne Adresse und das fast leere Kontextmenü: nur mit einer neuen cog-Version.
+- Ein Ladezeichen, solange eine Seite lädt, und ein Satz unter dem „+“ auf dem leeren Desktop: Beides malt die Ebene (`ebene.py`), die keine Schrift zeichnet; ein größerer Umbau.
+- Symbole im Ein/Aus-Menü (nur „Sperren“ hat eins): Das Menü würde breiter und stünde öfter neben der Leiste statt darin.
+- Namen eigener Aufteilungen mit Umlauten: Die Prüfung gilt auch für Schema, Favoriten und Arbeitsräume (`layout._NAME_RE`). Der Editor sagt die Regel jetzt als Satz.
+
+**Offen**
+- Das Feld „#000000“ unter den Hintergrundfarben (Fachsprache, aber nützlich für eine eigene Farbe).
+- Ein kurzes Schwarz beim Öffnen eines Fensters (aus der Durchsicht): nicht nachgesehen.
+- Deine Entscheidung:
+  - „Inbox“ auf Deutsch „Mitteilungen“ nennen? Daneben steht der Ordner „Eingang“, und beides klingt nach demselben.
+  - Dokument, Tabelle und Präsentation tragen „W“, „X“ und „P“ in fast den Farben von Word, Excel und PowerPoint, sind aber CryptPad. Mein Vorschlag: eigene Zeichen und Farben, damit sie nicht wie Programme von Microsoft aussehen.
+  - Weiter aus 3zh: Schrift für chinesische und japanische Zeichen (ein Paket mehr); die Taste heißt überall „Super“.
+
+**Ungetestet**
+- Echte Hardware und deine Anzeige-VM: nicht angesehen.
+- Der englische Satz zur Namensregel im Editor (aa1e94b): nur `make test`, nicht im Bild.
+- Nichts gepusht. `main` steht weiter auf 543e3ed.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
