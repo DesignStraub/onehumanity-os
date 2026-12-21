@@ -182,7 +182,7 @@
     "updates.v.app": "{t} auf {v} aktualisiert", "updates.v.app_auto": "{t} automatisch auf {v} aktualisiert",
     "updates.apps": "App-Updates", "updates.apps_keine": "Alle Apps sind aktuell", "updates.apps_nie": "Noch nicht geprüft",
     "updates.apps_eins": "1 Update bereit", "updates.apps_n": "{n} Updates bereit",
-    "updates.apps_nur_rechte": "Keine ohne neue Rechte",
+    "updates.apps_nur_rechte": "Nur Updates mit neuen Rechten",
     "updates.apps_alle": "Alle installieren", "updates.apps_laeuft": "Wird installiert …",
     "updates.apps_rechte": "Neue Rechte", "updates.apps_store": "App-Store",
     "updates.apps_rechte_eins": "1 App möchte neue Rechte – bitte im App-Store bestätigen",
@@ -362,7 +362,7 @@
     "updates.v.app": "{t} updated to {v}", "updates.v.app_auto": "{t} updated automatically to {v}",
     "updates.apps": "App updates", "updates.apps_keine": "All apps are up to date", "updates.apps_nie": "Not checked yet",
     "updates.apps_eins": "1 update ready", "updates.apps_n": "{n} updates ready",
-    "updates.apps_nur_rechte": "None without new permissions",
+    "updates.apps_nur_rechte": "Only updates with new permissions",
     "updates.apps_alle": "Install all", "updates.apps_laeuft": "Installing …",
     "updates.apps_rechte": "New permissions", "updates.apps_store": "App Store",
     "updates.apps_rechte_eins": "1 app wants new permissions – please confirm in the App Store",
@@ -1340,7 +1340,7 @@
       [T("info.kernel"), i.kernel || "–"],
       [T("info.laufzeit"), dauer(i.laufzeit)],
       [T("info.updates"), (up.automatisch ? T("info.auto") : T("info.auto_aus")) +
-        (up.zuletzt ? " · " + T("info.zuletzt", { d: new Date(up.zuletzt * 1000).toLocaleDateString(window.Texte.locale()) }) : "")],
+        (up.zuletzt ? " · " + T("info.zuletzt", { d: tagDatum(up.zuletzt) }) : "")],
     ];
     const dl = $("info");
     dl.replaceChildren();
@@ -1362,6 +1362,10 @@
   let upd = null;
   let updTimer = 0;
   let appsLaeuft = false;            // „Alle installieren“ (U7b) wartet auf die Antwort
+  // Tag wie in Inbox, Store und Notizen: „21. Dez. 2026“ (bis 21.12. hier „21.12.2026“)
+  function tagDatum(sek) {
+    return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
+  }
   function datumZeit(iso) {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? "" : d.toLocaleString(window.Texte.locale(),
@@ -1443,7 +1447,7 @@
     $("upd-neustart-text").textContent = neustart;
     const up = ((zustand || {}).system || {}).updates || {};
     $("upd-debian").textContent = (up.automatisch ? T("info.auto") : T("info.auto_aus")) +
-      (up.zuletzt ? " · " + T("info.zuletzt", { d: new Date(up.zuletzt * 1000).toLocaleDateString(window.Texte.locale()) }) : "");
+      (up.zuletzt ? " · " + T("info.zuletzt", { d: tagDatum(up.zuletzt) }) : "");
     const kanaele = u.kanaele || [];
     $("upd-z-kanal").hidden = kanaele.length < 2;
     if (kanaele.length >= 2) {
