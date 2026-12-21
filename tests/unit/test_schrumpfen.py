@@ -11,6 +11,7 @@ from onehumanity_os import layout as L
 
 from .test_core import OUT2, Base
 from .test_programmkachel import FalschesProgramm, ProgrammBasis
+from .test_verlauf import KernBasis
 
 LINKS = (0, 0, 640, 748)
 RECHTS = (640, 0, 640, 748)
@@ -225,6 +226,30 @@ class AndererBildschirm(Base):
         x = self.open("https://x.example/", output="OUT-2")
         self.core.tauschen(a, x)
         self.assertEqual(self.core.layouts["OUT-1"], "quarters")    # gleich viele Fenster
+
+
+class AppEntfernt(KernBasis):
+    """Entfernt der Store eine App, geht ihre Kachel zu wie mit × (Core.app_schliessen)."""
+
+    def test_wie_geschlossen(self):
+        self.core.set_layout("OUT-1", "columns")
+        a = self.open("https://a.example/")
+        app = self.core.open_app("rechner2")["id"]
+        self.map_all()
+        b = self.open("https://b.example/")
+        self.core.close_tile(b)
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")      # ein freies Feld darf bleiben
+        self.assertEqual(len(self.core.app_schliessen("rechner2")), 1)
+        self.assertNotIn(app, self.core.tiles)
+        self.assertEqual((self.core.layouts["OUT-1"], self.rect(a)), ("full", GANZ))
+
+    def test_andere_app_bleibt(self):
+        self.core.set_layout("OUT-1", "columns")
+        a = self.open("https://a.example/")
+        app = self.core.open_app("rechner2")["id"]
+        self.map_all()
+        self.assertEqual(self.core.app_schliessen("notizen2"), [])
+        self.assertEqual((sorted(self.core.tiles), self.core.layouts["OUT-1"]), (sorted([a, app]), "columns"))
 
 
 class Programm(ProgrammBasis):
