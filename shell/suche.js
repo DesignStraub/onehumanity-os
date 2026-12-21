@@ -10,7 +10,7 @@
     "s.titel": "Suche", "s.feld": "Suchen, Adresse eingeben oder Befehl …", "s.feld_kurz": "Suchen oder Adresse …",
     "s.frei": "Neues Fenster: suchen oder Adresse eingeben …", "s.frei_kurz": "Neues Fenster: suchen …",
     "s.vorschlaege": "Vorschläge", "s.fuss_auswaehlen": "↑↓ auswählen", "s.fuss_enter": "↵ öffnen",
-    "s.fuss_enter_frei": "↵ als neues Fenster öffnen", "s.fuss_shift": "⇧↵ als neues Fenster", "s.fuss_esc": "esc schließen",
+    "s.fuss_enter_frei": "↵ als neues Fenster öffnen", "s.fuss_wechseln": "↵ zum Fenster wechseln", "s.fuss_shift": "⇧↵ als neues Fenster", "s.fuss_esc": "esc schließen",
     "s.fehler": "Fehler", "s.nicht_moeglich": "Nicht möglich",
     "s.vorlage_bearbeiten": "Vorlage bearbeiten", "s.vorlagentext": "Vorlagentext", "s.variablen": "Variablen einfügen",
     "s.als_fenster": "Als Fenster öffnen", "s.speichern": "Speichern", "s.vorlage_fehlt": "Vorlage nicht verfügbar",
@@ -32,7 +32,7 @@
     "s.titel": "Search", "s.feld": "Search, enter an address or a command …", "s.feld_kurz": "Search or address …",
     "s.frei": "New window: search or enter an address …", "s.frei_kurz": "New window: search …",
     "s.vorschlaege": "Suggestions", "s.fuss_auswaehlen": "↑↓ select", "s.fuss_enter": "↵ open",
-    "s.fuss_enter_frei": "↵ open as new window", "s.fuss_shift": "⇧↵ as new window", "s.fuss_esc": "esc close",
+    "s.fuss_enter_frei": "↵ open as new window", "s.fuss_wechseln": "↵ switch to window", "s.fuss_shift": "⇧↵ as new window", "s.fuss_esc": "esc close",
     "s.fehler": "Error", "s.nicht_moeglich": "Not possible",
     "s.vorlage_bearbeiten": "Edit template", "s.vorlagentext": "Template text", "s.variablen": "Insert variables",
     "s.als_fenster": "Open as window", "s.speichern": "Save", "s.vorlage_fehlt": "Template not available",
@@ -104,7 +104,8 @@
       li.addEventListener("click", (ev) => { sel = i; ausfuehren(ev.shiftKey); });
       liste.appendChild(li);
     });
-    q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
+    q.setAttribute("aria-activedescendant", items.length && sel >= 0 ? "v" + sel : "");
+    fussZeigen();
   }
 
   // Installierte Apps (App-Store): Symbol aus dem Paket über die API (mit Token) als blob:-Bild. Im <img> laufen
@@ -148,7 +149,8 @@
     Array.from(liste.children).forEach((li, i) => li.setAttribute("aria-selected", i === sel ? "true" : "false"));
     const cur = liste.children[sel];
     if (cur) cur.scrollIntoView({ block: "nearest" });
-    q.setAttribute("aria-activedescendant", items.length ? "v" + sel : "");
+    q.setAttribute("aria-activedescendant", items.length && sel >= 0 ? "v" + sel : "");
+    fussZeigen();
   }
 
   function laden() {
@@ -157,14 +159,16 @@
   }
 
   async function vorschlaegeHolen() {
-    const nr = ++anfrageNr;
+    const nr = ++anfrageNr, text = q.value;
     try {
-      const out = await api("GET", "/api/suche?q=" + encodeURIComponent(q.value));
+      const out = await api("GET", "/api/suche?q=" + encodeURIComponent(text));
       if (nr !== anfrageNr) return; // veraltete Antwort
       // Die Seite bleibt offen, solange das System läuft: Sie folgt der Sprache mit jeder Antwort (3zh)
       if (window.Texte.setzen(out.sprache)) { window.Texte.anwenden(); modus(freiJetzt); }
       items = out.vorschlaege;
-      sel = 0;
+      // Neues Fenster ohne Text (21.12.): nichts vorgewählt. Vorher war es das offene Fenster in der ersten Zeile,
+      // und Enter holte es nur nach vorn, obwohl die Fußzeile „als neues Fenster öffnen“ sagte. ↓ wählt die erste Zeile.
+      sel = freiJetzt && !text.trim() ? -1 : 0;
       zeichnen();
       appsZeichnen(out.apps || []);
     } catch (e) {
@@ -591,8 +595,14 @@
     freiJetzt = !!frei;
     if (frei) q.placeholder = T(schmalFrei.matches ? "s.frei_kurz" : "s.frei");
     else q.placeholder = T(schmal.matches ? "s.feld_kurz" : "s.feld");
-    $("fuss-enter").textContent = T(frei ? "s.fuss_enter_frei" : "s.fuss_enter");
-    $("fuss-shift").hidden = !!frei;
+    fussZeigen();
+  }
+  // Fußzeile nach der gewählten Zeile (21.12.): Ein offenes Fenster holt Enter nach vorn, auch mit Shift
+  function fussZeigen() {
+    const it = sel >= 0 ? items[sel] : null;
+    const fenster = !!(it && it.art === "kachel");
+    $("fuss-enter").textContent = T(fenster ? "s.fuss_wechseln" : freiJetzt ? "s.fuss_enter_frei" : "s.fuss_enter");
+    $("fuss-shift").hidden = freiJetzt || fenster;
   }
   schmal.addEventListener("change", () => modus(freiJetzt));
   schmalFrei.addEventListener("change", () => modus(freiJetzt));
