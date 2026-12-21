@@ -2,7 +2,17 @@
 // Rechner (G): rechnet nur im Browser, spricht nie mit der API (Rolle "rechner" hat keine Endpunkte).
 // Kein eval: einfache Zustandsmaschine wie ein Taschenrechner (Eingabe, Operator, Ergebnis).
 (function () {
+  // Sprache aus dem Fragment (vom Daemon, wie bei den anderen System-Seiten), bevor es verschwindet. Ohne texte.js:
+  // data-t heißt hier die Taste. Englisch: Punkt als Dezimal-, Komma als Tausendertrennzeichen (seit 3zh).
+  const EN = new URLSearchParams(location.hash.slice(1)).get("sprache") === "en";
   history.replaceState(null, "", "/rechner");        // Token aus der Adresse entfernen (wird nicht gebraucht)
+  const KOMMA = EN ? "." : ",", TAUSEND = EN ? "," : ".", FEHLER = EN ? "Error" : "Fehler";
+  document.documentElement.lang = EN ? "en" : "de";
+  if (EN) {
+    document.title = "Calculator";
+    document.getElementById("rechner").setAttribute("aria-label", "Calculator");
+  }
+  document.querySelector('#tasten [data-t=","]').textContent = KOMMA;
   const anzeige = document.getElementById("anzeige");
   const verlauf = document.getElementById("verlauf");
   const SYM = { "+": "+", "-": "−", "*": "×", "/": "÷" };
@@ -13,18 +23,18 @@
   let fehler = false;
 
   function format(x) {
-    if (!isFinite(x)) return "Fehler";
+    if (!isFinite(x)) return FEHLER;
     const r = Math.round(x * 1e10) / 1e10;
     const s = Math.abs(r) >= 1e15 || (Math.abs(r) < 1e-9 && r !== 0) ? r.toExponential(6) : String(r);
     const [ganz, rest] = s.split(".");
-    if (s.includes("e")) return s.replace(".", ",");
-    const g = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return rest !== undefined ? g + "," + rest : g;
+    if (s.includes("e")) return s.replace(".", KOMMA);
+    const g = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, TAUSEND);
+    return rest !== undefined ? g + KOMMA + rest : g;
   }
   function zeigeEingabe() {
     const [ganz, rest] = eingabe.split(".");
-    const g = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    anzeige.textContent = rest !== undefined ? g + "," + rest : g;
+    const g = ganz.replace(/\B(?=(\d{3})+(?!\d))/g, TAUSEND);
+    anzeige.textContent = rest !== undefined ? g + KOMMA + rest : g;
   }
   function markiere() {
     document.querySelectorAll("button.o").forEach((b) => b.classList.toggle("aktiv", neu && b.dataset.t === op));
