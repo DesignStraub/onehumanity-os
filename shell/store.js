@@ -89,8 +89,8 @@
     "upd.ansehen": "Ansehen", "upd.verfuegbar": "Update verfügbar", "upd.sucht": "Sieht nach Updates …",
     "upd.geprueft": "Zuletzt nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
     "upd.fehler": "Updates: {text}",
-    "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} Byte",
-    "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
+    "einheit.kb": "{n}\u00a0KB", "einheit.mb": "{n}\u00a0MB", "einheit.byte": "{n} Byte",
+    "zeit.sek": "{n}\u00a0s", "zeit.min": "{m}:{s}\u00a0min",
   }, {
     "store.titel": "App Store", "store.ansicht": "View", "store.entdecken": "Discover",
     "store.installiert": "Installed", "store.suchen": "Search GitHub",
@@ -159,8 +159,8 @@
     "upd.ansehen": "Show", "upd.verfuegbar": "Update available", "upd.sucht": "Checking for updates …",
     "upd.geprueft": "Last checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
     "upd.fehler": "Updates: {text}",
-    "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} bytes",
-    "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
+    "einheit.kb": "{n}\u00a0KB", "einheit.mb": "{n}\u00a0MB", "einheit.byte": "{n} bytes",
+    "zeit.sek": "{n}\u00a0s", "zeit.min": "{m}:{s}\u00a0min",
   });
   window.Texte.anwenden();
 

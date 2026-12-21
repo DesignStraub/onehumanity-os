@@ -15,13 +15,13 @@
     "sperre.passwort": "Passwort",
     "sperre.entsperren": "Entsperren",
     "sperre.falsch": "Falsches Passwort",
-    "sperre.warten": "Zu viele Versuche – noch {s} s",
+    "sperre.warten": "Zu viele Versuche – noch {s}\u00a0s",
     "sperre.verbindung": "Keine Verbindung zum System – gleich noch einmal",
   }, {
     "sperre.passwort": "Password",
     "sperre.entsperren": "Unlock",
     "sperre.falsch": "Wrong password",
-    "sperre.warten": "Too many attempts – wait {s} s",
+    "sperre.warten": "Too many attempts – wait {s}\u00a0s",
     "sperre.verbindung": "No connection to the system – try again in a moment",
   });
 
