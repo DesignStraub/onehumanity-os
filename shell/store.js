@@ -46,6 +46,8 @@
     "store.lizenz": "Lizenz {l}", "store.lizenz_keine": "Ohne Lizenzangabe",
     "store.unbekannt": "Unbekannte Quelle", "store.archiviert": "Archiviert", "store.ohne_beschreibung": "Ohne Beschreibung",
     "store.art_app": "App für One Humanity", "store.webseite": "Webseite: {host}",
+    "store.web_abgelehnt": "Seine Webseite lässt sich hier nicht öffnen: Die Adresse ist unsicher oder ungewöhnlich.",
+    "store.nur_github": "Keine Webseite zum Öffnen, nur das Projekt auf GitHub",
     "store.web_oeffnen": "Öffnen", "store.github": "Auf GitHub",
     "store.release": "Version {tag}", "store.kein_release": "Noch keine Version", "store.manifest_ok": "Geprüft",
     "store.manifest_nein": "Nicht installierbar", "store.manifest_offen": "Noch nicht geprüft",
@@ -112,6 +114,8 @@
     "store.lizenz": "Licence {l}", "store.lizenz_keine": "No licence given",
     "store.unbekannt": "Unknown source", "store.archiviert": "Archived", "store.ohne_beschreibung": "No description",
     "store.art_app": "App for One Humanity", "store.webseite": "Website: {host}",
+    "store.web_abgelehnt": "Its website can’t be opened here: the address is insecure or unusual.",
+    "store.nur_github": "No website to open, only the project on GitHub",
     "store.web_oeffnen": "Open", "store.github": "On GitHub",
     "store.release": "Version {tag}", "store.kein_release": "No version yet", "store.manifest_ok": "Checked",
     "store.manifest_nein": "Can’t be installed", "store.manifest_offen": "Not checked yet",
@@ -437,6 +441,9 @@
       el("div", { className: "fakten" }, fakten.map((f) => el("span", {}, [f])))]);
     if (app || geprueft) inhalt.appendChild(chips(t));
     if (!app && t.webseite) inhalt.appendChild(el("div", { className: "web" }, [T("store.webseite", { host: wohin(t.webseite) })]));
+    // Ohne „Öffnen“ (Befund B10, 21.12.): warum – die Adresse im Repo ist abgelehnt, oder es gibt keine Webseite
+    else if (!app && t.webseite_abgelehnt) inhalt.appendChild(el("p", { className: "grund" }, [T("store.web_abgelehnt")]));
+    else if (!app && !geprueft) inhalt.appendChild(el("p", { className: "grund" }, [T("store.nur_github")]));
     if (t.grund) inhalt.appendChild(el("p", { className: "grund" }, [t.grund]));   // warum nicht installierbar
     inhalt.appendChild(aktion);
     const li = el("li", { className: "karte" }, [sym, inhalt]);

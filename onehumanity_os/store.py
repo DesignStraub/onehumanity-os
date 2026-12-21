@@ -164,6 +164,7 @@ def treffer(item):
     themen = [t for t in themen if isinstance(t, str)] if isinstance(themen, list) else []
     bekannt = THEMA in themen
     web = webseite(item, besitzer, name)
+    roh = item.get("homepage")
     return {"repo": "%s/%s" % (besitzer, name), "besitzer": besitzer, "name": name,
             "kennung": apppaket.kennung(besitzer, name),
             "beschreibung": text(item.get("description"), MAX_BESCHREIBUNG),
@@ -173,7 +174,10 @@ def treffer(item):
             "bekannt": bekannt,
             "archiviert": item.get("archived") is True,
             "art": "app" if bekannt else ("web" if web else "projekt"),
-            "webseite": web}
+            "webseite": web,
+            # Eine Homepage steht im Repo, homepage() lehnt sie ab: Die Karte sagt, warum es kein „Öffnen“ gibt
+            # (Befund B10, 21.12.); die Adresse selbst geht nicht an die Seite.
+            "webseite_abgelehnt": web is None and isinstance(roh, str) and bool(roh.strip())}
 
 
 def _mb(n):

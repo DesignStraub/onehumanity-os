@@ -487,6 +487,9 @@ class TestSuche(StoreTest):
                           "eva/boese": ("projekt", None)})
         falsch = {r: (x["art"], x["webseite"]) for r, x in t.items() if r.startswith("eva/falsch")}
         self.assertEqual(falsch, {"eva/falsch%d" % i: ("projekt", None) for i in range(14)})
+        # Befund B10: abgelehnte Homepage (Text, nicht leer) gemeldet, damit die Karte sagt, warum kein „Öffnen“
+        abgelehnt = {r for r, x in t.items() if x["webseite_abgelehnt"]}
+        self.assertEqual(abgelehnt, {"eva/boese"} | {"eva/falsch%d" % i for i in range(14) if i != 9})   # 9: 42
         self.assertTrue(t["max/notizen"]["installierbar"])
         self.assertEqual({x["installierbar"] for r, x in t.items() if r != "max/notizen"}, {None})
         self.assertEqual(self.fake.anzahl("/api/repos/"), 1)               # geprüft wird nur die App
