@@ -25,10 +25,12 @@ Geprüft:
 - Entfernen: Programm, Laufzeiten, Override und ~/.var/app/io.mpv.Mpv weg.
 Aufräumen (immer): Proben weg; Programm und Option nur, wenn sie der Test angelegt hat (KEEP=1: alles bleiben lassen).
 """
+import glob
 import json
 import os
 import pwd
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -299,7 +301,21 @@ def geraete():
 
 
 def one_allein():
-    """polkit (PLAN 3i Befund 4): one darf flatpak systemweit nichts ändern; nur der Dienst (root) kann das."""
+    """polkit (PLAN 3i Befund 4): one darf flatpak systemweit nichts ändern; nur der Dienst (root) kann das.
+    Danach weg, was flatpak dabei liegen ließ: Es lädt als one vor der Frage an polkit in ein eigenes Repo unter
+    /var/tmp (flatpak-cache-*, beim Appstream bis 100 MB) und räumt es nach der Absage nicht weg. Nach 20 Läufen seit
+    9.12. war die Platte der Test-VM so voll, dass flatpak schon vor polkit abbrach (min-free-space-size, 21.12.)."""
+    reste = set(glob.glob("/var/tmp/flatpak-cache-*"))
+    try:
+        _one_allein()
+    finally:
+        neu = sorted(set(glob.glob("/var/tmp/flatpak-cache-*")) - reste)
+        for pfad in neu:
+            shutil.rmtree(pfad, ignore_errors=True)
+        info("Reste von flatpak in /var/tmp weggeräumt: %d" % len(neu))
+
+
+def _one_allein():
     vorher = programme_im_system()
     info("installiert: %s" % vorher)
     # installieren ohne Laufzeit (--no-deps): Lädt flatpak vor der Frage an polkit, dann nur das kleine Programm
