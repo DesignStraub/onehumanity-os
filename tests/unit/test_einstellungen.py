@@ -589,15 +589,16 @@ class StromsparenStand(unittest.TestCase):
 
     def test_tabelle(self):
         for modus, lage, wirksam, stark, grund in (
-                ("automatisch", self.VM, True, False, "vm"),                     # wie ein Laptop am Netzteil (3ze)
+                ("automatisch", self.VM, False, False, "vm"),                    # seit 21.12. (3zj): läuft frei
                 ("automatisch", self.VM_MIT_AKKU, True, True, "akkubetrieb"),    # meldet sie Akkubetrieb: stark
                 ("automatisch", self.OHNE_AKKU, False, False, "kein_akku"),
                 ("automatisch", self.DESKTOP, False, False, "kein_akku"),
                 ("automatisch", self.MINI_PC, False, False, "kein_laptop"),
                 ("automatisch", self.LAPTOP_AKKU, True, True, "akkubetrieb"),
-                ("automatisch", self.LAPTOP_NETZ, True, False, "netzteil"),
-                ("an", self.VM, True, False, "netzteil"),
-                ("an", self.MINI_PC, True, False, "netzteil"),                   # Fehlmeldung: kein Akkubetrieb
+                ("automatisch", self.LAPTOP_NETZ, False, False, "netzteil"),     # wirkt erst im Akkubetrieb
+                ("an", self.VM, True, False, "an"),
+                ("an", self.LAPTOP_NETZ, True, False, "an"),
+                ("an", self.MINI_PC, True, False, "an"),                         # Fehlmeldung: kein Akkubetrieb
                 ("an", self.LAPTOP_AKKU, True, True, "akkubetrieb"),
                 ("aus", self.LAPTOP_AKKU, False, False, "aus"),
                 ("aus", self.VM, False, False, "aus")):
@@ -632,10 +633,11 @@ class Stromsparen(MitKern):
         self.e.geraete.lokal()
         return self.e.stromsparen_zustand()
 
-    def test_vm_automatisch_wirkt(self):
-        # Entscheidung vom 20.12. (PLAN.md 3ze): „automatisch“ spart auch in einer VM, ohne Akku nur leicht
+    def test_vm_automatisch_laeuft_frei(self):
+        # Entscheidung vom 21.12. (PLAN.md 3zj, „Alle laufen frei“): „automatisch“ wirkt nur im Akkubetrieb, in einer
+        # VM ohne Akku also nicht (von 3ze bis dahin sparte es dort leicht)
         st = self.lage(gehaeuse_typ=1, vm="qemu")                         # wie in der Test-VM
-        self.assertEqual(st, {"modus": "automatisch", "wirksam": True, "stark": False, "grund": "vm",
+        self.assertEqual(st, {"modus": "automatisch", "wirksam": False, "stark": False, "grund": "vm",
                               "laptop": False, "netzteil": True})
         self.assertEqual(self.e.geraete.wert()["strom"]["vm"], "qemu")
 
@@ -651,14 +653,14 @@ class Stromsparen(MitKern):
         st = self.lage("Discharging", 9, mains=False)
         self.assertEqual((st["wirksam"], st["stark"], st["grund"], st["netzteil"]), (True, True, "akkubetrieb", False))
         st = self.lage("Charging", 9, mains=True)
-        self.assertEqual((st["wirksam"], st["stark"], st["grund"], st["netzteil"]), (True, False, "netzteil", True))
+        self.assertEqual((st["wirksam"], st["stark"], st["grund"], st["netzteil"]), (False, False, "netzteil", True))
         st = self.lage("Discharging", 35)                                   # Mini-PC meldet einen Akku
         self.assertEqual((st["wirksam"], st["grund"], st["laptop"]), (False, "kein_laptop", False))
 
     def test_befehl_speichert_und_prueft(self):
         self.lage()
         st = self.reg.call("stromsparen.setzen", {"modus": "an"})["ergebnis"]
-        self.assertEqual((st["modus"], st["wirksam"], st["grund"]), ("an", True, "netzteil"))
+        self.assertEqual((st["modus"], st["wirksam"], st["grund"]), ("an", True, "an"))
         self.assertEqual(Einstellungen(self.core, self.tmp).stromsparen, "an")
         for bad in ({"modus": "immer"}, {"modus": 1}, {"modus": ["an"]}, {}):
             with self.assertRaises(ApiError):

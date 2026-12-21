@@ -89,7 +89,7 @@ SCHLUESSEL = ("suchmaschine", "hintergrund", "akzent", "abstand", "tastatur", "l
 ENERGIE_PROFILE = [("sparen", "Sparen"), ("ausgeglichen", "Ausgeglichen"), ("leistung", "Leistung")]
 BILDSCHIRM_AUS_MINUTEN = (0, 1, 2, 5, 10, 15, 30)
 STANDARD_BILDSCHIRM_AUS = 10
-# Stromsparen (3f, S1): wirkt bei "an" immer, bei "automatisch" nur auf einem Laptop (geraete.stromlage)
+# Stromsparen (3f, S1): wirkt bei "an" immer, bei "automatisch" nur im Akkubetrieb eines Laptops (geraete.stromlage)
 STROMSPAREN = ("aus", "an", "automatisch")
 STANDARD_STROMSPAREN = "automatisch"
 # Bereiche der Einstellungs-Kachel (Seitenleiste); die Leiste springt mit einstellungen.oeffnen(bereich) dorthin.
@@ -192,21 +192,26 @@ def stark_laden(pfad):
 
 def stromsparen_stand(modus, strom):
     """Reine Funktion (3f): Einstellung und Stromlage (geraete.stromlage) -> Stand fürs Stromsparen.
-    wirksam: "an", oder "automatisch" auf einem Laptop oder in einer virtuellen Maschine (PLAN.md 3ze: Sie teilt die
-    Kerne ihres Wirts, oft selbst ein Laptop). stark: wirksam und Akkubetrieb (die stärkeren Maßnahmen). grund: aus |
-    vm | kein_akku | kein_laptop | akkubetrieb | netzteil (für die Zeile in den Einstellungen)."""
+    wirksam: "an", oder "automatisch" im Akkubetrieb (PLAN.md 3zj, entschieden am 21.12.: Standardmäßig laufen alle
+    Fenster frei wie im Browser, auch am Netzteil und in einer VM; von 3ze bis dahin sparte „automatisch“ auch dort).
+    stark: wirksam und Akkubetrieb (die stärkeren Maßnahmen). grund (für die Zeile in den Einstellungen): aus | an |
+    akkubetrieb (beide wirksam) | netzteil (Laptop am Netzteil) | vm | kein_akku | kein_laptop (automatisch, aus)."""
     akkubetrieb = bool(strom.get("akkubetrieb"))
     if modus == "aus":
         grund = "aus"
-    elif modus == "automatisch" and not strom.get("laptop") and strom.get("vm"):
-        grund = "vm"                     # ohne Akku: nur die leichten Maßnahmen (stark braucht Akkubetrieb)
-    elif modus == "automatisch" and not strom.get("systemakku"):
+    elif akkubetrieb:
+        grund = "akkubetrieb"            # an oder automatisch: alle Maßnahmen, dazu die stärkeren
+    elif modus == "an":
+        grund = "an"
+    elif strom.get("laptop"):
+        grund = "netzteil"               # automatisch: wirkt erst, wenn der Laptop mit Akku läuft
+    elif strom.get("vm"):
+        grund = "vm"
+    elif not strom.get("systemakku"):
         grund = "kein_akku"
-    elif modus == "automatisch" and not strom.get("laptop"):
-        grund = "kein_laptop"
     else:
-        grund = "akkubetrieb" if akkubetrieb else "netzteil"
-    wirksam = grund in ("akkubetrieb", "netzteil", "vm")
+        grund = "kein_laptop"
+    wirksam = grund in ("akkubetrieb", "an")
     return {"modus": modus, "wirksam": wirksam, "stark": wirksam and akkubetrieb, "grund": grund,
             "laptop": bool(strom.get("laptop")), "netzteil": not akkubetrieb}
 

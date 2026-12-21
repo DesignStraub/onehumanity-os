@@ -252,7 +252,8 @@ class KernBasis(ProgrammBasis):
         patcher = mock.patch.object(C.threading, "Timer", self._timer)
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.takt = Einfrierer(self.core, lambda: True, wartezeit=0.0, medien=lambda gruppen: [], drosseln=True)
+        self.takt = Einfrierer(self.core, lambda: True, wartezeit=0.0, medien=lambda gruppen: [], drosseln=True,
+                               ladefrist=0.0)
 
     def _timer(self, sekunden, fn, args=()):
         test = self

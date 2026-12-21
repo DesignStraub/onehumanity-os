@@ -602,6 +602,8 @@ class DrosselSollTest(unittest.TestCase):
         self.assertFalse(E.drossel_soll(False, False, False))    # Stromsparen wirkt nicht
         self.assertFalse(E.drossel_soll(True, True, False))      # Fokus
         self.assertFalse(E.drossel_soll(True, False, True))      # Ton, Mikrofon oder Kamera
+        self.assertFalse(E.drossel_soll(True, False, False, laedt=True))   # eben gestartet (3zj)
+        self.assertTrue(E.drossel_soll(True, False, False, laedt=False))
 
 
 class GruppeDrosselnTest(unittest.TestCase):
@@ -628,7 +630,8 @@ class GruppeDrosselnTest(unittest.TestCase):
 
 
 class DrosselnTest(unittest.TestCase):
-    """Takt mit cpu-Regler (S4): Kacheln ohne Fokus drosseln, solange Stromsparen wirkt."""
+    """Takt mit cpu-Regler (S4): Kacheln ohne Fokus drosseln, solange Stromsparen wirkt. Ohne Ladefrist (die prüft
+    test_ladefrist): Die Kacheln laufen hier alle schon länger."""
 
     def setUp(self):
         self.ereignisse = []
@@ -643,7 +646,7 @@ class DrosselnTest(unittest.TestCase):
             return set(g.pfad for g in gruppen) & self.mit_medien
 
         self.e = E.Einfrierer(self.kern, lambda: self.wirksam[0], medien=medien, uhr=lambda: self.jetzt[0],
-                              drosseln=True)
+                              drosseln=True, ladefrist=0.0)
         self.p1 = FalscherProzess(self.ereignisse, "tile-t1")
         self.p2 = FalscherProzess(self.ereignisse, "tile-t2")
 
@@ -660,6 +663,42 @@ class DrosselnTest(unittest.TestCase):
         self.takt(1.0)
         self.takt(60.0)                                  # bleibt so; sichtbar: nie eingefroren
         self.assertEqual(len(self.ereignisse), 1)
+
+    def test_ladefrist(self):
+        # 3zj: Eine eben gestartete Kachel ohne Fokus lädt zuerst LADEFRIST Sekunden ungebremst; gezählt ab dem Takt, der
+        # ihren Prozess zuerst sieht. Ein neuer Prozess derselben Kachel (neu gestartet) bekommt die Frist noch einmal.
+        self.assertEqual(E.LADEFRIST, 30.0)
+        self.e.ladefrist = E.LADEFRIST
+        self.kern.kacheln = [("t1", self.p1, True, None, False), ("t2", self.p2, True, None, True)]
+        self.takt()
+        self.takt(29.0)
+        self.assertEqual(self.ereignisse, [])
+        with self.assertLogs("onehumanity_os.einfrieren", "INFO") as logs:
+            self.takt(1.0)
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
+        self.assertIn("tile-t1 gedrosselt", "\n".join(logs.output))
+        neu = FalscherProzess(self.ereignisse, "tile-t1b")
+        self.kern.kacheln = [("t1", neu, True, None, False), ("t2", self.p2, True, None, True)]
+        self.takt(1.0)
+        self.takt(29.0)
+        self.assertEqual(len(self.ereignisse), 1)
+        self.takt(1.0)
+        self.assertEqual(self.ereignisse[1:], [("drosseln", "/cg/web/tile-t1b")])
+        self.kern.kacheln = []                           # geschlossen: vergessen
+        self.takt(1.0)
+        self.assertEqual(self.e._gestartet, {})
+
+    def test_ladefrist_zaehlt_auch_ohne_stromsparen(self):
+        # Läuft eine Kachel schon länger, als Stromsparen anspringt (Akku statt Netzteil), wird sie sofort gedrosselt
+        self.e.ladefrist = E.LADEFRIST
+        self.wirksam[0] = False
+        self.kern.kacheln = [("t1", self.p1, True, None, False)]
+        self.takt()
+        self.takt(60.0)
+        self.assertEqual(self.ereignisse, [])
+        self.wirksam[0] = True
+        self.takt(1.0)
+        self.assertEqual(self.ereignisse, [("drosseln", "/cg/web/tile-t1")])
 
     def test_fokuswechsel(self):
         self.kern.kacheln = [("t1", self.p1, True, None, False), ("t2", self.p2, True, None, True)]

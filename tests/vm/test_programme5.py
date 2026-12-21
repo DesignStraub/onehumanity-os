@@ -39,7 +39,7 @@ import test_programme4 as P4  # noqa: E402
 sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
 from onehumanity_os import programmkachel as PK  # noqa: E402
 from onehumanity_os.cgroups import DROSSEL, FREI  # noqa: E402
-from onehumanity_os.einfrieren import WARTEZEIT  # noqa: E402
+from onehumanity_os.einfrieren import LADEFRIST, WARTEZEIT  # noqa: E402
 
 K = P3.K
 SERVICE = P4.SERVICE
@@ -212,9 +212,14 @@ def prozesse(cg, tid, pid):
     check("mpv läuft weiter (dasselbe Fenster)", mpv_lebt(tid, pid))
 
 
-def einfrieren(cg, tid, pid, cpu_max):
+def einfrieren(cg, tid, pid, cpu_max, t_offen):
     print("Einfrieren und Drosseln (Stromsparen an)")
     check("Stromsparen an", stromsparen("an") is True)
+    # Ladefrist (3zj): gedrosselt erst LADEFRIST s, nachdem der Takt mpv zuerst sah (ohne Stromsparen alle 5 s)
+    rest = t_offen + LADEFRIST + 6 - time.time()
+    if rest > 0:
+        info("warte %.0f s, bis die Ladefrist von mpv vorbei ist" % rest)
+        time.sleep(rest)
     check("mpv vorn (Fokus): nicht gedrosselt", lesen(cg, "cpu.max") == cpu_max and gefroren(cg) is False,
           (lesen(cg, "cpu.max"), gefroren(cg)))
     rc, r = ctl("open", TEST + "/A.html")
@@ -272,6 +277,7 @@ def ablauf(t_start):
     if P3.status().get("zustand") != "an" or K not in (P3.status().get("liste") or []):
         return
     regler(t_start)
+    t_offen = time.time()
     tid, pid, cg = oeffnen(t_start)
     if not tid:
         return
@@ -279,7 +285,7 @@ def ablauf(t_start):
     cpu(cg, tid, pid)
     speicher(cg, tid, pid)
     prozesse(cg, tid, pid)
-    einfrieren(cg, tid, pid, cpu_max)
+    einfrieren(cg, tid, pid, cpu_max, t_offen)
 
 
 def aufraeumen(conf_selbst):

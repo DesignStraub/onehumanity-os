@@ -6,8 +6,8 @@ Die VM hat keinen Akku. Der Testschalter ONEHUMANITY_TESTSCHALTER_STROM (Drop-in
 Daemon die Stromquellen aus einem Ordner lesen: ein Laptop (Gehäuse 10 = Notebook) mit Akku und Netzteil.
 - Am Akku, Stromsparen automatisch: Es wirkt, die stärkeren Maßnahmen sind an (Zustand, Journal).
 - Eigene Einstellung „Bildschirm aus“ 10 min, am Akku gelten 2 min: gedimmt nach etwa 60 s, aus nach etwa 120 s.
-- Netzteil eingesteckt: Stromsparen wirkt weiter (leicht), die stärkeren Maßnahmen sind aus, wieder 10 min (nach 70 s
-  noch hell und an).
+- Netzteil eingesteckt: Stromsparen wirkt nicht mehr (seit PLAN.md 3zj: „Automatisch“ nur im Akkubetrieb), die
+  stärkeren Maßnahmen sind aus, wieder 10 min (nach 70 s noch hell und an).
 - Profil und Helligkeit: Die VM hat beides nicht, also nichts zu tun und keine Warnung (auf echter Hardware
   ungetestet; Unit-Tests mit einem falschen Dienst).
 Aufräumen (immer): Drop-in und Ordner weg, alte Einstellungen, Ausgabe an, Daemon neu ohne Testschalter.
@@ -95,7 +95,8 @@ def ablauf(seit):
     check("Netzteil eingesteckt: stärkere Maßnahmen aus", wait_until(lambda: stromsparen().get("stark") is False, 10),
           stromsparen())
     sp = stromsparen()
-    check("Stromsparen wirkt weiter (Grund: Netzteil)", sp.get("wirksam") is True and sp.get("grund") == "netzteil", sp)
+    check("Stromsparen wirkt am Netzteil nicht mehr (Grund: Netzteil, 3zj)",
+          sp.get("wirksam") is False and sp.get("grund") == "netzteil", sp)
     check("Journal: stärkere Maßnahmen aus",
           wait_until(lambda: "Stärkere Maßnahmen (Stromsparen im Akkubetrieb): aus" in journal(seit2), 5))
     zeiger(250, 250)

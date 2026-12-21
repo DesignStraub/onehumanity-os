@@ -2,9 +2,9 @@
 """S4 (Stromsparen): Kacheln ohne Fokus drosseln (cpu.max), die Kachel mit Fokus nie. Als root in der VM (dev).
 
 - Zwei Kacheln nebeneinander: links eine Dauer-Animation (last.html) ohne Fokus, rechts die Zähler-Seite mit Fokus
-- CPU-Messung (cpu.stat der Kachel-cgroup, je 10 s): ohne Stromsparen („Aus“), dann mit „Automatisch“ (wirkt seit
-  PLAN.md 3ze auch in der VM). Ohne Fokus höchstens ein Viertel eines Kerns; die Animation läuft weiter, nur mit
-  weniger Bildern
+- CPU-Messung (cpu.stat der Kachel-cgroup, je 10 s): ohne Stromsparen („Aus“; „Automatisch“ wirkt seit PLAN.md 3zj
+  in der VM ebenso nicht), dann mit „An“: gedrosselt erst nach der Ladefrist (30 s nach dem Start der Kachel, 3zj).
+  Ohne Fokus höchstens ein Viertel eines Kerns; die Animation läuft weiter, nur mit weniger Bildern
 - Fokus auf die Animation: Ihre Grenze fällt sofort, die Zähler-Seite wird gedrosselt und läuft trotzdem normal weiter
   (Meldung jede Sekunde, Zähler alle 250 ms)
 - Stromsparen aus: keine Grenze mehr. Daemon, Leiste und System-Kacheln (cgroup kern) haben nie eine
@@ -23,6 +23,7 @@ from lib import (ARTIFACTS, SERVICE, STATE_DIR, TEST, check, ctl, finish, info, 
 DROSSEL = "25000 100000"
 FREI = "max 100000"
 MESSZEIT = 10.0
+LADEFRIST = 30         # einfrieren.LADEFRIST: so lange nach dem Start nie drosseln (3zj)
 
 
 def json_datei(name):
@@ -95,6 +96,7 @@ def ablauf():
     check("Stromsparen aus: wirkt nicht (Messung ohne Grenze)", stromsparen("aus") is False)
 
     # --- zwei Kacheln nebeneinander: links die Animation, rechts die Zähler-Seite mit Fokus ----------------------
+    t_offen = time.time()
     last = oeffnen(TEST + "/last.html")
     zaehler = oeffnen(TEST + "/zaehler.html")
     check("zwei Kacheln offen, die Zähler-Seite hat den Fokus", last and zaehler and wait_until(
@@ -111,15 +113,28 @@ def ablauf():
           % vorher["cpu_prozent"], vorher["cpu_prozent"] > 40, vorher)
     check("ohne Stromsparen: nichts gedrosselt", cpu_max(last) == FREI and cpu_max(zaehler) == FREI)
 
-    # --- nachher: Stromsparen automatisch (wirkt in der VM, 3ze) -------------------------------------------------
-    check("Stromsparen automatisch: wirkt in der VM (3ze)", stromsparen("automatisch") is True)
-    t_an = time.time()
-    gedrosselt = wait_until(lambda: cpu_max(last) == DROSSEL, 5, step=0.1)
-    check("Animation (ohne Fokus) gedrosselt nach %.1f s" % (time.time() - t_an), gedrosselt, cpu_max(last))
+    # --- Stromsparen automatisch: in der VM seit 3zj ohne Wirkung (Standard: alle laufen frei) ------------------
+    check("Stromsparen automatisch: wirkt in der VM nicht (3zj)", stromsparen("automatisch") is False)
+    time.sleep(6)                                    # länger als ein Takt ohne Stromsparen (5 s)
+    check("automatisch: die Animation ohne Fokus bleibt frei", cpu_max(last) == FREI, cpu_max(last))
+
+    # --- nachher: Stromsparen an, gedrosselt erst nach der Ladefrist ---------------------------------------------
+    check("Stromsparen an: wirkt", stromsparen("an") is True)
+    time.sleep(2)                                    # zwei Takte
+    alter = time.time() - t_offen
+    if alter < LADEFRIST - 1:
+        check("Ladefrist: %.0f s nach dem Öffnen noch nicht gedrosselt (3zj)" % alter, cpu_max(last) == FREI,
+              cpu_max(last))
+    else:
+        info("Ladefrist nicht geprüft: Öffnen dauerte %.0f s" % alter)
+    gedrosselt = wait_until(lambda: cpu_max(last) == DROSSEL, LADEFRIST + 10, step=0.1)
+    alter = time.time() - t_offen
+    check("Animation (ohne Fokus) gedrosselt %.1f s nach dem Öffnen (Ladefrist %d s, Takt bis 5 s)" % (alter, LADEFRIST),
+          gedrosselt and LADEFRIST - 1 <= alter <= LADEFRIST + 12, cpu_max(last))
     check("Zähler-Seite (Fokus) nicht gedrosselt", cpu_max(zaehler) == FREI, cpu_max(zaehler))
     time.sleep(1)
     nachher = messen(last)
-    info("Stromsparen automatisch, ohne Fokus: %s" % nachher)
+    info("Stromsparen an, ohne Fokus: %s" % nachher)
     check("gedrosselt: höchstens ein Viertel eines Kerns (%.1f %%)" % nachher["cpu_prozent"],
           nachher["cpu_prozent"] <= 27.0, nachher)
     check("der Kernel hat wirklich gedrosselt (%d Perioden)" % nachher["gedrosselt_perioden"],

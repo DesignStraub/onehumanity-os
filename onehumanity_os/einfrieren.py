@@ -14,7 +14,9 @@ Drosseln (Stromsparen S4, derselbe Takt): Solange Stromsparen wirkt, bekommt jed
 cpu.max = 25000 100000 (höchstens ein Viertel eines Kerns, cgroups.DROSSEL), auch eine unsichtbare, bis sie
 einfriert. Die Kachel mit Fokus (core.focused_tile) hat nie eine Grenze: Der Kern hebt sie beim Fokuswechsel sofort
 auf (entdrosseln), der Takt drosselt die vorige Kachel spätestens nach einem Takt. Kacheln mit Ton, Mikrofon oder
-Kamera werden nie gedrosselt.
+Kamera werden nie gedrosselt, eine eben gestartete erst nach LADEFRIST Sekunden (sie soll zuerst fertig laden).
+Ob Stromsparen wirkt, entscheidet einstellungen.stromsparen_stand: seit 21.12. (PLAN.md 3zj) nur mit „An“ oder im
+Akkubetrieb; standardmäßig laufen alle Fenster frei.
 
 cog hat keine eigene Funktion zum Einfrieren (PLAN 3f). Nur Dateien unter /proc und /sys/fs/cgroup lesen und
 schreiben, keine Befehle.
@@ -37,6 +39,9 @@ WARTEZEIT = 30.0      # so lange nicht sichtbar, dann einfrieren
 TAKT = 1.0            # Prüftakt, solange Stromsparen wirkt
 RUHE_TAKT = 5.0       # ... und solange nicht
 MEDIEN_TAKT = 5.0     # Ton, Mikrofon und Kamera der unsichtbaren Kacheln neu prüfen
+# So lange nach dem Start einer Kachel nie drosseln (21.12., PLAN.md 3zj): Nach dem Start des Geräts lud eine
+# wiederhergestellte CryptPad-Präsentation ohne Fokus gedrosselt über drei Minuten („Präsentation wird geladen“).
+LADEFRIST = 30.0
 ASOUND = "/proc/asound"
 PROC = "/proc"
 
@@ -66,10 +71,11 @@ def schritt(sichtbar, seit, medien, gefroren, wirksam, jetzt, wartezeit=WARTEZEI
     return seit, None
 
 
-def drossel_soll(wirksam, fokus, medien):
+def drossel_soll(wirksam, fokus, medien, laedt=False):
     """Reine Entscheidung (S4): Soll die Kachel gedrosselt sein? Nur solange Stromsparen wirkt, nie mit Fokus, nie mit
-    offenem Ton-, Mikrofon- oder Kamera-Gerät."""
-    return bool(wirksam) and not fokus and not medien
+    offenem Ton-, Mikrofon- oder Kamera-Gerät und nie, solange sie noch lädt (laedt: ihr Prozess läuft noch keine
+    LADEFRIST Sekunden)."""
+    return bool(wirksam) and not fokus and not medien and not laedt
 
 
 def _strom_besitzer(asound):
@@ -169,14 +175,17 @@ class Einfrierer:
     eigener cgroup; wirksam() sagt, ob Stromsparen gerade wirkt (einstellungen.stromsparen_zustand). drosseln: nur mit
     cpu-Regler (cgroups.einrichten)."""
 
-    def __init__(self, core, wirksam, wartezeit=WARTEZEIT, medien=medien_gruppen, uhr=time.monotonic, drosseln=False):
+    def __init__(self, core, wirksam, wartezeit=WARTEZEIT, medien=medien_gruppen, uhr=time.monotonic, drosseln=False,
+                 ladefrist=LADEFRIST):
         self.core = core
         self.wirksam = wirksam
         self.wartezeit = wartezeit
+        self.ladefrist = ladefrist
         self.drosseln_an = bool(drosseln)
         self.medien = medien
         self.uhr = uhr
         self._seit = {}             # Kachel-ID -> Zeitpunkt (uhr), ab dem die Wartezeit zählt
+        self._gestartet = {}        # Kachel-ID -> (Prozess, Zeitpunkt, zu dem der Takt ihn zuerst sah): Ladefrist
         self._mit_medien = set()    # cgroups mit offenem Ton-, Mikrofon- oder Kamera-Gerät (letzte Prüfung)
         self._medien_zeit = None
         self._war_wirksam = None
@@ -237,16 +246,22 @@ class Einfrierer:
             elif aktion == "einfrieren":
                 aktionen.append((tid, proc, zuletzt, aktion, jetzt - seit))
             if self.drosseln_an:
-                soll = drossel_soll(wirksam, fokus, medien)
+                start = self._gestartet.get(tid)
+                if start is None or start[0] is not proc:          # neue Kachel oder neu gestartet (anderer Prozess)
+                    start = self._gestartet[tid] = (proc, jetzt)
+                laedt = jetzt - start[1] < self.ladefrist
+                soll = drossel_soll(wirksam, fokus, medien, laedt)
                 if soll and not g.gedrosselt:
                     aktionen.append((tid, proc, zuletzt, "drosseln", None))
                 elif not soll and g.gedrosselt:
                     grund = "Stromsparen wirkt nicht mehr" if not wirksam else \
-                        "Fokus" if fokus else "Ton, Mikrofon oder Kamera"
+                        "Fokus" if fokus else "Ton, Mikrofon oder Kamera" if medien else "lädt noch"
                     aktionen.append((tid, proc, zuletzt, "entdrosseln", grund))
         lebend = set(k[0] for k in kandidaten)
         for tid in [t for t in self._seit if t not in lebend]:
             del self._seit[tid]
+        for tid in [t for t in self._gestartet if t not in lebend]:
+            del self._gestartet[tid]
         if aktionen:
             self._anwenden(aktionen, jetzt)
         return wirksam

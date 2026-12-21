@@ -108,8 +108,8 @@ def main():
     check("kacheln_anzahl: 2", w.get("kacheln_anzahl") == "2", w.get("kacheln_anzahl"))
     check("nur Whitelist-Variablen", set(w) == {"zeit", "datum", "akku", "netz", "arbeitsraum", "layout",
                                                  "kacheln_anzahl", "stromsparen", "netzteil"}, sorted(w))
-    check("stromsparen in der VM: an (automatisch wirkt dort seit 3ze), netzteil: ja",
-          (w.get("stromsparen"), w.get("netzteil")) == ("an", "ja"), (w.get("stromsparen"), w.get("netzteil")))
+    check("stromsparen in der VM: aus (automatisch wirkt seit 3zj nur im Akkubetrieb), netzteil: ja",
+          (w.get("stromsparen"), w.get("netzteil")) == ("aus", "ja"), (w.get("stromsparen"), w.get("netzteil")))
     time.sleep(1.1)
     st, out2 = api("GET", "/api/variablen", tok)
     check("zeit ändert sich nach 1 s", out2["werte"]["zeit"] != w.get("zeit"))

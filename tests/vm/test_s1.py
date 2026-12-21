@@ -2,10 +2,10 @@
 """Stromsparen S1: Erkennung, Einstellung, Befehl, Variablen, Anzeige. Als root in der VM (Profil dev).
 
 Die VM hat keinen Akku (/sys/class/power_supply leer), meldet als Gehäuse 1 (Other), und systemd-detect-virt erkennt sie:
-- Standard „Automatisch“ wirkt dort seit PLAN.md 3ze, Grund „virtuelle Maschine“, nur leichte Maßnahmen – im Zustand
-  (GET /api/state), in der Einstellungs-Kachel (GET /api/einstellungen) und in den Variablen (stromsparen = an,
-  netzteil = ja).
-- Echter Klick auf „An“ in Einstellungen › Energie: wirkt (Grund: am Netzteil nur leichte Maßnahmen),
+- Standard „Automatisch“ wirkt dort seit PLAN.md 3zj nicht (nur im Akkubetrieb; Entscheidung vom 21.12.: alle
+  Fenster laufen frei), Grund „virtuelle Maschine“ – im Zustand (GET /api/state), in der Einstellungs-Kachel
+  (GET /api/einstellungen) und in den Variablen (stromsparen = aus, netzteil = ja).
+- Echter Klick auf „An“ in Einstellungen › Energie: wirkt (Grund „an“, ohne Akku nur die leichten Maßnahmen),
   gemerkt in einstellungen.json, Variable stromsparen = an; bleibt nach einem Neustart des Daemons.
 - Die zentrale Suche findet den Befehl und darf ihn ausführen; Unsinn wird abgelehnt, die Vorlage darf nichts.
 Akku, Wechsel zum Netzteil und Gehäusetypen prüfen nur die Unit-Tests mit Test-Backend (test_geraete.py,
@@ -24,7 +24,7 @@ from lib import (STATE_DIR, _pixels, check, ctl, finish, http, info, restart_ser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 800
-AUTO_VM = {"modus": "automatisch", "wirksam": True, "stark": False, "grund": "vm", "laptop": False,
+AUTO_VM = {"modus": "automatisch", "wirksam": False, "stark": False, "grund": "vm", "laptop": False,
            "netzteil": True}
 
 
@@ -127,17 +127,17 @@ def ablauf():
     info("power_supply: %s; chassis_type: %s" % (sorted(os.listdir("/sys/class/power_supply"))
                                                  if os.path.isdir("/sys/class/power_supply") else "fehlt",
                                                  lies("/sys/class/dmi/id/chassis_type")))
-    # --- 1. Standard: Automatisch, in der VM wirksam („virtuelle Maschine“, 3ze) -------------------------------
+    # --- 1. Standard: Automatisch, in der VM ohne Wirkung („virtuelle Maschine“, 3zj) --------------------------
     s = ctl("state")[1] or {}
-    check("Zustand: Stromsparen automatisch, wirkt, Grund virtuelle Maschine", s.get("stromsparen") == AUTO_VM,
+    check("Zustand: Stromsparen automatisch, wirkt nicht, Grund virtuelle Maschine", s.get("stromsparen") == AUTO_VM,
           s.get("stromsparen"))
     strom = (s.get("geraete") or {}).get("strom") or {}
     info("systemd-detect-virt: %s" % strom.get("vm"))
     check("Stromlage der VM: kein Systemakku, kein Laptop, Netzteil, als VM erkannt",
           dict(strom, vm=None) == {"systemakku": False, "gehaeuse": None, "laptop": False, "netzteil": True,
                                    "akkubetrieb": False, "vm": None} and bool(strom.get("vm")), strom)
-    v = wait_until(lambda: variablen().get("stromsparen") == "an" and variablen(), 8)
-    check("Variablen: stromsparen = an, netzteil = ja", v and v.get("netzteil") == "ja", variablen())
+    v = wait_until(lambda: variablen().get("stromsparen") == "aus" and variablen(), 8)
+    check("Variablen: stromsparen = aus, netzteil = ja", v and v.get("netzteil") == "ja", variablen())
 
     rc, r = ctl("befehl", "einstellungen.oeffnen", "bereich=energie")
     check("Einstellungen › Energie geöffnet", rc == 0 and wait_until(einstellungen_rect, 15), r)
@@ -157,8 +157,8 @@ def ablauf():
         klick(x0 - 14, y)
         an = wait_until(lambda: (stand() or {}).get("modus") == "an", 5)
         st = stand() or {}
-        check("Klick auf „An“: wirkt, Grund am Netzteil nur leichte Maßnahmen",
-              an and st.get("wirksam") is True and st.get("stark") is False and st.get("grund") == "netzteil", st)
+        check("Klick auf „An“: wirkt, Grund „an“, ohne Akku nur leichte Maßnahmen",
+              an and st.get("wirksam") is True and st.get("stark") is False and st.get("grund") == "an", st)
         check("gemerkt in einstellungen.json", json_datei("einstellungen.json").get("stromsparen") == "an")
         neu = wait_until(lambda: [k for k in gewaehlte_knoepfe(rect) if abs(k[2] - y) <= 3 and k[1] <= x0 + 1], 5)
         screenshot("s1-2-an")
