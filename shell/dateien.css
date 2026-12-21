@@ -323,6 +323,10 @@ body.draussen .geist { visibility: hidden; }
     grid-template-columns: 22px minmax(0, 1fr) 96px;
   }
   #spalten .groesse, #liste li .groesse, #spalten .ort, #liste li .ort { display: none; }
+  /* Pfad nur mit dem Ort, an dem man ist (Befund C3, 21.12.): Mehrere Teile wurden hier zu „D… › Eing…“. Die
+     Ordner darüber zeigt die Seitenleiste (☰), Alt+↑ geht eine Ebene hoch. */
+  #pfad button:not(:last-child), #pfad .trenn { display: none; }
+  #pfad button:last-child { max-width: 100%; }
 }
 /* Kleinstes Feld (bis 320 × 200, Punkt 2): ohne Umschalter Liste/Symbole, die Suche schmaler. Sonst bliebe vom
    Ordnernamen nur ein Buchstabe. */
