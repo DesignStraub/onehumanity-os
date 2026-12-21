@@ -17,7 +17,7 @@
     "bereich.energie": "Energie", "bereich.sprache": "Sprache & Region", "bereich.suche": "Browser & Suche",
     "bereich.info": "Über dieses Gerät", "bereich.dateien": "Dateien", "bereich.konto": "Konto",
     "dateien.text": "Womit sich eine Datei öffnet, wenn du sie in Dateien oder in der Suche öffnest",
-    "dateien.oeffnen_mit": "Öffnen mit", "dateien.ansicht": "Ansicht", "dateien.nicht_gewaehlt": "Nicht öffnen",
+    "dateien.oeffnen_mit": "Öffnen mit", "dateien.ansicht": "Ansicht", "dateien.nicht_gewaehlt": "Keine App",
     "dateien.keine_app": "Keine App installiert, die das öffnet",
     "dateien.typ.bild": "Bilder", "dateien.typ.pdf": "PDF", "dateien.typ.text": "Text", "dateien.typ.audio": "Audio",
     "dateien.typ.video": "Video", "dateien.typ.dokument": "Dokumente", "dateien.typ.archiv": "Archive",
@@ -198,7 +198,7 @@
     "bereich.energie": "Power", "bereich.sprache": "Language & Region", "bereich.suche": "Browser & Search",
     "bereich.info": "About this device", "bereich.dateien": "Files", "bereich.konto": "Account",
     "dateien.text": "What opens a file when you open it in Files or in search",
-    "dateien.oeffnen_mit": "Open with", "dateien.ansicht": "Viewer", "dateien.nicht_gewaehlt": "Don’t open",
+    "dateien.oeffnen_mit": "Open with", "dateien.ansicht": "Viewer", "dateien.nicht_gewaehlt": "No app",
     "dateien.keine_app": "No installed app opens this",
     "dateien.typ.bild": "Images", "dateien.typ.pdf": "PDF", "dateien.typ.text": "Text", "dateien.typ.audio": "Audio",
     "dateien.typ.video": "Video", "dateien.typ.dokument": "Documents", "dateien.typ.archiv": "Archives",
@@ -1209,7 +1209,8 @@
 
   // --- Dateien: Öffnen mit (Standard-Öffner) -----------------------------------------------------
   // Je Typ eine Zeile: die Ansicht (Bilder, Text, PDF) und die Apps, die den Typ öffnen ("oeffnet" im Manifest;
-  // ihr Name nur als Text). Ohne Ansicht gibt es „Nicht öffnen“: Eine App bekommt Dateien nur, wenn man sie wählt.
+  // ihr Name nur als Text). Ohne Ansicht gibt es „Keine App“ (bis 21.12. „Nicht öffnen“): Eine App bekommt Dateien
+  // nur, wenn man sie wählt.
   function renderOeffnen(z) {
     const typen = z.oeffnen || [];
     const g = $("g-oeffnen"), key = JSON.stringify([typen, window.Texte.sprache()]);
