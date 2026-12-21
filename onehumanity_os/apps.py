@@ -28,11 +28,12 @@ from .core import ApiError
 from .suche import _norm, _punkte
 from .urlcheck import check_url
 
-# Hinweise, kurz (die Suche zeigt sie in einer Zeile unter der App). Belegt: Das Profil liegt im RAM und wird beim
+# Hinweise, kurz (die Suche zeigt sie in einer Zeile unter der App), seit 21.12. ganze Sätze mit „du“ (bis dahin ohne
+# Subjekt: „Bleibt nur, bis …“, Befund B11). Belegt: Das Profil liegt im RAM und wird beim
 # Ende der Kachel gelöscht (tiles.py); Downloads gehen in cog nicht (docs/webview.md, F3). CryptPad: Mit Konto
 # liegen die Dokumente im CryptDrive beim Dienst und sind nach dem Anmelden wieder da.
-HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar"
-HINWEIS_RAM = "Bleibt nur, bis das Fenster geschlossen wird"
+HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto findest du es später nicht wieder"
+HINWEIS_RAM = "Deine Arbeit ist weg, sobald du das Fenster schließt"
 
 # name, titel, beschreibung, art | url, farbe (Symbol), zeichen (Symbol), stichwoerter, hinweis
 APPS = [
@@ -104,8 +105,8 @@ EN = {
     "inbox": ("Inbox", "Messages from the system: what’s new, restart",
               "inbox messages notifications news changelog what's new restart"),
 }
-HINWEIS_EN = {HINWEIS_CRYPTPAD: "Without a CryptPad account, it can’t be found again after closing",
-              HINWEIS_RAM: "Only kept until the window is closed"}
+HINWEIS_EN = {HINWEIS_CRYPTPAD: "Without a CryptPad account, you won’t find it again later",
+              HINWEIS_RAM: "Your work is gone once you close the window"}
 URL_EN = {"wikipedia": "https://en.wikipedia.org/"}
 assert set(EN) == set(NAMEN)
 

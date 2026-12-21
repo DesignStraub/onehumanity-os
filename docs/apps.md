@@ -18,11 +18,11 @@ Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installie
 | Name | Titel | Dienst | Lizenz / Betreiber | Hinweis (Suche, App-Store) |
 |---|---|---|---|---|
 | `notizen` | Notizen | eigene App | – | – |
-| `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto nach dem Schließen nicht mehr auffindbar |
+| `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto findest du es später nicht wieder |
 | `tabelle` | Tabelle | CryptPad (`/sheet/`) | wie oben | wie oben |
 | `praesentation` | Präsentation | CryptPad (`/presentation/`) | wie oben | wie oben |
 | `aufgaben` | Aufgaben | CryptPad Kanban (`/kanban/`) | wie oben | wie oben |
-| `whiteboard` | Whiteboard | Excalidraw (`excalidraw.com`) | MIT | Bleibt nur, bis die Kachel geschlossen wird |
+| `whiteboard` | Whiteboard | Excalidraw (`excalidraw.com`) | MIT | Deine Arbeit ist weg, sobald du das Fenster schließt |
 | `diagramm` | Diagramm | diagrams.net (`app.diagrams.net`) | Apache-2.0 | wie oben |
 | `karten` | Karten | OpenStreetMap | ODbL (Daten) | – |
 | `wikipedia` | Wikipedia | de.wikipedia.org (auf Englisch en.wikipedia.org, 3zh) | CC BY-SA (Inhalte) | – |
