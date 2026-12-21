@@ -550,8 +550,13 @@ class Api:
             raise bad_request("bad_query", "Suchtext zu lang (max. %d Zeichen)" % suche.MAX_ANFRAGE)
         favs = self.core.extra_state.get("favoriten", lambda: {"liste": []})()["liste"]
         sprache = self.einstellungen.sprache if self.einstellungen is not None else "de"
+        kacheln = self.core.tile_list()
+        for k in kacheln:       # Symbol der mitgelieferten App (Farbe, Zeichen) wie im App-Raster (Befund D8, 21.12.)
+            a = apps.app_von(k.get("art"), k.get("url"))
+            if a is not None:
+                k["symbol"] = {"farbe": a["farbe"], "zeichen": a["zeichen"]}
         quellen = {
-            "kacheln": self.core.tile_list(),
+            "kacheln": kacheln,
             "favoriten": [dict(f, nummer=i) for i, f in enumerate(favs, 1)],
             "raeume": self.ws.list() if self.ws is not None else [],
             "layouts": [n for n in L.namen() if n not in L.STANDARD],

@@ -50,6 +50,21 @@ class Englisch(unittest.TestCase):
         self.assertEqual(S.vorschlaege("ton", {})[0]["titel"], "Einstellungen: Ton")
 
 
+class Symbole(unittest.TestCase):
+    """Befund D8 (21.12.): Fenster mitgelieferter Apps und Apps tragen Farbe und Zeichen der App."""
+
+    def test_fenster_und_apps_mit_symbol(self):
+        from onehumanity_os import apps as A
+        q = {"kacheln": [{"id": "n", "url": "notizen:", "art": "notizen", "aktiv": False,
+                          "symbol": {"farbe": "#ffb800", "zeichen": "N"}},
+                         {"id": "w", "url": "https://example.com/", "aktiv": True}],
+             "apps": A.suchquellen()}
+        v = {x["args"].get("id") or x["args"].get("name"): x for x in S.vorschlaege("n", q, limit=50)}
+        self.assertEqual(v["n"]["symbol"], {"farbe": "#ffb800", "zeichen": "N"})
+        self.assertNotIn("symbol", S.vorschlaege("example", q)[0])           # Website: kein App-Symbol
+        self.assertEqual(v["notizen"]["symbol"], {"farbe": "#ffb800", "zeichen": "N"})
+
+
 class Vorschlaege(unittest.TestCase):
     def test_app_mit_hinweis(self):
         """Seit 9.12. (PLAN.md 3m): Der App-Treffer trägt den Hinweis der App (was nach dem Schließen bleibt); die

@@ -250,7 +250,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER, sprache="de"
               "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel,
               "programme": [{"kennung", "titel"}] (Desktop-Programme, 3i S4; nur mit Suchtext)}
     sprache: "de" oder "en" (Titel und Details; Namen, Adressen und Suchtext bleiben, wie sie sind).
-    Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"[, "hinweis"]} – beste zuerst.
+    Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"[, "hinweis"][, "symbol"]} – beste zuerst; "symbol"
+    ({"farbe", "zeichen"}) tragen Apps und Fenster mitgelieferter Apps (Kacheln mit "symbol" in den Quellen).
     """
     en = sprache == "en"
     t = TEXTE["en" if en else "de"]
@@ -283,9 +284,11 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER, sprache="de"
         else:
             titel = (SYSTEM_TITEL_EN if en else SYSTEM_TITEL).get(k.get("art"), "System") if system else _kurz(k["url"])
             stich = k["art"] if system else k["url"]
-        add(_punkte(q, titel, stich), 1,
-            {"art": "kachel", "titel": titel, "detail": t["fenster_aktiv" if k.get("aktiv") else "fenster"],
-             "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
+        e = {"art": "kachel", "titel": titel, "detail": t["fenster_aktiv" if k.get("aktiv") else "fenster"],
+             "befehl": "kachel.zeigen", "args": {"id": k["id"]}}
+        if k.get("symbol"):         # mitgelieferte App: ihr Symbol statt des gleichen für jedes Fenster (Befund D8)
+            e["symbol"] = dict(k["symbol"])
+        add(_punkte(q, titel, stich), 1, e)
     # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster). Mit "hinweis" (was nach dem
     # Schließen bleibt, apps.py): Die Seite zeigt ihn als eigene Zeile unter der App, nur als Text (9.12., PLAN.md 3m).
     for a in quellen.get("apps", []) if q else []:
@@ -293,6 +296,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER, sprache="de"
              "befehl": "app.oeffnen", "args": {"name": a["name"]}}
         if a.get("hinweis"):
             e["hinweis"] = a["hinweis"]
+        if a.get("farbe") and a.get("zeichen"):
+            e["symbol"] = {"farbe": a["farbe"], "zeichen": a["zeichen"]}
         add(_punkte(q, a["titel"], a.get("stichwoerter", "")), 1, e)
     # Desktop-Programme (3i S4): wie Apps nur mit Suchtext; Name aus der Desktop-Datei (nicht vertrauenswürdig: die
     # Such-Seite zeigt ihn nur als Text), dazu die Kennung

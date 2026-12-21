@@ -89,10 +89,15 @@
       const txt = [el("div", { className: "t" }, [it.titel]), el("div", { className: "d" }, [it.detail || ""])];
       // Hinweis einer App (was nach dem Schließen bleibt, apps.py): eigene Zeile, nur als Text (9.12., PLAN.md 3m)
       if (it.hinweis) txt.push(el("div", { className: "h" }, [it.hinweis]));
-      const li = el("li", { className: "v " + it.art, id: "v" + i }, [
-        el("span", { className: "ic" }, [it.art === "web" ? el("span", { className: "lupe-w" }) : (ICON[it.art] || "•")]),
-        el("span", { className: "txt" }, txt),
-      ]);
+      const ic = el("span", { className: "ic" }, [it.art === "web" ? el("span", { className: "lupe-w" }) : (ICON[it.art] || "•")]);
+      // Apps und Fenster mitgelieferter Apps: Farbe und Zeichen der App wie im Raster (Befund D8); nur geprüfte Werte
+      const s = it.symbol;
+      if (s && /^#[0-9a-f]{6}$/i.test(s.farbe || "") && typeof s.zeichen === "string" && s.zeichen.length <= 2) {
+        ic.classList.add("farbig");
+        ic.style.setProperty("--ic", s.farbe);
+        ic.textContent = s.zeichen;
+      }
+      const li = el("li", { className: "v " + it.art, id: "v" + i }, [ic, el("span", { className: "txt" }, txt)]);
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", i === sel ? "true" : "false");
       li.addEventListener("mousemove", () => { if (sel !== i) { sel = i; markieren(); } });
