@@ -93,7 +93,7 @@
         <div class="zeile regler-zeile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/></svg><input id="hell-regler" type="range" min="5" max="100" step="1" data-t-label="darst.helligkeit"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.5 1.5M17.2 17.2l1.5 1.5M5.3 18.7l1.5-1.5M17.2 6.8l1.5-1.5"/></svg></div>
       </div>
       <div class="gruppe" id="g-groesse" hidden>
-        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.groesse">Größe</div><div class="d" data-t="darst.groesse_text">Wie groß alles erscheint. Zwischen 100 % und mehr laden alle Fenster neu.</div></div>
+        <div class="zeile hoch"><div class="z-text"><div class="t" data-t="darst.groesse">Größe</div><div class="d" data-t="darst.groesse_text">Wie groß alles erscheint. Wechselst du zwischen 100 % und einer größeren Stufe, laden alle Fenster neu.</div></div>
           <div id="groessen" class="segmente" role="radiogroup" data-t-label="darst.groesse"></div></div>
         <div class="zeile" id="groesse-z-neustart" hidden><div class="z-text"><div class="t" data-t="darst.groesse_neustart">Noch nicht angewendet</div><div class="d" id="groesse-neustart-text"></div></div><button id="groesse-neustart" type="button" class="klein" data-t="darst.groesse_anwenden">Jetzt anwenden</button></div>
       </div>
@@ -124,11 +124,11 @@
         <div id="leiste-ausblenden-zeile" class="zeile" hidden><div class="z-text"><div class="t" data-t="leiste.ausblenden">Leiste automatisch ausblenden</div><div class="d" data-t="leiste.ausblenden_text">Sie erscheint, wenn der Zeiger kurz an ihrem Bildschirmrand bleibt. Fenster nutzen dann den ganzen Bildschirm.</div></div><button id="leiste-ausblenden" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.ausblenden"><span></span></button></div>
         <div class="zeile"><div class="z-text"><div class="t" id="leiste-datum-text" data-t="leiste.datum">Datum neben der Uhr</div></div><button id="leiste-datum" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.datum"><span></span></button></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.sekunden">Sekunden</div></div><button id="leiste-sekunden" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.sekunden"><span></span></button></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.prozent">Akku in Prozent</div><div class="d" data-t="leiste.prozent_text">nur auf Geräten mit Akku</div></div><button id="leiste-prozent" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.prozent"><span></span></button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.prozent">Akku in Prozent</div><div class="d" data-t="leiste.prozent_text">Nur auf Geräten mit Akku</div></div><button id="leiste-prozent" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.prozent"><span></span></button></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="leiste.animationen">Ein- und Ausblenden animieren</div></div><button id="leiste-animationen" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="leiste.animationen"><span></span></button></div>
       </div>
       <h2 class="mit-knopf"><span data-t="leiste.elemente">Elemente</span><button id="leiste-zurueck" type="button" class="klein leer" data-t="leiste.zurueck">Zurücksetzen</button></h2>
-      <p class="hilfe" id="leiste-elemente-hilfe" data-t="leiste.elemente_text">Wähle, wo jedes Element in der Leiste steht; mit ‹ › rückt es dort weiter. Was aus ist, erreichst du über die Suche.</p>
+      <p class="hilfe" id="leiste-elemente-hilfe" data-t="leiste.elemente_text">Wähle für jedes Element einen Platz: Links, Mitte, Rechts oder Aus. Mit ‹ › änderst du die Reihenfolge an diesem Platz. Ausgeschaltete Elemente findest du weiter über die Suche.</p>
       <div class="gruppe"><ul id="leiste-elemente" class="liste elemente" data-t-label="leiste.elemente"></ul></div>
     </section>
 
@@ -138,7 +138,7 @@
       <p class="hinweis" id="sperre-fehler" hidden></p>
       <div class="gruppe">
         <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.jetzt">Jetzt sperren</div><div class="d">Super+L</div></div><button id="sperre-jetzt" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.auto">Automatisch sperren</div><div class="d" data-t="sperre.auto_text">nach so vielen Minuten ohne Eingabe</div></div><div class="segmente klein" id="sperre-auto" role="radiogroup" data-t-label="sperre.auto"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.auto">Automatisch sperren</div><div class="d" data-t="sperre.auto_text">Nach so vielen Minuten ohne Eingabe</div></div><div class="segmente klein" id="sperre-auto" role="radiogroup" data-t-label="sperre.auto"></div></div>
       </div>
       <h2 data-t="sperre.hintergrund">Hintergrund</h2>
       <div class="gruppe">
@@ -158,13 +158,13 @@
           <input id="pw-alt" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_alt" placeholder="Bisheriges Passwort" data-t-label="sperre.pw_alt">
           <input id="pw-neu" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_neu" placeholder="Neues Passwort" data-t-label="sperre.pw_neu">
           <input id="pw-wieder" type="password" autocomplete="off" maxlength="128" data-t-placeholder="sperre.pw_wieder" placeholder="Neues Passwort wiederholen" data-t-label="sperre.pw_wieder">
+          <p class="pw-regel" data-t="sperre.pw_hilfe">4 bis 128 Zeichen. Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.</p>
           <div class="pw-knoepfe">
             <button id="pw-entfernen" type="button" class="klein gefahr" data-t="sperre.pw_entfernen">Passwort entfernen</button>
             <button id="pw-setzen" type="submit" class="klein haupt" data-t="sperre.pw_setzen">Passwort setzen</button>
           </div>
         </form>
       </div>
-      <p class="hilfe" data-t="sperre.pw_hilfe">4 bis 128 Zeichen. Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.</p>
       <!-- H6: Abmelden (nur mit Passwort) und alle Anmeldungen entfernen; beides mit Rückfrage (zweiter Klick).
            Abmelden betrifft das ganze Gerät: eigene Gruppe über „Anmeldungen bei Websites“ (seit 3zh). -->
       <div class="gruppe" id="z-abmelden">
@@ -178,19 +178,19 @@
 
     <!-- Energie -->
     <section class="bereich" id="b-energie" data-bereich="energie" hidden>
-      <header><h1 data-t="bereich.energie">Energie</h1><p data-t="energie.text">Offene Fenster kommen nach einem Neustart wieder</p></header>
+      <header><h1 data-t="bereich.energie">Energie</h1><p data-t="energie.text">Stromsparen, Bildschirm, Sperren, Neustart und Ausschalten</p></header>
       <div class="gruppe akku-karte" id="g-akku" hidden>
         <div class="zeile"><div class="z-text"><div class="t" data-t="energie.akku">Akku</div><div class="d" id="akku-info"></div></div><div class="akku-zahl" id="akku-zahl"></div></div>
         <div class="akku-balken" aria-hidden="true"><i id="akku-balken"></i></div>
       </div>
       <div class="gruppe">
         <div class="zeile"><div class="z-text"><div class="t" data-t="energie.stromsparen">Stromsparen</div><div class="d" id="stromsparen-stand"></div></div><div class="segmente klein" id="stromsparen" role="radiogroup" data-t-label="energie.stromsparen"></div></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.bildschirm">Bildschirm aus</div><div class="d" data-t="energie.bildschirm_text">nach so vielen Minuten ohne Eingabe, vorher wird er dunkler</div></div><div class="segmente klein" id="bildschirm-aus" role="radiogroup" data-t-label="energie.bildschirm"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.bildschirm">Bildschirm aus</div><div class="d" data-t="energie.bildschirm_text">Nach so vielen Minuten ohne Eingabe; kurz vorher wird er dunkler</div></div><div class="segmente klein" id="bildschirm-aus" role="radiogroup" data-t-label="energie.bildschirm"></div></div>
         <div class="zeile" id="z-profil" hidden><div class="z-text"><div class="t" data-t="energie.profil">Energieprofil</div><div class="d" data-t="energie.profil_text">Sparen schont den Akku, Leistung macht das Gerät schneller</div></div><div class="segmente klein" id="energie-profil" role="radiogroup" data-t-label="energie.profil"></div></div>
       </div>
       <div class="gruppe">
-        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.sperren">Sperren</div><div class="d">Super+L</div></div><button id="energie-sperren" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.neustart">Neu starten</div></div><button id="neustart" type="button" class="klein" data-t="energie.neustart">Neu starten</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sperre.jetzt">Jetzt sperren</div><div class="d">Super+L</div></div><button id="energie-sperren" type="button" class="klein" data-t="sperre.sperren">Sperren</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="energie.neustart">Neu starten</div><div class="d" data-t="energie.neustart_text">Offene Fenster kommen danach wieder</div></div><button id="neustart" type="button" class="klein" data-t="energie.neustart">Neu starten</button></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="energie.aus">Ausschalten</div></div><button id="ausschalten" type="button" class="klein gefahr" data-t="energie.aus">Ausschalten</button></div>
       </div>
     </section>
@@ -199,7 +199,7 @@
     <section class="bereich" id="b-sprache" data-bereich="sprache" hidden>
       <header><h1 data-t="bereich.sprache">Sprache &amp; Region</h1><p data-t="sprache.text">Sprache, Tastatur, Zeitzone und Uhrzeit</p></header>
       <div class="gruppe">
-        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.sprache">Sprache</div><div class="d" data-t="sprache.sprache_text">Andere offene Fenster wechseln, wenn du sie neu öffnest</div></div><div id="sprachen" class="segmente" role="radiogroup" data-t-label="sprache.sprache"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.sprache">Sprache</div><div class="d" data-t="sprache.sprache_text">Andere schon offene Fenster wechseln die Sprache, wenn du sie neu öffnest</div></div><div id="sprachen" class="segmente" role="radiogroup" data-t-label="sprache.sprache"></div></div>
         <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.tastatur">Tastatur</div></div><span class="sel"><select id="tastatur" data-t-label="sprache.tastatur"></select></span></div>
       </div>
       <div class="gruppe">
@@ -207,23 +207,24 @@
         <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.uhrzeit">Uhrzeit aus dem Netz</div><div class="d" id="zeit-info"></div></div><button id="zeit-sync" type="button" class="klein" data-t="sprache.abgleichen">Jetzt abgleichen</button></div>
       </div>
       <div class="gruppe">
-        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.einrichtung">Einrichtung</div><div class="d" data-t="sprache.einrichtung_text">Die Schritte vom ersten Start noch einmal durchgehen</div></div><button id="einrichtung-starten" type="button" class="klein" data-t="sprache.einrichtung_starten">Erneut starten</button></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="sprache.einrichtung">Einrichtung</div><div class="d" data-t="sprache.einrichtung_text">Die Schritte vom ersten Start noch einmal durchgehen</div></div><button id="einrichtung-starten" type="button" class="klein" data-t="sprache.einrichtung_starten">Wiederholen</button></div>
       </div>
     </section>
 
     <!-- Browser & Suche: Suchmaschine und Zwischenspeicher der Webseiten -->
     <section class="bereich" id="b-suche" data-bereich="suche" hidden>
-      <header><h1 data-t="bereich.suche">Browser &amp; Suche</h1><p data-t="suche.text">Für „Im Web suchen“ in der Suche (Super antippen)</p></header>
+      <header><h1 data-t="bereich.suche">Browser &amp; Suche</h1><p data-t="suche.text">Suchmaschine und Zwischenspeicher für Websites</p></header>
       <h2 data-t="suche.maschine">Suchmaschine</h2>
       <div class="gruppe"><ul id="suchmaschinen" class="liste wahl-liste" role="radiogroup" data-t-label="suche.maschine"></ul></div>
+      <p class="hilfe" data-t="suche.maschine_text">Für „Im Web suchen“ in der Suche (Super antippen)</p>
       <h2 data-t="cache.titel">Zwischenspeicher</h2>
       <div class="gruppe" id="g-cache">
-        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.behalten">Webseiten zwischenspeichern</div><div class="d" id="cache-info"></div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.behalten">Websites zwischenspeichern</div><div class="d" id="cache-info"></div></div>
           <button id="cache-schalter" type="button" class="schalter" role="switch" aria-checked="false" data-t-label="cache.behalten"><span></span></button></div>
-        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.leeren">Zwischenspeicher leeren</div><div class="d" data-t="cache.leeren_text">Für alle Websites; offene Fenster beim Schließen</div></div>
+        <div class="zeile"><div class="z-text"><div class="t" data-t="cache.leeren">Zwischenspeicher leeren</div><div class="d" data-t="cache.leeren_text">Für alle Websites; bei offenen Fenstern, sobald du sie schließt</div></div>
           <button id="cache-leeren" type="button" class="klein" data-t="cache.leeren_knopf">Leeren</button></div>
       </div>
-      <p class="hilfe" data-t="cache.hilfe">Bilder, Skripte und Schriften bleiben auf der Platte, Seiten laden dann schneller (zusammen höchstens 512 MB). Anmeldungen bei Websites gehören nicht dazu (siehe Konto).</p>
+      <p class="hilfe" data-t="cache.hilfe">Bilder, Skripte und Schriften von Websites bleiben auf dem Gerät, Seiten laden dann schneller (zusammen höchstens 512 MB). Anmeldungen bei Websites gehören nicht dazu (siehe Konto).</p>
     </section>
 
     <!-- Dateien (Standard-Öffner, PLAN 3l Vorschlag 4): je Typ, womit sich eine Datei öffnet (oeffnen.setzen).

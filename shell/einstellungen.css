@@ -1,5 +1,6 @@
 /* Einstellungen: Seitenleiste mit Bereichen, rechts ein Bereich mit Gruppen (Grundlage: basis.css).
-   Breit: Seitenleiste mit Namen. Mittel (< 760 px): nur Symbole. Schmal (< 520 px): Bereiche oben als Reihe. */
+   Breit: Seitenleiste mit Suche, Namen und Zustand. Mittel (< 760 px): schmaler, ohne Zustand. Schmaler (< 600 px):
+   nur Symbole. Schmal (< 520 px): Bereiche oben als Reihe. */
 body { overflow: hidden; }
 #app { display: flex; height: 100%; }
 svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -137,6 +138,7 @@ svg .voll { fill: currentColor; stroke: none; }
 .pw-form { display: flex; flex-direction: column; gap: 8px; padding: 12px 0 14px; }
 .pw-form input { width: 100%; }
 .pw-knoepfe { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.pw-regel { color: var(--dim); font-size: 12px; margin: 0 2px; }   /* in der Karte, unter den Feldern (21.12.) */
 .hintergruende { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 14px 10px; padding: 6px 0 4px; }
 .hintergruende button {
   width: auto; height: auto; padding: 0; background: transparent; display: flex; flex-direction: column;
@@ -175,13 +177,24 @@ svg .voll { fill: currentColor; stroke: none; }
 
 .hinweis { max-width: 640px; margin: 0 auto 14px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 179, 64, .12); color: var(--warn); }
 
-/* --- Mittel: Seitenleiste nur mit Symbolen ---------------------------------- */
+/* --- Mittel (z. B. eine Hälfte bei 1280 × 800, 622 px): Suche und Namen bleiben, nur der Zustand fällt weg. Bis
+   21.12. gab es hier nur Symbole und keine Suche; die Namen standen nur im Tooltip (Befund aller drei Durchsichten). */
 @media (max-width: 760px) {
-  #seitenleiste { width: 62px; padding: 12px 8px; align-items: center; }
-  .filter, #bereiche .n, #bereiche .st { display: none; }
+  #seitenleiste { width: 198px; padding: 12px 8px; gap: 8px; }
+  #bereiche .st { display: none; }
+  #bereiche button { height: 34px; padding: 0 6px 0 4px; gap: 8px; font-size: 13px; }
+  #bereiche .ik { width: 26px; height: 26px; }
+  #bereiche .ik svg { width: 16px; height: 16px; }
+  #inhalt { padding: 20px 18px 40px; }
+  .segmente button { padding: 0 8px; }      /* „Auto (100 %)“ bis „200 %“, „Nie“ bis „30 min“ in einer Reihe (in der Hälfte sonst zwei) */
+}
+/* --- Schmaler: Seitenleiste nur mit Symbolen --------------------------------- */
+@media (max-width: 600px) {
+  #seitenleiste { width: 62px; align-items: center; }
+  .filter, #bereiche .n { display: none; }
   #bereiche button { width: 44px; height: 44px; padding: 0; justify-content: center; }
   #bereiche .ik { width: 32px; height: 32px; }
-  #inhalt { padding: 20px 18px 40px; }
+  #bereiche .ik svg { width: 17px; height: 17px; }
 }
 /* --- Schmal: Bereiche oben als waagerechte Reihe ----------------------------- */
 @media (max-width: 520px) {

@@ -322,7 +322,7 @@ def ablauf(alt):
     befehl("einstellungen.oeffnen", "bereich=sprache")
     est = wait_until(lambda: token_von(seite_pid("/einstellungen"), "/einstellungen"), 15)
     st, _, raw = http("GET", "/einstellungen")
-    check("Einstellungen: Knopf „Erneut starten“", st == 200 and b'id="einrichtung-starten"' in raw)
+    check("Einstellungen: Knopf „Wiederholen“ (Einrichtung)", st == 200 and b'id="einrichtung-starten"' in raw)
     if est:
         st, r = api("POST", "/api/befehle/einrichtung.starten", est, {})
         check("einrichtung.starten (Rolle einstellungen)", st == 200 and r.get("ergebnis") == {"einrichtung": True},
