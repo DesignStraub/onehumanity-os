@@ -1362,14 +1362,15 @@
   let upd = null;
   let updTimer = 0;
   let appsLaeuft = false;            // „Alle installieren“ (U7b) wartet auf die Antwort
-  // Tag wie in Inbox, Store und Notizen: „21. Dez. 2026“ (bis 21.12. hier „21.12.2026“)
+  // Tag wie in Inbox, Store und Notizen: „21. Dez. 2026“, mit Uhrzeit „21. Dez. 2026, 01:36“ (bis 21.12. hier
+  // „21.12.2026“ und „21.12.2026, 01:36“)
   function tagDatum(sek) {
     return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
   function datumZeit(iso) {
     const d = new Date(iso);
     return isNaN(d.getTime()) ? "" : d.toLocaleString(window.Texte.locale(),
-      { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   }
   async function updatesLaden() {
     clearTimeout(updTimer);
