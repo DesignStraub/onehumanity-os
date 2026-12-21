@@ -110,7 +110,7 @@
     "energie.profil": "Energieprofil", "energie.profil_text": "Sparen schont den Akku, Leistung macht das Gerät schneller",
     "energie.p.sparen": "Sparen", "energie.p.ausgeglichen": "Ausgeglichen", "energie.p.leistung": "Leistung",
     "energie.stromsparen": "Stromsparen", "energie.sp.aus": "Aus", "energie.sp.an": "An", "energie.sp.automatisch": "Automatisch",
-    "energie.sp.aktiv": "Aktiv", "energie.sp.inaktiv": "Aus", "energie.sp.zeile": "{stand} – {modus}: {grund}",
+    "energie.sp.aktiv": "Aktiv", "energie.sp.inaktiv": "Aus", "energie.sp.zeile": "{stand}: {grund}",
     "energie.sp.g.kein_akku": "kein Systemakku", "energie.sp.g.kein_laptop": "das Gehäuse ist kein Laptop",
     "energie.sp.g.vm": "virtuelle Maschine, nur leichte Maßnahmen",
     "energie.sp.g.akkubetrieb": "Akkubetrieb, Bildschirm nach höchstens 2 min aus", "energie.sp.g.netzteil": "am Netzteil nur leichte Maßnahmen",
@@ -289,7 +289,7 @@
     "energie.profil": "Power mode", "energie.profil_text": "Saver spares the battery, Performance makes the device faster",
     "energie.p.sparen": "Saver", "energie.p.ausgeglichen": "Balanced", "energie.p.leistung": "Performance",
     "energie.stromsparen": "Power saving", "energie.sp.aus": "Off", "energie.sp.an": "On", "energie.sp.automatisch": "Automatic",
-    "energie.sp.aktiv": "Active", "energie.sp.inaktiv": "Off", "energie.sp.zeile": "{stand} – {modus}: {grund}",
+    "energie.sp.aktiv": "Active", "energie.sp.inaktiv": "Off", "energie.sp.zeile": "{stand}: {grund}",
     "energie.sp.g.kein_akku": "no system battery", "energie.sp.g.kein_laptop": "the case is not a laptop",
     "energie.sp.g.vm": "virtual machine, light measures only",
     "energie.sp.g.akkubetrieb": "on battery, screen off after 2 min at most", "energie.sp.g.netzteil": "plugged in, light measures only",
@@ -1086,13 +1086,14 @@
 
   // --- Energie -------------------------------------------------------------------------
   function renderEnergie(z) {
-    // Stromsparen (3f): Auswahl und eine Zeile mit Stand und Grund, z. B. „Aus – Automatisch: kein Systemakku“
+    // Stromsparen (3f): Auswahl und eine Zeile mit Stand und Grund, z. B. „Aus: kein Systemakku“ (bis 21.12. mit der
+    // Wahl dazwischen, „Aktiv – An: …“; die Wahl steht schon auf dem Knopf darüber)
     const sp = z.stromsparen || {};
     knopfgruppe("stromsparen", (z.stromsparen_modi || []).map((m) => ({ wert: m, titel: T("energie.sp." + m) })),
       sp.modus, textknopf, (e) => tun(() => befehl("stromsparen.setzen", { modus: e.wert })));
     $("stromsparen-stand").textContent = !sp.modus ? "" : sp.grund === "aus" ? T("energie.sp.inaktiv")
       : T("energie.sp.zeile", { stand: T(sp.wirksam ? "energie.sp.aktiv" : "energie.sp.inaktiv"),
-        modus: T("energie.sp." + sp.modus), grund: T("energie.sp.g." + sp.grund) });
+        grund: T("energie.sp.g." + sp.grund) });
     knopfgruppe("bildschirm-aus", (z.bildschirm_aus_minuten || []).map((m) => ({ wert: m, titel: m ? T("sperre.min", { n: m }) : T("sperre.nie") })),
       z.bildschirm_aus, textknopf, (e) => tun(() => befehl("bildschirm.automatisch", { minuten: e.wert })));
     // Energieprofil nur, wenn das Gerät mindestens zwei anbietet (platform_profile, EPP oder Governor)
