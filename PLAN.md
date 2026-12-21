@@ -2052,7 +2052,7 @@ Deine Antwort: „Ja, reparieren“. Stand 10.12.: gebaut auf Branch `werbeblock
 
 ## 3s. Leiste bei Ein/Aus und am Rand, Gesamtlauf, Wayland der Programme (10.12. abends)
 
-Deine Worte: „weiter“; entschieden habe ich selbst, die Gründe stehen hier. Stand 10.12. abends: gebaut auf Branch `leiste-rand` (von main ede2f2a) und in der Test-VM geprüft; nicht auf main. In deiner Anzeige-VM seit 10.12., 19:49 (frisch aufgebaut, siehe unten).
+Deine Worte: „weiter“; entschieden habe ich selbst, die Gründe stehen hier. Stand 10.12. abends: gebaut auf Branch `leiste-rand` (von main ede2f2a) und in der Test-VM geprüft; seit 21.12. auf main (Fast-Forward mit 3zh). In deiner Anzeige-VM seit 10.12., 19:49 (frisch aufgebaut, siehe unten).
 
 **Gesamtlauf aller VM-Tests auf main** (10.12., 15:59–16:45, Stand ede2f2a mit 3p, 3q und 3r, Test-VM ohne Bildschirm, cog `+onehumanity16`, Anzeige-VM aus): **78 von 78 grün, 2437 Prüfungen**, darunter der echte Neustart (h3_neustart) und der Gerätestart (m7). Wie immer ohne m1, user_profil und die Tests, die echte Hosts erreichen (u2, a4, werbeblocker, sprung). m7 brauchte bis zur Shell 8,48 s (zuletzt 5,8 bis 7,9 s); der Mac lagerte dabei 2,9 GB aus, die geteilte Dev-VM lief mit.
 
@@ -2225,7 +2225,7 @@ Deine Worte: „dieses Grau, was du da drüber legst, wenn man auf das Plus geht
 
 **Auftrag:** Punkt 1 aus 3v, nach deiner Entscheidung A (bei cog bleiben): Hochladen über die Dateien-Kachel (K4) und Downloads nach einem Klick.
 
-**Gebaut** (Branch `kopfleiste`, nicht auf main)
+**Gebaut** (Branch `kopfleiste`, seit 21.12. auf main)
 - **Hochladen (K4):** Ein Klick in ein Dateifeld einer Web- oder App-Kachel öffnet die Dateien-Seite zum Wählen. Doppelklick auf eine Datei oder „Öffnen“ gibt sie der Seite, Esc oder „Abbrechen“ bricht ab. Mehrfachauswahl wie in Dateien. Aus `accept` der Seite wird ein Filter („Nur passende“, umschaltbar auf „Alle Dateien“). Oben steht, für wen man wählt („Datei für example.org“ bzw. den Namen der App). Die Auswahl ist eine Seite des Daemons mit eigenem Token und eigener Rolle `dateiwahl` (nur lesen, wählen, abbrechen; kein Löschen, Umbenennen, Ziehen, kein Papierkorb), nicht in der Web-cgroup. Immer nur eine Auswahl zugleich; eine weitere Anfrage bricht cog gleich ab.
 - **Ort (nach deiner Rückmeldung am 11.12. geändert):** Die Auswahl liegt genau auf dem Feld ihrer Kachel, wie die Suche; die Kachel ist so lange versteckt und danach wieder da. Zuerst stand sie im Teilbereich der Kachel wie die Dateidialoge der Desktop-Programme (S3), mit deren Mindestgröße 800 × 380. Damit war sie anders groß als das Fenster: in Full HD im ganzen Feld 800 px breit rechts neben der verkleinerten Kachel, im halben Feld ein niedriger Streifen unter ihr, mit Größe 150 % ragte sie über das Nachbarfeld. Dazu startete ihr cog ohne Startgröße mit 1024 × 768. Jetzt: genau das Feld (`layout.WAHL_MIN` 320 × 200; nur ein noch kleineres Feld überragt sie um dessen Mitte), Startgröße wie bei Kacheln, und `nachpruefen` gibt ihr kein größeres Mindestmaß mehr (das bleibt bei GTK-Dialogen, die nicht kleiner zeichnen können).
 - **Abweichung, harter Link statt Kopie:** Geplant war eine Kopie im Profil der Kachel auf tmpfs. tmpfs ist Arbeitsspeicher: Ein Video von 500 MB hätte so lange 500 MB RAM belegt, wie die Kachel offen ist, und das Kopieren hätte gedauert. Jetzt legt der Daemon einen harten Link nach `~/Dateien/.hochladen/<zufall>/<zufall>/<Name>`, wie beim Eingang der Apps (Vorschlag 4); nur wo das nicht geht, eine Kopie bis 64 MB. Für die Seite ändert sich nichts: Ihre Sandbox sieht nur diesen Ordner, nur lesend, und cog nimmt nur Pfade darin an. Grenze: Eine endgültig gelöschte Datei belegt Platz, bis die Kachel zu ist.
@@ -2504,7 +2504,7 @@ Deine Antwort „Leiste links/rechts“ auf „Was soll als Nächstes kommen?“
   - Bilder der Desktops senkrecht ziehen und ablegen, Fehlertexte neben der Leiste.
   - Größe 125 % bis 200 %, niedrige Bildschirme (dort müsste die Leiste Stufe für Stufe kleiner werden), viele Desktops.
   - Zwei Bildschirme, echte Hardware, Berührung.
-- Nicht in deiner Anzeige-VM (dort läuft `+onehumanity21` aus 3zc). main ist unverändert, nichts gepusht.
+- Nicht in deiner Anzeige-VM (dort läuft `+onehumanity21` aus 3zc). Seit 21.12. auf main (Fast-Forward mit 3zh), nichts gepusht.
 
 **Grenzen**
 - Der Raum neben der Leiste ist 440 px breit; breitere Menüs brechen um (die Auswahl der Aufteilungen höchstens 420 px).
@@ -2614,7 +2614,7 @@ Die Gründe:
 - Echte Hardware: Dort setzt der Kern keinen Takt, die Grafik gibt ihn vor (gewollt).
 - Der Takt im Vollbild von QEMU (144 Hz an deinem 4K-Bildschirm): nicht ausprobiert, nur ohne Fenster (75 Hz, Full HD und 4K).
 - Wie flüssig es sich anfühlt: Gemessen habe ich CPU und Speicher, nicht das Bild auf deinem Bildschirm.
-- In deiner Anzeige-VM ist nichts geändert, main ist unverändert, nichts gepusht.
+- In deiner Anzeige-VM ist nichts geändert. Seit 21.12. auf main (Fast-Forward mit 3zh), nichts gepusht.
 
 ## 3zf. Rundgang aus Nutzersicht (20.12.)
 
@@ -2680,7 +2680,7 @@ Deine Worte (20.12.): „baue weiter und schau wirklich mal aus consumer sicht d
 **Ungetestet**
 - Geräte, die nur OS-Updates bekommen, erhalten die neuen Schriften nicht: Ein OS-Update bringt Code, keine Debian-Pakete (wie bei zram). Auf ihnen sieht es aus wie bisher.
 - Ob die frische VM im Profil user die beiden Schriftpakete wirklich hat, prüft ihr Selbsttest nicht, und ohne SSH kann ich nicht nachsehen. cloud-init installiert sie, install.sh holt sie sonst nach. Die Paketnamen sind dieselben, mit denen install.sh sie in `vm-fehler` installiert hat (`test_schriften` 31 von 31).
-- Echte Hardware, deine Anzeige-VM: nichts geändert. main ist unverändert, nichts gepusht.
+- Echte Hardware, deine Anzeige-VM: nichts geändert. Seit 21.12. auf main (Fast-Forward mit 3zh), nichts gepusht.
 
 ## 3zg. Alle System-Seiten dunkel (20.12.)
 
@@ -2730,11 +2730,11 @@ Deine Antwort (20.12.) auf meine Frage aus 3zf („Sollen alle System-Seiten dun
 **Ungetestet**
 - Echte Hardware und deine Anzeige-VM: nicht angesehen.
 - Eine Einstellung Hell/Dunkel gibt es nicht; das wäre eigene Arbeit.
-- main ist unverändert, nichts gepusht.
+- Seit 21.12. auf main (Fast-Forward mit 3zh), nichts gepusht.
 
 ## 3zh. Runde aus Nutzersicht: Befunde aus den Bildern, Englisch (21.12. nachts)
 
-Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht drauf was wir noch verbessern muessen damit es ne runde sache ist …“, in der Nacht: „arbeite bitte bis das kontinget aufgebraucht ist“. Alles liegt auf dem Branch `rund` (Worktree `build/wt-schlank`). main ist unverändert, nichts gepusht.
+Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht drauf was wir noch verbessern muessen damit es ne runde sache ist …“, in der Nacht: „arbeite bitte bis das kontinget aufgebraucht ist“. Gebaut auf dem Branch `rund` (Worktree `build/wt-schlank`), am 21.12. **auf main** per Fast-Forward („Ja, auf main“): main ede2f2a → 5e87d27, 150 Commits mit 3s bis 3zh, `make test` 2693 grün, 3 übersprungen. Nichts gepusht.
 
 **Vorgehen:** Vier Agents haben die Bilder in `artifacts/` nach Bereichen durchgesehen, mit den Augen eines Erstnutzers: Einrichtung und Konto; Store, Apps, Updates und Inbox; Dateien, Ansicht und Programme; Desktop, Leiste und Fehlerseiten. Jeden Befund habe ich im Code oder in der Test-VM nachgesehen, bevor ich etwas geändert habe. Einige waren Testartefakte oder sind bewusst so (siehe unten). Zum Schluss hat ein weiterer Agent die Änderungen dieser Nacht unabhängig durchgesehen, ohne selbst etwas zu ändern. Seine drei Befunde waren echt (Notizen zweimal, Suche); jeden habe ich zuerst mit einem Test nachgestellt, der am alten Code scheitert, und dann behoben.
 
@@ -2830,7 +2830,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
 
 **Ungetestet**
 - Echte Hardware und deine Anzeige-VM: nicht angesehen.
-- main unverändert, nichts gepusht.
+- Nichts gepusht.
 
 ## 4. Repo-Struktur (geplant)
 
