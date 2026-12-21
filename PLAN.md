@@ -2736,7 +2736,7 @@ Deine Antwort (20.12.) auf meine Frage aus 3zf („Sollen alle System-Seiten dun
 
 Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht drauf was wir noch verbessern muessen damit es ne runde sache ist …“, in der Nacht: „arbeite bitte bis das kontinget aufgebraucht ist“. Alles liegt auf dem Branch `rund` (Worktree `build/wt-schlank`). main ist unverändert, nichts gepusht.
 
-**Vorgehen:** Vier Agents haben die Bilder in `artifacts/` nach Bereichen durchgesehen, mit den Augen eines Erstnutzers: Einrichtung und Konto; Store, Apps, Updates und Inbox; Dateien, Ansicht und Programme; Desktop, Leiste und Fehlerseiten. Jeden Befund habe ich im Code oder in der Test-VM nachgesehen, bevor ich etwas geändert habe. Einige waren Testartefakte oder sind bewusst so (siehe unten).
+**Vorgehen:** Vier Agents haben die Bilder in `artifacts/` nach Bereichen durchgesehen, mit den Augen eines Erstnutzers: Einrichtung und Konto; Store, Apps, Updates und Inbox; Dateien, Ansicht und Programme; Desktop, Leiste und Fehlerseiten. Jeden Befund habe ich im Code oder in der Test-VM nachgesehen, bevor ich etwas geändert habe. Einige waren Testartefakte oder sind bewusst so (siehe unten). Zum Schluss hat ein weiterer Agent die Änderungen dieser Nacht unabhängig durchgesehen, ohne selbst etwas zu ändern. Seine drei Befunde waren echt (Notizen zweimal, Suche); jeden habe ich zuerst mit einem Test nachgestellt, der am alten Code scheitert, und dann behoben.
 
 **Behoben**
 - Einrichtung und Konto:
@@ -2753,6 +2753,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
   - Ohne Fachwörter: „Version 1.0.0“, „Geprüft“, „Lizenz MIT“, „Darf Daten laden von“, die Prüfsumme zuletzt. Tag und SHA-256 gehen unverändert an `app.installieren`.
   - Keine Erfolgsmeldungen mehr.
   - Karten ohne „Öffnen“ sagen, warum: „Die Webseite dieses Projekts lässt sich hier nicht öffnen: Die Adresse ist unsicher oder ungewöhnlich.“ bzw. „Keine Webseite zum Öffnen, nur das Projekt auf GitHub“. Dazu meldet `store.suchen` `webseite_abgelehnt`, die Adresse selbst nicht.
+  - Inbox, Debian-Sprung: „Für einen späteren Umstieg“ über Speicher und Netzteil statt der Frage „Wäre dieses Gerät bereit?“.
 - Einstellungen:
   - Keine Meldung nach einer Wahl, die die Seite selbst zeigt.
   - Leiste: ein verständlicher Satz statt „Ort wählen; ‹ › verschiebt …“.
@@ -2760,6 +2761,10 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
   - Updates: „Zurück auf 0.1.0“ statt „Zurück“. „Wartet auf Neustart“ statt „Neustart nötig“, das dringender klang als „Neustart empfohlen“. Dazu „Systempakete“, „seit einem Tag“ und „seit heute“.
   - Desktop-Programme: „abgeschirmt vom System“ statt „strenge Sandbox“, die Hilfe ohne „Dateidialog“ und „Angriffsfläche“, „An – noch keine Programme installiert“.
   - Sprache: „Andere offene Fenster wechseln, wenn du sie neu öffnest“.
+  - Dateien › Öffnen mit: „Keine App“ statt „Nicht öffnen“.
+  - Energie: „Aktiv: am Netzteil nur leichte Maßnahmen“; die Wahl steht nicht mehr ein zweites Mal in der Zeile.
+  - Updates: „Nur Updates mit neuen Rechten“ statt „Keine ohne neue Rechte“. Tage wie in Inbox, Store und Notizen: „zuletzt 21. Dez. 2026“, die letzte Prüfung und der Verlauf „21. Dez. 2026, 01:36“. Nur die Spalte „Geändert“ in Dateien bleibt kurz („21.12.2026, 01:36“).
+  - Zahl und Einheit stehen mit geschütztem Leerzeichen („135 MB“, „30 %“) und brechen nicht mehr auseinander, auf allen Seiten.
 - Leiste:
   - Ladefehler als kurzer Satz, das Genaue im Tooltip.
   - Hinweise passen in ihren Raum (etwa 60 Zeichen).
@@ -2767,7 +2772,9 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
 - Suche:
   - „Einstellungen“ passt ins kleinste App-Raster.
   - Fenster mitgelieferter Apps und die Apps tragen Farbe und Zeichen ihrer App (vorher alle dasselbe grüne Symbol).
-- Notizen: Eine Notiz heißt wie ihre erste Zeile und folgt ihr, bis man sie selbst umbenennt. Ohne brauchbare erste Zeile heißt sie wie bisher nach dem Datum.
+  - Kurze Anfragen finden nichts mehr mitten in Stichwörtern: „no“ zeigt Notizen, nicht mehr die sieben Aufteilungen darunter (über „anordnung“). Im Titel zählt es weiter.
+  - „speichern abend“ oder „save abend“ mit Tab oder geschütztem Leerzeichen vor dem Namen brachte die Suche zum Absturz (ihre Fehlerzeile); gefunden in der Durchsicht.
+- Notizen: Eine Notiz heißt wie ihre erste Zeile und folgt ihr, bis man sie selbst umbenennt. Ohne brauchbare erste Zeile heißt sie wie bisher nach dem Datum. Nach der Durchsicht: Der Name folgt auch, wenn die Zeile selbst auf „(2)“ endet; eine geleerte Notiz heißt wieder nach dem Datum, bis eine neue erste Zeile kommt (vorher blieb der alte Name für immer); das Titelfeld zeigt den neuen Namen auch, wenn ein Speichern endet, während es den Fokus hat. Ein langer Titel endet mit „…“ statt mitten im Wort.
 - Dateien:
   - Beim neuen Ordner ist gleich er gewählt (offen aus 3zg).
   - „Papierkorb leeren?“ mit einem Eintrag nennt ihn.
@@ -2778,10 +2785,13 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
   - Suche mit beiden Editoren; mitgelieferte Apps mit Titel, Beschreibung, Hinweis und Stichwörtern; Wikipedia öffnet en.wikipedia.org.
   - Dateien, auch als Dateiauswahl.
   - Vorlage: Werte, Beschreibungen und Standardtext, solange kein eigener Text gespeichert ist.
+  - Store: Lässt sich eine App nicht installieren, steht „Can’t be installed“; den Grund schreibt der Daemon deutsch, er steht im Tooltip.
   - Die Suche bleibt offen, solange das System läuft, und folgt der Sprache mit jeder Antwort (Feld `sprache` in `GET /api/suche`).
 
 **Geprüft** (21.12. nachts, Test-VM `vm-fehler`, 1280 × 800)
-- `make test`: 2691 grün, 3 übersprungen.
+- `make test`: 2693 grün, 3 übersprungen (Stand 6f624b6).
+- Gesamtlauf aller VM-Tests (Stand 8cf7c40, 02:37–03:27): 91 von 92 Schritten grün, 2820 Prüfungen. Rot war nur `test_programme1`, durch meinen Text: Der längere Satz unter „Desktop-Programme“ brach um und schob den Knopf unter die feste Klickstelle des Tests. Satz gekürzt („… abgeschirmt vom System“), danach 43 von 43.
+- Nachlauf mit dem neuen Stand, alle grün: `test_programme1` 43, `test_suche` 33, `test_a5` 37, `test_a3` 33, `test_a6` 22, `test_oeffnen` 32, `test_sprung` 13, `test_ablegen` 14. Zwei Schritte fielen dabei zuerst nur durch meine Reihenfolge (eine Probe direkt nach dem Einspielen, `test_sprung` direkt nach `test_oeffnen`, das den Daemon anhält); einzeln grün.
 - VM-Tests nach den Änderungen, je Bereich, alle grün:
   - Dateien: `test_dateien_neu` 23, `test_f6` 30, `test_dateien_kopieren` 8, `test_dateien_ziehen` 10, `test_dateiwahl` 151.
   - Einrichtung und Konto: `test_einrichtung` 47, `test_h2` 43, `test_h3` 75, `test_h6` 61.
@@ -2792,6 +2802,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
 - Proben mit Bildern, angesehen:
   - Englisch: Suche, Notizen, Rechner, Store, Dateien.
   - Diese Runde: Schloss in der Leiste, Symbole in der Suche, schmaler Pfad, Desktop-Programme, Updates, Store-Karten mit Grund.
+  - Nach der Durchsicht: Notizname nach dem Leeren und Titelfeld (7 Prüfungen), langer Titel mit „…“, Updates deutsch und englisch, Store auf Englisch (4), der ganze Rundgang auf Englisch (31 Bilder). Deutsch steht dort nur noch, wo es unter „Offen“ steht, und in den Daten der Testserver.
 
 **Geprüft und so gelassen**
 - Testartefakt: WLAN-Schritt trotz Kabel (nur mit Testschalter).
@@ -2811,12 +2822,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
   - Notizen, Dateien, Rechner, Store, Inbox und Websites wechseln die Sprache erst beim nächsten Öffnen; die Einstellungen sagen das jetzt.
   - „Choose File“ (WPE), Tipps in OnlyOffice und Fehlermeldungen des Daemons bleiben, wie sie sind.
 - Namen eigener Aufteilungen („Eigene-1“, ohne Leerzeichen und Umlaute).
-- Klein, nicht geändert:
-  - Texte zum Debian-Sprung in der Inbox („Wäre dieses Gerät bereit?“).
-  - „Nicht öffnen“ bei Audio.
-  - Die Zeile zum Stromsparen.
-  - Uneinheitliche Datumsformen.
-  - Der Dateidialog der Programme ist hell (Portal, GTK).
+- Klein, nicht geändert: Der Dateidialog der Programme ist hell (Portal, GTK).
 - Deine Entscheidung:
   - Die Taste heißt überall „Super“.
   - Schrift für chinesische und japanische Zeichen (ein Paket mehr).
