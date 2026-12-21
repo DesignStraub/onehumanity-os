@@ -157,19 +157,20 @@
     "updates.pruefung": "Letzte Prüfung", "updates.pruefen": "Jetzt prüfen", "updates.prueft": "Sucht nach Updates …",
     "updates.nie": "Noch nicht geprüft", "updates.e.aktuell": "Aktuell", "updates.e.wartet": "Version {v} ist bereit",
     "updates.e.verschoben": "Version {v} gefunden – lädt am Netzteil oder ab 30 % Akku", "updates.e.fehler": "Fehler",
-    "updates.neustart_noetig": "Neustart nötig", "updates.neustart": "Jetzt neu starten",
+    "updates.neustart_noetig": "Wartet auf Neustart", "updates.neustart": "Jetzt neu starten",
     "updates.wird_aktiv": "Danach läuft Version {v}", "updates.zurueck_zu": "Danach läuft wieder Version {v}",
     "updates.st_neustart": "Neustart", "updates.neustart_empfohlen": "Neustart empfohlen",
-    "updates.n.system": "Das System braucht einen Neustart (z. B. neuer Kernel)",
-    "updates.n.paket": "1 Debian-Paket seit dem Start aktualisiert",
-    "updates.n.pakete": "{n} Debian-Pakete seit dem Start aktualisiert",
+    "updates.n.system": "Ein Systemupdate wirkt erst nach einem Neustart",
+    "updates.n.paket": "1 Systempaket seit dem Start aktualisiert",
+    "updates.n.pakete": "{n} Systempakete seit dem Start aktualisiert",
     "updates.n.sicherheit1": "davon 1 Sicherheitsupdate", "updates.n.sicherheit": "davon {n} Sicherheitsupdates",
-    "updates.n.seit": "Sicherheitsupdate wartet seit {n} Tagen",
-    "updates.debian": "Debian-Pakete",
+    "updates.n.seit": "Sicherheitsupdate wartet seit {n} Tagen", "updates.n.seit1": "Sicherheitsupdate wartet seit einem Tag",
+    "updates.n.seit0": "Sicherheitsupdate wartet seit heute",
+    "updates.debian": "Systempakete",
     "updates.kanal": "Kanal", "updates.kanal_text": "Vorschau bekommt neue Versionen früher (nur im Profil dev)",
     "updates.k.stabil": "Stabil", "updates.k.vorschau": "Vorschau",
     "updates.vorherige": "Vorherige Version", "updates.vorherige_text": "{v} – wirkt beim nächsten Neustart",
-    "updates.zurueck": "Zurück", "updates.wirklich_zurueck": "Wirklich zurück?",
+    "updates.zurueck": "Zurück", "updates.zurueck_auf": "Zurück auf {v}", "updates.wirklich_zurueck": "Wirklich zurück?",
     "updates.verlauf": "Verlauf", "updates.verlauf_leer": "Noch keine Einträge",
     "updates.v.wechsel": "Auf Version {v} gewechselt", "updates.v.von": "vorher {v}",
     "updates.v.zurueck": "Zurück auf Version {v}", "updates.v.verworfen": "Wartende Version {v} verworfen",
@@ -335,19 +336,20 @@
     "updates.nie": "Not checked yet", "updates.e.aktuell": "Up to date", "updates.e.wartet": "Version {v} is ready",
     "updates.e.verschoben": "Version {v} found – downloads on mains power or above 30 % battery",
     "updates.e.fehler": "Error",
-    "updates.neustart_noetig": "Restart required", "updates.neustart": "Restart now",
+    "updates.neustart_noetig": "Waiting for a restart", "updates.neustart": "Restart now",
     "updates.wird_aktiv": "Version {v} runs afterwards", "updates.zurueck_zu": "Version {v} runs again afterwards",
     "updates.st_neustart": "Restart", "updates.neustart_empfohlen": "Restart recommended",
-    "updates.n.system": "The system needs a restart (e.g. new kernel)",
-    "updates.n.paket": "1 Debian package updated since start",
-    "updates.n.pakete": "{n} Debian packages updated since start",
+    "updates.n.system": "A system update takes effect after a restart",
+    "updates.n.paket": "1 system package updated since start",
+    "updates.n.pakete": "{n} system packages updated since start",
     "updates.n.sicherheit1": "1 of them a security update", "updates.n.sicherheit": "{n} of them security updates",
-    "updates.n.seit": "Security update waiting for {n} days",
-    "updates.debian": "Debian packages",
+    "updates.n.seit": "Security update waiting for {n} days", "updates.n.seit1": "Security update waiting for a day",
+    "updates.n.seit0": "Security update waiting since today",
+    "updates.debian": "System packages",
     "updates.kanal": "Channel", "updates.kanal_text": "Preview gets new versions earlier (dev profile only)",
     "updates.k.stabil": "Stable", "updates.k.vorschau": "Preview",
     "updates.vorherige": "Previous version", "updates.vorherige_text": "{v} – takes effect at the next restart",
-    "updates.zurueck": "Go back", "updates.wirklich_zurueck": "Really go back?",
+    "updates.zurueck": "Go back", "updates.zurueck_auf": "Go back to {v}", "updates.wirklich_zurueck": "Really go back?",
     "updates.verlauf": "History", "updates.verlauf_leer": "No entries yet",
     "updates.v.wechsel": "Switched to version {v}", "updates.v.von": "previously {v}",
     "updates.v.zurueck": "Back to version {v}", "updates.v.verworfen": "Discarded waiting version {v}",
@@ -651,7 +653,7 @@
     const text = b.textContent;
     const zurueck = () => {
       scharf = 0;
-      b.textContent = b.dataset.t ? T(b.dataset.t) : text;
+      b.textContent = b.beschriftung ? b.beschriftung() : b.dataset.t ? T(b.dataset.t) : text;
       b.classList.remove("bestaetigen");
     };
     b.addEventListener("click", () => {
@@ -1416,7 +1418,10 @@
       if (n.sicherheit) p += ", " + (n.sicherheit === 1 ? T("updates.n.sicherheit1") : T("updates.n.sicherheit", { n: n.sicherheit }));
       teile.push(p);
     }
-    if (n.empfohlen && n.seit) teile.push(T("updates.n.seit", { n: Math.floor((Date.now() / 1000 - n.seit) / 86400) }));
+    if (n.empfohlen && n.seit) {
+      const tage = Math.floor((Date.now() / 1000 - n.seit) / 86400);
+      teile.push(tage < 1 ? T("updates.n.seit0") : tage === 1 ? T("updates.n.seit1") : T("updates.n.seit", { n: tage }));
+    }
     return teile.join(" · ");
   }
   function renderUpdates() {
@@ -1442,6 +1447,9 @@
         (e) => updTun(() => befehl("update.kanal", { kanal: e.wert })));
     }
     $("upd-z-zurueck").hidden = !u.vorherige || !!u.zurueck_vorgemerkt;
+    // Der Knopf nennt die Version (bis 21.12. nur „Zurück“ unter „Neustart nötig“, Befund B7); nicht während der Rückfrage
+    const zb = $("upd-zurueck");
+    if (zb.beschriftung && !zb.classList.contains("bestaetigen")) zb.textContent = zb.beschriftung();
     $("upd-vorherige").textContent = u.vorherige ? T("updates.vorherige_text", { v: u.vorherige }) : "";
     // App-Updates (U7b): bereit = ohne neue Rechte; die mit neuen Rechten bestätigt man einzeln im App-Store
     const a = u.apps;
@@ -1471,6 +1479,7 @@
   }
   $("upd-pruefen").addEventListener("click", () => updTun(() => befehl("update.pruefen", { hintergrund: "ja" })));
   zweiSchritte($("upd-neustart"), "energie.wirklich_neu", () => tun(() => befehl("energie.neustart")));
+  $("upd-zurueck").beschriftung = () => T("updates.zurueck_auf", { v: (upd || {}).vorherige || "" });
   zweiSchritte($("upd-zurueck"), "updates.wirklich_zurueck", () => updTun(() => befehl("update.zuruecksetzen")));
   // Keine Erfolgsmeldung; nur was nicht ging (ohne die Updates mit neuen Rechten, die stehen in der Zeile darunter)
   $("upd-apps-alle").addEventListener("click", () => updTun(async () => {
