@@ -57,7 +57,9 @@ input { -webkit-user-select: text; user-select: text; }
 .zeile .titel { flex: none; width: 86px; color: var(--dim); font-size: 14px; }
 .zeile .wert { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
 .zeile .uhrzeit { flex: none; color: var(--dim); font-size: 14px; font-variant-numeric: tabular-nums; }
-.zeile button.leer:hover { background: var(--flaeche-3); }
+/* „Ändern“ als kleiner Knopf (21.12.): vorher grauer Text auf der grauen Gruppe, sah nicht klickbar aus */
+.zeile button.aendern { flex: none; background: var(--flaeche-3); color: var(--fg); }
+.zeile button.aendern:hover { background: #48484a; }
 .zeile button.weg { visibility: hidden; }
 .optionen.klein-optionen {
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; margin: 0; padding: 10px 12px 12px;

@@ -55,8 +55,9 @@
     "leiste.ausschalten": "Ausschalten",
     "leiste.verbindung": "Verbindung: {fehler}",
     "leiste.kein_token": "Kein Token – Leiste nur vom Daemon aus startbar.",
-    "leiste.sicherer_start": "Sicherer Start: {n} Starts nacheinander gescheitert – leeres Raster.",
-    "leiste.nicht_geladen": "Letzter Zustand nicht geladen: {fehler}",
+    "leiste.sicherer_start": "Sicherer Start: {n} Starts nacheinander gescheitert – der Desktop beginnt leer.",
+    "leiste.nicht_geladen": "Die Fenster vom letzten Mal ließen sich nicht wiederherstellen.",
+    "leiste.layouts_fehler": "Eigene Aufteilungen ließen sich nicht laden. Die fehlerhafte Datei liegt jetzt beiseite.",
     "leiste.unverschluesselt": "Unverschlüsselt: ",
     "leiste.desktop_zurueck": "Voriger Desktop",
     "leiste.desktop_weiter": "Nächster Desktop",
@@ -120,8 +121,9 @@
     "leiste.ausschalten": "Shut down",
     "leiste.verbindung": "Connection: {fehler}",
     "leiste.kein_token": "No token – the bar can only be started by the daemon.",
-    "leiste.sicherer_start": "Safe start: {n} starts failed in a row – empty grid.",
-    "leiste.nicht_geladen": "Last state not loaded: {fehler}",
+    "leiste.sicherer_start": "Safe start: {n} starts failed in a row – the desktop starts empty.",
+    "leiste.nicht_geladen": "The windows from last time couldn’t be restored.",
+    "leiste.layouts_fehler": "Your own layouts couldn’t be loaded. The faulty file has been set aside.",
     "leiste.unverschluesselt": "Not encrypted: ",
     "leiste.zurueck": "Back (Alt+←)",
     "leiste.zurueck_nicht": "Back: nothing before this yet",
@@ -483,9 +485,11 @@
     const zeigen = !!(z.sicherer_start || z.fehler || lf);
     $("hinweis").hidden = !zeigen;
     if (!zeigen) return;
-    $("hinweis-text").textContent = $("hinweis-text").title = z.sicherer_start
-      ? T("leiste.sicherer_start", { n: z.fehlstarts })
-      : z.fehler ? T("leiste.nicht_geladen", { fehler: z.fehler }) : lf;
+    // Ein kurzer Satz ohne Technik; was genau nicht ging (Datei, Feld, Grund vom Daemon), steht im title (bis 21.12.
+    // stand es in der Leiste und brach mitten im Wort ab: „layouts.json ungültig – layouts.x: Feld 2 ü…“)
+    $("hinweis-text").textContent = z.sicherer_start ? T("leiste.sicherer_start", { n: z.fehlstarts })
+      : z.fehler ? T("leiste.nicht_geladen") : T("leiste.layouts_fehler");
+    $("hinweis-text").title = z.sicherer_start ? $("hinweis-text").textContent : z.fehler || lf;
     $("hinweis-laden").hidden = !(z.ladbar && (z.sicherer_start || z.fehler));
   }
 
