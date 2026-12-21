@@ -2758,7 +2758,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
   - Leiste: ein verständlicher Satz statt „Ort wählen; ‹ › verschiebt …“.
   - In schmalen Fenstern haben die Bereiche ihren Namen als Tooltip und für Vorleser.
   - Updates: „Zurück auf 0.1.0“ statt „Zurück“. „Wartet auf Neustart“ statt „Neustart nötig“, das dringender klang als „Neustart empfohlen“. Dazu „Systempakete“, „seit einem Tag“ und „seit heute“.
-  - Desktop-Programme: „abgeschirmt vom Rest des Systems“ statt „strenge Sandbox“, die Hilfe ohne „Dateidialog“ und „Angriffsfläche“, „An – noch keine Programme installiert“.
+  - Desktop-Programme: „abgeschirmt vom System“ statt „strenge Sandbox“, die Hilfe ohne „Dateidialog“ und „Angriffsfläche“, „An – noch keine Programme installiert“.
   - Sprache: „Andere offene Fenster wechseln, wenn du sie neu öffnest“.
 - Leiste:
   - Ladefehler als kurzer Satz, das Genaue im Tooltip.
