@@ -79,6 +79,7 @@ STATIC = {
     "/sperre.css": ("sperre.css", "text/css; charset=utf-8"),
     "/einrichtung": ("einrichtung.html", "text/html; charset=utf-8"),
     "/einrichtung.js": ("einrichtung.js", "text/javascript; charset=utf-8"),
+    "/zeitzonen.js": ("zeitzonen.js", "text/javascript; charset=utf-8"),
     "/einrichtung.css": ("einrichtung.css", "text/css; charset=utf-8"),
     "/store": ("store.html", "text/html; charset=utf-8"),
     "/store.js": ("store.js", "text/javascript; charset=utf-8"),
@@ -396,8 +397,9 @@ class Api:
         return 200, self._need_notizen().lesen(query.get("name", ""))
 
     def get_zeitzonen(self, _p, _q, _b):
-        from .einstellungen import zeitzonen
-        return 200, {"zonen": zeitzonen(self._need_einstellungen().zone_tab)}
+        from .einstellungen import zeitzonen, zeitzonen_laender
+        tab = self._need_einstellungen().zone_tab
+        return 200, {"zonen": zeitzonen(tab), "laender": zeitzonen_laender(tab)}
 
     def get_einstellungen(self, _p, _q, _b):
         z = self._need_einstellungen().zustand()

@@ -991,6 +991,20 @@ class Darstellung(MitKern):
         with self.assertRaises(ApiError):
             self.reg.call("einstellungen.oeffnen", {"bereich": "root"})
 
+    def test_zeitzonen_mit_laendern(self):
+        """3zh: Länder je Zone aus Spalte 1 (das eigene zuerst), damit die Seiten das Land zeigen und eine Zone auch
+        über ein Land ohne eigene finden (Dänemark: Europe/Berlin). Ungültige Kürzel fallen weg; UTC hat keins."""
+        from onehumanity_os.einstellungen import zeitzonen, zeitzonen_laender
+        tab = os.path.join(self.tmp, "zone1970.tab")
+        with open(tab, "w") as f:
+            f.write("# Kommentar\nDE,DK,NO,SE,SJ\t+5230+01322\tEurope/Berlin\tmost of Germany\n"
+                    "CH,DE,LI\t+4723+00832\tEurope/Zurich\tBüsingen\nxx,FR\t+4852+00220\tEurope/Paris\n"
+                    "1\t+0\tEtc/Kaputt\nzu kurz\n")
+        self.assertEqual(zeitzonen(tab), ["Etc/Kaputt", "Europe/Berlin", "Europe/Paris", "Europe/Zurich", "UTC"])
+        self.assertEqual(zeitzonen_laender(tab), {"Europe/Berlin": ["DE", "DK", "NO", "SE", "SJ"],
+                                                  "Europe/Zurich": ["CH", "DE", "LI"], "Europe/Paris": ["FR"]})
+        self.assertEqual(zeitzonen_laender(os.path.join(self.tmp, "fehlt.tab")), {})
+
     def test_zeitzone_nur_aus_der_liste(self):
         tab = os.path.join(self.tmp, "zone1970.tab")
         with open(tab, "w") as f:

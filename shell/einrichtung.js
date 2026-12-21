@@ -20,7 +20,7 @@
     "e.willkommen": "Willkommen", "e.sprache": "Sprache",
     "e.tastatur": "Tastatur", "e.tastatur_aendern": "Tastatur ändern",
     "e.zeitzone": "Zeitzone", "e.zone_aendern": "Zeitzone ändern", "e.aendern": "Ändern",
-    "e.zone_suchen": "Stadt oder Region suchen", "e.zone_keine": "Keine Zeitzone gefunden",
+    "e.zone_suchen": "Stadt oder Land suchen", "e.zone_keine": "Keine Zeitzone gefunden",
     "e.wlan": "Mit dem Internet verbinden",
     "e.wlan_passwort": "WLAN-Passwort", "e.verbinden": "Verbinden", "e.neu_suchen": "Neu suchen",
     "e.wlan_sucht": "Suche Netze …", "e.wlan_keine": "Keine Netze gefunden.",
@@ -42,7 +42,7 @@
     "e.willkommen": "Welcome", "e.sprache": "Language",
     "e.tastatur": "Keyboard", "e.tastatur_aendern": "Change keyboard",
     "e.zeitzone": "Time zone", "e.zone_aendern": "Change time zone", "e.aendern": "Change",
-    "e.zone_suchen": "Search for a city or region", "e.zone_keine": "No time zone found",
+    "e.zone_suchen": "Search for a city or country", "e.zone_keine": "No time zone found",
     "e.wlan": "Connect to the internet",
     "e.wlan_passwort": "Wi-Fi password", "e.verbinden": "Connect", "e.neu_suchen": "Search again",
     "e.wlan_sucht": "Searching for networks …", "e.wlan_keine": "No networks found.",
@@ -74,7 +74,7 @@
   let erledigt = false;          // abgeschlossen: der Daemon beendet die Seite gleich
   let offen = null;              // erste Seite aufgeklappt: null, "tastatur" oder "zone"
   let zoneEigen = null;          // selbst gewählte Zone; ohne sie gilt der Vorschlag des Daemons
-  let zonen = null, uhrTimer = 0;
+  let zonen = null, laender = {}, uhrTimer = 0;    // laender: Zone -> Länderkürzel (zeitzonen.js)
   let wlanGesucht = false, wlanWahl = null, wlanVerbunden = null;
 
   // --- Verbindung zum Daemon ------------------------------------------------------------------------------
@@ -387,7 +387,7 @@
     if (!tb.childElementCount) (z.tastaturen || []).forEach((k) => tb.appendChild(radio(k.name, tastaturWaehlen)));
     tb.querySelectorAll("button").forEach((b) => { b.textContent = tastaturName(b.dataset.wert); });
     waehlen(tb, eff);
-    $("zone-name").textContent = zoneTeile(zoneJetzt()).stadt;
+    $("zone-name").textContent = Zeitzonen.teile(zoneJetzt(), laender).stadt;
     uhr();
     aufklappen(offen);
   }
@@ -459,16 +459,12 @@
     $("zone-uhr").textContent = format(jetzt, { hour: "2-digit", minute: "2-digit" }, zoneJetzt());
     uhrTimer = setTimeout(uhr, 60000 - (jetzt.getTime() % 60000) + 25);
   }
-  // "America/Argentina/Buenos_Aires" -> Stadt "Buenos Aires", Region "America / Argentina"
-  function zoneTeile(n) {
-    const teile = String(n).split("/");
-    return { stadt: teile[teile.length - 1].replace(/_/g, " "),
-      region: teile.slice(0, -1).join(" / ").replace(/_/g, " ") };
-  }
   async function zonenLaden() {
     if (zonen) return zonen;
     try {
-      zonen = (await api("GET", "/api/einstellungen/zeitzonen")).zonen || [];
+      const r = await api("GET", "/api/einstellungen/zeitzonen");
+      laender = r.laender || {};
+      zonen = r.zonen || [];
     } catch (f) {
       zonen = null;
     }
@@ -482,27 +478,24 @@
       return;
     }
     const jetzt = zoneJetzt();
-    const woerter = $("zone-suche").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const text = $("zone-suche").value.trim();
     let liste;
-    if (woerter.length) {
-      liste = zonen.filter((n) => {
-        const t = n.toLowerCase().replace(/_/g, " ");
-        return woerter.every((w) => t.indexOf(w) >= 0);
-      });
+    if (text) {
+      liste = Zeitzonen.suchen(zonen, laender, text);    // Stadt, Land, Region; deutsch und englisch
     } else {
-      // Ohne Suchtext: die Region der gewählten Zone (z. B. alle in Europe)
+      // Ohne Suchtext: die Region der gewählten Zone (z. B. alle in Europa), nach Namen
       const region = String(jetzt).split("/")[0] + "/";
-      liste = zonen.filter((n) => n.indexOf(region) === 0);
-      if (!liste.length) liste = zonen;
+      let inRegion = zonen.filter((n) => n.indexOf(region) === 0);
+      if (!inRegion.length) inRegion = zonen;
+      liste = Zeitzonen.suchen(inRegion, laender, "");
     }
-    liste.slice(0, 80).forEach((n) => {
-      const t = zoneTeile(n);
+    liste.slice(0, 80).forEach((t) => {
       const li = el("li", { tabIndex: -1 }, [el("span", { className: "stadt" }, [t.stadt]),
-        el("span", { className: "region" }, [t.region])]);
+        el("span", { className: "region" }, [t.land])]);
       li.setAttribute("role", "option");
-      li.setAttribute("aria-selected", String(n === jetzt));
-      li.dataset.zone = n;
-      li.addEventListener("click", () => zoneSetzen(n));
+      li.setAttribute("aria-selected", String(t.zone === jetzt));
+      li.dataset.zone = t.zone;
+      li.addEventListener("click", () => zoneSetzen(t.zone));
       ul.appendChild(li);
     });
     if (!liste.length) ul.appendChild(el("li", { className: "leer" }, [T("e.zone_keine")]));

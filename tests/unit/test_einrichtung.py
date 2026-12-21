@@ -519,7 +519,9 @@ class Rolle(EinrichtungApi):
                          (True, False, "sprache", "Europe/Berlin"))
         self.assertEqual(aufrufe, [1])                                      # erste Anfrage der Seite
         self.assertEqual(self.req("GET", "/api/einstellungen/zeitzonen", EINR),
-                         (200, {"zonen": ["America/New_York", "Europe/Berlin", "Europe/Zurich", "UTC"]}))
+                         (200, {"zonen": ["America/New_York", "Europe/Berlin", "Europe/Zurich", "UTC"],
+                                "laender": {"America/New_York": ["US"], "Europe/Berlin": ["DE"],
+                                            "Europe/Zurich": ["CH"]}}))
 
     def test_nur_die_eigenen_wege_und_befehle(self):
         for method, path, body in (("GET", "/api/state", None), ("GET", "/api/einstellungen", None),

@@ -1103,12 +1103,14 @@
 
   // --- Sprache & Region ---------------------------------------------------------------------
   // Zeitzonen (tzdata) einmal laden; die gerade eingestellte kommt dazu, falls sie nicht in der Liste steht
-  let zonen = null, zonenLaedt = false;
+  let zonen = null, laender = {}, zonenLaedt = false, zonenListe = null;
   async function zonenLaden() {
     if (zonen || zonenLaedt) return;
     zonenLaedt = true;
     try {
-      zonen = (await api("GET", "/api/einstellungen/zeitzonen")).zonen;
+      const r = await api("GET", "/api/einstellungen/zeitzonen");
+      laender = r.laender || {};
+      zonen = r.zonen;
       if (zustand) renderSprache(zustand);
     } catch (e) {
       /* beim nächsten Laden noch einmal */
@@ -1116,8 +1118,16 @@
       zonenLaedt = false;
     }
   }
-  // "America/Argentina/Buenos_Aires" -> "America / Argentina / Buenos Aires"
-  const zonenTitel = (n) => n.replace(/_/g, " ").replace(/\//g, " / ");
+  // Einträge der Auswahl: "Wien – Österreich" (zeitzonen.js), nach Namen; einmal je Sprache
+  function zonenEintraege() {
+    const s = window.Texte.sprache();
+    if (!zonenListe || zonenListe[0] !== s) {
+      const e = zonen.map((n) => ({ wert: n, titel: Zeitzonen.titel(n, laender) }));
+      e.sort((a, b) => a.titel.localeCompare(b.titel, window.Texte.locale()));
+      zonenListe = [s, e];
+    }
+    return zonenListe[1];
+  }
   function renderSprache(z) {
     knopfgruppe("sprachen", (z.sprachen || []).map((x) => ({ wert: x.name, titel: x.titel })), z.sprache, textknopf,
       (e) => tun(() => befehl("sprache.setzen", { sprache: e.wert }), e.titel));
@@ -1128,8 +1138,9 @@
     const zeit = (z.geraete || {}).zeit || {};
     const zone = zeit.zone || "UTC";
     if (zonen) {
-      const liste = zonen.indexOf(zone) >= 0 ? zonen : [zone].concat(zonen);
-      auswahl("zeitzone", liste.map((n) => ({ wert: n, titel: zonenTitel(n) })), zone);
+      const liste = zonenEintraege();
+      auswahl("zeitzone", zonen.indexOf(zone) >= 0 ? liste
+        : [{ wert: zone, titel: Zeitzonen.titel(zone, laender) }].concat(liste), zone);
     } else {
       zonenLaden();
     }
@@ -1144,7 +1155,7 @@
   });
   $("zeitzone").addEventListener("change", () => {
     const v = $("zeitzone").value;
-    tun(() => befehl("zeitzone.setzen", { zone: v }), T("sprache.zeitzone") + ": " + v.replace(/_/g, " "));
+    tun(() => befehl("zeitzone.setzen", { zone: v }), T("sprache.zeitzone") + ": " + Zeitzonen.titel(v, laender));
   });
   $("zeit-sync").addEventListener("click", () => {
     melden(T("sprache.gleicht_ab"));

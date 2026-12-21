@@ -251,9 +251,8 @@ def zeitzone_lokal(pfad="/etc/localtime"):
     return zone if _ZONE_NAME_RE.match(zone) and ".." not in zone else None
 
 
-def zeitzonen(pfad=ZONE_TAB):
-    """Zeitzonen aus tzdata (zone1970.tab, Spalte 3) plus UTC, sortiert."""
-    zonen = {"UTC"}
+def _zone_tab(pfad):
+    """Zeilen aus zone1970.tab als (Länderkürzel, Zone); fehlt die Datei: keine."""
     try:
         with open(pfad, encoding="utf-8") as f:
             for zeile in f:
@@ -261,10 +260,29 @@ def zeitzonen(pfad=ZONE_TAB):
                     continue
                 teile = zeile.rstrip("\n").split("\t")
                 if len(teile) >= 3:
-                    zonen.add(teile[2])
+                    yield teile[0], teile[2]
     except OSError:
-        pass
-    return sorted(zonen)
+        return
+
+
+def zeitzonen(pfad=ZONE_TAB):
+    """Zeitzonen aus tzdata (zone1970.tab, Spalte 3) plus UTC, sortiert."""
+    return sorted({"UTC"} | {zone for _c, zone in _zone_tab(pfad)})
+
+
+_LAND_RE = re.compile(r"^[A-Z]{2}$")
+
+
+def zeitzonen_laender(pfad=ZONE_TAB):
+    """Länder je Zone aus zone1970.tab (Spalte 1, ISO 3166, das eigene zuerst: "DE,DK,NO,SE,SJ" für
+    Europe/Berlin) -> {Zone: [Kürzel]}. Die Seiten zeigen damit das Land und finden eine Zone auch über ein Land, das
+    keine eigene hat (Dänemark: Europe/Berlin; PLAN.md 3zh). Ungültige Kürzel fallen weg."""
+    aus = {}
+    for codes, zone in _zone_tab(pfad):
+        gut = [c for c in codes.split(",") if _LAND_RE.match(c)]
+        if gut:
+            aus[zone] = gut
+    return aus
 
 
 def _lies(pfad, n=4096):
