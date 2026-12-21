@@ -2792,6 +2792,7 @@ Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht 
 - `make test`: 2693 grün, 3 übersprungen (Stand 6f624b6).
 - Gesamtlauf aller VM-Tests (Stand 8cf7c40, 02:37–03:27): 91 von 92 Schritten grün, 2820 Prüfungen. Rot war nur `test_programme1`, durch meinen Text: Der längere Satz unter „Desktop-Programme“ brach um und schob den Knopf unter die feste Klickstelle des Tests. Satz gekürzt („… abgeschirmt vom System“), danach 43 von 43.
 - Nachlauf mit dem neuen Stand, alle grün: `test_programme1` 43, `test_suche` 33, `test_a5` 37, `test_a3` 33, `test_a6` 22, `test_oeffnen` 32, `test_sprung` 13, `test_ablegen` 14. Zwei Schritte fielen dabei zuerst nur durch meine Reihenfolge (eine Probe direkt nach dem Einspielen, `test_sprung` direkt nach `test_oeffnen`, das den Daemon anhält); einzeln grün.
+- Gesamtlauf auf dem Endstand (Stand df8f3cb, 03:44–04:33): 92 von 92 Schritten grün, 2820 Prüfungen, keine fehlgeschlagen. Die Bilder der zuletzt geänderten Stellen angesehen (Inbox, Updates mit Verlauf, Öffnen mit, Energie, Desktop-Programme).
 - VM-Tests nach den Änderungen, je Bereich, alle grün:
   - Dateien: `test_dateien_neu` 23, `test_f6` 30, `test_dateien_kopieren` 8, `test_dateien_ziehen` 10, `test_dateiwahl` 151.
   - Einrichtung und Konto: `test_einrichtung` 47, `test_h2` 43, `test_h3` 75, `test_h6` 61.
