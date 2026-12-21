@@ -355,7 +355,8 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER, sprache="de"
     # "speichern NAME": offene Kacheln als Arbeitsraum speichern
     teile = q.split(" ", 1)
     if teile[0] in ("speichern", "sichern", "save"):
-        name = anfrage.strip().split(" ", 1)[1].strip() if len(teile) > 1 else ""
+        # an jedem Leerraum trennen wie _norm (Tab, geschütztes Leerzeichen); bis 21.12. IndexError bei "save\tabend"
+        name = anfrage.strip().split(None, 1)[1].strip() if len(teile) > 1 else ""
         if name and schema.valid_name(name):
             treffer.append((90, 0, 0, {"art": "system", "titel": t["speichern"].format(name),
                                        "detail": t["speichern_detail"],

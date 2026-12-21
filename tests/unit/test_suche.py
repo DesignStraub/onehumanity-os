@@ -50,6 +50,16 @@ class Englisch(unittest.TestCase):
         self.assertEqual(S.vorschlaege("ton", {})[0]["titel"], "Einstellungen: Ton")
 
 
+class SpeichernMitLeerraum(unittest.TestCase):
+    """Durchsicht 21.12.: „save“ oder „speichern“ mit Tab oder geschütztem Leerzeichen warf IndexError."""
+
+    def test_tab_und_geschuetztes_leerzeichen(self):
+        for anfrage in ("save\tabend", "speichern\u00a0abend", "sichern \t abend"):
+            v = S.vorschlaege(anfrage, {"kacheln": []}, limit=8)
+            self.assertEqual(v[0]["befehl"], "raum.speichern", anfrage)
+            self.assertEqual(v[0]["args"], {"name": "abend"}, anfrage)
+
+
 class KurzeAnfrage(unittest.TestCase):
     """21.12.: Mitten im Wort zählt in Stichwörtern erst ab drei Zeichen; „no“ fand über „anordnung“ alle
     Aufteilungen. Im Titel zählt es weiter („ti“ findet Notizen)."""
