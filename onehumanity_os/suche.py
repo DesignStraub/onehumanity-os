@@ -145,7 +145,7 @@ TEXTE = {
            "layout_loeschen": "Aufteilung löschen: {}",
            "layout_loeschen_detail": "Bildschirme damit wechseln auf Hälften", "web": "Im Web suchen: {}",
            "store_repo": "Im App-Store ansehen: {}", "store_repo_detail": "App-Store · Repo auf GitHub",
-           "store_suchen": "Im App-Store suchen: {}", "store_suchen_detail": "App-Store · Web-Apps aus GitHub"},
+           "store_suchen": "Im App-Store suchen: {}", "store_suchen_detail": "App-Store · Apps von GitHub"},
     "en": {"oeffnen": "Open: {}", "fenster": "Open window", "fenster_aktiv": "Open window (active)",
            "app": "App · {}", "programm": "Program · {}", "programm_titel": "Program", "datei_titel": "File",
            "raum": "Workspace {}", "fav_raum": "Favourite · Workspace", "fav_programm": "Favourite · Program",
@@ -159,7 +159,7 @@ TEXTE = {
            "layout_loeschen": "Delete layout: {}",
            "layout_loeschen_detail": "Desktops using it switch to Halves", "web": "Search the web: {}",
            "store_repo": "View in the App Store: {}", "store_repo_detail": "App Store · repo on GitHub",
-           "store_suchen": "Search the App Store: {}", "store_suchen_detail": "App Store · web apps from GitHub"},
+           "store_suchen": "Search the App Store: {}", "store_suchen_detail": "App Store · apps from GitHub"},
 }
 
 # Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).

@@ -18,7 +18,7 @@ Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installie
 | Name | Titel | Dienst | Lizenz / Betreiber | Hinweis (Suche, App-Store) |
 |---|---|---|---|---|
 | `notizen` | Notizen | eigene App | – | – |
-| `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto findest du es später nicht wieder |
+| `dokument` | Dokument | CryptPad (`cryptpad.fr/doc/`) | AGPL-3.0, XWiki SAS (Frankreich), Ende-zu-Ende verschlüsselt | Ohne CryptPad-Konto findest du deine Arbeit später nicht wieder |
 | `tabelle` | Tabelle | CryptPad (`/sheet/`) | wie oben | wie oben |
 | `praesentation` | Präsentation | CryptPad (`/presentation/`) | wie oben | wie oben |
 | `aufgaben` | Aufgaben | CryptPad Kanban (`/kanban/`) | wie oben | wie oben |

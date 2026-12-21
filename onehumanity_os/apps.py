@@ -32,7 +32,8 @@ from .urlcheck import check_url
 # Subjekt: „Bleibt nur, bis …“, Befund B11). Belegt: Das Profil liegt im RAM und wird beim
 # Ende der Kachel gelöscht (tiles.py); Downloads gehen in cog nicht (docs/webview.md, F3). CryptPad: Mit Konto
 # liegen die Dokumente im CryptDrive beim Dienst und sind nach dem Anmelden wieder da.
-HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto findest du es später nicht wieder"
+# CryptPad (21.12.): „deine Arbeit“ statt „es“, das zu Tabelle und Präsentation nicht passte.
+HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto findest du deine Arbeit später nicht wieder"
 HINWEIS_RAM = "Deine Arbeit ist weg, sobald du das Fenster schließt"
 
 # name, titel, beschreibung, art | url, farbe (Symbol), zeichen (Symbol), stichwoerter, hinweis
@@ -55,7 +56,7 @@ APPS = [
      "stichwoerter": "powerpoint folien praesentation vortrag pptx office",
      "hinweis": HINWEIS_CRYPTPAD},
     {"name": "aufgaben", "titel": "Aufgaben", "url": "https://cryptpad.fr/kanban/", "farbe": "#8a52d6",
-     "zeichen": "✓", "beschreibung": "Kanban-Board (CryptPad, verschlüsselt)",
+     "zeichen": "✓", "beschreibung": "Aufgaben in Spalten planen (CryptPad, verschlüsselt)",
      "stichwoerter": "todo aufgaben kanban liste planen board", "hinweis": HINWEIS_CRYPTPAD},
     {"name": "whiteboard", "titel": "Whiteboard", "url": "https://excalidraw.com/", "farbe": "#6965db",
      "zeichen": "✎", "beschreibung": "Skizzen und Ideen (Excalidraw)",
@@ -77,7 +78,7 @@ APPS = [
      "zeichen": "⚙", "beschreibung": "Darstellung, Ton, WLAN, Region …",
      "stichwoerter": "einstellungen system optionen konfiguration"},
     {"name": "store", "titel": "App-Store", "art": "store", "farbe": "#5e5ce6", "zeichen": "↓",
-     "beschreibung": "Web-Apps aus GitHub finden und installieren",
+     "beschreibung": "Apps finden und installieren (von GitHub)",
      "stichwoerter": "app store appstore apps installieren herunterladen github programme erweitern"},
     {"name": "inbox", "titel": "Inbox", "art": "inbox", "farbe": "#30b0c7", "zeichen": "✉",
      "beschreibung": "Nachrichten des Systems: Neues, Neustart",
@@ -94,7 +95,7 @@ EN = {
     "dokument": ("Document", "Word processing (CryptPad, encrypted)", "word text letter document docx office"),
     "tabelle": ("Spreadsheet", "Spreadsheets (CryptPad, encrypted)", "excel spreadsheet sheet calculate xlsx office"),
     "praesentation": ("Presentation", "Slides (CryptPad, encrypted)", "powerpoint slides presentation talk pptx office"),
-    "aufgaben": ("Tasks", "Kanban board (CryptPad, encrypted)", "todo tasks kanban list plan board"),
+    "aufgaben": ("Tasks", "Plan tasks in columns (CryptPad, encrypted)", "todo tasks kanban list plan board"),
     "whiteboard": ("Whiteboard", "Sketches and ideas (Excalidraw)", "draw sketch whiteboard board paint excalidraw"),
     "diagramm": ("Diagram", "Flowcharts and plans (diagrams.net)", "diagram flowchart visio uml plan drawio"),
     "karten": ("Maps", "City maps and routes (OpenStreetMap)", "map maps route navigation directions osm"),
@@ -102,12 +103,12 @@ EN = {
     "rechner": ("Calculator", "Basic calculator – offline", "calculator calculate maths math"),
     "dateien": ("Files", "Folders, preview, bin", "files folders finder explorer"),
     "einstellungen": ("Settings", "Appearance, sound, Wi-Fi, region …", "settings system preferences options"),
-    "store": ("App Store", "Find and install web apps from GitHub",
+    "store": ("App Store", "Find and install apps (from GitHub)",
               "app store appstore apps install download github programs"),
     "inbox": ("Inbox", "Messages from the system: what’s new, restart",
               "inbox messages notifications news changelog what's new restart"),
 }
-HINWEIS_EN = {HINWEIS_CRYPTPAD: "Without a CryptPad account, you won’t find it again later",
+HINWEIS_EN = {HINWEIS_CRYPTPAD: "Without a CryptPad account, you can’t get back to your work later",
               HINWEIS_RAM: "Your work is gone once you close the window"}
 URL_EN = {"wikipedia": "https://en.wikipedia.org/"}
 assert set(EN) == set(NAMEN)

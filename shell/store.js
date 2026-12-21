@@ -42,14 +42,14 @@
     "store.limit": "GitHub lässt gerade keine weitere Anfrage zu. Noch {zeit} – danach sucht der Store von selbst weiter.",
     "store.limit_ende": "Du kannst wieder suchen.",
     "store.fehler": "Nicht möglich: {text}",
-    "store.repo_direkt": "Auf GitHub: {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Aktualisiert {datum}",
-    "store.lizenz": "Lizenz {l}", "store.lizenz_keine": "Ohne Lizenzangabe",
+    "store.repo_direkt": "Auf GitHub: {repo}", "store.sterne": "★ {n} auf GitHub", "store.aktualisiert": "Aktualisiert {datum}",
+    "store.lizenz": "Lizenz: {l}", "store.lizenz_keine": "Ohne Lizenzangabe",
     "store.unbekannt": "Unbekannte Quelle", "store.archiviert": "Archiviert", "store.ohne_beschreibung": "Ohne Beschreibung",
     "store.art_app": "App für One Humanity", "store.webseite": "Webseite: {host}",
     "store.web_abgelehnt": "Die Webseite dieses Projekts lässt sich hier nicht öffnen: Die Adresse ist unsicher oder ungewöhnlich.",
     "store.nur_github": "Keine Webseite zum Öffnen, nur das Projekt auf GitHub",
     "store.web_oeffnen": "Öffnen", "store.github": "Auf GitHub",
-    "store.release": "Version {tag}", "store.kein_release": "Noch keine Version", "store.manifest_ok": "Geprüft",
+    "store.release": "Version {tag}", "store.kein_release": "Noch keine Version",
     "store.manifest_nein": "Nicht installierbar", "store.manifest_offen": "Noch nicht geprüft",
     "store.offen": "Noch nicht geprüft", "store.ist_installiert": "Installiert · {v}",
     "store.installieren": "Installieren", "store.pruefen": "Prüfen", "store.oeffnen": "Öffnen",
@@ -63,6 +63,8 @@
     "d.domains": "Darf Daten laden von", "d.keine_domains": "Nirgends – die App lädt nichts aus dem Netz.",
     "d.neu": "neu", "d.entfaellt": "entfällt",
     "d.domains_geaendert": "Woher die App Daten laden darf, hat sich geändert (siehe „neu“ und „entfällt“).",
+    "d.domains_neu": "Die App will Daten von weiteren Adressen laden (siehe „neu“).",
+    "d.domains_weg": "Von manchen Adressen lädt die App keine Daten mehr (siehe „entfällt“).",
     "d.unbekannt": "Unbekannte Quelle: Diese App ist auf GitHub nicht als App für One Humanity gekennzeichnet. Installiere sie nur, wenn du dem Besitzer vertraust.",
     "d.archiviert": "Das Projekt ist archiviert: Die App bekommt keine Updates mehr.",
     "d.wasm": "Die App nutzt WebAssembly.",
@@ -78,7 +80,8 @@
     "d.ja_zurueck": "Zurücksetzen",
     "store.abbrechen": "Abbrechen",
     "m.geaendert": "Die installierten Apps haben sich inzwischen geändert – bitte noch einmal ansehen.",
-    "meine.leer": "Noch keine Apps installiert.", "meine.fehler": "Liste der Apps: {text}",
+    "meine.leer": "Noch keine Apps installiert.", "meine.entdecken": "Apps entdecken",
+    "meine.fehler": "Liste der Apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "vorher {v}", "meine.zurueck": "Zurück auf {v}",
     "meine.entfernen": "Entfernen", "meine.oeffnen": "Öffnen",
     "meine.update": "Update verfügbar: Version {v}",
@@ -112,14 +115,14 @@
     "store.limit": "GitHub allows no further request right now. {zeit} left – then the store searches again by itself.",
     "store.limit_ende": "You can search again.",
     "store.fehler": "Not possible: {text}",
-    "store.repo_direkt": "On GitHub: {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Updated {datum}",
-    "store.lizenz": "Licence {l}", "store.lizenz_keine": "No licence given",
+    "store.repo_direkt": "On GitHub: {repo}", "store.sterne": "★ {n} on GitHub", "store.aktualisiert": "Updated {datum}",
+    "store.lizenz": "Licence: {l}", "store.lizenz_keine": "No licence given",
     "store.unbekannt": "Unknown source", "store.archiviert": "Archived", "store.ohne_beschreibung": "No description",
     "store.art_app": "App for One Humanity", "store.webseite": "Website: {host}",
     "store.web_abgelehnt": "This project’s website can’t be opened here: the address is insecure or unusual.",
     "store.nur_github": "No website to open, only the project on GitHub",
     "store.web_oeffnen": "Open", "store.github": "On GitHub",
-    "store.release": "Version {tag}", "store.kein_release": "No version yet", "store.manifest_ok": "Checked",
+    "store.release": "Version {tag}", "store.kein_release": "No version yet",
     "store.manifest_nein": "Can’t be installed", "store.manifest_offen": "Not checked yet",
     "store.offen": "Not checked yet", "store.ist_installiert": "Installed · {v}",
     "store.installieren": "Install", "store.pruefen": "Check", "store.oeffnen": "Open",
@@ -133,6 +136,8 @@
     "d.domains": "May load data from", "d.keine_domains": "Nowhere – the app loads nothing from the network.",
     "d.neu": "new", "d.entfaellt": "removed",
     "d.domains_geaendert": "Where the app may load data from has changed (see “new” and “removed”).",
+    "d.domains_neu": "The app wants to load data from more addresses (see “new”).",
+    "d.domains_weg": "The app no longer loads data from some addresses (see “removed”).",
     "d.unbekannt": "Unknown source: this app isn’t marked as an app for One Humanity on GitHub. Only install it if you trust the owner.",
     "d.archiviert": "The project is archived: the app gets no more updates.",
     "d.wasm": "The app uses WebAssembly.",
@@ -148,7 +153,8 @@
     "d.ja_zurueck": "Reset",
     "store.abbrechen": "Cancel",
     "m.geaendert": "The installed apps have changed in the meantime – please take another look.",
-    "meine.leer": "No apps installed yet.", "meine.fehler": "List of apps: {text}",
+    "meine.leer": "No apps installed yet.", "meine.entdecken": "Discover apps",
+    "meine.fehler": "List of apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "previous {v}", "meine.zurueck": "Back to {v}",
     "meine.entfernen": "Remove", "meine.oeffnen": "Open",
     "meine.update": "Update available: version {v}",
@@ -256,8 +262,7 @@
       meineFehler = T("meine.fehler", { text: e.message });
     }
     $("anzahl").textContent = meine.length ? String(meine.length) : "";
-    statusMeine();
-    meineZeichnen();
+    updatesZeigen();                                // Punkt, Hinweis, Status und Liste (zurueckGenommen hängt an meine)
     return meine;
   }
   const meineApp = (repo) => meine.find((a) => a.repo.toLowerCase() === repo.toLowerCase()) || null;
@@ -272,8 +277,10 @@
     const f = document.activeElement, li0 = f && ul.contains(f) ? f.closest("li") : null;
     const fokus = li0 && f.dataset.aktion ? [li0.dataset.app, f.dataset.aktion] : null;
     ul.replaceChildren();
-    if (!meine.length) {
-      ul.appendChild(el("li", { className: "leer-hinweis" }, [T("meine.leer")]));
+    if (!meine.length) {                           // mit Weg zu den Apps (bis 21.12. nur der Satz)
+      const hin = el("button", { type: "button", className: "klein", onclick: () => { reiter("entdecken"); $("q").focus(); } },
+        [T("meine.entdecken")]);
+      ul.appendChild(el("li", { className: "leer-hinweis" }, [el("p", {}, [T("meine.leer")]), hin]));
       return;
     }
     const knopf = (aktion, klasse, text, fn) => {
@@ -284,20 +291,20 @@
     meine.forEach((a) => {
       const sym = buchstabe(a.titel, a.repo);
       symbolLaden(sym, a.name, a.version);
-      const u = updates[a.name], neu = !!(u && u.installierbar);
+      const u = updates[a.name], neu = !!(u && u.installierbar), zurueck = neu && zurueckGenommen(u);
       const knoepfe = [];
-      if (neu) knoepfe.push(knopf("aktualisieren", "klein haupt", T("store.aktualisieren", { v: u.manifest.version }), (ev) => updateFragen(u, ev.currentTarget)));
-      knoepfe.push(knopf("oeffnen", neu ? "klein" : "klein haupt", T("meine.oeffnen"), (ev) => oeffnen(a.name, ev)));
+      if (neu) knoepfe.push(knopf("aktualisieren", zurueck ? "klein" : "klein haupt", T("store.aktualisieren", { v: u.manifest.version }), (ev) => updateFragen(u, ev.currentTarget)));
+      knoepfe.push(knopf("oeffnen", neu && !zurueck ? "klein" : "klein haupt", T("meine.oeffnen"), (ev) => oeffnen(a.name, ev)));
       // „Zurück auf X“ entfällt, wenn X das angebotene Update ist (dasselbe Paket, nur getauscht)
       if (a.vorher && !(neu && a.vorher === u.manifest.version)) {
         knoepfe.push(knopf("zurueck", "klein", T("meine.zurueck", { v: a.vorher }), (ev) => zurueckFragen(a, ev.currentTarget)));
       }
       knoepfe.push(knopf("entfernen", "klein gefahr", T("meine.entfernen"), (ev) => entfernenFragen(a, ev.currentTarget)));
       const info = [a.repo, T("meine.version", { v: a.version })];
-      if (a.vorher) info.push(T("meine.vorher", { v: a.vorher }));
+      if (a.vorher && !zurueck) info.push(T("meine.vorher", { v: a.vorher }));
       const text = [el("div", { className: "name" }, [a.titel]), el("div", { className: "repo" }, [info.join(" · ")])];
-      if (neu) text.push(el("div", { className: "upd-zeile" }, [T("meine.update", { v: u.manifest.version })]));
-      else if (u) text.push(grundZeile("div", "upd-zeile nein", u.grund, (g) => g ? T("meine.update_nicht", { tag: u.release.tag, grund: g })
+      if (neu && !zurueck) text.push(el("div", { className: "upd-zeile" }, [T("meine.update", { v: u.manifest.version })]));
+      else if (u && !neu) text.push(grundZeile("div", "upd-zeile nein", u.grund, (g) => g ? T("meine.update_nicht", { tag: u.release.tag, grund: g })
         : T("meine.update_nicht_kurz", { tag: u.release.tag })));
       const li = el("li", { className: "zeile" }, [sym, el("div", { className: "text" }, text), el("div", { className: "knoepfe" }, knoepfe)]);
       li.dataset.app = a.name;
@@ -338,8 +345,15 @@
     }
     updatesZeigen();
   }
+  // Ein Update auf die Version, von der man gerade zurückgegangen ist (sie liegt als „vorher“ bereit), ist keine
+  // Neuigkeit (Befund 21.12.: nach „Zurück auf 1.0.0“ standen „vorher 1.1.0“ und „Update verfügbar: Version 1.1.0“
+  // zugleich da, mit Punkt am Reiter): kein Punkt, kein Hinweis, keine Zeile; „Öffnen“ bleibt der Hauptknopf.
+  function zurueckGenommen(u) {
+    const a = meine.find((x) => x.name === u.name);
+    return !!(a && a.vorher && u.manifest && a.vorher === u.manifest.version);
+  }
   function updatesZeigen() {
-    const neu = Object.values(updates).filter((u) => u.installierbar);
+    const neu = Object.values(updates).filter((u) => u.installierbar && !zurueckGenommen(u));
     $("upd-punkt").hidden = !neu.length;
     if (neu.length === 1) $("upd-text").textContent = T("upd.hinweis_1", { name: neu[0].titel, v: neu[0].manifest.version });
     else if (neu.length) $("upd-text").textContent = T("upd.hinweis", { n: neu.length });
@@ -401,11 +415,12 @@
       chip("", T("store.offen"));
     } else {
       const paket = t.release && t.release.paket;
+      // Bis 21.12. „✓ Version 1.0.0“ und „✓ Geprüft“ in Grün: Neben „Unbekannte Quelle“ las sich das wie eine
+      // Sicherheitsprüfung. Gemeint war nur „lässt sich installieren“, und das sagt der Knopf „Installieren“.
       if (!t.release) chip("nein", T("store.kein_release"));
-      else chip(paket ? "ja" : "nein", T("store.release", { tag: ohneV(t.release.tag) || "?" }));
-      if (t.manifest) chip("ja", T("store.manifest_ok"));
-      else if (paket) chip("nein", T("store.manifest_nein"));
-      else chip("", T("store.manifest_offen"));
+      else chip(paket ? "info" : "nein", T("store.release", { tag: ohneV(t.release.tag) || "?" }));
+      if (!t.manifest && paket) chip("nein", T("store.manifest_nein"));
+      else if (!t.manifest) chip("", T("store.manifest_offen"));
     }
     if (t.installiert) chip("inst", T("store.ist_installiert", { v: t.installiert.version }));
     return box;
@@ -780,7 +795,9 @@
     const update = !!t.installiert;
     const vorher = update ? meineApp(t.repo) : null;
     const alteDomains = vorher ? vorher.domains : null;
-    const geaendert = !!alteDomains && (alteDomains.length !== m.domains.length || m.domains.some((d) => !alteDomains.includes(d)));
+    // Was sich an den Domains ändert (bis 21.12. ein Satz mit „neu“ und „entfällt“, auch wenn nichts entfiel)
+    const dazu = alteDomains ? m.domains.filter((d) => !alteDomains.includes(d)) : [];
+    const weg = alteDomains ? alteDomains.filter((d) => !m.domains.includes(d)) : [];
     // Eine Zeile „Version“ (bis 21.12. standen „Release v1.0.0“ und „Version 1.0.0“ untereinander): die Version des
     // Pakets, das Release nur, wenn es anders heißt, dazu sein Titel und Datum. Installiert wird genau dieses Release
     // mit dieser Prüfsumme (beides geht an app.installieren).
@@ -791,7 +808,9 @@
     const hinweise = [];
     // Unbekannte Quelle: beim ersten Installieren (ein Update kommt aus demselben, schon bestätigten Repo)
     if (!update && !t.bekannt) hinweise.push(el("p", { className: "hinweis gefahr" }, [T("d.unbekannt")]));
-    if (geaendert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.domains_geaendert")]));
+    if (dazu.length && weg.length) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.domains_geaendert")]));
+    else if (dazu.length) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.domains_neu")]));
+    else if (weg.length) hinweise.push(el("p", { className: "hinweis" }, [T("d.domains_weg")]));
     if (t.archiviert) hinweise.push(el("p", { className: "hinweis warn" }, [T("d.archiviert")]));
     if (m.wasm) hinweise.push(el("p", { className: "hinweis" }, [T("d.wasm")]));
     // Standard-Öffner: welche Typen von Dateien sie öffnen kann (nur bekannte Typen, vom Daemon geprüft)
