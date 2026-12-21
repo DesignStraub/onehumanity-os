@@ -6,7 +6,7 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 
 | Kürzel | Ersatz | Befehl |
 |---|---|---|
-| Super+Strg+1 … 7 | Strg+Alt+1 … 7 | `layout.setzen` full, halves, thirds, columns, quarters, sixths, ninths |
+| Super+Strg+1 … 8 | Strg+Alt+1 … 8 | `layout.setzen` full, halves, thirds, columns, quarters, sixths, eighths, ninths (Achtel seit 21.12.: Neuntel liegt jetzt auf 8) |
 | Super+Shift+1 … 9 | Strg+Alt+Shift+1 … 9 | `favorit.oeffnen` 1 … 9 |
 | Super+M | Strg+Alt+M | `favorit.hinzufuegen` (aktive Kachel merken) |
 | Super+→ / Super+← | Strg+Alt+→ / ← | `kachel.verschieben` weiter / zurueck |
@@ -41,12 +41,12 @@ Jedes Kürzel löst genau einen Befehl aus (siehe `docs/api.md`, Abschnitt "Befe
 
 ## Konfliktprüfung (E1)
 
-- **Super+1 … 9 ist für Arbeitsräume reserviert** und deshalb nicht belegt. Bis zum MVP lagen dort die Layouts (Super+1 … 5). Die Layouts liegen jetzt auf **Super+Strg+1 … 5**. Wie Super+Zahl einen Arbeitsraum wählt (nummerierte Arbeitsräume), ist noch nicht festgelegt.
+- **Super+1 … 9 ist für Arbeitsräume reserviert** und deshalb nicht belegt. Bis zum MVP lagen dort die Layouts (Super+1 … 5). Die Layouts liegen jetzt auf **Super+Strg+1 … 8** (bis 11.12. 1 … 5, bis 21.12. 1 … 7). Wie Super+Zahl einen Arbeitsraum wählt (nummerierte Arbeitsräume), ist noch nicht festgelegt.
 - **Super+Shift+1 … 9** (Favoriten): vorher frei. Sway wertet `Shift+1` als Taste `1` mit Shift aus (wie in der Sway-Standardkonfiguration). Das ist in der VM mit `wtype` geprüft.
 - **Super+M** für "Aktives Fenster merken" (bis 20.12. „Aktive Kachel merken“): vorher frei, gut zu merken ("merken"). Super+D/S/F wären ebenfalls frei. M ist gewählt, weil es nichts mit Fenstersteuerung in anderen Systemen kollidiert, die Nutzer gewohnt sind (Super+D = Desktop zeigen, Super+L = Sperren).
 - **Super+L** sperrt (S5), wie in Windows und GNOME. Ersatz Strg+Alt+L (in GNOME früher ebenfalls Sperren). Beide waren frei.
 - **Super+R** passt die Aufteilung an ("Ränder", "resize"; Schritt 9). Ersatz Strg+Alt+R. Beide waren frei; in Sway-Standardkonfigurationen ist Mod+R der Größen-Modus – hier dasselbe Bild.
-- **Strg+Alt+1 … 5** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
+- **Strg+Alt+1 … 8** bleibt das Layout. Damit weicht der Ersatz an dieser Stelle vom Muster "Strg+Alt statt Super" ab: Strg+Alt+Zahl entspricht Super+Strg+Zahl, nicht Super+Zahl. Kommen nummerierte Arbeitsräume, braucht der Ersatz eine Entscheidung.
 - **Strg+Alt+F1 … F12** wird nicht belegt: Das ist der Wechsel der virtuellen Konsole.
 - **Fenster der Ansicht (6.12.):** Super+N (neues Fenster), Super+F (allein), Super+E (Dateien, wie unter Windows), Super+I (Einstellungen, wie unter Windows) und ihre Strg+Alt-Ersatzkürzel waren frei. **Alt+Tab** wechselt den Fokus wie gewohnt; Webseiten bekommen Alt+Tab damit nicht mehr (Browser nutzen es nicht). Einen Strg+Alt-Ersatz gibt es nicht, denn Strg+Alt+Tab wechselt schon den Desktop. Ob Alt+Tab im QEMU-Fenster auf macOS ankommt (Wahltaste), ist nicht eigens geprüft; in der VM-Prüfung kommt es über wtype.
 - Kein Kürzel startet ein Terminal oder ein beliebiges Programm.

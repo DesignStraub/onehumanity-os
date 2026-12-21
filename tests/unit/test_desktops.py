@@ -69,7 +69,9 @@ class Seiten(unittest.TestCase):
 
 class Kern(Base):
     def ids(self, n):
-        return [self.open("https://%s.example/" % c) for c in "abcdefgh"[:n]]
+        # Desktops wie in einem Layout, das nicht wächst (Base.ohne_wachsen): fünf in Hälften [a b] [c d] [e]
+        with self.ohne_wachsen():
+            return [self.open("https://%s.example/" % c) for c in "abcdefgh"[:n]]
 
     def out(self):
         return self.core.snapshot()["outputs"][0]
@@ -172,7 +174,8 @@ class Kern(Base):
         (0,3 bis 0,45 s; die alten Fenster waren sofort versteckt). Jetzt bleibt der alte Desktop so lange sichtbar,
         und der Wechsel geschieht mit dem Fenster in einem Schritt."""
         a, b = self.ids(2)
-        c = self.core.open_tile("https://c.example/")["id"]      # [a b] [c], Fenster von c fehlt
+        with self.ohne_wachsen():
+            c = self.core.open_tile("https://c.example/")["id"]  # [a b] [c], Fenster von c fehlt
         self.assertEqual((self.core.focused_tile, self.out()["seite"]), (c, 0))
         self.assertEqual((self.rect(a), self.rect(b)), (LINKS, RECHTS))
         self.assertIsNotNone(self.core._desktop_timer)
@@ -186,7 +189,8 @@ class Kern(Base):
         """Sway wendet Befehle der Reihe nach an und wartet beim Zeigen in neuer Größe auf das neu gezeichnete
         Fenster. Darum zeigt _apply erst die neuen Fenster und versteckt danach die alten (sonst schwarz dazwischen)."""
         a, b = self.ids(2)
-        c = self.core.open_tile("https://c.example/")["id"]
+        with self.ohne_wachsen():
+            c = self.core.open_tile("https://c.example/")["id"]
         del self.comp.folge[:]
         self.map_all()
         wa, wb, wc = (self.core.tiles[x].win for x in (a, b, c))
@@ -197,7 +201,8 @@ class Kern(Base):
 
     def test_desktop_wartet_nicht_ewig(self):
         a, b = self.ids(2)
-        c = self.core.open_tile("https://c.example/")["id"]
+        with self.ohne_wachsen():
+            c = self.core.open_tile("https://c.example/")["id"]
         self.frist_vorbei(c)                                       # Fenster kam nicht: Desktop von c ohne Fenster
         self.assertEqual((self.out()["seite"], self.sichtbar()), (1, [c]))
         self.assertTrue({self.core.tiles[a].win, self.core.tiles[b].win} <= self.comp.hidden)
@@ -206,7 +211,7 @@ class Kern(Base):
 
     def test_desktop_timer_holt_den_wechsel_nach(self):
         a, b = self.ids(2)
-        with mock.patch("onehumanity_os.core.DESKTOP_WARTET_S", 0.05):
+        with mock.patch("onehumanity_os.core.DESKTOP_WARTET_S", 0.05), self.ohne_wachsen():
             c = self.core.open_tile("https://c.example/")["id"]
         bis = time.monotonic() + 3.0
         while self.out()["seite"] != 1 and time.monotonic() < bis:
@@ -340,7 +345,8 @@ class ZweiAusgaben(Base):
     def test_seiten_je_ausgabe(self):
         a = self.open("https://a.example/", output="OUT-1")
         b = self.open("https://b.example/", output="OUT-1")
-        c = self.open("https://c.example/", output="OUT-1")
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/", output="OUT-1")
         x = self.open("https://x.example/", output="OUT-2")
         o1, o2 = self.core.snapshot()["outputs"]
         self.assertEqual(([s["kacheln"] for s in o1["seiten"]], o1["seite"]), ([[a, b], [c]], 1))

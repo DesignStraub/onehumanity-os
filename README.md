@@ -2,7 +2,8 @@
 
 Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste am Bildschirmrand, wahlweise unten, oben, links oder rechts (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
 
-- Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2), `sixths` (3 × 2), `ninths` (3 × 3)
+- Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2), `sixths` (3 × 2), `eighths` (4 × 2), `ninths` (3 × 3)
+- Die Ansicht wächst mit jedem Fenster und schrumpft, wenn eins zugeht: höchstens ein freies Feld mit „+“ (seit 21.12.).
 - Mehr Kacheln als Felder: Sie liegen auf weiteren **Desktops** (je volle Gruppe ein Desktop im gewählten Layout, ein Rest je Kachel ein Einzel-Desktop). `Super+Tab` wechselt, die Leiste zeigt alle Desktops.
 - Zwei Bildschirme: Jede Ausgabe hat ihr eigenes Layout und ihre eigene Shell.
 - Arbeitsräume speichern URL und Feld jeder Kachel als JSON (mit Schema-Prüfung).
@@ -77,7 +78,7 @@ make vm-destroy  # VM-Disk, Seed und known_hosts löschen
 - „←“ in der Kopfleiste (oder Alt+←): zurück, erst in der Seite, dann zu dem, was das Feld davor zeigte; blass, solange es nichts davor gibt. Das aktive Fenster mit „←“ unten in der Leiste ist seit 11.12. standardmäßig aus (Einstellungen › Leiste › Aktives Fenster).
 - Nach zwei gescheiterten Starts hintereinander beginnt das System mit leerem Raster; das Dock bietet „Letzten Zustand trotzdem laden“ an.
 - Tastenkürzel (vollständig in `docs/shortcuts.md`):
-  - `Super+Strg+1`–`5` (Ersatz `Strg+Alt+1`–`5`): Layout
+  - `Super+Strg+1`–`8` (Ersatz `Strg+Alt+1`–`8`): Layout
   - `Super+Shift+1`–`9`: Favorit öffnen; `Super+M`: aktives Fenster als Favorit merken
   - `Super+→` / `←`: Kachel ins nächste/vorige Feld; `Super+↑` / `↓`: ins Feld darüber/darunter; `Super+Shift+→`: anderer Bildschirm
   - `Super+Tab` / `Super+Shift+Tab`: nächster / voriger Desktop; `Super+Q`: Kachel schließen; `Super+Enter`: zur Leiste

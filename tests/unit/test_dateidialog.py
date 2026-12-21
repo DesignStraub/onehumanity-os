@@ -99,7 +99,8 @@ class Teilbereich(DialogBasis):
         a = self.open("https://a.example/")
         self.dialog()
         self.open("https://b.example/")
-        self.open("https://c.example/")                         # eigener Desktop, a ist verdeckt
+        with self.ohne_wachsen():
+            self.open("https://c.example/")                     # eigener Desktop, a ist verdeckt
         self.assertIn(DLG, self.comp.hidden)
         self.core.focus_tile(a)
         self.assertEqual(self.comp.shown[DLG], (0, 380, 640, 368))

@@ -22,7 +22,7 @@ class SlotRects(unittest.TestCase):
     def test_slot_counts(self):
         self.assertEqual(
             {n: L.slot_count(n) for n in L.LAYOUT_NAMES},
-            {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4, "sixths": 6, "ninths": 9},
+            {"full": 1, "halves": 2, "thirds": 2, "columns": 3, "quarters": 4, "sixths": 6, "eighths": 8, "ninths": 9},
         )
 
     def test_cover_without_overlap(self):
@@ -312,8 +312,8 @@ class Arrange(unittest.TestCase):
 
 
 class Groesser(unittest.TestCase):
-    """Ein Fenster mehr in derselben Ansicht: Voll → Hälften → Spalten → Viertel → Sechstel → Neuntel (11.12.), über
-    Viertel hinaus nur mit Feldern ab MIN_FELD."""
+    """Ein Fenster mehr in derselben Ansicht: Voll → Hälften → Spalten → Viertel → Sechstel → Achtel → Neuntel (11.12.,
+    Achtel seit 21.12.), über Viertel hinaus nur mit Feldern ab MIN_FELD (sonst die nächste Stufe)."""
 
     def test_kette(self):
         from onehumanity_os import layout as L
@@ -321,7 +321,8 @@ class Groesser(unittest.TestCase):
         while lay is not None:
             kette.append(lay)
             lay = L.groesser(lay)
-        self.assertEqual(kette, ["full", "halves", "columns", "quarters", "sixths", "ninths"])
+        self.assertEqual(kette, ["full", "halves", "columns", "quarters", "sixths", "eighths", "ninths"])
+        self.assertEqual(kette, list(L.KETTE))                    # wachsen und schrumpfen auf derselben Kette
         self.assertEqual(L.groesser("thirds"), "columns")
 
     def test_mehr_felder(self):
@@ -338,17 +339,20 @@ class Groesser(unittest.TestCase):
         self.assertIsNone(L.groesser("gibtsnicht"))
 
     def test_mindestgroesse_erst_ueber_vier(self):
-        """Bis Viertel wächst es wie bisher (auch auf kleinen Bildschirmen); Sechstel und Neuntel nur, wenn jedes Feld
-        mindestens MIN_FELD groß bliebe (sonst ein weiterer Desktop)."""
+        """Bis Viertel wächst es wie bisher (auch auf kleinen Bildschirmen); Sechstel, Achtel und Neuntel nur, wenn
+        jedes Feld mindestens MIN_FELD groß bliebe (sonst die nächste Stufe, zuletzt ein weiterer Desktop)."""
         from onehumanity_os import layout as L
         gross, hd, klein = Rect(0, 0, 1280, 748), Rect(0, 0, 1920, 1028), Rect(0, 0, 900, 500)
         for lay in ("full", "halves", "columns"):
             self.assertEqual(L.groesser(lay, klein, 12), L.GROESSER[lay])
         self.assertIsNone(L.groesser("quarters", klein, 12))
         self.assertEqual(L.groesser("quarters", gross, 12), "sixths")
-        self.assertEqual(L.groesser("sixths", hd, 12), "ninths")
-        self.assertEqual(L.groesser("sixths", gross, 12), "ninths")       # 410 × 233: gerade noch
+        self.assertEqual(L.groesser("sixths", hd, 12), "eighths")           # 465 × 496
+        self.assertEqual(L.groesser("eighths", hd, 12), "ninths")
+        self.assertEqual(L.groesser("sixths", gross, 12), "ninths")       # Achtel 305 breit: Neuntel 410 × 233 geht
+        self.assertEqual(L.groesser("sixths", Rect(0, 0, 1366, 716), 12), "eighths")   # 326 breit: gerade noch
         self.assertIsNone(L.groesser("sixths", Rect(0, 0, 1280, 600), 12))  # Felder unter 200 hoch
+        self.assertIsNone(L.groesser("eighths", Rect(0, 0, 1920, 600), 12))
         for r in L.slot_rects("ninths", gross, 12):
             self.assertGreaterEqual((r.w, r.h), L.MIN_FELD)
 
@@ -366,6 +370,8 @@ class Umziehen(unittest.TestCase):
         self.assertEqual(L.umziehen("quarters", "sixths", [0, 1, 2, 3]), {0: 0, 1: 2, 2: 3, 3: 5})   # Ecken bleiben
         self.assertEqual(L.umziehen("sixths", "ninths", list(range(6))),
                          {0: 0, 1: 1, 2: 2, 3: 6, 4: 7, 5: 8})                          # die Mitte wird frei
+        self.assertEqual(L.umziehen("sixths", "eighths", list(range(6))),
+                         {0: 0, 1: 1, 2: 3, 3: 4, 4: 5, 5: 7})                          # die Ecken bleiben
 
     def test_jedes_feld_hoechstens_einmal(self):
         from onehumanity_os import layout as L
@@ -389,6 +395,80 @@ class Umziehen(unittest.TestCase):
         self.assertIsNone(L.gewachsen("halves", [("a", 0), ("b", 1), ("c", 2)]))            # schon zwei Desktops
         self.assertIsNone(L.gewachsen("ninths", [(str(i), i) for i in range(9)]))           # größer geht nicht
         self.assertIsNone(L.gewachsen("quarters", [(str(i), i) for i in range(4)], Rect(0, 0, 900, 500), 12))
+
+
+class Schrumpfen(unittest.TestCase):
+    """Ein Fenster ist zu (21.12., PLAN.md 3zj: „höchstens ein Plus“): Bleiben zwei oder mehr Felder frei, wird die
+    Aufteilung das kleinste Layout der Kette, in das alle passen; die Fenster ziehen um wie beim Wachsen."""
+    HD = Rect(0, 0, 1920, 1028)
+    KLEIN = Rect(0, 0, 1280, 748)
+
+    def test_kleinstes(self):
+        self.assertEqual([L.kleinstes(n, self.HD, 12) for n in range(11)],
+                         ["full", "full", "halves", "columns", "quarters", "sixths", "sixths", "eighths", "eighths",
+                          "ninths", None])
+        # 1280 breit: Achtel wären 305 breit, also Neuntel; ohne Fläche gilt keine Mindestgröße
+        self.assertEqual([L.kleinstes(n, self.KLEIN, 12) for n in (7, 8, 9)], ["ninths"] * 3)
+        self.assertEqual(L.kleinstes(7), "eighths")
+        self.assertIsNone(L.kleinstes(9, Rect(0, 0, 900, 500), 12))      # Neuntel zu klein: nichts passt
+
+    def test_erst_ab_zwei_freien_feldern(self):
+        self.assertIsNone(L.kleiner("quarters", 3))                         # ein Plus darf bleiben
+        self.assertEqual(L.kleiner("quarters", 2), "halves")
+        self.assertEqual(L.kleiner("quarters", 1), "full")
+        self.assertEqual(L.kleiner("quarters", 0), "full")
+        self.assertIsNone(L.kleiner("halves", 1))
+        self.assertEqual(L.kleiner("halves", 0), "full")
+        self.assertIsNone(L.kleiner("full", 0))
+        self.assertEqual(L.kleiner("ninths", 7, self.HD, 12), "eighths")
+        self.assertIsNone(L.kleiner("ninths", 7, self.KLEIN, 12))          # kleiner als Neuntel passt hier nicht
+        self.assertEqual(L.kleiner("ninths", 6, self.KLEIN, 12), "sixths")
+        self.assertEqual(L.kleiner("eighths", 6, self.HD, 12), "sixths")
+        self.assertIsNone(L.kleiner("quarters", 5))                         # mehrere Desktops: nie
+        self.assertIsNone(L.kleiner("quarters", -1))
+
+    def test_drittel_und_eigene(self):
+        self.assertEqual(L.kleiner("thirds", 0), "full")
+        self.assertIsNone(L.kleiner("thirds", 1))
+        L.registrieren("Breit3", [(0, 0, 6, 12), (6, 0, 3, 12), (9, 0, 3, 12)])
+        self.addCleanup(L.entfernen, "Breit3")
+        self.assertIsNone(L.kleiner("Breit3", 0))                           # eigenes Layout bleibt
+        with self.assertRaises(ValueError):
+            L.kleiner("gibtsnicht", 0)
+
+    def test_eigene_ansicht(self):
+        name = L.ansicht(L.FEIN, [(0, 0, 24, 48), (24, 0, 24, 24), (24, 24, 24, 24)], standard=False)[0]
+        self.assertTrue(L.ist_ansicht(name))
+        self.assertEqual(L.kleiner(name, 1), "full")                        # geteilte Felder: wieder die Kette
+        self.assertIsNone(L.kleiner(name, 2))
+
+    def test_geschrumpft(self):
+        self.assertEqual(L.geschrumpft("quarters", [("a", 1), ("b", 2)]), ("halves", [("a", 1), ("b", 0)]))
+        self.assertEqual(L.geschrumpft("ninths", [("a", 0), ("b", 4), ("c", 8)]),
+                         ("columns", [("a", 0), ("b", 1), ("c", 2)]))
+        self.assertEqual(L.geschrumpft("eighths", [(c, i) for i, c in enumerate("abcdef")], self.HD, 12),
+                         ("sixths", [("a", 0), ("b", 1), ("c", 2), ("d", 5), ("e", 3), ("f", 4)]))
+        self.assertEqual(L.geschrumpft("halves", []), ("full", []))
+        self.assertIsNone(L.geschrumpft("quarters", [("a", 0), ("b", 1), ("c", 3)]))
+        self.assertIsNone(L.geschrumpft("full", []))
+        # Ungültige Positionen ordnet es erst (wie anordnen)
+        self.assertEqual(L.geschrumpft("quarters", [("a", None), ("b", 7)]), ("halves", [("a", 0), ("b", 1)]))
+
+    def test_jedes_feld_hoechstens_einmal(self):
+        for lay in L.KETTE + ("thirds",):
+            n = L.slot_count(lay)
+            for k in range(n - 1):
+                for belegt in itertools.combinations(range(n), k):
+                    g = L.geschrumpft(lay, [("k%d" % f, f) for f in belegt], self.HD, 12)
+                    if g is None:
+                        continue
+                    neu, e = g
+                    felder = [p for _k, p in e]
+                    self.assertLess(L.slot_count(neu), n)
+                    self.assertGreaterEqual(L.slot_count(neu), k)
+                    self.assertEqual(len(set(felder)), k, (lay, belegt))
+                    self.assertTrue(all(0 <= p < L.slot_count(neu) for p in felder))
+                    self.assertLessEqual(L.slot_count(neu) - k, 1, (lay, belegt))   # danach höchstens ein Plus
 
 
 if __name__ == "__main__":

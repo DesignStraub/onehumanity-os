@@ -164,6 +164,7 @@ class Tile:
         self.programm = None        # art "programm": Kennung des Programms (Flatpak-ID), 3i S4
         self.programm_start = None  # dazu {"kennung", "kommando", "args"} aus programme.start (Desktop-Datei)
         self.schliesst = None       # Programm: Zeit (monotonic) der Bitte zu schließen, bis es nachfragt oder endet
+        self.schrumpfen = True      # endet ihr Prozess, wird die Ansicht kleiner (3zj); nicht, wenn sie ersetzt wird
         # Verlauf wie in einem Browser-Tab (PLAN.md 3n, verlauf.py): Schritte zum Wieder-Öffnen dessen, was das Feld
         # vorher zeigte (ältester zuerst), und nach einem Zurück die Schritte nach vorn
         self.zurueck = []
@@ -1190,12 +1191,13 @@ class Core(EventHandler):
 
     def _wachsen(self, name):
         """Ein Fenster mehr in derselben Ansicht: Ist auf der Ausgabe kein Feld frei und passen alle Kacheln auf
-        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel → Sechstel → Neuntel,
-        L.gewachsen; über Viertel hinaus nur mit Feldern ab L.MIN_FELD). Die Kacheln ziehen dabei in die Felder, die
-        ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. In einer eigenen Ansicht (Felder
-        geteilt, 12.12.) wird ihr größtes Feld geteilt, die Kacheln bleiben, wo sie sind. Sonst (eigenes Layout, Neuntel
-        voll, zu klein, schon mehrere Desktops, Anpassen läuft) bleibt alles, und das Neue kommt wie immer auf einen
-        weiteren Desktop. Rückgabe: True, wenn die Aufteilung gewachsen ist."""
+        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel → Sechstel → Achtel →
+        Neuntel, L.gewachsen; über Viertel hinaus nur mit Feldern ab L.MIN_FELD, sonst die nächste Stufe). Die Kacheln
+        ziehen dabei in die Felder, die ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. In
+        einer eigenen Ansicht (Felder geteilt, 12.12.) wird ihr größtes Feld geteilt, die Kacheln bleiben, wo sie sind.
+        Sonst (eigenes Layout, Neuntel voll, zu klein, schon mehrere Desktops, Anpassen läuft) bleibt alles, und das Neue
+        kommt wie immer auf einen weiteren Desktop. Gegenstück: _schrumpfen. Rückgabe: True, wenn die Aufteilung
+        gewachsen ist."""
         a = self.anpassen
         if (a is not None and a["ausgabe"] == name) or self._freie_felder(name):
             return False
@@ -1210,6 +1212,44 @@ class Core(EventHandler):
         for t in reihe:
             t.slot = felder[t.id]
         self._vor_allein.pop(name, None)
+        return True
+
+    def _schrumpfen(self, name):
+        """Ein Fenster ist zu oder auf einen anderen Bildschirm gegangen (21.12., PLAN.md 3zj: „höchstens ein Plus“):
+        Passen alle Kacheln der Ausgabe auf einen Desktop und bleiben zwei oder mehr Felder frei, wird die Aufteilung
+        das kleinste Layout der Kette, in das alle passen (L.geschrumpft); die Kacheln ziehen um wie beim Wachsen. Nicht
+        in eigenen Layouts, nicht während Anpassen und nicht, solange die Suche vorläufig in einem neuen Feld liegt
+        (_vorlaeufig_ende holt es nach). Bei Super+F schrumpft die Aufteilung, die danach zurückkommt. Wer selbst ein
+        größeres Layout wählt, behält es bis zum nächsten Schließen. Aufrufer hält das Lock; _apply macht er.
+        Rückgabe: True, wenn die Aufteilung geschrumpft ist."""
+        a, v = self.anpassen, self._vorlaeufig
+        if (a is not None and a["ausgabe"] == name) or (v is not None and v["ausgabe"] == name):
+            return False
+        if name not in self.layouts:
+            return False
+        try:
+            flaeche = self._area(self._get_output(name))
+        except ApiError:                    # Ausgabe eben weg
+            return False
+        vorher = self._vor_allein.get(name)
+        if vorher is not None and self.layouts[name] == "full":
+            # Super+F: Die Ausgabe zeigt Voll; was zurückkommt, ist die gemerkte Aufteilung (mit allen in Reihenfolge).
+            neu = L.kleiner(vorher, len(self._reihe(name)), flaeche, self.gap) if L.gilt(vorher) else None
+            if neu is not None:
+                self._vor_allein[name] = neu
+                log.info("Ansicht nach Super+F schrumpft: %s -> %s", vorher, neu)
+            return False
+        self._ordnen(name)
+        reihe = self._reihe(name)
+        alt = self.layouts[name]
+        g = L.geschrumpft(alt, [(t.id, t.slot) for t in reihe], flaeche, self.gap)
+        if g is None:
+            return False
+        self.layouts[name], eintraege = g
+        felder = dict(eintraege)
+        for t in reihe:
+            t.slot = felder[t.id]
+        log.info("Ansicht schrumpft: %s -> %s (%d Fenster)", alt, self.layouts[name], len(reihe))
         return True
 
     def _vorlaeufig_wachsen(self, name):
@@ -1239,7 +1279,11 @@ class Core(EventHandler):
         if self.layouts.get(name) != v["neu"] or (self.anpassen is not None and self.anpassen["ausgabe"] == name):
             return
         reihe = self._reihe(name)
-        if {t.id for t in reihe} != set(v["slots"]) or any(t.slot == v["feld"] for t in reihe):
+        if any(t.slot == v["feld"] for t in reihe) or {t.id for t in reihe} != set(v["slots"]):
+            # Ein Fenster im neuen Feld oder inzwischen eins mehr oder weniger: nicht zurück, aber höchstens ein freies
+            # Feld (3zj: etwa wenn derweil ein anderes zuging; _schrumpfen wartete so lange)
+            if self._schrumpfen(name):
+                self._apply(name)
             return
         self.layouts[name] = v["layout"]
         for t in reihe:
@@ -2191,7 +2235,7 @@ class Core(EventHandler):
                     log.info("Kachel %s beendet (Code %s)", t.id, proc.proc.returncode)
                     if t.art == PROGRAMM:
                         self._programm_fenster_weg(t)
-                    self._remove_tile(t)
+                    self._remove_tile(t, schrumpfen=t.schrumpfen)
                     self._bump()
                     return
             if self._view_neu(proc):
@@ -2286,14 +2330,18 @@ class Core(EventHandler):
         f = getattr(t.proc, "haelt_ordner_fuer", None)
         return f is not None and bool(f(url))
 
-    def _kachel_schliessen(self, t, refocus=True, sofort=False):
+    def _kachel_schliessen(self, t, refocus=True, sofort=False, schrumpfen=True):
+        """Kachel schließen. schrumpfen: danach wird die Aufteilung kleiner, wenn zwei oder mehr Felder frei bleiben
+        (_schrumpfen); nicht, wenn eine neue Kachel ihren Platz bekommt (ersetzen). Ein Programm endet erst später
+        (_programm_schliessen); bis dahin merkt sich die Kachel, ob danach geschrumpft wird."""
+        t.schrumpfen = schrumpfen
         if t.art == PROGRAMM and not sofort and t.schliesst is None:
             self._programm_schliessen(t)
             return
         if t.win is not None:
             self.comp.close(t.win)
         t.proc.stop(polite=0.0 if t.art == PROGRAMM else 2.0)
-        self._remove_tile(t, refocus)
+        self._remove_tile(t, refocus, schrumpfen)
 
     def _programm_schliessen(self, t):
         """Programm-Kachel schließen (3i S4): Bitte an alle eigenen Fenster; die Kachel bleibt, bis das Programm endet
@@ -2322,13 +2370,15 @@ class Core(EventHandler):
                 return                        # schon beendet oder erneut gebeten
             if t.win is None and self._dialog_der_kachel(t.id) is None:
                 log.info("Programm-Kachel %s (%s) ohne Fenster: wird beendet", t.id, t.programm)
-                self._kachel_schliessen(t, sofort=True)
+                self._kachel_schliessen(t, sofort=True, schrumpfen=t.schrumpfen)
             else:
                 log.info("Programm-Kachel %s (%s) bleibt offen (es fragt nach oder schließt nicht)", t.id, t.programm)
                 t.schliesst = None
             self._bump()
 
-    def _remove_tile(self, t, refocus=True):
+    def _remove_tile(self, t, refocus=True, schrumpfen=False):
+        """Kachel aus dem Kern nehmen. schrumpfen (Schließen, Ende des Prozesses): danach höchstens ein freies Feld
+        (_schrumpfen); nicht beim Ersetzen, Abmelden, Laden eines Arbeitsraums und vor dem Update einer App."""
         self.tiles.pop(t.id, None)
         if self.dateiwahl is not None and self.dateiwahl.tile_id == t.id:
             self._dateiwahl_ende("Kachel zu")
@@ -2341,12 +2391,15 @@ class Core(EventHandler):
                 log.error("Eingang der App %s nicht gelöscht: %s", t.app, e)
         if self.focused_tile == t.id:
             self.focused_tile = None
+        # Fokus danach auf die Kachel, die in der Reihenfolge an der Stelle der geschlossenen steht (sonst die letzte);
+        # ihr Desktop wird sichtbar. Gezählt vor dem Schrumpfen: danach haben die Felder neue Nummern.
+        stelle = sum(1 for x in self._reihe(t.output) if x.slot < t.slot)
+        if schrumpfen and not self.shutting_down:
+            self._schrumpfen(t.output)
         self._apply(t.output)
-        # Fokus auf die Kachel, die jetzt an der Position der geschlossenen steht (sonst die letzte);
-        # ihr Desktop wird sichtbar.
         rest = self._reihe(t.output)
         if refocus and rest and self.focused_tile is None and not self.shutting_down:
-            self._focus(rest[min(t.slot, len(rest) - 1)])
+            self._focus(rest[min(stelle, len(rest) - 1)])
 
     # ------------------------------------------------------------------
     # Nachkontrolle: liegen die Fenster dort, wo der Daemon sie hingelegt hat?
@@ -3051,7 +3104,7 @@ class Core(EventHandler):
                 log.exception("bei_erster_shell")
 
     def open_tile(self, url, output=None, slot=None, focus=True, home_output=None, art="web", app=None,
-                  ansicht=None, daneben=False, ersetze=None, mit_datei=False, programm=None, verlauf=None):
+                  ansicht=None, daneben=False, ersetze=None, programm=None, verlauf=None):
         """verlauf: (zurück, vor) für die neue Kachel (Zurück und Vor im Feld, _feld_navigieren). Ohne: Ersetzt sie
         eine Kachel (Suche, ersetze), erbt sie deren Verlauf und dazu deren Schritt (verlauf.ersetzt)."""
         with self.lock:
@@ -3092,7 +3145,8 @@ class Core(EventHandler):
                 output = self._suche_ziel[0]     # Suche über einem Plus: auf dessen Ausgabe
             name = self._resolve_output(output)
             self._ordnen(name)
-            # Ohne Feld: hinten anhängen (füllt freie Felder, sonst entsteht ein weiterer Desktop).
+            # Ohne Feld: hinten anhängen (füllt freie Felder; sonst wächst die Aufteilung, und kann sie das nicht, entsteht
+            # ein weiterer Desktop).
             # Mit Feld (z. B. Favorit): dieses Feld des sichtbaren Desktops; die Kachel dort rückt ans Ende.
             # Aus der Suche (ohne eigenes Feld): das Feld der aktiven Kachel, über der die Suche liegt; sie geht.
             weg = None
@@ -3105,11 +3159,18 @@ class Core(EventHandler):
                 self._wachsen(name)
             elif slot is None:
                 slot, weg = self._feld_aus_suche(name)
-                if (art == ANSICHT or mit_datei) and not self._suche_offen():
-                    # Datei aus Dateien geöffnet (Ansicht oder App): daneben, ist kein Feld frei, wächst die
-                    # Aufteilung (wie Super+N)
+                if slot is None and weg is None:
+                    # Kein bestimmtes Feld, und nichts wird ersetzt (ohne Suche, etwa Super+I, Zahnrad, eine Datei aus
+                    # Dateien, ein Programm; oder die Suche öffnet ins nächste freie): Ist keins frei, wächst die
+                    # Aufteilung wie nach „+“ (21.12., PLAN.md 3zj: Die Ansicht wächst und schrumpft von selbst; bis
+                    # dahin kam so ein Fenster auf einen weiteren Desktop). Kann sie nicht wachsen, kommt es dorthin.
                     self._wachsen(name)
-            pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
+            if weg is not None:
+                # Genau ihr Platz in der Reihenfolge: Liegt sie nicht auf dem sichtbaren Desktop (Store im Hintergrund,
+                # aktive Kachel noch ohne Fenster), träfe das Feld dort eine andere Kachel, und sie bliebe offen (21.12.)
+                pos = weg.slot
+            else:
+                pos = ANS_ENDE if slot is None else self._feld_pos(name, slot)
             t = Tile(self._new_id(), url, name, ANS_ENDE)
             t.art = art
             t.app = app if art == "app" else None
@@ -3136,7 +3197,7 @@ class Core(EventHandler):
             # Sonst begänne die neue nicht angemeldet. Andere gehen erst nach dem Start der neuen.
             zuerst = art == "web" and weg is not None and self._haelt_ordner(weg, url)
             if zuerst:
-                self._kachel_schliessen(weg, refocus=False)
+                self._kachel_schliessen(weg, refocus=False, schrumpfen=False)
             try:
                 self._start_tile(t, info)
             except (OSError, ValueError) as e:
@@ -3145,11 +3206,11 @@ class Core(EventHandler):
                 # 3i S5: z. B. Grenzen nicht schreibbar. Keine Kachel ohne Prozess; die ersetzte bleibt (zuerst gilt
                 # nur für Web-Kacheln).
                 log.error("Programm-Kachel %s (%s) nicht gestartet: %s", t.id, t.programm, e)
-                self._remove_tile(t, refocus=False)
+                self._remove_tile(t, refocus=False, schrumpfen=True)    # blieben so zwei Felder frei: kleiner
                 self._bump()
                 raise ApiError(503, "service_unavailable", "Das Programm konnte nicht starten")
             if weg is not None and not zuerst:
-                self._kachel_schliessen(weg, refocus=False)   # erst nach dem Start der neuen
+                self._kachel_schliessen(weg, refocus=False, schrumpfen=False)   # erst nach dem Start der neuen
             if focus or weg is not None:
                 self._focus(t)              # die neue erbt den Fokus der ersetzten
             else:
@@ -3236,7 +3297,7 @@ class Core(EventHandler):
                     res = {"id": offen.id, "output": offen.output, "slot": self._eff(offen), "url": offen.url,
                            "schon_offen": True}
                 else:
-                    res = self.open_tile(None, output, art="app", app=kennung, mit_datei=True)
+                    res = self.open_tile(None, output, art="app", app=kennung)
         except BaseException:
             with self.lock:
                 if neu and self._app_kachel(kennung) is None:
@@ -3267,7 +3328,7 @@ class Core(EventHandler):
                         self.comp.close(t.win)
                     t.proc.stop(polite=2.0)
                     prozesse.append(t.proc)
-                    self._remove_tile(t)
+                    self._remove_tile(t, schrumpfen=True)     # App entfernt: wie geschlossen (3zj)
             if prozesse:
                 self._bump()
             return prozesse
@@ -3415,13 +3476,26 @@ class Core(EventHandler):
             self._bump()
 
     def layout_entfernen(self, name):
-        """Eigenes Layout löschen; Ausgaben, die es nutzen, wechseln auf "halves". Rückgabe: diese Ausgaben."""
+        """Eigenes Layout löschen; Ausgaben, die es nutzen, bekommen das kleinste Layout der Kette, in das alle ihre
+        Fenster passen (L.kleinstes; die Fenster ziehen um wie beim Wachsen), bei mehr als neun Hälften (bis 21.12.:
+        immer Hälften). Rückgabe: diese Ausgaben."""
         with self.lock:
             betroffen = sorted(o for o, lay in self.layouts.items() if lay == name)
             if self.anpassen is not None and self.anpassen["vorher"] == name:
                 self._anpassen_ende(anwenden=False)
             for o in betroffen:
-                self.layouts[o] = "halves"
+                self._ordnen(o)
+                reihe = self._reihe(o)
+                try:
+                    flaeche = self._area(self._get_output(o))
+                except ApiError:
+                    flaeche = None
+                neu = L.kleinstes(len(reihe), flaeche, self.gap)
+                if neu is not None and len(reihe) <= L.slot_count(name):
+                    felder = L.umziehen(name, neu, [t.slot for t in reihe])
+                    for t in reihe:
+                        t.slot = felder[t.slot]
+                self.layouts[o] = neu or "halves"
             L.entfernen(name)
             if not self.shutting_down:
                 self._apply_all()
@@ -3505,7 +3579,11 @@ class Core(EventHandler):
             else:
                 target = self._resolve_output(output if output is not None else t.output)
                 pos = ANS_ENDE if slot is None else self._feld_pos(target, slot)
-            self._setze(t, target, pos)
+            if target != old and pos == ANS_ENDE:
+                self._wachsen(target)        # dort eins mehr: Ist kein Feld frei, wächst seine Ansicht (3zj)
+            u = self._setze(t, target, pos)
+            if target != old and u is None:
+                self._schrumpfen(old)        # auf dem anderen Bildschirm: hier eins weniger (3zj)
             self._apply(old)
             self._focus(t)
             self._bump()
@@ -3680,6 +3758,8 @@ class Core(EventHandler):
             return {"moved": False, "grund": "gleiches Feld", "id": t.id}
         # Tausch: die Kachel im Zielfeld (sichtbarer Desktop) geht auf den alten Platz
         u = self._setze(t, nach_output, self._feld_pos(nach_output, ziel))
+        if nach_output != alt_out and u is None:
+            self._schrumpfen(alt_out)        # auf den anderen Bildschirm gezogen: hier eins weniger (3zj)
         self._apply(alt_out)
         self._focus(t)
         self._bump()

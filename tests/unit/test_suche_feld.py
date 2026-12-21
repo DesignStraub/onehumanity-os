@@ -122,7 +122,8 @@ class SucheFeld(Base):
         # [A B] [C], aktiv C (Einzel-Desktop): N ersetzt C -> [A B] [N]
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
-        c = self.open("https://c.example/")
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")
         tc = self.core.tiles[c]
         self.assertEqual(self.rect(c), GANZ)
         n = self.aus_der_suche("https://n.example/")
@@ -153,13 +154,15 @@ class SucheFeld(Base):
         self.assertEqual(self.comp.closed, [])
 
     # --- ohne Ersetzen -----------------------------------------------------------
-    def test_ohne_suche_wie_bisher(self):
+    def test_ohne_suche_waechst_die_ansicht(self):
+        # Ohne Suche (Super+I, Zahnrad, kachel.oeffnen): nichts wird ersetzt; ist kein Feld frei, wächst die Ansicht
+        # wie nach „+“ (seit 21.12., PLAN.md 3zj; vorher kam das Neue auf einen weiteren Desktop)
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.focus_tile(a)
         c = self.open("https://c.example/")
-        self.assertEqual(self.desktops(), (1, [[a, b], [c]]))
-        self.assertEqual(self.rect(c), GANZ)
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")
+        self.assertEqual(self.desktops(), (0, [[a, c, b]]))
         self.assertEqual(self.comp.closed, [])
 
     def test_eigenes_feld_gewinnt(self):
@@ -212,7 +215,7 @@ class SucheFeld(Base):
         self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("sixths", (0, [[a, e, c, d, b]])))
         self.assertEqual(self.core._eff(self.core.tiles[b]), 5)
         ids = [a, b, c, d, e]
-        for i, layout in enumerate(("sixths", "ninths", "ninths", "ninths")):
+        for i, layout in enumerate(("sixths", "eighths", "eighths", "ninths")):     # Achtel seit 21.12.
             ids.append(self.aus_der_suche("https://f%d.example/" % i, frei=True))
             self.assertEqual((self.core.layouts["OUT-1"], self.desktops()[0]), (layout, 0), i)
             rects = [self.rect(x) for x in ids]
@@ -233,7 +236,8 @@ class SucheFeld(Base):
     def test_mehrere_desktops_wachsen_nicht(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
-        c = self.open("https://c.example/")               # zweiter Desktop
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")           # zweiter Desktop
         n = self.aus_der_suche("https://n.example/", frei=True)
         self.assertEqual(self.core.layouts["OUT-1"], "halves")
         self.assertEqual(self.desktops(), (1, [[a, b], [c, n]]))    # wie ohne Shift: zwei Desktops in Hälften

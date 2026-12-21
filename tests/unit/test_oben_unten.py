@@ -92,7 +92,8 @@ class Kern(Base):
     def test_mehrere_desktops(self):
         # Viertel mit fünf Kacheln: [a b c d] [e]; d (Feld 3) nach oben tauscht mit b (Feld 1)
         self.core.set_layout("OUT-1", "quarters")
-        a, b, c, d, e = self.ids(5)
+        with self.ohne_wachsen():
+            a, b, c, d, e = self.ids(5)
         self.core.seite_wechseln("OUT-1", nummer=1)
         self.core.move_tile(d, direction="up")
         seiten = [s["kacheln"] for s in self.core.snapshot()["outputs"][0]["seiten"]]

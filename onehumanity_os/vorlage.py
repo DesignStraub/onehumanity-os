@@ -46,9 +46,9 @@ STANDARD_TEXT = "Es ist {zeit}. Akku: {akku}. Netz: {netz}. Raum: {arbeitsraum}"
 STANDARD_TEXT_EN = "It’s {zeit}. Battery: {akku}. Network: {netz}. Workspace: {arbeitsraum}"
 _PLATZHALTER = re.compile(r"\{([A-Za-z0-9_]{1,32})\}")
 LAYOUT_TITEL = {"full": "Voll", "halves": "Hälften", "thirds": "Drittel", "columns": "Spalten", "quarters": "Viertel",
-                "sixths": "Sechstel", "ninths": "Neuntel"}
+                "sixths": "Sechstel", "eighths": "Achtel", "ninths": "Neuntel"}
 LAYOUT_TITEL_EN = {"full": "Full", "halves": "Halves", "thirds": "Thirds", "columns": "Columns", "quarters": "Quarters",
-                   "sixths": "Sixths", "ninths": "Ninths"}
+                   "sixths": "Sixths", "eighths": "Eighths", "ninths": "Ninths"}
 WOERTER_EN = {"verbunden": "connected", "getrennt": "disconnected", "an": "on", "aus": "off", "ja": "yes", "nein": "no"}
 
 

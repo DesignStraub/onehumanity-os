@@ -88,6 +88,9 @@ def faelle_pixel():
                 f.fall("slotRects", L.slot_rects, name, fl, gap)
             f.fall("groesser", L.groesser, name, fl, 12)
         f.fall("groesser", L.groesser, name, None, 0)
+        for n in range(-1, 11):                         # Schrumpfen (21.12.): dieselbe Kette, dieselbe Mindestgröße
+            for fl in (None, FLAECHEN[0], FLAECHEN[2], FLAECHEN[4], (0, 0, 900, 500)):
+                f.fall("kleiner", L.kleiner, name, n, fl, 12)
         f.fall("bruchteile", L.bruchteile, name)
         for n in range(0, 13):
             f.fall("seiten", L.seiten, name, n)
@@ -97,6 +100,10 @@ def faelle_pixel():
             for belegt in ([], list(range(k)), [k - 1], [0, k - 1] if k > 1 else [0]):
                 f.fall("umziehen", L.umziehen, name, neu, belegt)
     f.fall("bruchteile", L.bruchteile, "gibts-nicht")
+    f.fall("kleiner", L.kleiner, "gibts-nicht", 0, None, 0)
+    for n in range(0, 11):
+        for fl in (None,) + tuple(FLAECHEN) + ((0, 0, 900, 500),):
+            f.fall("kleinstes", L.kleinstes, n, fl, 12)
     return f.liste
 
 
@@ -115,6 +122,8 @@ def faelle_ordnen():
                     f.fall("anordnen", L.anordnen, name, fl, ein, seite, 12)
             f.fall("gewachsen", L.gewachsen, name, ein, None, 0)
             f.fall("naechstes", L.naechstes, name, ein, False, FLAECHEN[0], 12)
+            for fl in (None, FLAECHEN[0], FLAECHEN[2]):
+                f.fall("geschrumpft", L.geschrumpft, name, ein, fl, 12)
             f.fall("felderVorschau", L.felder_vorschau, name, ein, "b")
     return f.liste
 
@@ -141,6 +150,9 @@ def faelle_teilen():
             f.fall("groesserGeteilt", L.groesser_geteilt, name, fl, 12, umformen=_teilen_j)
             f.fall("gewachsen", L.gewachsen, name, voll, fl, 12)
             f.fall("naechstes", L.naechstes, name, voll, True, fl, 12)
+            for k in range(n):
+                f.fall("geschrumpft", L.geschrumpft, name, voll[:k], fl, 12)
+                f.fall("geschrumpft", L.geschrumpft, name, voll[n - k:], fl, 12)
             rects = L.slot_rects(name, fl, 12)
             for feld, r in enumerate(rects):
                 for fx, fy in ((0.05, 0.5), (0.95, 0.5), (0.5, 0.04), (0.5, 0.97), (0.5, 0.5), (0.3, 0.2), (0.8, 0.9)):

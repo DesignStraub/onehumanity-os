@@ -23,7 +23,8 @@ class Tauschen(Base):
 
     def test_ueber_desktops(self):
         # Hälften mit drei Kacheln: a und b auf Desktop 1, c auf Desktop 2 (sichtbar, eben geöffnet)
-        a, b, c = (self.open("https://%s.example/" % x) for x in "abc")
+        with self.ohne_wachsen():
+            a, b, c = (self.open("https://%s.example/" % x) for x in "abc")
         self.assertEqual(self.seiten(), ([[a, b], [c]], 1))
         self.core.tauschen(c, a)                                   # c holt sich den Platz von a
         self.assertEqual(self.seiten(), ([[c, b], [a]], 0))        # ihr Desktop wird sichtbar

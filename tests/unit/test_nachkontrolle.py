@@ -38,7 +38,9 @@ class Nachpruefen(Base):
         self.assertEqual(self.rect(a), soll)
 
     def test_versteckte_kacheln_bleiben_versteckt(self):
-        ids = [self.open("https://%s.example/" % c) for c in "abc"]      # Hälften: c liegt auf Desktop 2
+        ids = [self.open("https://%s.example/" % c) for c in "ab"]
+        with self.ohne_wachsen():
+            ids.append(self.open("https://c.example/"))                  # Hälften: c liegt auf Desktop 2
         verdeckt = [t for t in ids if self.core.tiles[t].win in self.comp.hidden]
         self.assertEqual(len(verdeckt), 2)
         self.assertEqual(self.core.nachpruefen(), 0)

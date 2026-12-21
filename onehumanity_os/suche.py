@@ -35,6 +35,7 @@ LAYOUT_NAMEN = {
     "columns": "Spalten (3 × 1/3)",
     "quarters": "Viertel (2 × 2)",
     "sixths": "Sechstel (3 × 2)",
+    "eighths": "Achtel (4 × 2)",
     "ninths": "Neuntel (3 × 3)",
 }
 
@@ -92,7 +93,8 @@ DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "
 # Englisch (3zh, 21.12.): Titel der festen Einträge (Schlüssel: der deutsche Titel) mit englischen Stichwörtern dazu.
 # Die deutschen Stichwörter gelten weiter: Wer Englisch eingestellt hat, findet auch mit deutschen Wörtern.
 LAYOUT_NAMEN_EN = {"full": "Full", "halves": "Halves", "thirds": "Thirds (1/3 + 2/3)", "columns": "Columns (3 × 1/3)",
-                   "quarters": "Quarters (2 × 2)", "sixths": "Sixths (3 × 2)", "ninths": "Ninths (3 × 3)"}
+                   "quarters": "Quarters (2 × 2)", "sixths": "Sixths (3 × 2)", "eighths": "Eighths (4 × 2)",
+                   "ninths": "Ninths (3 × 3)"}
 BEREICHE_EN = {     # Namen wie in den Einstellungen auf Englisch (einstellungen.js)
     "netz": ("Network and Wi-Fi", "wifi wi-fi network ethernet cable internet connection"),
     "bluetooth": ("Bluetooth", "bluetooth headphones speaker mouse pair"),

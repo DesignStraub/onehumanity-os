@@ -22,7 +22,7 @@
   const MIN_B = 960, MIN_H = 600;  // kleinster Bildschirm der Demo; kleinere Fenster zeigen ihn verkleinert
   const SEITEN = { notizen: "apps/notizen.html", rechner: "apps/rechner.html" };   // laufen wirklich
   const LAYOUT_TITEL = { full: "Voll", halves: "Hälften", thirds: "Drittel (1/3 + 2/3)", columns: "Spalten (3 × 1/3)",
-    quarters: "Viertel (2 × 2)", sixths: "Sechstel (3 × 2)", ninths: "Neuntel (3 × 3)" };
+    quarters: "Viertel (2 × 2)", sixths: "Sechstel (3 × 2)", eighths: "Achtel (4 × 2)", ninths: "Neuntel (3 × 3)" };
   const ICON = { kachel: "▣", adresse: "↗", system: "⚙", hinweis: "i", app: "◆" };
   const APP = {};
   APPS.forEach((a) => { APP[a.name] = a; });
@@ -197,6 +197,23 @@
     Z.vorAllein = null;
     return true;
   }
+  // Ein Fenster weniger: Bleiben zwei oder mehr Felder frei, wird die Ansicht kleiner (core._schrumpfen, 21.12.)
+  function schrumpfen() {
+    if (Z.vorlaeufig) return false;
+    ordnen();
+    const r = reihe();
+    if (Z.vorAllein !== null && Z.layout === "full") {
+      const neu = R.gilt(Z.vorAllein) ? R.kleiner(Z.vorAllein, r.length, flaeche(), GAP) : null;
+      if (neu !== null) Z.vorAllein = neu;
+      return false;
+    }
+    const g = R.geschrumpft(Z.layout, r.map((t) => [t.id, t.slot]), flaeche(), GAP);
+    if (g === null) return false;
+    Z.layout = g[0];
+    const felder = new Map(g[1]);
+    r.forEach((t) => { t.slot = felder.get(t.id); });
+    return true;
+  }
   function merken(extra) {
     const r = reihe();
     return Object.assign({ layout: Z.layout, slots: new Map(r.map((t) => [t.id, t.slot])), vorAllein: Z.vorAllein }, extra);
@@ -255,11 +272,11 @@
     let feld = null, ersetzt = null;
     if (s.feld !== null) {
       if (freieFelder().some((f) => f[0] === s.feld)) feld = s.feld;
-    } else if (s.frei || frei) {
-      wachsen();
-    } else if (s.ueber !== null) {
+    } else if (!(s.frei || frei) && s.ueber !== null) {
       ersetzt = kachel(s.ueber);
     }
+    // Kein Feld und nichts ersetzt: das nächste freie; ist keins frei, wächst die Ansicht (core.open_tile, 3zj)
+    if (feld === null && !ersetzt) wachsen();
     let t;
     if (ersetzt) {
       t = ersetzt;
@@ -300,8 +317,10 @@
     const war = Z.fokus === t.id;
     if (war) Z.fokus = null;
     ordnen();
+    const stelle = reihe().filter((k) => k.slot < t.slot).length;   // vor dem Schrumpfen gezählt (core._remove_tile)
+    schrumpfen();
     const rest = reihe();
-    if (war && rest.length) fokus(rest[Math.min(t.slot, rest.length - 1)]);   // core._remove_tile
+    if (war && rest.length) fokus(rest[Math.min(stelle, rest.length - 1)]);
     render();
   }
   // Kachel in ein Feld des sichtbaren Desktops; liegt dort eine, tauschen sie (core.move_tile)

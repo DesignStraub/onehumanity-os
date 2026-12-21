@@ -278,7 +278,9 @@ class KernBasis(ProgrammBasis):
         """Programm mit Fenster auf Desktop 1, dahinter zwei Web-Kacheln: die zweite liegt auf Desktop 2 (sichtbar)."""
         a = self.programm()
         haupt = self.fenster(a)
-        b, c = self.open("https://b.example/"), self.open("https://c.example/")
+        b = self.open("https://b.example/")
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")
         self.map_all()
         return a, haupt, b, c
 

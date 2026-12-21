@@ -90,9 +90,9 @@ def main():
     start_probe_server()
     restart_service()
     s = state()
-    # Sechstel und Neuntel seit 11.12. (PLAN.md 3u)
+    # Sechstel und Neuntel seit 11.12. (PLAN.md 3u), Achtel seit 21.12. (PLAN.md 3zj)
     check("Standard-Layouts unverändert", s["layouts"] == ["full", "halves", "thirds", "columns", "quarters", "sixths",
-                                                           "ninths"], s["layouts"])
+                                                           "eighths", "ninths"], s["layouts"])
     check("layout_felder aus Einheiten/12", s["layout_felder"]["thirds"] == [[0, 0, 1 / 3, 1], [1 / 3, 0, 1, 1]],
           s["layout_felder"]["thirds"])
 
@@ -135,9 +135,11 @@ def main():
     check("Arbeitsraum enthält die Layout-Beschreibung", ws.get("layouts", {}).get("windrad") ==
           [[int(v) for v in t.split(",")] for t in WINDRAD.split(";")], ws.get("layouts"))
 
-    # Löschen: Bildschirm wechselt auf Hälften
+    # Löschen: Bildschirm wechselt aufs kleinste Layout, in das alle passen (seit 21.12., 3zj; vorher Hälften auf
+    # drei Desktops): fünf Fenster in Sechsteln, alle sichtbar
     rc, r = ctl("befehl", "layout.loeschen", "windrad")
-    check("layout.loeschen", rc == 0 and wait_until(lambda: ausgabe()["layout"] == "halves", 5), r)
+    check("layout.loeschen: Sechstel, alle fünf sichtbar", rc == 0 and wait_until(
+        lambda: ausgabe()["layout"] == "sixths" and len(sichtbar()) == 5, 5), (r, ausgabe()["layout"]))
     check("windrad aus layouts.json entfernt", "windrad" not in (datei() or {}).get("layouts", {}), datei())
     rc, r = ctl("befehl", "raum.laden", "e5raum")
     check("Arbeitsraum mit eigenem Layout lädt ohne layouts.json-Eintrag",

@@ -7,7 +7,7 @@ Umgebung:
   ONEHUMANITY_SHELL_DIR     Verzeichnis mit index.html, shell.js, shell.css
   ONEHUMANITY_STATE_DIR     Zustandsverzeichnis (~/.local/state/onehumanity-os)
   ONEHUMANITY_OLD_STATE_DIR altes Arbeitsraum-Verzeichnis, wird einmalig migriert
-  ONEHUMANITY_LAYOUT        Standard-Layout neuer Ausgaben (Standard halves)
+  ONEHUMANITY_LAYOUT        Layout neuer, leerer Ausgaben (Standard full: ein Plus, 21.12.; bis dahin halves)
   ONEHUMANITY_NETSPERRE     1 = Web-Kacheln nur in der gesperrten cgroup starten (sonst Abbruch)
   ONEHUMANITY_STABIL_NACH   Sekunden nach der ersten Shell-Anfrage, ab denen ein Start als stabil gilt (Standard 30)
   ONEHUMANITY_TESTSCHALTER_ABSTURZ_URL
@@ -436,7 +436,7 @@ def main():
     core = Core(comp, make_process, port, shell_url, gap=gap, suche_url=suche_url, vorlage_url=vorlage_url,
                 dateien_url=dateien_url, einstellungen_url=einstellungen_url, sperre_url=sperre_url,
                 einrichtung_url=einrichtung_url,
-                default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "halves"),
+                default_layout=os.environ.get("ONEHUMANITY_LAYOUT", "full"),   # leer: höchstens ein Plus (3zj)
                 system_urls={
                     "notizen": lambda: seite("/notizen", notizen_token),
                     "rechner": lambda: seite("/rechner", rechner_token),

@@ -66,7 +66,8 @@ class Naechstes(unittest.TestCase):
         ihre bisherigen am meisten überdecken (L.umziehen), das Neue ins erste freie."""
         for vorher, n, nachher, feld in (("full", 1, "halves", 1), ("halves", 2, "columns", 1),
                                           ("thirds", 2, "columns", 2), ("columns", 3, "quarters", 2),
-                                          ("quarters", 4, "sixths", 1), ("sixths", 6, "ninths", 3)):
+                                          ("quarters", 4, "sixths", 1), ("sixths", 6, "eighths", 2),
+                                          ("eighths", 8, "ninths", 3)):
             e = [("k%d" % i, i) for i in range(n)]
             lay, p, d = wohin(vorher, e)
             self.assertEqual((lay, p.slot, p.seite, d), (nachher, feld, 0, [nachher]), vorher)
@@ -327,12 +328,15 @@ class Vorlaeufig(Base):
         self.core.close_search()
         self.assertEqual(self.core.layouts["OUT-1"], "quarters")
 
-    def test_fenster_geschlossen_bleibt(self):
+    def test_fenster_geschlossen_schrumpft(self):
+        """Geht derweil ein Fenster zu, wartet das Schrumpfen bis zum Ende der Suche (3zj): dann höchstens ein Plus."""
         self.core.neues_fenster("OUT-1")
         self.core.close_tile(self.b)
         self.map_all()
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")      # die Suche liegt noch im neuen Feld
         self.core.close_search()
-        self.assertEqual(self.core.layouts["OUT-1"], "columns")
+        self.assertEqual(self.core.layouts["OUT-1"], "full")
+        self.assertEqual(self.rect(self.a), GANZ)
 
     def test_beim_anpassen_kein_wachsen(self):
         self.core.aufteilung_anpassen("OUT-1")

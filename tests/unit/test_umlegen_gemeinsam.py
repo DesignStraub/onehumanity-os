@@ -74,7 +74,8 @@ class UmlegenGemeinsam(Base):
         self.assertEqual(sorted(w for art, w in self.comp.bloecke[0] if art == "zeigen"), sorted(self.fenster(a, b, c)))
 
     def test_desktopwechsel_zeigen_und_verstecken_im_selben_block(self):
-        a, b, c = (self.open("https://%s.example/" % x) for x in "abc")    # Hälften: c auf dem zweiten Desktop
+        with self.ohne_wachsen():
+            a, b, c = (self.open("https://%s.example/" % x) for x in "abc")    # Hälften: c auf Desktop 2
         self.neu()
         self.core.seite_wechseln("OUT-1", nummer=1)
         self.assertEqual(self.comp.ausserhalb, [])

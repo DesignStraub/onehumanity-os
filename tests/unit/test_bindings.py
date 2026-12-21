@@ -28,6 +28,15 @@ class BindingsTest(Base):
         for n in range(1, 10):
             self.assertNotIn("Mod4+%d" % n, keys)
 
+    def test_layout_kuerzel(self):
+        """Super+Strg+1 … 8 (Ersatz Strg+Alt): die Standard-Layouts der Reihe nach, Achtel seit 21.12. auf 7."""
+        b = dict(bindings())
+        namen = ["full", "halves", "thirds", "columns", "quarters", "sixths", "eighths", "ninths"]
+        for n, name in enumerate(namen, 1):
+            for mod in ("Mod4+Ctrl", "Ctrl+Alt"):
+                self.assertEqual(b["%s+%d" % (mod, n)], ["befehl", "layout.setzen", name])
+        self.assertNotIn("Mod4+Ctrl+9", b)
+
     def test_favoriten_kuerzel(self):
         b = dict(bindings())
         for n in range(1, 10):

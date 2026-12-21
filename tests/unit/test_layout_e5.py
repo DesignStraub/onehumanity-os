@@ -166,13 +166,22 @@ class MitKern(Base):
         with self.assertRaises(ApiError):
             self.reg.call("layout.setzen", {"name": "x"})
 
-    def test_loeschen_stellt_auf_haelften(self):
+    def test_loeschen_stellt_auf_das_kleinste_passende(self):
+        """Seit 21.12. (PLAN.md 3zj: „höchstens ein Plus“) das kleinste Layout der Kette, in das alle Fenster passen;
+        bis dahin immer Hälften."""
         self.reg.call("layout.speichern", {"name": "windrad", "felder": self.WINDRAD})
         self.reg.call("layout.setzen", {"name": "windrad"})
         r = self.reg.call("layout.loeschen", {"name": "windrad"})
         r = r.get("ergebnis", r)
         self.assertEqual(r["umgestellt"], ["OUT-1"])
-        self.assertEqual(self.core.snapshot()["outputs"][0]["layout"], "halves")
+        self.assertEqual(self.core.snapshot()["outputs"][0]["layout"], "full")         # kein Fenster: ein Plus
+        self.reg.call("layout.speichern", {"name": "windrad", "felder": self.WINDRAD})
+        self.reg.call("layout.setzen", {"name": "windrad"})
+        for c in "abc":
+            self.core.open_tile("https://%s.example/" % c)
+        self.reg.call("layout.loeschen", {"name": "windrad"})
+        o = self.core.snapshot()["outputs"][0]
+        self.assertEqual((o["layout"], sorted(t["slot"] for t in o["tiles"])), ("columns", [0, 1, 2]))
         self.assertFalse(L.bekannt("windrad"))
         with self.assertRaises(ApiError) as cm:
             self.reg.call("layout.loeschen", {"name": "halves"})

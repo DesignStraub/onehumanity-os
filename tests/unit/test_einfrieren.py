@@ -452,7 +452,9 @@ class KernTest(Base):
 
     def drei_kacheln(self):
         # halves: zwei Felder; die dritte Kachel liegt auf Desktop 2 und hat den Fokus
-        a, b, c = self.open("https://a.example/"), self.open("https://b.example/"), self.open("https://c.example/")
+        a, b = self.open("https://a.example/"), self.open("https://b.example/")
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")
         return a, b, c
 
     def test_sichtbarkeit(self):
@@ -514,7 +516,8 @@ class KernTest(Base):
         self.assertIsNone(self.zuletzt(a))               # bisher immer sichtbar
         vorher = time.monotonic()
         self.open("https://b.example/")
-        self.open("https://c.example/")                  # Desktop 2: a wird versteckt
+        with self.ohne_wachsen():
+            self.open("https://c.example/")              # Desktop 2: a wird versteckt
         self.assertGreaterEqual(self.zuletzt(a), vorher)
         merk = self.zuletzt(a)
         self.core._apply_all()                           # versteckt bleiben ändert nichts

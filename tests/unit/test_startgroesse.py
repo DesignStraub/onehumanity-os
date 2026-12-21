@@ -46,9 +46,13 @@ class Kern(Base):
         # genau so groß zeigt der Kern sie dann auch: Sway muss auf kein neues Bild warten
         self.assertEqual(self.rect(a)[2:], self.groesse(a))
         self.assertEqual(self.rect(b)[2:], self.groesse(b))
-        c = self.open("https://c.example/")              # kein Feld frei: eigener Desktop, ganze Fläche
-        self.assertEqual(self.groesse(c), (1280, 748))
-        self.assertEqual(self.rect(c)[2:], (1280, 748))
+        c = self.open("https://c.example/")              # kein Feld frei: Die Aufteilung wächst (3zj), c in der Mitte
+        self.assertEqual(self.groesse(c), (427, 748))
+        self.assertEqual(self.rect(c)[2:], (427, 748))
+        with self.ohne_wachsen():
+            d = self.open("https://d.example/")          # kann sie nicht wachsen: eigener Desktop, ganze Fläche
+        self.assertEqual(self.groesse(d), (1280, 748))
+        self.assertEqual(self.rect(d)[2:], (1280, 748))
 
     def test_viertel(self):
         self.core.set_layout("OUT-1", "quarters")

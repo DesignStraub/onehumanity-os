@@ -207,13 +207,18 @@ def pruefen():
         ctl("close", b["id"])
         check("Kachel rechts zu: Plus wieder da", wait_until(lambda: plus_pixel(bild(), RECHTS, bg) > 50, 10))
     ctl("close", a["id"])
-    check("Alle zu (Hälften): Plus in beiden Feldern",
-          wait_until(lambda: plus_pixel(bild(), LINKS, bg) > 50 and plus_pixel(bild(), RECHTS, bg) > 50, 10))
+    # Seit 21.12. (PLAN.md 3zj, „höchstens ein Plus“): Hälften ohne Fenster wären zwei Plus, die Ansicht wird Voll
+    check("Alle zu: Voll, ein Plus in der Mitte", wait_until(
+        lambda: state()["outputs"][0]["layout"] == "full" and plus_pixel(bild(), VOLL, bg) > 50, 10),
+        state()["outputs"][0]["layout"])
+    f = bild()
+    check("  keins mehr in den Hälften", plus_pixel(f, LINKS, bg) == 0 and plus_pixel(f, RECHTS, bg) == 0,
+          (plus_pixel(f, LINKS, bg), plus_pixel(f, RECHTS, bg)))
 
     # --- Heller Hintergrund: dunkles Plus -------------------------------------------------------
     ctl("befehl", "darstellung.setzen", "hintergrund=" + HELL)
     hb = rgb(HELL)
-    lx, ly = mitte(LINKS)
+    lx, ly = mitte(VOLL)
 
     def dunkel():
         f = bild()

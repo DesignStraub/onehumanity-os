@@ -28,7 +28,7 @@
     "s.layout_bearbeiten": "Aufteilung bearbeiten: {name}", "s.layout_neu": "Neue Aufteilung",
     "s.editor_fehlt": "Editor für Aufteilungen nicht verfügbar",
     "lt.full": "Voll", "lt.halves": "Hälften", "lt.thirds": "Drittel", "lt.columns": "Spalten", "lt.quarters": "Viertel",
-    "lt.sixths": "Sechstel", "lt.ninths": "Neuntel",
+    "lt.sixths": "Sechstel", "lt.eighths": "Achtel", "lt.ninths": "Neuntel",
   }, {
     "s.titel": "Search", "s.feld": "Search, enter an address or a command …", "s.feld_kurz": "Search or address …",
     "s.frei": "New window: search or enter an address …", "s.frei_kurz": "New window: search …",
@@ -51,7 +51,7 @@
     "s.layout_bearbeiten": "Edit layout: {name}", "s.layout_neu": "New layout",
     "s.editor_fehlt": "Layout editor not available",
     "lt.full": "Full", "lt.halves": "Halves", "lt.thirds": "Thirds", "lt.columns": "Columns", "lt.quarters": "Quarters",
-    "lt.sixths": "Sixths", "lt.ninths": "Ninths",
+    "lt.sixths": "Sixths", "lt.eighths": "Eighths", "lt.ninths": "Ninths",
   });
   window.Texte.anwenden();
   const q = $("q");

@@ -177,7 +177,8 @@ class KlickOeffnetSuche(PlusBasis):
         self.core.plus_klick("OUT-1", 900, 300)
         f = self.open("https://f.example/", slot=1, focus=False)  # z. B. Favorit ins Feld
         n = self.open("https://n.example/")
-        self.assertEqual(self.desktops(), (1, [[a, f], [n]]))     # nichts verdrängt: nächster freier Platz
+        # nichts verdrängt: nächster freier Platz, dafür wächst die Ansicht (seit 21.12., 3zj; vorher Desktop 2)
+        self.assertEqual(self.desktops(), (0, [[a, n, f]]))
 
     def test_andere_ausgabe(self):
         self.comp._outputs.append(OUT2)

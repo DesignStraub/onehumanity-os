@@ -14,7 +14,8 @@ class FokusWechseln(Base):
     def test_reihum_ueber_desktops(self):
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
-        c = self.open("https://c.example/")          # Hälften: c auf Desktop 2
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")      # Hälften: c auf Desktop 2
         self.core.focus_tile(a)
         folge = []
         for _ in range(4):

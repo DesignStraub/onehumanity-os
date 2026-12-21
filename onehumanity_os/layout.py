@@ -63,20 +63,27 @@ STANDARD = {
     "thirds": [(0, 0, 4, 12), (4, 0, 8, 12)],  # 1/3 + 2/3
     "columns": [(0, 0, 4, 12), (4, 0, 4, 12), (8, 0, 4, 12)],
     "quarters": [(0, 0, 6, 6), (6, 0, 6, 6), (0, 6, 6, 6), (6, 6, 6, 6)],
-    # Mehr als vier Fenster in einer Ansicht (11.12., PLAN.md 3u): 3 × 2 und 3 × 3
+    # Mehr als vier Fenster in einer Ansicht (11.12., PLAN.md 3u): 3 × 2 und 3 × 3, dazu 4 × 2 (21.12., PLAN.md 3zj:
+    # sieben Fenster im Neuntel ließen zwei Felder frei)
     "sixths": [(0, 0, 4, 6), (4, 0, 4, 6), (8, 0, 4, 6), (0, 6, 4, 6), (4, 6, 4, 6), (8, 6, 4, 6)],
+    "eighths": [(0, 0, 3, 6), (3, 0, 3, 6), (6, 0, 3, 6), (9, 0, 3, 6), (0, 6, 3, 6), (3, 6, 3, 6), (6, 6, 3, 6),
+                (9, 6, 3, 6)],
     "ninths": [(0, 0, 4, 4), (4, 0, 4, 4), (8, 0, 4, 4), (0, 4, 4, 4), (4, 4, 4, 4), (8, 4, 4, 4),
                (0, 8, 4, 4), (4, 8, 4, 4), (8, 8, 4, 4)],
 }
-LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…7)
+LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+Strg+1…8)
 # Ein Fenster mehr in derselben Ansicht (Super+N, „+“, Shift+Enter in der Suche): das nächstgrößere Standard-Layout
 # mit mindestens einem Feld mehr. Die vorhandenen Kacheln ziehen dabei in die Felder, die ihren bisherigen am meisten
 # überdecken (umziehen); das Neue kommt ins erste freie. Neuntel ist das größte; eigene Layouts wachsen nicht (dann
 # kommt das Neue wie immer auf einen weiteren Desktop). Über vier Felder hinaus wächst es nur, solange jedes Feld
-# mindestens MIN_FELD groß bleibt (groesser mit Fläche); die Stufen bis Viertel bleiben, wie sie seit 6.12. sind.
+# mindestens MIN_FELD groß bleibt (groesser mit Fläche, sonst die nächste Stufe: Achtel sind schmaler als Neuntel); die
+# Stufen bis Viertel bleiben, wie sie seit 6.12. sind.
 GROESSER = {"full": "halves", "halves": "columns", "thirds": "columns", "columns": "quarters", "quarters": "sixths",
-            "sixths": "ninths"}
+            "sixths": "eighths", "eighths": "ninths"}
 MIN_FELD = (320, 200)   # kleinstes Feld beim Wachsen über vier Felder (Punkte): sonst kommt ein weiterer Desktop
+# Kette, in der die Aufteilung von selbst wächst und schrumpft (21.12., PLAN.md 3zj: „höchstens ein Plus“). Drittel
+# (1/3 + 2/3) und eigene Layouts gehören nicht dazu: Sie schrumpfen nie von selbst zu etwas anderem als dieser Kette.
+KETTE = ("full", "halves", "columns", "quarters", "sixths", "eighths", "ninths")
 
 _eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
 _entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
@@ -264,15 +271,50 @@ def slot_count(layout):
     return len(felder(layout))
 
 
+def _passt(layout, flaeche, gap):
+    """Bleibt in layout jedes Feld groß genug? Bis vier Felder immer; darüber mit flaeche (Punkte) nur, wenn jedes Feld
+    mindestens MIN_FELD groß ist."""
+    if flaeche is None or slot_count(layout) <= 4:
+        return True
+    return all(r.w >= MIN_FELD[0] and r.h >= MIN_FELD[1] for r in slot_rects(layout, flaeche, gap))
+
+
 def groesser(layout, flaeche=None, gap=0):
     """Layout mit mindestens einem Feld mehr (GROESSER) oder None. Mit flaeche (Rechteck in Punkten) über vier Felder
-    hinaus nur, wenn dort jedes Feld mindestens MIN_FELD groß bliebe."""
+    hinaus nur eines, in dem jedes Feld mindestens MIN_FELD groß bliebe; ist eine Stufe zu klein, die nächste (Achtel
+    sind schmaler als Neuntel: auf 1280 Punkten Breite wird aus Sechsteln gleich Neuntel)."""
     neu = GROESSER.get(layout)
-    if neu is not None and slot_count(neu) <= slot_count(layout):
-        raise AssertionError("GROESSER: %s -> %s hat nicht mehr Felder" % (layout, neu))
-    if neu is not None and flaeche is not None and slot_count(neu) > 4:
-        if any(r.w < MIN_FELD[0] or r.h < MIN_FELD[1] for r in slot_rects(neu, flaeche, gap)):
-            return None
+    while neu is not None:
+        if slot_count(neu) <= slot_count(layout):
+            raise AssertionError("GROESSER: %s -> %s hat nicht mehr Felder" % (layout, neu))
+        if _passt(neu, flaeche, gap):
+            return neu
+        neu = GROESSER.get(neu)
+    return None
+
+
+def kleinstes(anzahl, flaeche=None, gap=0):
+    """Kleinstes Layout der KETTE mit mindestens anzahl Feldern, über vier Felder nur mit Feldern ab MIN_FELD (wie
+    groesser), oder None (mehr als neun Fenster, oder die Fläche ist für alle zu klein)."""
+    for name in KETTE:
+        if slot_count(name) >= anzahl and _passt(name, flaeche, gap):
+            return name
+    return None
+
+
+def kleiner(layout, anzahl, flaeche=None, gap=0):
+    """Wohin die Aufteilung schrumpft, wenn auf ihr nur noch anzahl Fenster liegen (21.12., PLAN.md 3zj: „höchstens ein
+    Plus“): Bleiben zwei oder mehr Felder frei, das kleinste Layout der KETTE, in das alle passen (kleinstes) – sonst,
+    bei eigenen Layouts und wenn es nichts Kleineres gibt, None. Drittel und eigene Ansichten (Felder geteilt) werden
+    dabei eines der KETTE."""
+    n = slot_count(layout)
+    if not 0 <= anzahl <= n - 2:
+        return None
+    if layout not in STANDARD and not ist_ansicht(layout):
+        return None                     # eigenes Layout: bleibt, wie man es gemacht hat
+    neu = kleinstes(anzahl, flaeche, gap)
+    if neu is None or slot_count(neu) >= n:
+        return None
     return neu
 
 
@@ -718,6 +760,19 @@ def gewachsen(layout, eintraege, flaeche=None, gap=0):
         neu, nummern, _feld = t
         return neu, [(k, nummern[p]) for k, p in eintraege]
     neu = groesser(layout, flaeche, gap)
+    if neu is None:
+        return None
+    felder = umziehen(layout, neu, [p for _k, p in eintraege])
+    return neu, [(k, felder[p]) for k, p in eintraege]
+
+
+def geschrumpft(layout, eintraege, flaeche=None, gap=0):
+    """Ein Fenster ist zu (Kern: _schrumpfen; 21.12., PLAN.md 3zj): Passen alle auf einen Desktop und bleiben zwei oder
+    mehr Felder frei, wird die Aufteilung kleiner (kleiner), und die Einträge ziehen um wie beim Wachsen (umziehen).
+    eintraege: [(kennung, position)] wie bei anordnen. Rückgabe: (Layout, Einträge) danach – oder None, wenn sie
+    bleibt."""
+    eintraege = ordnen(layout, list(eintraege))
+    neu = kleiner(layout, len(eintraege), flaeche, gap)
     if neu is None:
         return None
     felder = umziehen(layout, neu, [p for _k, p in eintraege])

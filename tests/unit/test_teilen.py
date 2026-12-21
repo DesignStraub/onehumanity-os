@@ -327,7 +327,8 @@ class Kern(Base):
         self.assertEqual((self.layout(), self.rect(b)), ("halves", RECHTS))
 
     def test_mehrere_desktops_kein_teilen(self):
-        self.open("https://b.example/")              # Voll mit zwei Kacheln: zwei Desktops
+        with self.ohne_wachsen():
+            self.open("https://b.example/")          # Voll mit zwei Kacheln: zwei Desktops
         self.assertEqual(self.ziehen(1000, 300), {"ziel": None, "kante": None})
 
     def test_nur_kanten_mit_genug_platz(self):

@@ -17,12 +17,16 @@
     columns: [[0, 0, 4, 12], [4, 0, 4, 12], [8, 0, 4, 12]],
     quarters: [[0, 0, 6, 6], [6, 0, 6, 6], [0, 6, 6, 6], [6, 6, 6, 6]],
     sixths: [[0, 0, 4, 6], [4, 0, 4, 6], [8, 0, 4, 6], [0, 6, 4, 6], [4, 6, 4, 6], [8, 6, 4, 6]],
+    eighths: [[0, 0, 3, 6], [3, 0, 3, 6], [6, 0, 3, 6], [9, 0, 3, 6], [0, 6, 3, 6], [3, 6, 3, 6], [6, 6, 3, 6],
+      [9, 6, 3, 6]],
     ninths: [[0, 0, 4, 4], [4, 0, 4, 4], [8, 0, 4, 4], [0, 4, 4, 4], [4, 4, 4, 4], [8, 4, 4, 4],
       [0, 8, 4, 4], [4, 8, 4, 4], [8, 8, 4, 4]],
   };
   const LAYOUT_NAMES = Object.keys(STANDARD);
   const GROESSER = { full: "halves", halves: "columns", thirds: "columns", columns: "quarters", quarters: "sixths",
-    sixths: "ninths" };
+    sixths: "eighths", eighths: "ninths" };
+  // Kette, in der die Ansicht von selbst wächst und schrumpft (21.12., „höchstens ein Plus“)
+  const KETTE = ["full", "halves", "columns", "quarters", "sixths", "eighths", "ninths"];
   const KANTEN = ["links", "rechts", "oben", "unten"];
   const ANSICHT = "~";        // Anfang der Namen eigener Ansichten (Felder geteilt)
   const NEU = "~neu";         // Kennung des kommenden Fensters in naechstes()
@@ -123,11 +127,31 @@
   }
 
   // --- Wachsen und Umziehen -----------------------------------------------------------------------------------
+  // Bleibt jedes Feld groß genug? Bis vier Felder immer, darüber mit Fläche nur ab MIN_FELD.
+  function passt(layout, flaeche, gap) {
+    if (!flaeche || slotCount(layout) <= 4) return true;
+    return slotRects(layout, flaeche, gap).every((r) => r[2] >= MIN_FELD[0] && r[3] >= MIN_FELD[1]);
+  }
+  // Ein Feld mehr; ist eine Stufe zu klein, die nächste (Achtel sind schmaler als Neuntel)
   function groesser(layout, flaeche, gap) {
-    const neu = hat(GROESSER, layout) ? GROESSER[layout] : null;
-    if (neu !== null && flaeche && slotCount(neu) > 4) {
-      if (slotRects(neu, flaeche, gap).some((r) => r[2] < MIN_FELD[0] || r[3] < MIN_FELD[1])) return null;
+    let neu = hat(GROESSER, layout) ? GROESSER[layout] : null;
+    while (neu !== null) {
+      if (passt(neu, flaeche, gap)) return neu;
+      neu = hat(GROESSER, neu) ? GROESSER[neu] : null;
     }
+    return null;
+  }
+  function kleinstes(anzahl, flaeche, gap) {
+    for (const name of KETTE) if (slotCount(name) >= anzahl && passt(name, flaeche, gap)) return name;
+    return null;
+  }
+  // Wohin die Ansicht schrumpft, wenn nur noch anzahl Fenster darauf liegen: erst ab zwei freien Feldern
+  function kleiner(layout, anzahl, flaeche, gap) {
+    const n = slotCount(layout);
+    if (!(anzahl >= 0 && anzahl <= n - 2)) return null;
+    if (!bekannt(layout) && !istAnsicht(layout)) return null;
+    const neu = kleinstes(anzahl, flaeche, gap);
+    if (neu === null || slotCount(neu) >= n) return null;
     return neu;
   }
   const runden9 = (x) => Math.round(x * 1e9) / 1e9;
@@ -221,6 +245,13 @@
       return [t[0], eintraege.map(([k, p]) => [k, t[1][p]])];
     }
     const neu = groesser(layout, flaeche, gap);
+    if (neu === null) return null;
+    const ziel = umziehen(layout, neu, eintraege.map((e) => e[1]));
+    return [neu, eintraege.map(([k, p]) => [k, ziel[p]])];
+  }
+  function geschrumpft(layout, eintraege, flaeche, gap) {
+    eintraege = ordnen(layout, eintraege.slice());
+    const neu = kleiner(layout, eintraege.length, flaeche, gap);
     if (neu === null) return null;
     const ziel = umziehen(layout, neu, eintraege.map((e) => e[1]));
     return [neu, eintraege.map(([k, p]) => [k, ziel[p]])];
@@ -323,9 +354,10 @@
   }
 
   const R = Object.freeze({
-    RASTER, FEIN, MAX_SLOTS, MIN_FELD, STANDARD, LAYOUT_NAMES, GROESSER, KANTEN, NEU, ANSICHT,
+    RASTER, FEIN, MAX_SLOTS, MIN_FELD, STANDARD, LAYOUT_NAMES, GROESSER, KETTE, KANTEN, NEU, ANSICHT,
     felder, rasterVon, slotCount, bekannt, istAnsicht, gilt, bruchteile, pruefeFelder, verfeinern, kuerzen, px,
-    slotRects, groesser, umziehen, seiten, felderVorschau, anordnen, ordnen, gewachsen, naechstes, ansicht,
+    slotRects, groesser, kleinstes, kleiner, umziehen, seiten, felderVorschau, anordnen, ordnen, gewachsen,
+    geschrumpft, naechstes, ansicht,
     ansichtenBehalten, ansichtenNamen: () => Array.from(ansichten.keys()), geteilt, teilen, kanteBei, teilZiel,
     groesserGeteilt,
   });

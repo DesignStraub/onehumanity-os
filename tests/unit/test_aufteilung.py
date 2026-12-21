@@ -175,7 +175,8 @@ class Kern(Base):
 
     def test_rest_desktop_zeigt_erst_die_aufteilung(self):
         a, b = self.zwei()
-        c = self.open("https://c.example/")                    # dritter: Einzel-Desktop, sichtbar
+        with self.ohne_wachsen():
+            c = self.open("https://c.example/")                # dritter: Einzel-Desktop, sichtbar
         o = self.core.snapshot()["outputs"][0]
         self.assertEqual((o["seite"], o["anpassbar"]), (1, False))
         self.core.aufteilung_anpassen()

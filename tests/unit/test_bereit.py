@@ -52,7 +52,8 @@ class Bereit(Hilfe):
     def test_neuer_desktop_wartet_auf_bereit(self):
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
-        e = self.system("einstellungen")
+        with self.ohne_wachsen():
+            e = self.system("einstellungen")
         t = self.core.tiles[e]
         # Fenster da, Seite noch nicht bereit: unsichtbar in seinem Feld über A; A und sein Desktop bleiben sichtbar
         self.assertEqual(self.core.focused_tile, e)
@@ -76,7 +77,8 @@ class Bereit(Hilfe):
         des Nutzers: E bleibt gewählt, bekommt die Tastatur zurück, und mit „bereit“ wird ihr Desktop sichtbar."""
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
-        e = self.system("einstellungen")                                   # [a] [e]: E lädt unsichtbar über A
+        with self.ohne_wachsen():
+            e = self.system("einstellungen")                               # [a] [e]: E lädt unsichtbar über A
         self.assertEqual((self.core.focused_tile, self.comp.focused), (e, self.win(e)))
         self.core.on_window_focus(self.win(a))                              # Sways Fokus beim Abgeben der Ebene
         self.assertEqual((self.core.focused_tile, self.comp.focused), (e, self.win(e)))
@@ -108,7 +110,8 @@ class Bereit(Hilfe):
     def test_ohne_bereit_nach_der_frist_sichtbar(self):
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
-        e = self.system("einstellungen")
+        with self.ohne_wachsen():
+            e = self.system("einstellungen")
         self.assertIn(self.win(e), self.comp.unsichtbar)
         with self.assertLogs("onehumanity_os.core", "INFO") as log:
             self.frist_vorbei(e)
@@ -135,7 +138,8 @@ class Bereit(Hilfe):
     def test_web_kachel_wartet_nie(self):
         self.core.set_layout("OUT-1", "full")
         self.open("https://a.example/")
-        b = self.open("https://b.example/")
+        with self.ohne_wachsen():
+            b = self.open("https://b.example/")
         self.assertTrue(self.core.tiles[b].bereit)
         self.assertEqual(self.comp.unsichtbar, set())
         self.assertEqual((self.core.tiles[b].applied, self.sichtbar()), ((VOLL, True), [b]))
@@ -145,7 +149,8 @@ class Bereit(Hilfe):
         """Meldet die Seite, bevor der Daemon ihr Fenster kennt, erscheint es gleich sichtbar."""
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
-        e = self.core.open_tile(None, art="einstellungen")["id"]
+        with self.ohne_wachsen():
+            e = self.core.open_tile(None, art="einstellungen")["id"]
         self.assertTrue(self.core.kachel_bereit("einstellungen"))
         self.assertEqual(self.sichtbar(), [a])                            # wartet noch aufs Fenster
         self.map_all()
@@ -176,7 +181,8 @@ class Bereit(Hilfe):
         """Wechselt der Nutzer weg, solange E unsichtbar wartet, wird es versteckt; zurück erst mit "bereit"."""
         self.core.set_layout("OUT-1", "full")
         a = self.open("https://a.example/")
-        e = self.system("einstellungen")
+        with self.ohne_wachsen():
+            e = self.system("einstellungen")
         self.core.focus_tile(a)
         self.assertIn(self.win(e), self.comp.hidden)
         self.assertEqual(self.sichtbar(), [a])
@@ -200,7 +206,8 @@ class Route(Hilfe):
     def test_system_kachel_meldet(self):
         self.core.set_layout("OUT-1", "full")
         self.open("https://a.example/")
-        e = self.system("einstellungen")
+        with self.ohne_wachsen():
+            e = self.system("einstellungen")
         self.assertEqual(self.post("einstellungen"), (200, {"wartete": True}))
         self.assertEqual(self.sichtbar(), [e])
         self.assertEqual(self.post("einstellungen"), (200, {"wartete": False}))    # z. B. Seite neu geladen

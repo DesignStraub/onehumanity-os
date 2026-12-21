@@ -259,8 +259,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
         return favorites
 
     # Kacheln
-    reg.register("kachel.oeffnen", "Öffnet eine Webseite als neue Kachel im nächsten freien Feld "
-                 "(sonst auf einem weiteren Desktop).",
+    reg.register("kachel.oeffnen", "Öffnet eine Webseite als neue Kachel im nächsten freien Feld; ist keins frei, "
+                 "wächst die Aufteilung (geht das nicht, auf einem weiteren Desktop).",
                  [Param("url", "text", "Adresse (nur http und https)", max_len=2048), ausgabe],
                  lambda url, ausgabe=None: core.open_tile(url, ausgabe))
     reg.register("kachel.schliessen", "Schließt die aktive Kachel.", [],

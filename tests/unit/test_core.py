@@ -1,6 +1,8 @@
 """Kern-Logik mit einem Schein-Compositor (ohne Sway, ohne VM)."""
+import contextlib
 import itertools
 import unittest
+from unittest import mock
 
 from onehumanity_os.compositor import Compositor, Output
 from onehumanity_os.core import BAR_HEIGHT, ApiError, Core
@@ -127,6 +129,14 @@ class Base(unittest.TestCase):
         self.map_all()
         return r["id"]
 
+    @contextlib.contextmanager
+    def ohne_wachsen(self):
+        """Ein Fenster ohne freies Feld kommt auf einen weiteren Desktop, ohne dass die Aufteilung wächst. So bauen die
+        Tests der Desktops ihre Lage: Bis zum 21.12. (PLAN.md 3zj) geschah das bei jedem Öffnen ohne „+“, heute in
+        eigenen Layouts, mit vollen Neunteln oder auf zu kleinen Bildschirmen. Für die Desktops ist der Weg gleich."""
+        with mock.patch.object(self.core, "_wachsen", return_value=False):
+            yield
+
     def rect(self, tid):
         return self.comp.shown.get(self.core.tiles[tid].win)
 
@@ -144,13 +154,19 @@ class OpenAndLayout(Base):
         b = self.open("https://b.example/")
         self.assertEqual(self.rect(a), (0, 0, 640, 748))
         self.assertEqual(self.rect(b), (640, 0, 640, 748))
-        # Dritte Kachel in "Hälften": eigener Desktop in der Einzelansicht, der sichtbar wird
+        # Dritte Kachel in "Hälften": Die Aufteilung wächst (seit 21.12., 3zj), das Neue kommt in die Mitte
         c = self.open("https://c.example/")
-        self.assertEqual(self.rect(c), (0, 0, 1280, 748))
-        self.assertIn(self.core.tiles[a].win, self.comp.hidden)
-        self.assertIn(self.core.tiles[b].win, self.comp.hidden)
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")
+        self.assertEqual([self.rect(t) for t in (a, c, b)],
+                         [(0, 0, 426, 748), (426, 0, 427, 748), (853, 0, 427, 748)])
+        # Kann sie nicht wachsen: eigener Desktop in der Einzelansicht, der sichtbar wird
+        with self.ohne_wachsen():
+            d = self.open("https://d.example/")
+        self.assertEqual(self.rect(d), (0, 0, 1280, 748))
+        for t in (a, b, c):
+            self.assertIn(self.core.tiles[t].win, self.comp.hidden)
         o = self.core.snapshot()["outputs"][0]
-        self.assertEqual((o["seite"], [x["layout"] for x in o["seiten"]]), (1, ["halves", "full"]))
+        self.assertEqual((o["seite"], [x["layout"] for x in o["seiten"]]), (1, ["columns", "full"]))
 
     def test_bad_url_rejected(self):
         for url in ("file:///etc/passwd", "javascript:alert(1)", "http://127.0.0.1:7777/"):
@@ -207,8 +223,11 @@ class TwoOutputs(Base):
         self.core.move_tile(a, direction="other-output")
         self.assertEqual(self.core.tiles[a].output, "OUT-1")
         self.assertEqual(self.rect(a), (0, 0, 640, 748))
+        self.assertEqual(self.core.layouts["OUT-2"], "full")      # leer: höchstens ein Plus (3zj)
+        self.core.set_layout("OUT-2", "halves")
         self.core.move_tile(a, output="OUT-2", slot=1)
         self.assertEqual(self.rect(a), (1920, 0, 640, 748))
+        self.assertEqual(self.core.layouts["OUT-1"], "full")
 
     def test_move_next_walks_all_fields(self):
         a = self.open("https://a.example/")
