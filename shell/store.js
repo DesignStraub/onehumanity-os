@@ -26,42 +26,43 @@
     "store.installiert": "Installiert", "store.suchen": "Auf GitHub suchen",
     "store.direkt": "GitHub-Adresse direkt eingeben", "store.repo_platz": "besitzer/repo oder https://github.com/besitzer/repo",
     "store.ansehen": "Ansehen",
-    "store.direkt_text": "Repos ohne das Topic „onehumanity-app“ gelten als unbekannte Quelle.",
+    "store.direkt_text": "Apps, die auf GitHub nicht als App für One Humanity gekennzeichnet sind, gelten als unbekannte Quelle.",
     "store.sucht": "Suche läuft …", "store.laedt": "Wird geladen …",
     "store.alle": "{n} Apps für One Humanity", "store.alle_1": "1 App für One Humanity",
     "store.hinweis_start": "Oben suchst du in ganz GitHub.",
     "store.gefunden": "{n} Treffer für „{q}“", "store.gefunden_1": "1 Treffer für „{q}“",
     "store.mehr": "{n} von {gesamt} gezeigt",
-    "store.geprueft": "Release und Manifest geprüft: die ersten {n} Apps; die übrigen mit „Prüfen“.",
+    "store.geprueft": "Geprüft sind die ersten {n} Apps, die übrigen mit „Prüfen“.",
     "store.limit_pruefen": "GitHub-Limit: weitere Prüfungen in {zeit} möglich.",
     "store.mitgeliefert": "Mitgeliefert", "store.auf_github": "Auf GitHub",
     "store.offline": "Läuft auf dem Gerät, ohne Netz", "store.web_app": "Web-App · {host}",
     "store.leer_titel": "Noch keine Apps für One Humanity auf GitHub",
-    "store.leer_text": "Installieren lassen sich Apps, die auf GitHub das Topic „onehumanity-app“ tragen. Oben suchst du in ganz GitHub: Die Webseite eines Projekts öffnest du gleich als Fenster.",
+    "store.leer_text": "Installieren lassen sich Apps, die auf GitHub als App für One Humanity gekennzeichnet sind (Thema „onehumanity-app“). Oben suchst du in ganz GitHub: Die Webseite eines Projekts öffnest du gleich als Fenster.",
     "store.nichts_titel": "Nichts gefunden", "store.nichts_text": "Nichts auf GitHub passt zu „{q}“.",
     "store.limit": "GitHub lässt gerade keine weitere Anfrage zu. Noch {zeit} – danach sucht der Store von selbst weiter.",
     "store.limit_ende": "Du kannst wieder suchen.",
     "store.fehler": "Nicht möglich: {text}",
-    "store.repo_direkt": "Repo {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Aktualisiert {datum}",
-    "store.lizenz_keine": "Ohne Lizenzangabe",
+    "store.repo_direkt": "Auf GitHub: {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Aktualisiert {datum}",
+    "store.lizenz": "Lizenz {l}", "store.lizenz_keine": "Ohne Lizenzangabe",
     "store.unbekannt": "Unbekannte Quelle", "store.archiviert": "Archiviert", "store.ohne_beschreibung": "Ohne Beschreibung",
     "store.art_app": "App für One Humanity", "store.webseite": "Webseite: {host}",
     "store.web_oeffnen": "Öffnen", "store.github": "Auf GitHub",
-    "store.release": "Release {tag}", "store.kein_release": "Kein Release", "store.manifest_ok": "Manifest gültig",
-    "store.manifest_nein": "Kein gültiges Manifest", "store.manifest_offen": "Manifest nicht geprüft",
-    "store.offen": "Release und Manifest noch nicht geprüft", "store.ist_installiert": "Installiert · {v}",
+    "store.release": "Version {tag}", "store.kein_release": "Noch keine Version", "store.manifest_ok": "Geprüft",
+    "store.manifest_nein": "Nicht installierbar", "store.manifest_offen": "Noch nicht geprüft",
+    "store.offen": "Noch nicht geprüft", "store.ist_installiert": "Installiert · {v}",
     "store.installieren": "Installieren", "store.pruefen": "Prüfen", "store.oeffnen": "Öffnen",
     "store.aktualisieren": "Auf {v} aktualisieren", "store.prueft": "Wird geprüft …",
     "store.statisch": "Installieren lassen sich nur statische Web-Apps (HTML, CSS, JavaScript) mit einem Release-Paket – keine Apps mit eigenem Server (Node.js, Python …).",
     "d.installieren_titel": "„{name}“ installieren?", "d.aktualisieren_titel": "„{name}“ auf {v} aktualisieren?",
-    "d.installieren_text": "Installiert wird genau dieses Release mit dieser Prüfsumme.",
+    "d.installieren_text": "Installiert wird genau diese Version mit dieser Prüfsumme.",
     "d.aktualisieren_text": "Die bisherige Version {v} bleibt erhalten – du kannst zu ihr zurück.",
-    "d.quelle": "Quelle", "d.release": "Release", "d.version": "Version", "d.paket": "Paket", "d.pruefsumme": "SHA-256",
-    "d.domains": "Erlaubte Domains", "d.keine_domains": "Keine – die App kann nichts aus dem Netz laden.",
+    "d.quelle": "Quelle", "d.version": "Version", "d.release_tag": "Release {tag}", "d.titel": "„{t}“",
+    "d.paket": "Größe", "d.pruefsumme": "Prüfsumme",
+    "d.domains": "Darf Daten laden von", "d.keine_domains": "Nirgends – die App lädt nichts aus dem Netz.",
     "d.neu": "neu", "d.entfaellt": "entfällt",
-    "d.domains_geaendert": "Die Liste der erlaubten Domains hat sich geändert (hervorgehoben).",
-    "d.unbekannt": "Unbekannte Quelle: Dieses Repo trägt nicht das Topic „onehumanity-app“. Installiere es nur, wenn du dem Besitzer vertraust.",
-    "d.archiviert": "Das Repo ist archiviert: Es bekommt keine Updates mehr.",
+    "d.domains_geaendert": "Woher die App Daten laden darf, hat sich geändert (siehe „neu“ und „entfällt“).",
+    "d.unbekannt": "Unbekannte Quelle: Diese App ist auf GitHub nicht als App für One Humanity gekennzeichnet. Installiere sie nur, wenn du dem Besitzer vertraust.",
+    "d.archiviert": "Das Projekt ist archiviert: Die App bekommt keine Updates mehr.",
     "d.wasm": "Die App nutzt WebAssembly.",
     "d.oeffnet": "Die App kann {typen} öffnen. Eine Datei bekommt sie nur, wenn du sie dafür in Einstellungen → Dateien wählst.",
     "d.typ.bild": "Bilder", "d.typ.pdf": "PDFs", "d.typ.text": "Text", "d.typ.audio": "Audio", "d.typ.video": "Videos",
@@ -74,8 +75,6 @@
     "d.zurueck_text": "Version {jetzt} bleibt als vorherige erhalten – du kannst wieder wechseln. Ein offenes Fenster der App startet neu.",
     "d.ja_zurueck": "Zurücksetzen",
     "store.abbrechen": "Abbrechen",
-    "m.installiert": "„{name}“ {v} installiert", "m.aktualisiert": "„{name}“ ist jetzt Version {v}",
-    "m.entfernt": "„{name}“ entfernt", "m.zurueck": "„{name}“ ist jetzt Version {v}",
     "m.geaendert": "Die installierten Apps haben sich inzwischen geändert – bitte noch einmal ansehen.",
     "meine.leer": "Noch keine Apps installiert.", "meine.fehler": "Liste der Apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "vorher {v}", "meine.zurueck": "Zurück auf {v}",
@@ -84,7 +83,7 @@
     "meine.update_nicht": "Neues Release {tag} lässt sich nicht installieren: {grund}",
     "upd.hinweis_1": "Update für „{name}“: Version {v}", "upd.hinweis": "Updates für {n} Apps",
     "upd.ansehen": "Ansehen", "upd.verfuegbar": "Update verfügbar", "upd.sucht": "Sieht nach Updates …",
-    "upd.geprueft": "Nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
+    "upd.geprueft": "Zuletzt nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
     "upd.fehler": "Updates: {text}",
     "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} Byte",
     "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
@@ -93,42 +92,43 @@
     "store.installiert": "Installed", "store.suchen": "Search GitHub",
     "store.direkt": "Enter a GitHub address", "store.repo_platz": "owner/repo or https://github.com/owner/repo",
     "store.ansehen": "Show",
-    "store.direkt_text": "Repos without the topic “onehumanity-app” count as an unknown source.",
+    "store.direkt_text": "Apps that aren’t marked as apps for One Humanity on GitHub count as an unknown source.",
     "store.sucht": "Searching …", "store.laedt": "Loading …",
     "store.alle": "{n} apps for One Humanity", "store.alle_1": "1 app for One Humanity",
     "store.hinweis_start": "Search all of GitHub above.",
     "store.gefunden": "{n} results for “{q}”", "store.gefunden_1": "1 result for “{q}”",
     "store.mehr": "showing {n} of {gesamt}",
-    "store.geprueft": "Release and manifest checked: the first {n} apps; the others with “Check”.",
+    "store.geprueft": "The first {n} apps are checked; the others with “Check”.",
     "store.limit_pruefen": "GitHub limit: more checks possible in {zeit}.",
     "store.mitgeliefert": "Included", "store.auf_github": "On GitHub",
     "store.offline": "Runs on this device, no network", "store.web_app": "Web app · {host}",
     "store.leer_titel": "No apps for One Humanity on GitHub yet",
-    "store.leer_text": "Apps you can install carry the topic “onehumanity-app” on GitHub. Search all of GitHub above: you can open a project’s website right away as a window.",
+    "store.leer_text": "You can install apps that are marked as apps for One Humanity on GitHub (topic “onehumanity-app”). Search all of GitHub above: you can open a project’s website right away as a window.",
     "store.nichts_titel": "Nothing found", "store.nichts_text": "Nothing on GitHub matches “{q}”.",
     "store.limit": "GitHub allows no further request right now. {zeit} left – then the store searches again by itself.",
     "store.limit_ende": "You can search again.",
     "store.fehler": "Not possible: {text}",
-    "store.repo_direkt": "Repo {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Updated {datum}",
-    "store.lizenz_keine": "No licence given",
+    "store.repo_direkt": "On GitHub: {repo}", "store.sterne": "★ {n}", "store.aktualisiert": "Updated {datum}",
+    "store.lizenz": "Licence {l}", "store.lizenz_keine": "No licence given",
     "store.unbekannt": "Unknown source", "store.archiviert": "Archived", "store.ohne_beschreibung": "No description",
     "store.art_app": "App for One Humanity", "store.webseite": "Website: {host}",
     "store.web_oeffnen": "Open", "store.github": "On GitHub",
-    "store.release": "Release {tag}", "store.kein_release": "No release", "store.manifest_ok": "Valid manifest",
-    "store.manifest_nein": "No valid manifest", "store.manifest_offen": "Manifest not checked",
-    "store.offen": "Release and manifest not checked yet", "store.ist_installiert": "Installed · {v}",
+    "store.release": "Version {tag}", "store.kein_release": "No version yet", "store.manifest_ok": "Checked",
+    "store.manifest_nein": "Can’t be installed", "store.manifest_offen": "Not checked yet",
+    "store.offen": "Not checked yet", "store.ist_installiert": "Installed · {v}",
     "store.installieren": "Install", "store.pruefen": "Check", "store.oeffnen": "Open",
     "store.aktualisieren": "Update to {v}", "store.prueft": "Checking …",
     "store.statisch": "Only static web apps (HTML, CSS, JavaScript) with a release package can be installed – no apps with their own server (Node.js, Python …).",
     "d.installieren_titel": "Install “{name}”?", "d.aktualisieren_titel": "Update “{name}” to {v}?",
-    "d.installieren_text": "Exactly this release with this checksum will be installed.",
+    "d.installieren_text": "Exactly this version with this checksum will be installed.",
     "d.aktualisieren_text": "The current version {v} is kept – you can go back to it.",
-    "d.quelle": "Source", "d.release": "Release", "d.version": "Version", "d.paket": "Package", "d.pruefsumme": "SHA-256",
-    "d.domains": "Allowed domains", "d.keine_domains": "None – the app cannot load anything from the network.",
+    "d.quelle": "Source", "d.version": "Version", "d.release_tag": "release {tag}", "d.titel": "“{t}”",
+    "d.paket": "Size", "d.pruefsumme": "Checksum",
+    "d.domains": "May load data from", "d.keine_domains": "Nowhere – the app loads nothing from the network.",
     "d.neu": "new", "d.entfaellt": "removed",
-    "d.domains_geaendert": "The list of allowed domains has changed (highlighted).",
-    "d.unbekannt": "Unknown source: this repo does not carry the topic “onehumanity-app”. Only install it if you trust the owner.",
-    "d.archiviert": "The repo is archived: it gets no more updates.",
+    "d.domains_geaendert": "Where the app may load data from has changed (see “new” and “removed”).",
+    "d.unbekannt": "Unknown source: this app isn’t marked as an app for One Humanity on GitHub. Only install it if you trust the owner.",
+    "d.archiviert": "The project is archived: the app gets no more updates.",
     "d.wasm": "The app uses WebAssembly.",
     "d.oeffnet": "The app can open {typen}. It only gets a file if you choose it for that in Settings → Files.",
     "d.typ.bild": "images", "d.typ.pdf": "PDFs", "d.typ.text": "text", "d.typ.audio": "audio", "d.typ.video": "videos",
@@ -141,8 +141,6 @@
     "d.zurueck_text": "Version {jetzt} is kept as the previous one – you can switch back. An open window of the app restarts.",
     "d.ja_zurueck": "Reset",
     "store.abbrechen": "Cancel",
-    "m.installiert": "“{name}” {v} installed", "m.aktualisiert": "“{name}” is now version {v}",
-    "m.entfernt": "“{name}” removed", "m.zurueck": "“{name}” is now version {v}",
     "m.geaendert": "The installed apps have changed in the meantime – please take another look.",
     "meine.leer": "No apps installed yet.", "meine.fehler": "List of apps: {text}",
     "meine.version": "Version {v}", "meine.vorher": "previous {v}", "meine.zurueck": "Back to {v}",
@@ -151,7 +149,7 @@
     "meine.update_nicht": "New release {tag} cannot be installed: {grund}",
     "upd.hinweis_1": "Update for “{name}”: version {v}", "upd.hinweis": "Updates for {n} apps",
     "upd.ansehen": "Show", "upd.verfuegbar": "Update available", "upd.sucht": "Checking for updates …",
-    "upd.geprueft": "Checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
+    "upd.geprueft": "Last checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
     "upd.fehler": "Updates: {text}",
     "einheit.kb": "{n} KB", "einheit.mb": "{n} MB", "einheit.byte": "{n} bytes",
     "zeit.sek": "{n} s", "zeit.min": "{m}:{s} min",
@@ -198,6 +196,10 @@
   function zeitpunkt(iso) {
     const d = new Date(iso);
     return isNaN(d) ? "" : d.toLocaleString(window.Texte.locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  }
+  // Tag eines Releases für die Anzeige: „v1.2.0“ -> „1.2.0“ (sonst unverändert; nur Text)
+  function ohneV(tag) {
+    return String(tag || "").replace(/^[vV](?=\d)/, "");
   }
   function groesse(n) {
     if (n >= 1024 * 1024) return T("einheit.mb", { n: (n / 1048576).toLocaleString(window.Texte.locale(), { maximumFractionDigits: 1 }) });
@@ -391,7 +393,7 @@
     } else {
       const paket = t.release && t.release.paket;
       if (!t.release) chip("nein", T("store.kein_release"));
-      else chip(paket ? "ja" : "nein", T("store.release", { tag: t.release.tag || "?" }));
+      else chip(paket ? "ja" : "nein", T("store.release", { tag: ohneV(t.release.tag) || "?" }));
       if (t.manifest) chip("ja", T("store.manifest_ok"));
       else if (paket) chip("nein", T("store.manifest_nein"));
       else chip("", T("store.manifest_offen"));
@@ -424,7 +426,8 @@
     if (app && !t.bekannt) kopf.appendChild(el("span", { className: "marke" }, [T("store.unbekannt")]));
     else if (app && gemischt) kopf.appendChild(el("span", { className: "marke app" }, [T("store.art_app")]));
     if (t.archiviert) kopf.appendChild(el("span", { className: "marke neutral" }, [T("store.archiviert")]));
-    const fakten = [T("store.sterne", { n: (t.sterne || 0).toLocaleString(window.Texte.locale()) }), t.lizenz || T("store.lizenz_keine")];
+    const fakten = [T("store.sterne", { n: (t.sterne || 0).toLocaleString(window.Texte.locale()) }),
+      t.lizenz ? T("store.lizenz", { l: t.lizenz }) : T("store.lizenz_keine")];
     if (t.aktualisiert) fakten.push(T("store.aktualisiert", { datum: datum(t.aktualisiert) }));
     const aktion = el("div", { className: "aktion" });
     const sym = buchstabe(name, t.repo);
@@ -757,7 +760,13 @@
     const vorher = update ? meineApp(t.repo) : null;
     const alteDomains = vorher ? vorher.domains : null;
     const geaendert = !!alteDomains && (alteDomains.length !== m.domains.length || m.domains.some((d) => !alteDomains.includes(d)));
-    const relText = [rel.tag, rel.titel && rel.titel !== rel.tag ? "„" + rel.titel + "“" : "", rel.veroeffentlicht ? datum(rel.veroeffentlicht) : ""].filter(Boolean).join(" · ");
+    // Eine Zeile „Version“ (bis 21.12. standen „Release v1.0.0“ und „Version 1.0.0“ untereinander): die Version des
+    // Pakets, das Release nur, wenn es anders heißt, dazu sein Titel und Datum. Installiert wird genau dieses Release
+    // mit dieser Prüfsumme (beides geht an app.installieren).
+    const tagGleich = ohneV(rel.tag) === m.version;
+    const versionText = [m.version, tagGleich ? "" : T("d.release_tag", { tag: rel.tag }),
+      rel.titel && rel.titel !== rel.tag && rel.titel !== m.version ? T("d.titel", { t: rel.titel }) : "",
+      rel.veroeffentlicht ? datum(rel.veroeffentlicht) : ""].filter(Boolean).join(" · ");
     const hinweise = [];
     // Unbekannte Quelle: beim ersten Installieren (ein Update kommt aus demselben, schon bestätigten Repo)
     if (!update && !t.bekannt) hinweise.push(el("p", { className: "hinweis gefahr" }, [T("d.unbekannt")]));
@@ -773,17 +782,17 @@
     dialog({
       titel: update ? T("d.aktualisieren_titel", { name: m.name, v: m.version }) : T("d.installieren_titel", { name: m.name }),
       text: update ? T("d.aktualisieren_text", { v: t.installiert.version }) : T("d.installieren_text"),
-      angaben: [[T("d.quelle"), "github.com/" + t.repo], [T("d.release"), relText], [T("d.version"), m.version],
-        [T("d.paket"), groesse(rel.paket.groesse)], [T("d.pruefsumme"), sha(rel.paket.sha256)],
-        [T("d.domains"), domainListe(m.domains, alteDomains)]],
+      angaben: [[T("d.quelle"), "github.com/" + t.repo], [T("d.version"), versionText],
+        [T("d.paket"), groesse(rel.paket.groesse)], [T("d.domains"), domainListe(m.domains, alteDomains)],
+        [T("d.pruefsumme"), sha(rel.paket.sha256)]],
       hinweise: hinweise,
       ja: update ? T("d.ja_aktualisieren") : T("d.ja_installieren"),
       laeuft: T("d.installiert_gerade"),
       zurueck: knopf,
       aktion: async () => {
         // Auch ein Update genau mit dem gezeigten Release und der gezeigten Prüfsumme (nicht „das neueste“)
+        // Keine Erfolgsmeldung (seit 3zh): Die Karte zeigt „Installiert · Version“, der Fokus liegt auf „Öffnen“
         const erg = await befehl("app.installieren", { repo: t.repo, release: rel.tag, sha256: rel.paket.sha256 });
-        melden(T(update ? "m.aktualisiert" : "m.installiert", { name: erg.titel || m.name, v: erg.version }));
         await meineLaden();
         await updatesLaden(false);
         const karte = karteNeu(t.repo);
@@ -798,8 +807,7 @@
       angaben: [[T("d.quelle"), "github.com/" + a.repo], [T("d.version"), a.version]],
       ja: T("d.ja_entfernen"), gefahr: true, laeuft: T("d.entfernt_gerade"), zurueck: knopf,
       aktion: async () => {
-        await befehl("app.entfernen", { name: a.name });
-        melden(T("m.entfernt", { name: a.titel }));
+        await befehl("app.entfernen", { name: a.name });              // keine Erfolgsmeldung: die Zeile geht weg
         await meineLaden();
         await updatesLaden(false);
         karteNeu(a.repo);
@@ -815,8 +823,7 @@
       ja: T("d.ja_zurueck"), laeuft: T("store.laedt"), zurueck: knopf,
       aktion: async () => {
         // Nur auf die angezeigte Version (sonst 409 stale: inzwischen von außen geändert)
-        const erg = await befehl("app.zuruecksetzen", { name: a.name, version: a.vorher });
-        melden(T("m.zurueck", { name: a.titel, v: erg.version }));
+        await befehl("app.zuruecksetzen", { name: a.name, version: a.vorher });   // die Zeile zeigt die Version
         await meineLaden();
         await updatesLaden(false);
         karteNeu(a.repo);

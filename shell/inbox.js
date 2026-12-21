@@ -17,14 +17,15 @@
     "inbox.neustart1": "Ein Sicherheitsupdate wartet seit {d} Tagen. Es wirkt erst nach einem Neustart.",
     "inbox.neustart_n": "{n} Sicherheitsupdates warten seit {d} Tagen. Sie wirken erst nach einem Neustart.",
     "inbox.jetzt": "Jetzt neu starten", "inbox.wirklich": "Wirklich neu starten?",
-    "inbox.updates": "Updates", "inbox.entfernen": "Entfernen", "inbox.fehler": "Inbox nicht erreichbar: {m}",
+    "inbox.updates": "Updates", "inbox.entfernen": "Ausblenden", "inbox.fehler": "Inbox nicht erreichbar: {m}",
     "inbox.sprung": "Debian {v} „{c}“ ist erschienen", "inbox.sprung_ohne": "Debian „{c}“ ist erschienen",
     "inbox.sprung_text": "Dieses Gerät bleibt bei Debian „{von}“ und bekommt dort weiter Sicherheitsupdates. Der Umstieg ist auf diesem Gerät noch nicht möglich.",
     "inbox.bereit_frage": "Wäre dieses Gerät bereit?",
     "inbox.platz": "Freier Speicher: {f} GB (nötig: {n} GB)", "inbox.platz_unbekannt": "Freier Speicher: unbekannt",
-    "inbox.netz_ja": "Am Netzteil", "inbox.netz_nein": "Im Akkubetrieb – zum Umsteigen das Netzteil anschließen",
+    "inbox.netz_ja": "Am Netzteil", "inbox.netz_nein": "Im Akkubetrieb",
     "inbox.netz_unbekannt": "Netzteil: unbekannt",
     "inbox.apps": "App-Updates", "inbox.apps_alle": "Alle installieren", "inbox.apps_laeuft": "Wird installiert …",
+    "inbox.apps_n1": "1 Update installieren", "inbox.apps_n": "{n} Updates installieren",
     "inbox.apps_rechte": "neue Rechte", "inbox.apps_ansehen": "Ansehen",
     "inbox.apps_rechte_text": "Updates mit neuen Rechten bestätigst du einzeln im App-Store.",
   }, {
@@ -36,14 +37,15 @@
     "inbox.neustart1": "A security update has been waiting for {d} days. It takes effect after a restart.",
     "inbox.neustart_n": "{n} security updates have been waiting for {d} days. They take effect after a restart.",
     "inbox.jetzt": "Restart now", "inbox.wirklich": "Really restart?",
-    "inbox.updates": "Updates", "inbox.entfernen": "Remove", "inbox.fehler": "Inbox not reachable: {m}",
+    "inbox.updates": "Updates", "inbox.entfernen": "Dismiss", "inbox.fehler": "Inbox not reachable: {m}",
     "inbox.sprung": "Debian {v} “{c}” is out", "inbox.sprung_ohne": "Debian “{c}” is out",
     "inbox.sprung_text": "This device stays on Debian “{von}” and keeps getting security updates there. Upgrading is not possible on this device yet.",
     "inbox.bereit_frage": "Would this device be ready?",
     "inbox.platz": "Free storage: {f} GB (needed: {n} GB)", "inbox.platz_unbekannt": "Free storage: unknown",
-    "inbox.netz_ja": "Connected to power", "inbox.netz_nein": "On battery – connect the power adapter to upgrade",
+    "inbox.netz_ja": "Connected to power", "inbox.netz_nein": "On battery",
     "inbox.netz_unbekannt": "Power adapter: unknown",
     "inbox.apps": "App updates", "inbox.apps_alle": "Install all", "inbox.apps_laeuft": "Installing …",
+    "inbox.apps_n1": "Install 1 update", "inbox.apps_n": "Install {n} updates",
     "inbox.apps_rechte": "new permissions", "inbox.apps_ansehen": "View",
     "inbox.apps_rechte_text": "Confirm updates with new permissions one by one in the App Store.",
   });
@@ -165,9 +167,12 @@
     } else if (n.art === "apps") {
       li.appendChild(el("ul", { className: "apps" }, n.updates.map(appZeile)));
       if (n.updates.some((u) => u.rechte)) li.appendChild(el("p", {}, [T("inbox.apps_rechte_text")]));
-      if (n.updates.some((u) => !u.rechte)) {
-        const alle = el("button", { type: "button", className: "klein haupt" },
-          [T(installiere ? "inbox.apps_laeuft" : "inbox.apps_alle")]);
+      // Der Knopf sagt, was er tut: Bleiben Updates mit neuen Rechten liegen, nennt er die Zahl, die er installiert
+      // (bis 21.12. stand „Alle installieren“ über einer App, die danach übrig blieb)
+      const ohne = n.updates.filter((u) => !u.rechte).length;
+      if (ohne) {
+        const text = ohne === n.updates.length ? T("inbox.apps_alle") : ohne === 1 ? T("inbox.apps_n1") : T("inbox.apps_n", { n: ohne });
+        const alle = el("button", { type: "button", className: "klein haupt" }, [installiere ? T("inbox.apps_laeuft") : text]);
         alle.disabled = installiere;
         alle.addEventListener("click", () => alleInstallieren(alle));
         aktionen.appendChild(alle);
