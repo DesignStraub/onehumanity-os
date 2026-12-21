@@ -2,7 +2,8 @@
 """G1: Desktops und die Leiste unten (selbst eine Webview). Als root in der VM (Profil dev).
 
 Desktops: mehr Kacheln als Felder ergibt weitere Desktops, ein Rest, der nicht aufgeht, je einen
-Einzel-Desktop; sichtbar ist immer der Desktop der aktiven Kachel, nie liegen zwei sichtbare Fenster
+Einzel-Desktop (seit 21.12., PLAN.md 3zj, wächst die Ansicht mit jedem neuen Fenster; mehr Kacheln als Felder gibt es,
+wenn man selbst eine kleinere Aufteilung wählt oder sie nicht mehr wachsen kann); sichtbar ist immer der Desktop der aktiven Kachel, nie liegen zwei sichtbare Fenster
 übereinander; Super+Tab / Super+Shift+Tab (und Strg+Alt) wechseln den Desktop.
 Einstellungen (Rolle einstellungen): Hintergrund zwischen den Kacheln, Abstand, Akzent (Fokusrahmen), Tastatur,
 Zeitzone über den root-Dienst; danach wieder wie vorher.
@@ -167,25 +168,28 @@ def pruefen():
     check("Zustand: Zeitzone für die Uhr", isinstance((s.get("uhr") or {}).get("zeitzone"), str), s.get("uhr"))
 
     # --- Desktops -------------------------------------------------------------
-    ctl("layout", "halves")
     a, b, c = [ctl("open", TEST + "/%s.html" % n)[1]["id"] for n in "ABC"]
-    check("Hälften mit 3 Kacheln: Desktops [A B] [C], der Rest als Einzel-Desktop",
-          wait_until(lambda: desktops()[1:] == ([[a, b], [c]], ["halves", "full"]), 10), desktops())
-    check("sichtbar: Desktop 2 mit der zuletzt geöffneten Kachel C",
-          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [c], 10), (desktops(), sichtbar()))
-    check("Fenster wie der Zustand (A und B im Scratchpad)", wait_until(fenster_wie_zustand, 15), tiles())
+    check("drei Fenster: Die Ansicht wächst bis Spalten, ein Desktop [A C B] (das dritte kam in die Mitte)",
+          wait_until(lambda: desktops()[1:] == ([[a, c, b]], ["columns"]), 10), desktops())
+    ctl("layout", "halves")
+    ctl("focus", b)
+    check("Hälften selbst gewählt: Desktops [A C] [B], der Rest als Einzel-Desktop",
+          wait_until(lambda: desktops()[1:] == ([[a, c], [b]], ["halves", "full"]), 10), desktops())
+    check("sichtbar: Desktop 2 mit der aktiven Kachel B",
+          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [b], 10), (desktops(), sichtbar()))
+    check("Fenster wie der Zustand (A und C im Scratchpad)", wait_until(fenster_wie_zustand, 15), tiles())
     check("keine sichtbaren Fenster übereinander", not visible_overlaps(), visible_overlaps())
     time.sleep(1.0)
     screenshot("g1-desktop-2")
 
     taste("-M", "logo", "-k", "Tab", "-m", "logo")
     check("Super+Tab: nächster Desktop (nach dem letzten der erste)",
-          wait_until(lambda: desktops()[0] == 0 and sichtbar() == sorted([a, b]), 5), desktops())
+          wait_until(lambda: desktops()[0] == 0 and sichtbar() == sorted([a, c]), 5), desktops())
     check("  Fokus auf der ersten Kachel des Desktops", state()["focused_tile"] == a, state()["focused_tile"])
     check("  Fenster wie der Zustand", wait_until(fenster_wie_zustand, 10), tiles())
     taste("-M", "logo", "-M", "shift", "-k", "Tab", "-m", "shift", "-m", "logo")
     check("Super+Shift+Tab: voriger Desktop (vor dem ersten der letzte)",
-          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [c], 5), desktops())
+          wait_until(lambda: desktops()[0] == 1 and sichtbar() == [b], 5), desktops())
     taste("-M", "ctrl", "-M", "alt", "-k", "Tab", "-m", "alt", "-m", "ctrl")
     check("Strg+Alt+Tab: nächster Desktop", wait_until(lambda: desktops()[0] == 0, 5), desktops())
     taste("-M", "ctrl", "-M", "alt", "-M", "shift", "-k", "Tab", "-m", "shift", "-m", "alt", "-m", "ctrl")
@@ -195,19 +199,19 @@ def pruefen():
     rc, r = ctl("befehl", "seite.zeigen", "nummer=3")
     check("seite.zeigen mit einer Nummer, die es nicht gibt, wird abgelehnt", rc != 0, r)
 
-    # Beispiel aus dem Auftrag: 4 Kacheln, Layout mit 3 Feldern -> [A B C] [D]
+    # Beispiel aus dem Auftrag: 4 Kacheln, Layout mit 3 Feldern -> [A C B] [D] (bei zwei Desktops wächst nichts)
     d = ctl("open", TEST + "/D.html")[1]["id"]
     ctl("layout", "columns")
-    check("Spalten mit 4 Kacheln: [A B C] [D]",
-          wait_until(lambda: desktops()[1:] == ([[a, b, c], [d]], ["columns", "full"]), 10), desktops())
+    check("Spalten mit 4 Kacheln: [A C B] [D]",
+          wait_until(lambda: desktops()[1:] == ([[a, c, b], [d]], ["columns", "full"]), 10), desktops())
     check("  die aktive Kachel D bleibt sichtbar", wait_until(lambda: sichtbar() == [d], 10), sichtbar())
     check("  Fenster wie der Zustand", wait_until(fenster_wie_zustand, 15), tiles())
     ctl("close", d)
-    check("aktive Kachel schließen: ein Desktop [A B C], Fokus auf C, alle drei sichtbar",
-          wait_until(lambda: desktops()[1] == [[a, b, c]] and state()["focused_tile"] == c
+    check("aktive Kachel schließen: ein Desktop [A C B], Fokus auf B (jetzt die letzte), alle drei sichtbar",
+          wait_until(lambda: desktops()[1] == [[a, c, b]] and state()["focused_tile"] == b
                      and sichtbar() == sorted([a, b, c]), 10), (desktops(), state()["focused_tile"], sichtbar()))
     check("  keine sichtbaren Fenster übereinander", not visible_overlaps(), visible_overlaps())
-    ctl("layout", "halves")                       # [A B] [C]: Desktops erscheinen in der Leiste
+    ctl("layout", "halves")                       # [A C] [B]: Desktops erscheinen in der Leiste
     wait_until(lambda: len(desktops()[1]) == 2, 5)
     time.sleep(1.0)
     screenshot("g1-leiste")

@@ -89,6 +89,10 @@ def ablauf():
                                                                 for r in zaehler(lade)), 10), zaehler(lade)[-1:])
     a = oeffnen(TEST + "/A.html")
     b = oeffnen(TEST + "/B.html")
+    # Seit 21.12. (PLAN.md 3zj) wächst die Ansicht mit jedem Fenster: drei in Spalten, B in der Mitte. Zwei Desktops
+    # gibt es, wenn man selbst kleiner wählt: B ans Ende, dann Hälften: [Zähler A] [B], B aktiv
+    ctl("move", "next", b)
+    ctl("layout", "halves")
     check("Desktop 2 mit B sichtbar, Zähler und A auf Desktop 1", a and b and wait_until(
         lambda: tiles()[b]["slot"] == 0 and gruppe(b) and gruppe(a), 20), tiles())
     unsichtbar_seit = time.time()

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""M4: Daemon, Sway-Adapter, System-API, Shell, Sicherheit. Läuft als root in der VM."""
+"""M4: Daemon, Sway-Adapter, System-API, Shell, Sicherheit. Läuft als root in der VM.
+
+Seit 21.12. (PLAN.md 3zj: „höchstens ein Plus“) beginnt ein leerer Bildschirm mit Voll, und jedes neue Fenster ohne
+freies Feld lässt die Ansicht wachsen (Voll, Hälften, Spalten …). Einen weiteren Desktop gibt es, wenn sie nicht
+wachsen kann oder wenn man selbst eine kleinere Aufteilung wählt; hier: Hälften mit drei Fenstern."""
 import os
 import stat
 import sys
@@ -82,30 +86,42 @@ def main():
     check("Shell hat die API mit Token erreicht",
           wait_until(lambda: "Erste Shell-Anfrage" in journal_since(t0), 15))
 
-    # --- Kacheln öffnen: nächstes freies Feld ---------------------------------
+    # --- Kacheln öffnen: ins freie Feld, sonst wächst die Ansicht ---------------
+    check("leerer Bildschirm: Voll", layout_of() == "full", layout_of())
     rc, a = ctl("open", TEST + "/A.html")
     check("Kachel A geöffnet", rc == 0 and a.get("slot") == 0, a)
-    check("A rastet ins linke Feld ein %s" % (HALF_L,), wait_tile_rect(a["id"], HALF_L))
+    check("A füllt die Fläche %s" % (FULL,), wait_tile_rect(a["id"], FULL))
     rc, b = ctl("open", TEST + "/B.html")
-    check("Kachel B rastet ins nächste freie Feld ein %s" % (HALF_R,), rc == 0 and wait_tile_rect(b["id"], HALF_R), b)
+    check("Kachel B: Die Ansicht wächst auf Hälften, A links %s, B rechts %s" % (HALF_L, HALF_R),
+          rc == 0 and wait_tile_rect(a["id"], HALF_L) and wait_tile_rect(b["id"], HALF_R), b)
     check("Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
     screenshot("m4-1-haelften")
 
     rc, c = ctl("open", TEST + "/C.html")
-    check("Kachel C (Raster voll) bekommt einen eigenen Desktop, über die ganze Fläche",
-          rc == 0 and c["slot"] == 0 and wait_tile_rect(c["id"], FULL), c)
-    wa, wb = window_of_tile(a["id"]), window_of_tile(b["id"])
-    check("Desktop 1 (A, B) liegt im Scratchpad (nicht sichtbar)", wa and wa["scratch"] and wb and wb["scratch"],
-          (wa, wb))
+    check("Kachel C (Hälften voll): Die Ansicht wächst auf Spalten, A links, C in der Mitte, B rechts",
+          rc == 0 and wait_until(lambda: layout_of() == "columns", 5) and wait_tile_rect(a["id"], COLUMNS[0])
+          and wait_tile_rect(c["id"], COLUMNS[1]) and wait_tile_rect(b["id"], COLUMNS[2]), (c, layout_of()))
+
+    # Selbst gewählt kleiner: Hälften mit drei Fenstern, B (zuletzt rechts) auf einem eigenen Desktop
+    ctl("layout", "halves")
+    ctl("focus", b["id"])
+    check("Hälften selbst gewählt: B auf einem eigenen Desktop, über die ganze Fläche",
+          wait_until(lambda: layout_of() == "halves", 5) and wait_tile_rect(b["id"], FULL), tiles().get(b["id"]))
+    wa, wc = window_of_tile(a["id"]), window_of_tile(c["id"])
+    check("Desktop 1 (A, C) liegt im Scratchpad (nicht sichtbar)", wa and wa["scratch"] and wc and wc["scratch"],
+          (wa, wc))
     check("keine zwei sichtbaren Fenster überlappen", not visible_overlaps(), visible_overlaps())
     check("jede Kachel ist ein eigener Prozess",
           len({w["pid"] for w in windows()}) == len(windows()))
+    # Aktiv wieder C (zuletzt geöffnet): Die Suche unten ersetzt die aktive Kachel, und B (t2) muss bleiben, die Probe
+    # der API versucht später, t2 zu schließen
+    ctl("focus", c["id"])
 
     # --- Layout per CLI, Tastenkürzel, Shell-API ------------------------------
     ctl("layout", "quarters")
-    check("Layout quarters per onectl: ein Desktop, A B C in der Reihenfolge", layout_of() == "quarters"
-          and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(b["id"], QUARTERS[1])
-          and wait_tile_rect(c["id"], QUARTERS[2]))
+    check("Layout quarters per onectl: ein Desktop, A C B in der Reihenfolge", layout_of() == "quarters"
+          and wait_tile_rect(a["id"], QUARTERS[0]) and wait_tile_rect(c["id"], QUARTERS[1])
+          and wait_tile_rect(b["id"], QUARTERS[2]))
     check("nach Layoutwechsel keine Überlappung", not visible_overlaps(), visible_overlaps())
     check("Viertel: Inhalt füllt die Felder (Pixelprüfung)", wait_painted(), unpainted_tiles())
     screenshot("m4-2-viertel")
@@ -178,6 +194,7 @@ def main():
 
     # TCP-API: Token, Host, Origin
     base = {"Host": "127.0.0.1:%d" % PORT}
+    layout_vorher = layout_of()     # Spalten: Für E wuchs die Ansicht, und mit einem freien Feld bleibt sie so
     cases = [
         ("ohne Token -> 401", "GET", "/api/state", {}, 401),
         ("falsches Token -> 401", "GET", "/api/state", {"X-OneHumanity-Token": "A" * len(token)}, 401),
@@ -200,7 +217,7 @@ def main():
         body = b'{"layout": "full"}' if method == "POST" else None
         st, _, _ = http(method, path, hh, body)
         check("TCP: " + name, st == want, "Status %s" % st)
-    check("Layout durch abgelehntes POST unverändert", layout_of() == "halves")
+    check("Layout durch abgelehntes POST unverändert", layout_of() == layout_vorher, (layout_vorher, layout_of()))
 
     st, headers, page = http("GET", "/", base)
     csp = headers.get("Content-Security-Policy", "")

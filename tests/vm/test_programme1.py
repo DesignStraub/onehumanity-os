@@ -170,6 +170,9 @@ def zugang():
 
 
 def rolle():
+    # Die Klicks sind für die Einstellungen in der linken Hälfte gemessen. Seit 21.12. (PLAN.md 3zj) beginnt ein leerer
+    # Bildschirm mit Voll; Hälften selbst gewählt bleiben, bis ein Fenster zugeht.
+    ctl("layout", "halves")
     ctl("befehl", "einstellungen.oeffnen", "bereich=programme")
     tok = wait_until(H.einstellungen_token, 15)
     if not tok:

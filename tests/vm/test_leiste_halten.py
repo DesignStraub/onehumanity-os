@@ -10,7 +10,8 @@ Geprüft mit einem virtuellen Zeiger, ein Gerät für den ganzen Weg (zeiger.py 
 Klick auf das Feld der Website im Bild: sie ist aktiv, die Felder stehen still; Zeiger auf die Kacheln: die Felder
 rücken nach links (das breitere Dock steht wieder mittig). Klick auf das Feld von Notizen: wieder still; Zeiger weg:
 zurück an der Anfangsstelle. Dann ruht der Zeiger auf „+“, und der Rechner kommt dazu (onectl): Er bekommt einen
-neuen Desktop, links von „+“ erscheint ein Bild mehr, „+“ bleibt unter dem Zeiger (so klickt man es mehrmals
+neuen Desktop (seit 21.12., PLAN.md 3zj, wächst sonst die Ansicht; der Test nutzt deshalb ein eigenes Layout mit den
+Feldern der Hälften, das nicht wächst, und löscht es am Ende), links von „+“ erscheint ein Bild mehr, „+“ bleibt unter dem Zeiger (so klickt man es mehrmals
 hintereinander); Zeiger weg: das breitere Dock steht wieder mittig. Das neue Bild liegt dann genau dort, wo vorher das
 erste lag; gemessen am Feld des Rechners (das erste Bild ist jetzt blasser, .mini ohne .sichtbar). Solange der Zeiger
 auf „+“ liegt, zeigen die Bilder, wohin ein weiteres Fenster käme ("neu" der Ausgabe): das Feld des Rechners dann in
@@ -56,6 +57,9 @@ STILL = 2                               # px: so genau liest der Test die Mitte 
 KLICK_Y = BILD_UNTEN_Y + 3              # noch im Feld (Bild 28 px hoch), unter beiden Zeilen von felder_im_bild
 FELDER = {"full": [(0, 12)], "halves": [(0, 6), (6, 6)], "columns": [(0, 4), (4, 4), (8, 4)],
           "quarters": [(0, 6), (6, 6), (0, 6), (6, 6)]}    # (x, w) je Feld in Zwölfteln (layout.STANDARD)
+# Eigenes Layout mit den Feldern der Hälften: Es wächst nicht, ein drittes Fenster bekommt einen neuen Desktop (3zj)
+EIGENES = "Test-Halten"
+FELDER[EIGENES] = FELDER["halves"]
 DOCK_RAND_Y = DOCK_Y - 20               # oberer Rand des Docks (1 px hell); ein offenes Menü ist dort eine eigene Pille
 ECKE = 9                                # so weit innen beginnt der Rand in dieser Zeile (Rundung)
 RAND = 12                               # shell.js HALT_RAND: so weit bleibt das gehaltene Dock vom Bildschirmrand
@@ -210,6 +214,7 @@ def main():
         return pruefen()
     finally:
         ctl("befehl", "leiste.zuruecksetzen")
+        ctl("befehl", "layout.loeschen", "name=" + EIGENES)
 
 
 def pruefen():
@@ -219,12 +224,14 @@ def pruefen():
     # breit, dass rechts neben ihr kein Platz für das Menü von Ein/Aus bleibt (Teil 4). Darum für den Test an.
     ctl("befehl", "leiste.setzen", "elemente=adresse:mitte")
     start_probe_server()
-    ctl("layout", "halves", "--output", "HEADLESS-1")
+    rc, r = ctl("befehl", "layout.speichern", "name=" + EIGENES, "felder=0,0,6,12;6,0,6,12")
+    rc2, r2 = ctl("layout", EIGENES, "--output", "HEADLESS-1")
+    check("eigenes Layout mit den Feldern der Hälften gesetzt", rc == 0 and rc2 == 0, (r, r2))
     ctl("open", TEST + "/A.html", "--output", "HEADLESS-1")
     ok = wait_until(lambda: len(tiles()) == 1 and all(t["ready"] for t in tiles().values()), 30)
     ctl("befehl", "app.oeffnen", "notizen")
     ok = ok and wait_until(lambda: len(tiles()) == 2 and all(t["ready"] for t in tiles().values()), 30)
-    check("Hälften: die Testseite (Website) und Notizen (App)", ok, tiles())
+    check("zwei Felder: die Testseite (Website) und Notizen (App)", ok, tiles())
     if not ok:
         return finish()
     ids = {("web" if t["art"] == "web" else "app"): k for k, t in tiles().items()}
@@ -252,7 +259,8 @@ def pruefen():
     pos2 = wechsel(ids, farben, "app", pos1, "2")
     check("2: Zeiger weg: die Felder wieder an der Anfangsstelle", gleich(pos2, pos0), (pos0, pos2))
 
-    # „+“: Der Zeiger ruht darauf, ein drittes Fenster kommt auf einen neuen Desktop (ein Bild mehr links von „+“)
+    # „+“: Der Zeiger ruht darauf, ein drittes Fenster kommt auf einen neuen Desktop (ein Bild mehr links von „+“;
+    # im eigenen Layout wächst die Ansicht nicht)
     links = pos2["web"][0] - mitte_im_bild("halves", 0)              # linke Kante des Bildes (Website: Feld 0)
     # unten auf „+“ (gleich groß wie ein Bild): Der Pfeil verdeckt keine der beiden Zeilen von felder_im_bild
     z = pfad((int(round(plus_x(links, 1))), KLICK_Y, 6000), (WEG[0], WEG[1], 1600))   # zeiger.py: ganze Zahlen

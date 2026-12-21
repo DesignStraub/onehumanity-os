@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Geordnetes Beenden der Sitzung (KillMode=mixed). Als root in der VM (Profil dev), Dienst ohne Bildschirm.
 
-Je Runde etwas ändern (Layout, Kachel öffnen, Kachel schließen) und den Dienst sofort anhalten, ohne Warten: die
+Je Runde etwas ändern (Layout, Kachel öffnen, Kachel schließen; seit 21.12., PLAN.md 3zj, wird die Aufteilung dabei
+kleiner, wenn zwei Felder frei blieben, auch das muss gesichert sein) und den Dienst sofort anhalten, ohne Warten: die
 Sicherungsschleife schreibt höchstens einmal pro Sekunde, das letzte Sichern macht der Daemon beim Beenden selbst.
 Geprüft wird danach:
 - Der neue Stand ist da: in zuletzt.json und nach dem nächsten Start im Raster.
@@ -117,8 +118,8 @@ def main():
         time.sleep(1.5)                                                  # Sicherungsschleife: Ausgangslage steht
         runde("Layout Viertel", lambda: ctl("befehl", "layout.setzen", "quarters"), "quarters", [A, B])
         runde("Kachel öffnen", lambda: ctl("open", C), "quarters", [A, B, C])
-        runde("Kachel schließen", lambda: ctl("close", kachel(C)), "quarters", [A, B])
-        runde("Layout Hälften", lambda: ctl("befehl", "layout.setzen", "halves"), "halves", [A, B])
+        runde("Kachel schließen (zwei frei: Hälften)", lambda: ctl("close", kachel(C)), "halves", [A, B])
+        runde("Layout Spalten", lambda: ctl("befehl", "layout.setzen", "columns"), "columns", [A, B])
         screenshot("beenden-nach-neustart")
     finally:
         if os.path.exists(DROPIN):

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""M5: zwei Ausgaben, Kacheln verschieben, Trennen einer Ausgabe -> weitere Desktops. Als root in der VM."""
+"""M5: zwei Ausgaben, Kacheln verschieben, Trennen einer Ausgabe -> weitere Desktops. Als root in der VM.
+
+Seit 21.12. (PLAN.md 3zj: „höchstens ein Plus“) beginnt jeder leere Bildschirm mit Voll; kommt ein Fenster ohne freies
+Feld dazu, wächst dort die Ansicht, und wo eins geht, schrumpft sie, sobald zwei Felder frei blieben. Bis dahin begann
+jeder mit Hälften, und die Folge unten verschob A innerhalb der Hälften von HEADLESS-1."""
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import (TEST, check, ctl, finish, info, restart_service, screenshot, shell_pids,  # noqa: E402
+from lib import (TEST, check, ctl, finish, freie_felder, info, restart_service, screenshot, shell_pids,  # noqa: E402
                  leisten, sperre_pid, start_probe_server, state, suche_pid, swaymsg, tasten, tiles,
                  unpainted_tiles, visible_overlaps, wait_painted, wait_tile_rect, wait_until, window_of_tile, windows)
 
@@ -14,6 +18,8 @@ L_HALF = (12, 12, 622, 724)
 R_HALF = (646, 12, 622, 724)
 L2_HALF = (1292, 12, 622, 724)
 R2_HALF = (1926, 12, 622, 724)
+FULL1 = (12, 12, 1256, 724)
+FULL2 = (1292, 12, 1256, 724)
 
 
 def key(*args):
@@ -22,6 +28,12 @@ def key(*args):
 
 def outputs():
     return [o["name"] for o in state()["outputs"]]
+
+
+def ansicht(name):
+    """Layout und Zahl der freien Felder (Plus) einer Ausgabe."""
+    namen = outputs()
+    return state()["outputs"][namen.index(name)]["layout"], freie_felder(namen.index(name))
 
 
 def main():
@@ -37,24 +49,34 @@ def main():
 
     rc, a = ctl("open", TEST + "/A.html", "--output", "HEADLESS-1")
     rc2, b = ctl("open", TEST + "/B.html", "--output", "HEADLESS-2")
-    check("Kachel A auf HEADLESS-1 links", rc == 0 and wait_tile_rect(a["id"], L_HALF))
-    check("Kachel B auf HEADLESS-2 links", rc2 == 0 and wait_tile_rect(b["id"], L2_HALF))
+    check("Kachel A füllt HEADLESS-1 (leer beginnt mit Voll)", rc == 0 and wait_tile_rect(a["id"], FULL1))
+    check("Kachel B füllt HEADLESS-2", rc2 == 0 and wait_tile_rect(b["id"], FULL2))
     w = window_of_tile(b["id"])
     check("Sway führt B auf Ausgabe HEADLESS-2", w and w["output"] == "HEADLESS-2", w)
 
     # Verschieben per CLI
-    ctl("move-to", a["id"], "HEADLESS-2", "1")
-    check("A per move-to nach HEADLESS-2 Feld 2", wait_tile_rect(a["id"], R2_HALF))
+    ctl("move-to", a["id"], "HEADLESS-2")
+    check("A per move-to nach HEADLESS-2: dort wächst die Ansicht auf Hälften, A rechts neben B",
+          wait_tile_rect(a["id"], R2_HALF) and wait_tile_rect(b["id"], L2_HALF))
+    check("  HEADLESS-1 ist leer: Voll, ein Plus", ansicht("HEADLESS-1") == ("full", 1), ansicht("HEADLESS-1"))
     ctl("move", "next", a["id"])
-    check("A per 'next' weiter zu HEADLESS-1 Feld 1 (Umlauf)", wait_tile_rect(a["id"], L_HALF))
-    # Verschieben per Tastenkürzel (fokussierte Kachel = A)
-    ctl("focus", a["id"])
+    check("A per 'next' weiter zu HEADLESS-1 Feld 1 (Umlauf)", wait_tile_rect(a["id"], FULL1))
+    check("  HEADLESS-2 bleibt bei Hälften, ein Plus neben B", ansicht("HEADLESS-2") == ("halves", 1),
+          ansicht("HEADLESS-2"))
+    # Verschieben per Tastenkürzel (die fokussierte Kachel)
+    ctl("focus", b["id"])
     key("-M", "logo", "-k", "Right", "-m", "logo")
-    check("Super+Rechts: A ins nächste Feld", wait_tile_rect(a["id"], R_HALF))
+    check("Super+Rechts: B ins nächste Feld (das freie)", wait_tile_rect(b["id"], R2_HALF))
+    key("-M", "logo", "-k", "Left", "-m", "logo")
+    check("Super+Links: B zurück ins Feld davor", wait_tile_rect(b["id"], L2_HALF))
+    ctl("focus", a["id"])
     key("-M", "logo", "-M", "shift", "-k", "Right", "-m", "shift", "-m", "logo")
     check("Super+Shift+Rechts: A auf die andere Ausgabe (nächstes freies Feld)", wait_tile_rect(a["id"], R2_HALF))
     key("-M", "ctrl", "-M", "alt", "-M", "shift", "-k", "Left", "-m", "shift", "-m", "alt", "-m", "ctrl")
     check("Strg+Alt+Shift+Links: A zurück auf HEADLESS-1", wait_until(lambda: tiles()[a["id"]]["output"] == "HEADLESS-1", 5))
+    check("  A füllt HEADLESS-1, B behält Hälften mit einem Plus", wait_tile_rect(a["id"], FULL1)
+          and ansicht("HEADLESS-1") == ("full", 0) and ansicht("HEADLESS-2") == ("halves", 1),
+          (ansicht("HEADLESS-1"), ansicht("HEADLESS-2")))
 
     rc, c = ctl("open", TEST + "/C.html", "--output", "HEADLESS-2")
     rc, d = ctl("open", TEST + "/D.html", "--output", "HEADLESS-1")
