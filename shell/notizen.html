@@ -2,29 +2,30 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Notizen</title>
+<title data-t="n.titel">Notizen</title>
 <link rel="stylesheet" href="/notizen.css">
 <script src="/neuladen.js" defer></script>
 <script src="/bereit.js" defer></script>
+<script src="/texte.js" defer></script>
 <script src="/notizen.js" defer></script>
 </head>
 <body>
 <div id="app">
-  <nav id="seite" aria-label="Notizen">
+  <nav id="seite" aria-label="Notizen" data-t-label="n.titel">
     <div class="kopf">
-      <span>Notizen</span>
-      <button id="neu" type="button" class="rund" title="Neue Notiz (Strg+N)" aria-label="Neue Notiz"><span class="plus" aria-hidden="true"></span></button>
+      <span data-t="n.titel">Notizen</span>
+      <button id="neu" type="button" class="rund" title="Neue Notiz (Strg+N)" aria-label="Neue Notiz" data-t-title="n.neu_taste" data-t-label="n.neu"><span class="plus" aria-hidden="true"></span></button>
     </div>
-    <input id="filter" type="search" placeholder="Suchen" aria-label="Notizen durchsuchen" autocomplete="off" spellcheck="false">
-    <ul id="liste" role="listbox" aria-label="Notizen"></ul>
+    <input id="filter" type="search" placeholder="Suchen" aria-label="Notizen durchsuchen" data-t-placeholder="n.suchen" data-t-label="n.durchsuchen" autocomplete="off" spellcheck="false">
+    <ul id="liste" role="listbox" aria-label="Notizen" data-t-label="n.titel"></ul>
   </nav>
   <main id="haupt">
     <header id="leiste">
-      <input id="titel" type="text" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Titel der Notiz" placeholder="Neue Notiz">
+      <input id="titel" type="text" maxlength="200" spellcheck="false" autocomplete="off" aria-label="Titel der Notiz" placeholder="Neue Notiz" data-t-label="n.titel_feld" data-t-placeholder="n.neu">
       <span id="status" role="status"></span>
-      <button id="loeschen" type="button" class="leise gefahr" title="In den Papierkorb" disabled>Löschen</button>
+      <button id="loeschen" type="button" class="leise gefahr" title="In den Papierkorb" data-t-title="n.in_korb" data-t="n.loeschen" disabled>Löschen</button>
     </header>
-    <textarea id="text" spellcheck="true" aria-label="Text der Notiz" placeholder="Einfach losschreiben …"></textarea>
+    <textarea id="text" spellcheck="true" aria-label="Text der Notiz" placeholder="Einfach losschreiben …" data-t-label="n.text_feld" data-t-placeholder="n.losschreiben"></textarea>
   </main>
 </div>
 <div id="meldung" role="status"></div>

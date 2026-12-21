@@ -661,7 +661,7 @@ def main():
     Einfrierer(core, lambda: einstellungen.stromsparen_zustand()["wirksam"], drosseln=regler).starten()
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
-    notizen = Notizen(dateien)
+    notizen = Notizen(dateien, sprache=lambda: sprache_jetzt[0]())     # automatischer Name: "Notiz …" oder "Note …"
     # Einrichtung beim ersten Start: ohne Merker beginnt die Sitzung mit ihr (vor dem ersten Fenster).
     from .einrichtung import Einrichtung
     ohne_lan = os.environ.get("ONEHUMANITY_TESTSCHALTER_OHNE_LAN") == "1"

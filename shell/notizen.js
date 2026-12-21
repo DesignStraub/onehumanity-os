@@ -4,7 +4,24 @@
 // Alles mit textContent/value, nie als HTML.
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  history.replaceState(null, "", "/notizen");
+  history.replaceState(null, "", "/notizen");   // texte.js hat die Sprache schon aus dem Fragment gelesen
+  const T = (k, w) => window.Texte.t(k, w);
+  window.Texte.dazu({
+    "n.titel": "Notizen", "n.neu": "Neue Notiz", "n.neu_taste": "Neue Notiz (Strg+N)", "n.suchen": "Suchen",
+    "n.durchsuchen": "Notizen durchsuchen", "n.titel_feld": "Titel der Notiz", "n.text_feld": "Text der Notiz",
+    "n.losschreiben": "Einfach losschreiben …", "n.loeschen": "Löschen", "n.wirklich": "Wirklich löschen?",
+    "n.in_korb": "In den Papierkorb", "n.im_korb": "In den Papierkorb gelegt", "n.nichts": "Nichts gefunden",
+    "n.keine": "Noch keine Notizen", "n.speichert": "Speichert …", "n.gespeichert": "Gespeichert",
+    "n.nicht_gespeichert": "Nicht gespeichert", "n.umbenannt": "Umbenannt", "n.verbindung": "Verbindung: {m}",
+  }, {
+    "n.titel": "Notes", "n.neu": "New note", "n.neu_taste": "New note (Ctrl+N)", "n.suchen": "Search",
+    "n.durchsuchen": "Search notes", "n.titel_feld": "Note title", "n.text_feld": "Note text",
+    "n.losschreiben": "Just start writing …", "n.loeschen": "Delete", "n.wirklich": "Really delete?",
+    "n.in_korb": "Move to the bin", "n.im_korb": "Moved to the bin", "n.nichts": "Nothing found",
+    "n.keine": "No notes yet", "n.speichert": "Saving …", "n.gespeichert": "Saved",
+    "n.nicht_gespeichert": "Not saved", "n.umbenannt": "Renamed", "n.verbindung": "Connection: {m}",
+  });
+  window.Texte.anwenden();
   const $ = (id) => document.getElementById(id);
   const text = $("text"), titel = $("titel");
   let notizen = [];
@@ -44,8 +61,8 @@
   function wann(sek) {
     const d = new Date(sek * 1000), heute = new Date();
     return d.toDateString() === heute.toDateString()
-      ? d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+      ? d.toLocaleTimeString(window.Texte.locale(), { hour: "2-digit", minute: "2-digit" })
+      : d.toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
 
   function zeichnen() {
@@ -60,7 +77,7 @@
       li.addEventListener("click", () => oeffnen(n.name));
       ul.appendChild(li);
     });
-    if (!sichtbar.length) ul.appendChild(el("li", { className: "leer" }, [f ? "Nichts gefunden" : "Noch keine Notizen"]));
+    if (!sichtbar.length) ul.appendChild(el("li", { className: "leer" }, [T(f ? "n.nichts" : "n.keine")]));
     $("loeschen").disabled = !aktuell;
   }
 
@@ -91,17 +108,18 @@
     const inhalt = text.value;
     speichernLaeuft = speichernLaeuft.then(async () => {
       try {
-        status("Speichert …");
+        status(T("n.speichert"));
         const args = { text: inhalt };
+        const vorher = aktuell;
         if (aktuell) args.name = aktuell;
         const r = await befehl("notiz.speichern", args);
-        const neu = !aktuell;
         aktuell = r.ergebnis.name;
         gespeichert = inhalt;
-        if (neu) titel.value = anzeige(aktuell);
-        status("Gespeichert");
+        // Der Name folgt der ersten Zeile (notizen.py), bis man ihn selbst ändert; nicht ins Feld, während man es tippt
+        if (aktuell !== vorher && document.activeElement !== titel) titel.value = anzeige(aktuell);
+        status(T("n.gespeichert"));
       } catch (e) {
-        status("Nicht gespeichert");
+        status(T("n.nicht_gespeichert"));
         melden(e.message);
       }
     });
@@ -143,6 +161,7 @@
   text.addEventListener("blur", speichern);
   // Titel = Dateiname: Enter oder Verlassen benennt um
   async function umbenennen() {
+    await speichernLaeuft;               // ein Speichern davor kann den Namen geändert haben (erste Zeile)
     const t = titel.value.trim();
     if (!aktuell) { if (t && text.value.trim()) await speichern(); else return; }
     if (!t || t === anzeige(aktuell)) { titel.value = anzeige(aktuell); return; }
@@ -150,7 +169,7 @@
       const r = await befehl("notiz.umbenennen", { name: aktuell, neu: t });
       aktuell = r.ergebnis.name;
       titel.value = anzeige(aktuell);
-      status("Umbenannt");
+      status(T("n.umbenannt"));
     } catch (e) {
       melden(e.message);
       titel.value = anzeige(aktuell);
@@ -170,17 +189,17 @@
     const b = $("loeschen");
     if (!aktuell) return;
     if (!scharf) {
-      b.textContent = "Wirklich löschen?";
-      scharf = setTimeout(() => { scharf = 0; b.textContent = "Löschen"; }, 4000);
+      b.textContent = T("n.wirklich");
+      scharf = setTimeout(() => { scharf = 0; b.textContent = T("n.loeschen"); }, 4000);
       return;
     }
     clearTimeout(scharf);
     scharf = 0;
-    b.textContent = "Löschen";
+    b.textContent = T("n.loeschen");
     clearTimeout(speicherTimer);
     try {
       await befehl("notiz.loeschen", { name: aktuell });
-      melden("In den Papierkorb gelegt");
+      melden(T("n.im_korb"));
       aktuell = null;
       gespeichert = text.value = titel.value = "";
       zeichnen();
@@ -201,7 +220,7 @@
       v = await liste();
       if (notizen.length) await oeffnen(notizen[0].name); else text.focus();
     } catch (e) {
-      melden("Verbindung: " + e.message);
+      melden(T("n.verbindung", { m: e.message }));
     }
     window.Bereit.melden();               // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
     for (;;) {

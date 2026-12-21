@@ -5,7 +5,9 @@ Ordner und welche Endungen gelten. Notizen erscheinen damit auch in der Dateien-
 """
 from __future__ import annotations
 
+import re
 import time
+import unicodedata
 
 from .core import ApiError
 from .dateien import anzeige, endung, pruefe_name
@@ -17,6 +19,37 @@ MAX_LISTE = 500
 # Vorschlag 5: Textdatei aus Dateien in Notizen abgelegt. Höchstens so viele Byte (also auch höchstens so viele Zeichen,
 # wie notiz.speichern annimmt); die Seite fügt den Text an der Schreibmarke ein und speichert wie beim Tippen.
 MAX_EINFUEGEN = 100000
+# Name aus der ersten Zeile (3zh, 21.12.): höchstens so viele Zeichen; Notizen mit automatischem Namen oder mit dem
+# Namen ihrer ersten Zeile folgen ihr beim Speichern (wie die Titel in Notiz-Apps). Automatisch heißt eine Notiz, solange
+# sie keine brauchbare erste Zeile hat: "Notiz 2026-12-21 01.50" (englisch "Note …").
+MAX_TITEL = 60
+PRAEFIX = {"de": "Notiz", "en": "Note"}
+_AUTOMATISCH = re.compile(r"^(?:Notiz|Note) \d{4}-\d{2}-\d{2} \d{2}\.\d{2}$")
+_ZAEHLER = re.compile(r" \((\d{1,2})\)$")
+_WEG = ("Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp")
+
+
+def titel_aus_text(text):
+    """Name einer Notiz aus ihrer ersten Zeile mit Text: / und \\ als Leerzeichen, ohne Steuerzeichen, Leerraum
+    zusammengefasst, ohne führende Punkte; länger als MAX_TITEL Zeichen an einer Wortgrenze gekürzt. Ohne brauchbaren
+    Text None. Reine Funktion; das Ergebnis besteht pruefe_name (auch mit " (99)" und Endung)."""
+    for zeile in text.split("\n"):
+        t = unicodedata.normalize("NFC", zeile).replace("/", " ").replace("\\", " ")
+        t = "".join(" " if c.isspace() else c for c in t if unicodedata.category(c) not in _WEG)
+        t = " ".join(t.split()).lstrip(". ")
+        if not t:
+            continue
+        if len(t) > MAX_TITEL:
+            kurz = t[:MAX_TITEL]
+            wort = kurz.rfind(" ")
+            t = kurz[:wort] if wort >= MAX_TITEL // 2 else kurz
+            t = t.rstrip(" ,;:-–—")
+        return t or None
+    return None
+
+
+def _ohne_zaehler(basis):
+    return _ZAEHLER.sub("", basis)
 
 
 def einfuegbar(roh):
@@ -27,9 +60,10 @@ def einfuegbar(roh):
 
 
 class Notizen:
-    def __init__(self, dateien, uhr=time.time):
+    def __init__(self, dateien, uhr=time.time, sprache=lambda: "de"):
         self.dateien = dateien
         self.uhr = uhr
+        self.sprache = sprache        # für den automatischen Namen ("de" oder "en")
         self.ein = (0, "")     # (Nummer, Text): zuletzt in Notizen abgelegte Textdatei (Vorschlag 5, warte)
 
     def einfuegen(self, text):
@@ -65,13 +99,23 @@ class Notizen:
         return {"name": name, "titel": anzeige(name), "text": data.decode("utf-8", "replace")}
 
     def speichern(self, text, name=None):
-        """Ohne Namen: neue Notiz "Notiz JJJJ-MM-TT HH.MM.txt" (bei Gleichstand mit Zähler)."""
+        """Ohne Namen: neue Notiz, benannt nach ihrer ersten Zeile (titel_aus_text), ohne sie "Notiz JJJJ-MM-TT
+        HH.MM.txt"; bei Gleichstand mit Zähler " (2)". Mit Namen: überschreiben; heißt die Notiz automatisch oder wie ihre
+        bisherige erste Zeile (Zähler zählt nicht), folgt ihr Name der neuen ersten Zeile. Wer sie selbst anders
+        benannt hat, behält den Namen. Rückgabe {"ordner", "name"} mit dem Namen danach."""
         data = text.encode("utf-8")
         if len(data) > MAX_TEXT:
             raise ApiError(413, "too_large", "Notiz zu groß (höchstens %d KB)" % (MAX_TEXT // 1024))
+        titel = titel_aus_text(text)
         if name is not None:
-            return self.dateien.text_schreiben(ORDNER, self._name(name), data)
-        basis = time.strftime("Notiz %Y-%m-%d %H.%M", time.localtime(self.uhr()))
+            name = self._name(name)
+            folgt = titel is not None and self._folgt(name)
+            r = self.dateien.text_schreiben(ORDNER, name, data)
+            if folgt and _ohne_zaehler(anzeige(name)) != titel:
+                r = self._umbenennen_frei(name, titel) or r
+            return r
+        praefix = PRAEFIX.get(self.sprache(), PRAEFIX["de"])
+        basis = titel or time.strftime(praefix + " %Y-%m-%d %H.%M", time.localtime(self.uhr()))
         for i in range(1, 100):
             kandidat = basis + (".txt" if i == 1 else " (%d).txt" % i)
             try:
@@ -79,7 +123,31 @@ class Notizen:
             except ApiError as e:
                 if e.code != "exists":
                     raise
-        raise ApiError(409, "exists", "zu viele Notizen mit demselben Zeitstempel")
+        raise ApiError(409, "exists", "zu viele Notizen mit diesem Namen")
+
+    def _folgt(self, name):
+        """Folgt der Name der ersten Zeile? Ja, wenn er automatisch ist oder gleich dem Titel des bisherigen Texts."""
+        basis = _ohne_zaehler(anzeige(name))
+        if _AUTOMATISCH.match(basis):
+            return True
+        try:
+            alt, _typ, _mime, _zu_gross = self.dateien.inhalt(ORDNER, name, limit=MAX_TEXT)
+        except ApiError:
+            return False                    # neu unter diesem Namen oder nicht lesbar: so lassen
+        return titel_aus_text(alt.decode("utf-8", "replace")) == basis
+
+    def _umbenennen_frei(self, name, titel):
+        """Umbenennen auf titel, sonst "titel (2)" … – None, wenn alles vergeben ist (dann bleibt der Name)."""
+        for i in range(1, 100):
+            neu = titel if i == 1 else "%s (%d)" % (titel, i)
+            if neu + name[name.rfind("."):] == name:
+                return None
+            try:
+                return self.dateien.umbenennen(ORDNER, name, neu)
+            except ApiError as e:
+                if e.code != "exists":
+                    raise
+        return None
 
     def umbenennen(self, name, neu):
         return self.dateien.umbenennen(ORDNER, self._name(name), neu)

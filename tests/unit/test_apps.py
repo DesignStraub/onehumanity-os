@@ -299,17 +299,62 @@ class NotizenBasis(unittest.TestCase):
 
 
 class Notizen(NotizenBasis):
-    def test_neue_notiz_mit_datum_und_zaehler(self):
-        basis = time.strftime("Notiz %Y-%m-%d %H.%M", time.localtime(self.jetzt[0]))
+    def test_neue_notiz_heisst_wie_ihre_erste_zeile(self):
         r = self.n.speichern("Einkauf\nMilch")
-        self.assertEqual(r, {"ordner": "Notizen", "name": basis + ".txt"})   # Ordner wird angelegt
-        self.assertEqual(self.lies(basis + ".txt"), "Einkauf\nMilch".encode())
-        self.assertEqual(self.n.speichern("zweite")["name"], basis + " (2).txt")
-        self.assertEqual(self.n.lesen(basis + ".txt"), {"name": basis + ".txt", "titel": basis,
-                                                        "text": "Einkauf\nMilch"})
+        self.assertEqual(r, {"ordner": "Notizen", "name": "Einkauf.txt"})     # Ordner wird angelegt
+        self.assertEqual(self.lies("Einkauf.txt"), "Einkauf\nMilch".encode())
+        self.assertEqual(self.n.speichern("Einkauf\nBrot")["name"], "Einkauf (2).txt")
+        self.assertEqual(self.n.lesen("Einkauf.txt"), {"name": "Einkauf.txt", "titel": "Einkauf",
+                                                       "text": "Einkauf\nMilch"})
+
+    def test_ohne_brauchbare_zeile_datum_und_zaehler(self):
+        basis = time.strftime("Notiz %Y-%m-%d %H.%M", time.localtime(self.jetzt[0]))
+        self.assertEqual(self.n.speichern("...")["name"], basis + ".txt")
+        self.assertEqual(self.n.speichern("\n . \n")["name"], basis + " (2).txt")
+        n = N.Notizen(self.d, uhr=lambda: self.jetzt[0], sprache=lambda: "en")
+        self.assertEqual(n.speichern(" . ")["name"], basis.replace("Notiz", "Note") + ".txt")
+
+    def test_titel_aus_text(self):
+        t = N.titel_aus_text
+        self.assertEqual(t("\n\n  Hallo \t  Welt  \nzwei"), "Hallo Welt")
+        self.assertEqual(t("../geheim/a\\b"), "geheim a b")              # kein Pfad, kein Punkt vorn
+        self.assertEqual(t("a\x00b\u200bc\u2028d"), "abcd")                 # Steuer- und Formatzeichen weg
+        self.assertEqual(t("Café"), "Café")             # NFC
+        self.assertIsNone(t(""))
+        self.assertIsNone(t(" \n\t\n. "))
+        lang = "Ein sehr langer Titel, der weit über sechzig Zeichen hinausgeht und gekürzt wird"
+        self.assertEqual(t(lang), "Ein sehr langer Titel, der weit über sechzig Zeichen")
+        self.assertEqual(t("x" * 80), "x" * N.MAX_TITEL)                  # ohne Wortgrenze hart gekürzt
+        for text in ("x" * 80, "👩‍💻" * 40, "ä " * 50, "Ünïcödé/\\" * 20):
+            name = t(text) + " (99).txt"
+            self.assertEqual(D.pruefe_name(name), name)
+
+    def test_name_folgt_der_ersten_zeile(self):
+        name = self.n.speichern("Eink")["name"]
+        self.assertEqual(name, "Eink.txt")
+        self.assertEqual(self.n.speichern("Einkaufsliste", name=name)["name"], "Einkaufsliste.txt")
+        self.assertEqual(self.n.speichern("Einkaufsliste\nMilch", name="Einkaufsliste.txt")["name"], "Einkaufsliste.txt")
+        self.assertEqual(sorted(os.listdir(self.ordner)), ["Einkaufsliste.txt"])
+        self.assertEqual(self.lies("Einkaufsliste.txt"), b"Einkaufsliste\nMilch")
+        # automatischer Name: folgt, sobald es eine erste Zeile gibt
+        auto = self.n.speichern("...")["name"]
+        self.assertEqual(self.n.speichern("Termin", name=auto)["name"], "Termin.txt")
+        # selbst umbenannt: bleibt
+        self.n.umbenennen("Termin.txt", "Arzt")
+        self.assertEqual(self.n.speichern("Termin am Montag", name="Arzt.txt")["name"], "Arzt.txt")
+        # Gleichstand: Zähler; mit Zähler folgt er weiter
+        self.n.speichern("Liste", name="Liste.txt")
+        self.assertEqual(self.n.speichern("Liste", name="Einkaufsliste.txt")["name"], "Liste (2).txt")
+        self.assertEqual(self.n.speichern("Liste\nzwei", name="Liste (2).txt")["name"], "Liste (2).txt")
+        self.assertEqual(self.n.speichern("Neu", name="Liste (2).txt")["name"], "Neu.txt")
+        # leer gemacht: Name bleibt
+        self.assertEqual(self.n.speichern("", name="Neu.txt")["name"], "Neu.txt")
+        # .md behält die Endung
+        self.n.speichern("Plan", name="Plan.md")
+        self.assertEqual(self.n.speichern("Wochenplan", name="Plan.md")["name"], "Wochenplan.md")
 
     def test_ueberschreiben_atomar_ohne_reste(self):
-        name = self.n.speichern("alt")["name"]
+        name = self.n.speichern("alt", name="Fest.txt")["name"]           # eigener Name: folgt nicht
         self.n.speichern("neu – mit Umlauten: äöü 👩‍💻", name=name)
         self.assertEqual(self.lies(name).decode(), "neu – mit Umlauten: äöü 👩‍💻")
         self.assertEqual(os.listdir(self.ordner), [name])                 # keine Zwischendatei übrig
