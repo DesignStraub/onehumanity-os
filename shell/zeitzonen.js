@@ -91,10 +91,6 @@
     return t.land ? t.stadt + " – " + t.land : (t.region ? t.region + " / " : "") + t.stadt;
   }
 
-  // Zonen, die zur Suche passen (jedes Wort irgendwo), beste zuerst: Stadt beginnt mit einem Wort; eigenes Land oder
-  // ein Ort beginnt damit („usa“: die Zonen der USA vor Jerusalem); Stadt enthält es; eigenes Land oder Ort enthält
-  // es; der Rest. Darin nach Namen. -> [{ zone, stadt, land }]; land ist das Land, das die Suche getroffen hat (sonst
-  // das eigene der Zone).
   // Je Zone einmal je Sprache und Liste: Namen, Suchtext und Einträge (Länder, Orte)
   let index = { sprache: null, laender: null, zonen: new Map() };
   function eintrag(zone, laender) {
@@ -121,6 +117,10 @@
     return e;
   }
 
+  // Zonen, die zur Suche passen (jedes Wort irgendwo), beste zuerst: Stadt beginnt mit einem Wort; eigenes Land oder
+  // ein Ort beginnt damit („usa“: die Zonen der USA vor Jerusalem); Stadt enthält es; eigenes Land oder Ort enthält
+  // es; der Rest. Darin nach Namen. -> [{ zone, stadt, land }]; land ist das Land, das die Suche getroffen hat (sonst
+  // das eigene der Zone).
   function suchen(zonen, laender, text) {
     const woerter = flach(text).split(/\s+/).filter(Boolean);
     const dnHier = laenderNamen()[1];
