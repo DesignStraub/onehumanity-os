@@ -24,8 +24,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import test_h3 as H  # noqa: E402
-from lib import (check, ctl, finish, http, info, restart_service, screenshot, sh, tiles, wait_until,  # noqa: E402
-                 wayland_display)
+from lib import (_pixels, check, ctl, finish, http, info, restart_service, screenshot, sh, tiles,  # noqa: E402
+                 wait_until, wayland_display)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOCKET = "/run/onehumanity-os-programme/dienst.sock"
@@ -43,10 +43,14 @@ SPERREN = {
 # Seit 3i S2 darf der Dienst zusätzlich dl.flathub.org (Programme laden; test_programme2)
 NETZ = ("Netzsperre für system.slice/onehumanity-os-programme.service: nur DNS, deb.debian.org und "
         "dl.flathub.org (Port 443)")
-# Lage des Knopfs (1280×800, Einstellungen links, 622×724; Bild programme1-1-wirklich): rechts in der ersten Zeile,
-# 32 px vom rechten Rand der Kachel, 116 px unter ihrer Oberkante. Geklickt wird 20 px links von seinem rechten Rand:
-# Das trifft auch die breitere Frage „Wirklich …?“ (rechtsbündig) und „Ausschalten“ an derselben Stelle.
-KNOPF_RECHTS, KNOPF_Y = 32 + 20, 116
+# Lage des Knopfs (1280×800, Einstellungen links, 622×724; Bild programme1-1-wirklich): rechts in der ersten Zeile der
+# Karte, 32 px vom rechten Rand der Kachel. Geklickt wird 20 px links von seinem rechten Rand: Das trifft auch die
+# breitere Frage „Wirklich …?“ (rechtsbündig) und „Ausschalten“. Die Höhe liest knopf_mitte vor jedem Klick aus dem
+# Bild: Die Zeile ist je nach Zustand und Text ein- bis dreizeilig, und der Knopf steht mittig darin. Bis 3zh lag er
+# fest 116 px unter der Oberkante; seit die Seitenleiste in der Hälfte Namen zeigt (3zi), bricht die Beschreibung der
+# Seite um, und der Klick traf über den Knopf.
+KNOPF_RECHTS = 32 + 20
+KARTE = (0x1c, 0x1c, 0x1e)      # --flaeche: Karte um den Knopf (Knopf --flaeche-2, als Frage --gefahr)
 
 
 # --- Hilfen ------------------------------------------------------------------------------------------------
@@ -181,25 +185,49 @@ def rolle():
 
 
 def knopf_lage():
+    """Rechteck der Einstellungs-Kachel (der Klickpunkt folgt vor jedem Klick aus knopf_mitte)."""
     e = wait_until(lambda: [t for t in tiles().values() if t.get("art") == "einstellungen"], 10)
     check("Einstellungen allein links (622×724)", e and e[0]["rect"] == {"x": 12, "y": 12, "w": 622, "h": 724},
           list(tiles().values()))
-    if not e:
-        return None
-    r = e[0]["rect"]
-    return r["x"] + r["w"] - KNOPF_RECHTS, r["y"] + KNOPF_Y
+    return e[0]["rect"] if e else None
 
 
-def einschalten(xy, vorher, module_vorher):
+def knopf_mitte(r):
+    """Klickpunkt des Knopfs in der ersten Zeile der Karte. In der Spalte des Klicks liegen unter dem Kopf der Seite
+    erst mindestens 6 Zeilen in der Farbe der Karte (ihr Rand oben), dann der Knopf: mindestens 16 Zeilen in einer
+    anderen Farbe (Text im Knopf ist heller als die Karte). Geklickt wird in seiner Mitte."""
+    w, _h, raw = _pixels()
+    x = r["x"] + r["w"] - KNOPF_RECHTS
+
+    def karte(y):
+        i = (y * w + x) * 3
+        return all(abs(raw[i + k] - KARTE[k]) <= 4 for k in range(3))
+
+    laeufe, y, ende = [], r["y"] + 60, r["y"] + 320        # [farbe der Karte?, erste Zeile, Länge]
+    while y < ende:
+        k = karte(y)
+        if laeufe and laeufe[-1][0] == k:
+            laeufe[-1][2] += 1
+        else:
+            laeufe.append([k, y, 1])
+        y += 1
+    for (k1, _y1, n1), (k2, y2, n2) in zip(laeufe, laeufe[1:]):
+        if k1 and n1 >= 6 and not k2 and n2 >= 16:
+            return x, y2 + n2 // 2
+    info("Knopf nicht im Bild gefunden: %s" % [(k, y0, n) for k, y0, n in laeufe][:12])
+    return x, r["y"] + 116
+
+
+def einschalten(rect, vorher, module_vorher):
     time.sleep(1.5)
-    klick(*xy)
+    klick(*knopf_mitte(rect))
     screenshot("programme1-1-wirklich")
     time.sleep(0.5)
     s = status()
     check("erster Klick auf „Einschalten“: fragt nur (aus, kein Vorgang)", s.get("zustand") == "aus"
           and s.get("vorgang") is None, s)
     t0 = time.time()
-    klick(*xy)
+    klick(*knopf_mitte(rect))
     check("zweiter Klick: Einschalten läuft", wait_until(lambda: status().get("vorgang") == "einschalten", 10),
           status())
     rc, r = ctl("befehl", "programme.ausschalten", "auch_programme=ja")
@@ -242,12 +270,12 @@ def einschalten(xy, vorher, module_vorher):
           rc != 0 and code(r) == "not_found", r)
 
 
-def ausschalten(xy, vorher, module_vorher):
-    klick(*xy)
+def ausschalten(rect, vorher, module_vorher):
+    klick(*knopf_mitte(rect))
     s = status()
     check("erster Klick auf „Ausschalten“: fragt nur (an)", s.get("zustand") == "an" and s.get("vorgang") is None, s)
     t0 = time.time()
-    klick(*xy)
+    klick(*knopf_mitte(rect))
     s = fertig()
     info("Ausschalten dauerte %.0f s" % (time.time() - t0))
     check("danach aus, ohne Fehler", s and s.get("zustand") == "aus" and s.get("fehler") is None, s)
@@ -282,10 +310,10 @@ def main():
         aus()
         zugang()
         if rolle():
-            xy = knopf_lage()
-            if xy:
-                einschalten(xy, vorher, module_vorher)
-                ausschalten(xy, vorher, module_vorher)
+            rect = knopf_lage()
+            if rect:
+                einschalten(rect, vorher, module_vorher)
+                ausschalten(rect, vorher, module_vorher)
         protokoll()
     finally:
         aufraeumen()
