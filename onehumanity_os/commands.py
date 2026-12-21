@@ -982,7 +982,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
             raise ApiError(501, "not_available", "Notizen nicht verfügbar")
         return notizen
     notizname = Param("name", "text", "Dateiname der Notiz (.txt oder .md)", max_len=255)
-    reg.register("notiz.speichern", "Speichert eine Notiz (ohne Namen: neue Notiz mit Datum).",
+    reg.register("notiz.speichern", "Speichert eine Notiz (ohne Namen: neue Notiz, benannt nach der ersten Zeile; "
+                 "ein automatischer Name folgt ihr).",
                  [Param("text", "text", "Inhalt", max_len=100000, freitext=True),
                   Param("name", "text", "Dateiname; leer = neue Notiz", pflicht=False, max_len=255)],
                  lambda text, name=None: noz().speichern(text, name))
