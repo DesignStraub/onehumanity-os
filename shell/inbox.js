@@ -83,9 +83,7 @@
       scharf = setTimeout(() => { scharf = 0; b.textContent = text; b.classList.remove("bestaetigen"); }, 4000);
     });
   }
-  function datum(sek) {
-    return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
-  }
+  const datum = (sek) => window.Texte.wann(sek, false);   // wie überall: „Heute, 08:12“, sonst „5. Dez. 2026“
   const gross = (c) => (c ? c.charAt(0).toUpperCase() + c.slice(1) : "");
   const gb = (b) => (b / 1e9).toLocaleString(window.Texte.locale(), { maximumFractionDigits: 1 });
   // Ein Punkt der Bereitschaft: ok true ✓, false ✗, null unbekannt

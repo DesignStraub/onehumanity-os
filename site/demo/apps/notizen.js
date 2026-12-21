@@ -49,11 +49,14 @@
     meldTimer = setTimeout(() => m.classList.remove("sichtbar"), 3000);
   }
   function status(t) { $("status").textContent = t; }
+  // Wie im System (texte.js, 21.12.): „Heute, 02:59“, „Gestern, 02:59“, sonst „5. Dez. 2026“
   function wann(ms) {
-    const d = new Date(ms), heute = new Date();
-    return d.toDateString() === heute.toDateString()
-      ? d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
+    const d = new Date(ms), zeit = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const tag = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const diff = Math.round((tag(new Date()) - tag(d)) / 86400000);
+    if (diff === 0) return "Heute, " + zeit;
+    if (diff === 1) return "Gestern, " + zeit;
+    return d.toLocaleDateString("de-DE", { day: "numeric", month: "short", year: "numeric" });
   }
 
   const gueltig = (n) => n && typeof n.name === "string" && typeof n.titel === "string" && typeof n.text === "string" &&

@@ -59,12 +59,8 @@
   function status(t) { $("status").textContent = t; }
 
   const anzeige = (name) => name.replace(/\.(txt|md)$/i, "");
-  function wann(sek) {
-    const d = new Date(sek * 1000), heute = new Date();
-    return d.toDateString() === heute.toDateString()
-      ? d.toLocaleTimeString(window.Texte.locale(), { hour: "2-digit", minute: "2-digit" })
-      : d.toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
-  }
+  // Wie überall (texte.js): „Heute, 02:59“, „Gestern, 02:59“, sonst „5. Dez. 2026“ (bis 21.12. heute nur „02:59“)
+  const wann = (sek) => window.Texte.wann(sek, false);
 
   function zeichnen() {
     const f = $("filter").value.trim().toLowerCase();

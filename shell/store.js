@@ -92,7 +92,6 @@
     "upd.ansehen": "Ansehen", "upd.verfuegbar": "Update verfügbar", "upd.sucht": "Sieht nach Updates …",
     "upd.geprueft": "Zuletzt nach Updates gesehen: {zeit}", "upd.limit": "Updates: GitHub-Limit – neuer Versuch in {zeit} möglich.",
     "upd.fehler": "Updates: {text}",
-    "einheit.kb": "{n}\u00a0KB", "einheit.mb": "{n}\u00a0MB", "einheit.byte": "{n} Byte",
     "zeit.sek": "{n}\u00a0s", "zeit.min": "{m}:{s}\u00a0min",
   }, {
     "store.titel": "App Store", "store.ansicht": "View", "store.entdecken": "Discover",
@@ -165,7 +164,6 @@
     "upd.ansehen": "Show", "upd.verfuegbar": "Update available", "upd.sucht": "Checking for updates …",
     "upd.geprueft": "Last checked for updates: {zeit}", "upd.limit": "Updates: GitHub limit – you can try again in {zeit}.",
     "upd.fehler": "Updates: {text}",
-    "einheit.kb": "{n}\u00a0KB", "einheit.mb": "{n}\u00a0MB", "einheit.byte": "{n} bytes",
     "zeit.sek": "{n}\u00a0s", "zeit.min": "{m}:{s}\u00a0min",
   });
   window.Texte.anwenden();
@@ -207,19 +205,14 @@
     const d = new Date(iso);
     return isNaN(d) ? "" : d.toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
-  function zeitpunkt(iso) {
-    const d = new Date(iso);
-    return isNaN(d) ? "" : d.toLocaleString(window.Texte.locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  function zeitpunkt(iso) {                       // wie überall: „Heute, 08:12“ (bis 21.12. „21. Dez., 08:12“)
+    return window.Texte.wann(iso);
   }
   // Tag eines Releases für die Anzeige: „v1.2.0“ -> „1.2.0“ (sonst unverändert; nur Text)
   function ohneV(tag) {
     return String(tag || "").replace(/^[vV](?=\d)/, "");
   }
-  function groesse(n) {
-    if (n >= 1024 * 1024) return T("einheit.mb", { n: (n / 1048576).toLocaleString(window.Texte.locale(), { maximumFractionDigits: 1 }) });
-    if (n >= 1024) return T("einheit.kb", { n: Math.ceil(n / 1024) });
-    return T("einheit.byte", { n: n });
-  }
+  const groesse = (n) => window.Texte.groesse(n);   // wie in Dateien (bis 21.12. eigene Form mit 1024er-Schritten)
   function dauer(sek) {
     sek = Math.max(0, Math.ceil(sek));
     if (sek < 60) return T("zeit.sek", { n: sek });

@@ -30,7 +30,7 @@
     "f.wahl_fuer_n": "Dateien für {fuer}", "f.wahl_fuer_1": "Datei für {fuer}",
     "f.typ_bild": "Bild", "f.typ_pdf": "PDF-Dokument", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
     "f.typ_archiv": "Archiv", "f.typ_dokument": "Dokument", "f.typ_datei": "Datei", "f.typ_ordner": "Ordner",
-    "f.heute": "Heute, {zeit}", "f.gestern": "Gestern, {zeit}", "f.objekt_1": "1 Objekt", "f.objekte": "{n} Objekte",
+    "f.objekt_1": "1 Objekt", "f.objekte": "{n} Objekte", "f.leer_inhalt": "Leer",
     "f.morgen": "morgen", "f.in_tagen": "in {n} Tagen", "f.nicht": "{n} von {m} nicht {verb}: {fehler}",
     "f.v_geloescht": "gelöscht", "f.v_wiederhergestellt": "wiederhergestellt", "f.v_kopiert": "kopiert",
     "f.v_verschoben": "verschoben", "f.v_dupliziert": "dupliziert",
@@ -71,7 +71,7 @@
     "f.wahl_fuer_n": "Files for {fuer}", "f.wahl_fuer_1": "File for {fuer}",
     "f.typ_bild": "Image", "f.typ_pdf": "PDF document", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
     "f.typ_archiv": "Archive", "f.typ_dokument": "Document", "f.typ_datei": "File", "f.typ_ordner": "Folder",
-    "f.heute": "Today, {zeit}", "f.gestern": "Yesterday, {zeit}", "f.objekt_1": "1 item", "f.objekte": "{n} items",
+    "f.objekt_1": "1 item", "f.objekte": "{n} items", "f.leer_inhalt": "Empty",
     "f.morgen": "tomorrow", "f.in_tagen": "in {n} days", "f.nicht": "{n} of {m} not {verb}: {fehler}",
     "f.v_geloescht": "deleted", "f.v_wiederhergestellt": "restored", "f.v_kopiert": "copied",
     "f.v_verschoben": "moved", "f.v_dupliziert": "duplicated",
@@ -115,7 +115,6 @@
   const DOPPEL_MS = 450;
   const TYPNAMEN = {};          // Namen der Typen in der Sprache der Seite (sie wechselt nicht, solange sie offen ist)
   ["bild", "pdf", "text", "audio", "video", "archiv", "dokument", "datei", "ordner"].forEach((t) => { TYPNAMEN[t] = T("f.typ_" + t); });
-  const KOMMA = window.Texte.sprache() === "en" ? "." : ",";
 
   let daten = { ordner: [], ordner_geaendert: {}, dateien: [], papierkorb: [], eingang: "Eingang", max_tiefe: 8,
     version: -1 };
@@ -233,23 +232,13 @@
     const i = name.lastIndexOf(".");
     return i > 0 ? name.slice(i + 1, i + 5).toUpperCase() : "";
   }
+  // Zeitpunkt und Größe wie auf allen Seiten (texte.js; bis 21.12. hier „21.12.2026, 03:28“ und „99 B“)
   function datum(sek) {
-    if (!sek) return "";
-    const d = new Date(sek * 1000), jetzt = new Date();
-    const zeit = d.toLocaleTimeString(window.Texte.locale(), { hour: "2-digit", minute: "2-digit" });
-    const tag = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-    const diff = Math.round((tag(jetzt) - tag(d)) / 86400000);
-    if (diff === 0) return T("f.heute", { zeit: zeit });
-    if (diff === 1) return T("f.gestern", { zeit: zeit });
-    return d.toLocaleDateString(window.Texte.locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) + ", " + zeit;
+    return sek ? window.Texte.wann(sek) : "";
   }
-  function groesse(b) {
-    if (b < 1000) return b + " B";
-    if (b < 1e6) return (b / 1e3).toFixed(b < 1e4 ? 1 : 0).replace(".", KOMMA) + " KB";
-    if (b < 1e9) return (b / 1e6).toFixed(1).replace(".", KOMMA) + " MB";
-    return (b / 1e9).toFixed(1).replace(".", KOMMA) + " GB";
-  }
+  const groesse = (b) => window.Texte.groesse(b);
   const objekte = (n) => (n === 1 ? T("f.objekt_1") : T("f.objekte", { n: n }));
+  const inhalt = (n) => (n === 0 ? T("f.leer_inhalt") : objekte(n));   // Ordner: „Leer“ statt „0 Objekte“ (21.12.)
   function restTage(sek) {
     const t = Math.max(0, Math.ceil((sek * 1000 - Date.now()) / 86400000));
     return t <= 1 ? T("f.morgen") : T("f.in_tagen", { n: t });
@@ -522,7 +511,7 @@
       } else {
         li.appendChild(el("span", { className: "m" }, [datum(e.geaendert)]));
         li.appendChild(el("span", { className: "m groesse rechts" },
-          [e.art === "ordner" ? objekte(e.inhalt) : groesse(e.groesse)]));
+          [e.art === "ordner" ? inhalt(e.inhalt) : groesse(e.groesse)]));
       }
       if (e.art === "ordner") li.dataset.ordner = e.pfad;   // Ziel beim Ziehen
       li.title = e.art === "datei" ? e.name : e.anzeige;
@@ -876,12 +865,12 @@
     if (e.art === "korb") {
       infoZeilen([[T("f.art"), TYPNAMEN[e.typ] || TYPNAMEN.datei], [T("f.urspruenglich"), ortText(e.ordner)],
         [T("f.geloescht"), datum(e.zeit)],
-        [T("f.endgueltig_weg"), new Date(e.endgueltig_am * 1000).toLocaleDateString(window.Texte.locale())]]);
+        [T("f.endgueltig_weg"), window.Texte.wann(e.endgueltig_am, false)]]);
       flaeche(e.typ === "ordner" ? svg("ordner_voll", true) : symbolGross(e), e.key);
       return;
     }
     if (e.art === "ordner") {
-      infoZeilen([[T("f.art"), TYPNAMEN.ordner], [T("f.inhalt"), objekte(e.inhalt)], [T("f.geaendert"), datum(e.geaendert)],
+      infoZeilen([[T("f.art"), TYPNAMEN.ordner], [T("f.inhalt"), inhalt(e.inhalt)], [T("f.geaendert"), datum(e.geaendert)],
         [T("f.ort"), ortText(e.ordner)]]);
       flaeche(svg("ordner_voll", true), e.key);
       return;

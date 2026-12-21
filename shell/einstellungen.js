@@ -1245,7 +1245,8 @@
     else if (!c.an) info = T("cache.info_aus");
     else if (c.bytes == null) info = "…";
     else if (!c.websites) info = T("cache.info_leer");
-    else info = T(c.websites === 1 ? "cache.info_eins" : "cache.info", { a: groesse(c.bytes), n: c.websites });
+    // Wie in Dateien (Texte.groesse): bis 21.12. hier in MB gerundet, ein kleiner Zwischenspeicher hieß „0 MB“
+    else info = T(c.websites === 1 ? "cache.info_eins" : "cache.info", { a: window.Texte.groesse(c.bytes), n: c.websites });
     $("cache-info").textContent = info;
   }
   $("cache-schalter").addEventListener("click", () => {
@@ -1316,6 +1317,7 @@
     befehl("programme.ausschalten", { auch_programme: (prg && prg.programme === 0) ? "ja" : "nein" })));
 
   // --- Über dieses Gerät ---------------------------------------------------------------------
+  // Arbeitsspeicher und Platte in GiB wie üblich („4,0 GB“ bei 4 GiB); andere Größen mit Texte.groesse
   function groesse(b) {
     if (b == null) return "–";
     const gb = b / 1073741824;
@@ -1362,15 +1364,13 @@
   let upd = null;
   let updTimer = 0;
   let appsLaeuft = false;            // „Alle installieren“ (U7b) wartet auf die Antwort
-  // Tag wie in Inbox, Store und Notizen: „21. Dez. 2026“, mit Uhrzeit „21. Dez. 2026, 01:36“ (bis 21.12. hier
-  // „21.12.2026“ und „21.12.2026, 01:36“)
+  // tagDatum: mitten im Satz („zuletzt am 21. Dez. 2026“), daher ohne „Heute“. datumZeit: für sich stehend, wie überall
+  // (Texte.wann: „Heute, 01:36“, „Gestern, 01:36“, „5. Dez. 2026, 01:36“; bis 21.12. hier immer mit Tag und Jahr)
   function tagDatum(sek) {
     return new Date(sek * 1000).toLocaleDateString(window.Texte.locale(), { day: "numeric", month: "short", year: "numeric" });
   }
   function datumZeit(iso) {
-    const d = new Date(iso);
-    return isNaN(d.getTime()) ? "" : d.toLocaleString(window.Texte.locale(),
-      { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    return window.Texte.wann(iso);
   }
   async function updatesLaden() {
     clearTimeout(updTimer);
