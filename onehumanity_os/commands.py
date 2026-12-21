@@ -357,7 +357,8 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                   Param("raster", "wahl", "Raster (Standard 12)", pflicht=False,
                         werte=[str(r) for r in L.RASTER_ERLAUBT])],
                  lambda name, felder, raster=None: eig().speichern(name, felder, int(raster or L.RASTER)))
-    reg.register("layout.loeschen", "Löscht ein eigenes Layout. Bildschirme, die es nutzen, wechseln auf Hälften.",
+    reg.register("layout.loeschen", "Löscht ein eigenes Layout. Bildschirme, die es nutzen, bekommen das kleinste "
+                 "Layout, in das alle ihre Fenster passen.",
                  [Param("name", "text", "Name des eigenen Layouts", max_len=64)],
                  lambda name: eig().loeschen(name))
     # Aufteilung anpassen (Schritt 9): Teilungen ziehen (Griffe der System-Ebene), als eigenes Layout speichern

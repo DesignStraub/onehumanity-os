@@ -961,10 +961,10 @@
   // Aufteilungen (8.12. abends, deine Rückmeldung: die Leiste ergab keinen Sinn): ein Knopf mit dem Symbol der aktiven
   // und kleinem Pfeil; ein Klick zeigt alle in einer Auswahl über der Leiste (#layout-wahl), dahinter „Anpassen“, wenn
   // der sichtbare Desktop Teilungen hat. Vorher standen fünf Symbole nebeneinander (auf schmalen Bildschirmen nur das
-  // aktive). Die fünf Standard-Aufteilungen stehen immer in der Auswahl (7.12.): Mit weniger Kacheln als Feldern bleiben
-  // Felder frei, jedes mit Plus für ein weiteres Fenster. Eigene Aufteilungen nur, wenn sie zur Zahl der offenen
-  // Kacheln passen (bis zu 32 wären zu viele), die aktive immer. Mehr Kacheln als Felder ist erlaubt: der Rest liegt
-  // auf weiteren Desktops.
+  // aktive). Die Standard-Aufteilungen (seit 21.12. acht) stehen immer in der Auswahl (7.12.): Mit weniger Kacheln als
+  // Feldern bleiben Felder frei, jedes mit Plus für ein weiteres Fenster. Eigene Aufteilungen nur, wenn sie zur Zahl
+  // der offenen Kacheln passen (bis zu 32 wären zu viele), die aktive immer. Mehr Kacheln als Felder ist erlaubt: der
+  // Rest liegt auf weiteren Desktops.
   // Die Knöpfe bleiben dieselben Elemente, es wechseln nur Symbol und Beschriftung (8.12. spät, VM-Befund
   // test_ausblenden): Baute die Leiste nach einer Wahl im Menü Knopf und Einträge neu, vergaß WebKit das Element unter
   // dem Zeiger. Verließ er die Leiste dann mit dem ersten Schritt, kam kein mouseleave, und :hover blieb an #layouts
