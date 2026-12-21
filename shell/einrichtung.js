@@ -32,8 +32,9 @@
     "e.passwort_text": "Ein Passwort für den Sperrbildschirm. Ohne Passwort entsperrt ein Klick.",
     "e.passwort_text_pflicht": "Mit diesem Passwort entsperrst du das Gerät.",
     "e.pw1": "Passwort", "e.pw2": "Passwort wiederholen",
-    "e.pw_kurz": "Mindestens {n} Zeichen", "e.pw_ungleich": "Die beiden Passwörter sind verschieden",
+    "e.pw_kurz": "Mindestens {n} Zeichen", "e.pw_ungleich": "Die Passwörter stimmen nicht überein",
     "e.pw_pflicht": "Bitte ein Passwort festlegen",
+    "e.pw_hilfe": "{min} bis {max} Zeichen. Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.",
     "e.fertig": "Alles bereit", "e.leertaste": "Leertaste", "e.k_suche": "Suchen und öffnen",
     "e.zurueck": "Zurück", "e.weiter": "Weiter", "e.ueberspringen": "Überspringen", "e.los": "Los geht’s",
     "e.verbindung": "Keine Verbindung zum System – gleich noch einmal",
@@ -53,8 +54,9 @@
     "e.passwort_text": "A password for the lock screen. Without one, a click unlocks.",
     "e.passwort_text_pflicht": "You unlock the device with this password.",
     "e.pw1": "Password", "e.pw2": "Repeat password",
-    "e.pw_kurz": "At least {n} characters", "e.pw_ungleich": "The two passwords are different",
+    "e.pw_kurz": "At least {n} characters", "e.pw_ungleich": "The passwords don't match",
     "e.pw_pflicht": "Please choose a password",
+    "e.pw_hilfe": "{min} to {max} characters. Remember it well: a forgotten password cannot be reset.",
     "e.fertig": "All set", "e.leertaste": "Space", "e.k_suche": "Search and open",
     "e.zurueck": "Back", "e.weiter": "Next", "e.ueberspringen": "Skip", "e.los": "Get started",
     "e.verbindung": "No connection to the system – try again in a moment",
@@ -165,6 +167,8 @@
       pwText.dataset.t = k;
       pwText.textContent = T(k);
     }
+    const laenge = z.passwort_laenge || [4, 128];
+    $("pw-hilfe").textContent = T("e.pw_hilfe", { min: laenge[0], max: laenge[1] });
     punkte();
     fuss();
   }
@@ -183,13 +187,21 @@
     if (z && !erledigt && (!document.activeElement || document.activeElement === document.body)) fokus(schritte[nr]);
   });
 
+  // Ein Punkt je Schritt, den es in dieser Einrichtung gab: Fällt einer weg (das Passwort ist gesetzt, ein Kabel
+  // steckt), bleibt sein Punkt als erledigt stehen. Bis 21.12. wurden es auf der letzten Seite plötzlich weniger
+  // (vier, dann drei; PLAN.md 3zh).
+  const REIHE = ["sprache", "wlan", "passwort", "fertig"];
+  let gesehen = [];
   function punkte() {
+    schritte.forEach((s) => { if (gesehen.indexOf(s) < 0) gesehen.push(s); });
+    gesehen.sort((a, b) => REIHE.indexOf(a) - REIHE.indexOf(b));
     const ol = $("punkte");
-    if (ol.childElementCount !== schritte.length) {
+    if (ol.childElementCount !== gesehen.length) {
       ol.replaceChildren();
-      schritte.forEach(() => ol.appendChild(el("li")));
+      gesehen.forEach(() => ol.appendChild(el("li")));
     }
-    Array.from(ol.children).forEach((li, i) => { li.className = i === nr ? "jetzt" : i < nr ? "erledigt" : ""; });
+    const jetzt = gesehen.indexOf(schritte[nr]);
+    Array.from(ol.children).forEach((li, i) => { li.className = i === jetzt ? "jetzt" : i < jetzt ? "erledigt" : ""; });
   }
 
   function fuss() {

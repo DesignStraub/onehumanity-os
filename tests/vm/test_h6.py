@@ -222,10 +222,10 @@ def entfernen(tok):
 
 def knopf():
     """Echter Klick auf „Abmelden“ in Einstellungen › Konto. Lage bei zwei Kacheln nebeneinander (1280×800, die
-    Einstellungen rechts, 622×724; Bild h6-1-konto): der Knopf rechts in der Gruppe „Anmeldungen bei Websites“, 32 px
-    vom rechten Rand der Kachel und etwa 455 px unter ihrer Oberkante (bis 20.12. 469 px; die Höhe sucht knopf_mitte
-    im Bild). Geklickt wird 20 px links von seinem rechten Rand: Das trifft auch die breitere Frage „Wirklich
-    abmelden?“ (rechtsbündig)."""
+    Einstellungen rechts, 622×724; Bild h6-1-konto): der Knopf rechts in seiner eigenen Gruppe unter dem Passwort,
+    32 px vom rechten Rand der Kachel und etwa 417 px unter ihrer Oberkante (bis 20.12. 469 px, bis 3zh 453 px in der
+    Gruppe „Anmeldungen bei Websites“; die Höhe sucht knopf_mitte im Bild). Geklickt wird 20 px links von seinem
+    rechten Rand: Das trifft auch die breitere Frage „Wirklich abmelden?“ (rechtsbündig)."""
     for t in list(tiles().values()):                          # Lage wie im Bild: erst die Testseite, dann rechts
         ctl("close", t["id"])                                   # die Einstellungen
     wait_until(lambda: not tiles() and not kachel_cogs(), 15)
@@ -242,7 +242,7 @@ def knopf():
     r = e[0]["rect"]
     x = r["x"] + r["w"] - 32 - 20
     time.sleep(1.5)
-    y = knopf_mitte(x, r["y"] + 455)
+    y = knopf_mitte(x, r["y"] + 417)
     check("Knopf „Abmelden“ im Bild gefunden", y is not None, x)
     if y is None:
         screenshot("h6-2-wirklich")

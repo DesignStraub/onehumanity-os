@@ -82,19 +82,19 @@
     "konto.speicher_an": "Es schützt auch die gespeicherten Anmeldungen bei Websites",
     "konto.speicher_aus": "Ohne Passwort bleiben Anmeldungen bei Websites nicht gespeichert",
     "konto.anmeldungen": "Anmeldungen bei Websites", "konto.abmelden": "Abmelden",
-    "konto.abmelden_text": "Schließt alle Fenster und verschließt die Anmeldungen, bis du das Gerät wieder entsperrst",
+    "konto.abmelden_text": "Schließt alle Fenster und sperrt das Gerät. Anmeldungen bei Websites bleiben verschlossen, bis du es wieder entsperrst",
     "konto.abmelden_wirklich": "Wirklich abmelden?", "konto.entfernen": "Alle Anmeldungen entfernen",
     "konto.entfernen_knopf": "Entfernen", "konto.entfernen_wirklich": "Wirklich entfernen?",
     "konto.websites": "Für {n} Websites gespeichert; offene Webseiten laden neu",
-    "konto.websites_eins": "Für 1 Website gespeichert; offene Webseiten laden neu",
-    "konto.websites_keine": "Keine gespeichert; offene Webseiten laden neu",
+    "konto.websites_eins": "Für eine Website gespeichert; offene Webseiten laden neu",
+    "konto.websites_keine": "Keine gespeichert",
     "konto.websites_aus": "Offene Webseiten laden abgemeldet neu", "konto.entfernt": "Alle Anmeldungen entfernt",
     "sperre.pw_aus": "Kein Passwort", "sperre.pw_aus_text": "Entsperren geht mit einem Klick",
     "sperre.pw_alt": "Bisheriges Passwort", "sperre.pw_neu": "Neues Passwort", "sperre.pw_wieder": "Neues Passwort wiederholen",
     "sperre.pw_setzen": "Passwort setzen", "sperre.pw_aendern": "Passwort ändern", "sperre.pw_entfernen": "Passwort entfernen",
     "sperre.pw_wirklich": "Wirklich entfernen?",
     "sperre.pw_hilfe": "4 bis 128 Zeichen. Gut merken: Ein vergessenes Passwort lässt sich nicht zurücksetzen.",
-    "sperre.pw_kurz": "Das Passwort braucht mindestens 4 Zeichen", "sperre.pw_ungleich": "Die beiden neuen Passwörter sind verschieden",
+    "sperre.pw_kurz": "Das Passwort braucht mindestens 4 Zeichen", "sperre.pw_ungleich": "Die neuen Passwörter stimmen nicht überein",
     "sperre.pw_alt_fehlt": "Bitte zuerst das bisherige Passwort eingeben", "sperre.pw_gesetzt": "Passwort gesetzt",
     "sperre.pw_geaendert": "Passwort geändert", "sperre.pw_entfernt": "Passwort entfernt",
     "sperre.hintergrund": "Hintergrund", "sperre.hg.schwarz": "Schwarz", "sperre.hg.nacht": "Nacht",
@@ -261,19 +261,19 @@
     "konto.speicher_an": "It also protects your saved website logins",
     "konto.speicher_aus": "Without a password, website logins are not kept",
     "konto.anmeldungen": "Website logins", "konto.abmelden": "Sign out",
-    "konto.abmelden_text": "Closes all windows and locks away your logins until you unlock the device again",
+    "konto.abmelden_text": "Closes all windows and locks the device. Website logins stay locked away until you unlock it again",
     "konto.abmelden_wirklich": "Really sign out?", "konto.entfernen": "Remove all logins",
     "konto.entfernen_knopf": "Remove", "konto.entfernen_wirklich": "Really remove?",
     "konto.websites": "Saved for {n} websites; open web pages reload",
-    "konto.websites_eins": "Saved for 1 website; open web pages reload",
-    "konto.websites_keine": "None saved; open web pages reload",
+    "konto.websites_eins": "Saved for one website; open web pages reload",
+    "konto.websites_keine": "None saved",
     "konto.websites_aus": "Open web pages reload signed out", "konto.entfernt": "All logins removed",
     "sperre.pw_aus": "No password", "sperre.pw_aus_text": "Unlocking takes one click",
     "sperre.pw_alt": "Current password", "sperre.pw_neu": "New password", "sperre.pw_wieder": "Repeat new password",
     "sperre.pw_setzen": "Set password", "sperre.pw_aendern": "Change password", "sperre.pw_entfernen": "Remove password",
     "sperre.pw_wirklich": "Really remove?",
     "sperre.pw_hilfe": "4 to 128 characters. Remember it well: a forgotten password cannot be reset.",
-    "sperre.pw_kurz": "The password needs at least 4 characters", "sperre.pw_ungleich": "The two new passwords differ",
+    "sperre.pw_kurz": "The password needs at least 4 characters", "sperre.pw_ungleich": "The new passwords don't match",
     "sperre.pw_alt_fehlt": "Please enter the current password first", "sperre.pw_gesetzt": "Password set",
     "sperre.pw_geaendert": "Password changed", "sperre.pw_entfernt": "Password removed",
     "sperre.hintergrund": "Background", "sperre.hg.schwarz": "Black", "sperre.hg.nacht": "Night",
@@ -1021,6 +1021,9 @@
     const n = sp && sp.offen && typeof sp.websites === "number" ? sp.websites : null;
     $("anmeldungen-info").textContent = n === null ? T("konto.websites_aus")
       : T(n === 0 ? "konto.websites_keine" : n === 1 ? "konto.websites_eins" : "konto.websites", { n: n });
+    // Nichts gespeichert (Speicher offen): Entfernen hätte nichts zu tun. Ist er zu, startet es die Web-Kacheln
+    // abgemeldet neu (Cookies leben auch im Prozess); dann bleibt der Knopf.
+    $("anmeldungen-entfernen").disabled = n === 0;
     if (!$("pw-setzen").classList.contains("bestaetigen")) {
       $("pw-setzen").dataset.t = s.passwort ? "sperre.pw_aendern" : "sperre.pw_setzen";
       $("pw-setzen").textContent = T($("pw-setzen").dataset.t);
