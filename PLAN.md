@@ -2891,6 +2891,45 @@ Dein Auftrag: „mach dannach weiter“, nach dem Fast-Forward von `rund` auf `m
 - Der englische Satz zur Namensregel im Editor (aa1e94b): nur `make test`, nicht im Bild.
 - Nichts gepusht. `main` steht weiter auf 543e3ed.
 
+## 3zj. Die Ansicht wächst und schrumpft, Stromsparen nur auf Wunsch, CryptPad behält das Dokument (21.12. mittags)
+
+Dein Auftrag: „man muss die Fenster auch wieder reduzieren können, dass wir immer maximal nur ein Pluszeichen … auf unseren leeren Karten sichtbar haben … dass sich die Ansicht automatisch reduziert und erweitert“, dazu: Fenster ohne Fokus sollen nur im Energiesparmodus heruntergefahren werden, nicht standardmäßig. Und die beiden Fehler aus der Durchsicht beheben. Deine Antworten: „Alle laufen frei“ und „Aufteilung 4 × 2 dazu“. Gebaut auf `rund`, Test-VM `vm-fehler`.
+
+**Stromsparen: Standardmäßig laufen alle Fenster frei**
+- „Automatisch“ (Standard) wirkt nur noch im Akkubetrieb. Am Netzteil, auf Rechnern ohne Akku und in einer VM wird kein Fenster angehalten oder gebremst, wie im Browser. Von 3ze bis jetzt hielt „Automatisch“ auf jedem Laptop und in jeder VM verdeckte Fenster an und bremste die ohne Fokus.
+- „An“ wirkt immer, „Aus“ nie. Die Zeile in den Einstellungen sagt, was gilt: „Aus: virtuelle Maschine ohne Akku“, „Aus: am Netzteil – wirkt erst im Akkubetrieb“, „Aktiv: verdeckte Fenster ruhen, andere ohne Fokus laufen langsamer“.
+- Befund aus der Durchsicht: Ein eben geöffnetes Fenster ohne Fokus wurde schon gebremst, während es noch lud. Jetzt frühestens nach 30 s (`einfrieren.LADEFRIST`).
+
+**CryptPad behält das Dokument**
+- Befund (Anzeige-VM): Nach einem Neustart kamen zwei Präsentationen leer zurück, und CryptPad legte neue an. Das Dokument steht im `#`-Teil der Adresse. Den setzt CryptPad ohne neu zu laden, und cog meldete das nicht; in `zuletzt.json` stand nur `https://cryptpad.fr/presentation/`.
+- cog-Patch 0024 (`cog 0.18.5-1+onehumanity25`): cog meldet solche Adressen (`pushState`, `replaceState`, neuer `#`-Teil) über die Pipe der Kopfleiste, höchstens eine je 300 ms. Der Daemon prüft sie wie jede Navigation. Das hilft auch Excalidraw (`#room=…`), Videos, die YouTube in der Seite wechselt, und Favoriten solcher Seiten. Einzelheiten: `docs/webview.md`, „Adressen ohne Ladevorgang“.
+
+**Die Ansicht wächst und schrumpft von selbst: höchstens ein Plus**
+- Schrumpfen: Geht ein Fenster zu (×, Super+Q, sein Prozess endet, die App wird entfernt) oder auf einen anderen Bildschirm und bleiben dadurch zwei oder mehr Felder frei, wird die Aufteilung das kleinste Layout, in das alle passen. Die Fenster ziehen in die Felder, die ihre bisherigen am meisten überdecken. Den Fokus bekommt das Fenster, das an der Stelle des geschlossenen steht. Nicht beim Ersetzen, Abmelden und Laden eines Arbeitsraums, nicht in eigenen Layouts und nicht während „Anpassen“.
+- Wachsen: Jedes neue Fenster ohne eigenes Feld lässt die Ansicht wachsen, nicht mehr nur „+“, Super+N und Shift+Enter. Das gilt auch für Super+I, Super+E, das Zahnrad, Apps, Programme, `kachel.oeffnen` und ein Fenster, das auf einen anderen Bildschirm geht. Vorher kam so ein Fenster bei vollem Raster auf einen weiteren Desktop. Den gibt es jetzt erst, wenn die Ansicht nicht weiter wachsen kann: Neuntel voll, eigenes Layout oder Bildschirm zu klein.
+- Neue Aufteilung „Achtel“ (4 × 2) zwischen Sechsteln und Neunteln, auch im Menü der Leiste und unter Super+Strg+7; Neuntel liegen jetzt auf Super+Strg+8. Achtel brauchen rund 1340 Punkte Breite (Felder ab 320 × 200). Auf deinem Bildschirm (3840 × 2160 mit 200 %, also 1920 × 1080 Punkte) gibt es sie. Auf 1280 × 800 folgen auf Sechstel weiter Neuntel, dort bleiben bei sieben Fenstern zwei Felder frei.
+- Ein leerer Bildschirm beginnt mit „Voll“ (ein Plus) statt mit Hälften (zwei).
+- Fehler unterwegs: Ersetzte ein Fenster eines, das nicht auf dem sichtbaren Desktop lag (etwa den Store im Hintergrund), kam das Neue an den Platz eines anderen Fensters, und das ersetzte blieb offen, eins mehr als erlaubt. Jetzt kommt es genau an dessen Platz.
+- Die Demo (`site/demo`) macht es wie das System.
+
+**Geprüft**
+- `make test`: 2729 Tests grün (3 übersprungen). Neu darin: Entfernt der Store eine App mit offenem Fenster, schrumpft die Ansicht wie beim Schließen (mit der Gegenprobe ohne Schrumpfen rot).
+- Gesamtlauf in der Test-VM (Profil dev, 1280 × 800) auf dem Stand ce126b3, alle Schritte aus `make vm-test` einzeln: 92 VM-Tests mit 2857 Prüfungen, 85 Tests grün. Rot waren 7 alte Tests mit zusammen 43 Prüfungen, alle mit Annahmen von vor 3zj:
+  - M4, M5, G1, „Leiste halten“ und S3 (Stromsparen) bauten ihren zweiten Desktop durch einfaches Öffnen oder erwarteten einen leeren Bildschirm mit Hälften. Jetzt wählen M4, G1 und S3 selbst eine kleinere Aufteilung, „Leiste halten“ nutzt ein eigenes Layout, das nicht wächst, und M5 prüft die neue Folge über zwei Bildschirme: Drüben wächst die Ansicht, der leer gewordene zeigt Voll mit einem Plus.
+  - Programme 1 klickte in den Einstellungen an Stellen, die für die linke Hälfte gemessen sind; die Einstellungen öffneten jetzt über die volle Breite. Die Klicks gingen daneben, und die Option blieb an, bis das Aufräumen des Tests sie ausschaltete. Danach nachgesehen: aus, 495 Pakete wie vor dem Einschalten, kein Nutzer `_flatpak`; Programme 2 bis 4 liefen danach grün. Der Test wählt jetzt selbst Hälften.
+  - „Geordnetes Beenden“ erwartete nach dem Schließen weiter Viertel. Gesichert und nach dem Neustart wiederhergestellt wurden richtig die geschrumpften Hälften.
+  - Nachlauf mit den angepassten Tests: M4 82/82, M5 30/30, G1 56/56, „Leiste halten“ 24/24, S3 34/34, „Beenden“ 42/42, Programme 1 43/43 (Ein- und Ausschalten per Klick, danach genau die Pakete von vorher). Zwei Erwartungen meiner neuen Fassungen waren dabei erst falsch, nicht das System: Nach Super+I und dem Schließen der Einstellungen bleiben die Hälften mit einem Plus, und in M4 ersetzte die Suche B statt C, weil B zuletzt den Fokus bekam.
+- Neu `test_schrumpfen` (VM) 61/61: Auf 1280 × 800 wächst die Ansicht mit jedem Fenster von Voll über Hälften, Spalten, Viertel und Sechstel bis Neuntel (bei sieben Fenstern zwei Plus, Achtel wären zu schmal) und schrumpft beim Schließen wieder bis Voll, dabei mit höchstens einem Plus. Nach jedem Schritt liegen die Fenster in Sway in ihren Feldern, keins überlappt. Eine selbst gewählte Aufteilung bleibt bis zum nächsten Schließen. Super+I neben einem Fenster: Hälften, die Einstellungen erscheinen in ihrem Feld; zu: Die Hälften bleiben mit einem Plus. Super+Strg+7 gibt Achtel, Super+Strg+8 Neuntel. Auf einem zweiten, virtuellen Bildschirm mit 1920 × 1080 Punkten (so groß wie deiner) kommen sieben Fenster in Achtel mit einem Plus; jeder Schritt hin und zurück zeigt dort höchstens ein Plus. Bilder: `artifacts/schrumpfen-1-sieben.png` bis `artifacts/schrumpfen-5-breit-sieben.png`.
+- Im Gesamtlauf auch grün: Stromsparen `test_e4` 35/35, `test_s0` 24/24, `test_s1` 17/17, `test_s2` 29/29, `test_s4` 23/23, `test_s5` 16/16 (S3 im Nachlauf). CryptPad: `test_adresse` 13/13 (`#`-Teil wie bei CryptPad, `pushState`, Zurück in der Seite; 50 Änderungen in einer halben Sekunde kommen gesammelt an; nach einem Neustart des Daemons öffnet die Kachel genau die ganze Adresse), `test_cog_paket` 19/19, `test_kopfleiste` 27/27, `test_ladefehler` 57/57. Ansicht: `test_leer` 25/25 (alle zu: Voll, ein Plus in der Mitte), `test_e5` 29/29, `test_leiste_ansicht` 24/24, `test_suche` 33/33, `test_teilen` 33/33.
+- Demo im Browser: Das Zahnrad öffnet die Einstellungen zwischen zwei Fenstern (Spalten). Schließen lässt ein Plus, das nächste Schließen geht zurück auf Voll. Im Menü der Aufteilungen steht Achtel vor Neuntel.
+
+**Ungetestet**
+- Akkubetrieb und Netzteil-Wechsel auf echter Hardware (nur Attrappen und die VM ohne Akku).
+- Zwei echte Bildschirme: Wachsen und Schrumpfen beim Verschieben nur mit virtuellen Ausgaben in der VM (`test_m5`) und in Unit-Tests.
+- Schrumpfen, wenn ein Fenster von selbst endet oder seine App entfernt wird: nur in Unit-Tests. In der VM geprüft sind Schließen und Verschieben.
+- Deine Anzeige-VM (3840 × 2160, 200 %) hat den neuen Stand: cog `+onehumanity25` statt `+onehumanity24`, die Dateien gleich dem Branch, Größe weiter 200 %. Ohne Fenster eingespielt und wieder angehalten, dort selbst angesehen habe ich ihn nicht (Tests laufen nur in der Test-VM).
+- Nichts gepusht. `main` steht weiter auf 543e3ed.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
