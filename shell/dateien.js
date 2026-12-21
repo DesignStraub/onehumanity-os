@@ -27,7 +27,7 @@
     "f.pfad": "Pfad", "f.durchsuchen": "Alle Dateien durchsuchen", "f.suchen": "Suchen", "f.darstellung": "Darstellung",
     "f.liste": "Liste", "f.symbole": "Symbole", "f.aktionen": "Aktionen", "f.dateien_ordner": "Dateien und Ordner",
     "f.vorschau": "Vorschau", "f.zielordner": "Zielordner", "f.wahl_n": "Dateien wählen", "f.wahl_1": "Datei wählen",
-    "f.wahl_fuer_n": "Dateien für {fuer}", "f.wahl_fuer_1": "Datei für {fuer}",
+    "f.wahl_fuer_n": "Dateien für {fuer} wählen", "f.wahl_fuer_1": "Datei für {fuer} wählen",
     "f.typ_bild": "Bild", "f.typ_pdf": "PDF-Dokument", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
     "f.typ_archiv": "Archiv", "f.typ_dokument": "Dokument", "f.typ_datei": "Datei", "f.typ_ordner": "Ordner",
     "f.objekt_1": "1 Objekt", "f.objekte": "{n} Objekte", "f.leer_inhalt": "Leer",
@@ -68,7 +68,7 @@
     "f.pfad": "Path", "f.durchsuchen": "Search all files", "f.suchen": "Search", "f.darstellung": "View",
     "f.liste": "List", "f.symbole": "Icons", "f.aktionen": "Actions", "f.dateien_ordner": "Files and folders",
     "f.vorschau": "Preview", "f.zielordner": "Destination folder", "f.wahl_n": "Choose files", "f.wahl_1": "Choose a file",
-    "f.wahl_fuer_n": "Files for {fuer}", "f.wahl_fuer_1": "File for {fuer}",
+    "f.wahl_fuer_n": "Choose files for {fuer}", "f.wahl_fuer_1": "Choose a file for {fuer}",
     "f.typ_bild": "Image", "f.typ_pdf": "PDF document", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
     "f.typ_archiv": "Archive", "f.typ_dokument": "Document", "f.typ_datei": "File", "f.typ_ordner": "Folder",
     "f.objekt_1": "1 item", "f.objekte": "{n} items", "f.leer_inhalt": "Empty",
@@ -236,6 +236,9 @@
   function datum(sek) {
     return sek ? window.Texte.wann(sek) : "";
   }
+  // In der Liste ältere Tage ohne Uhrzeit („5. Dez. 2026“; heute und gestern mit): So passt es auch in die schmale
+  // Spalte (96 px), wo „21.12.2026, 03:28“ abgeschnitten war. Die Uhrzeit steht rechts in den Angaben.
+  const datumKurz = (sek) => (sek ? window.Texte.wann(sek, false) : "");
   const groesse = (b) => window.Texte.groesse(b);
   const objekte = (n) => (n === 1 ? T("f.objekt_1") : T("f.objekte", { n: n }));
   const inhalt = (n) => (n === 0 ? T("f.leer_inhalt") : objekte(n));   // Ordner: „Leer“ statt „0 Objekte“ (21.12.)
@@ -506,10 +509,10 @@
       li.setAttribute("aria-selected", "false");
       if (a !== "ordner") li.appendChild(el("span", { className: "m ort" }, [ortText(e.ordner)]));
       if (a === "korb") {
-        li.appendChild(el("span", { className: "m" }, [datum(e.zeit)]));
+        li.appendChild(el("span", { className: "m" }, [datumKurz(e.zeit)]));
         li.appendChild(el("span", { className: "m groesse rechts" }, [restTage(e.endgueltig_am)]));
       } else {
-        li.appendChild(el("span", { className: "m" }, [datum(e.geaendert)]));
+        li.appendChild(el("span", { className: "m" }, [datumKurz(e.geaendert)]));
         li.appendChild(el("span", { className: "m groesse rechts" },
           [e.art === "ordner" ? inhalt(e.inhalt) : groesse(e.groesse)]));
       }

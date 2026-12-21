@@ -122,6 +122,8 @@ svg.voll { fill: currentColor; stroke: none; }
 #werkzeuge .zahl { color: var(--dim); font-size: 12px; margin-right: 4px; white-space: nowrap; }
 #werkzeuge .raum { flex: 1; }
 #werkzeuge .hinweis { color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Dateiauswahl: wofür man wählt, in normaler Schrift (bis 21.12. klein und grau: „Datei für 127.0.0.1“) */
+#werkzeuge .hinweis.fuer { color: var(--fg); font-size: 13px; font-weight: 500; }
 /* Dateiauswahl (K4): Öffnen als Hauptknopf, auch in der Leiste */
 #werkzeuge button.haupt, #werkzeuge button.haupt:hover { color: #fff; }
 #werkzeuge button.haupt { background: var(--accent-voll); }
