@@ -11,6 +11,8 @@ Systemschriften von Mac und Windows. Seitdem:
 - WebKit in einer Kachel (Testseite /schriften.html misst je Familie die Breite desselben Textes): gleiche Breite heißt
   gleiche Schrift. Gegenproben: Inter, Liberation und DejaVu sind verschieden breit (sonst sagte der Vergleich nichts).
   Dazu ein gezeichnetes 😀 mit gelben Pixeln (nur eine Farbschrift hat welche).
+- Seit 21.12.: Jedes Zeichen in den Symbolen der mitgelieferten Apps (apps.APPS) hat eine installierte Schrift
+  (fc-list :charset). „⌖“ für Karten hatte keine und erschien in Suche und Store als Kästchen mit „2316“.
 """
 import json
 import os
@@ -18,6 +20,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, "/usr/local/lib/onehumanity-os/aktuell")
+from onehumanity_os import apps  # noqa: E402
 from lib import (TEST, check, ctl, finish, info, reports, restart_service, screenshot, sh,  # noqa: E402
                  start_probe_server, tiles, wait_painted, wait_until)
 
@@ -39,6 +43,11 @@ def fc_match(familie):
     return out.strip() if rc == 0 else ""
 
 
+def hat_schrift(zeichen):
+    rc, out, _ = sh(["fc-list", ":charset=%x" % ord(zeichen), "family"], user="one")
+    return rc == 0 and out.strip() != ""
+
+
 def main():
     print("Schriften für Websites")
     for p in PAKETE:
@@ -50,6 +59,9 @@ def main():
     for familie, soll in FC:
         ist = fc_match(familie)
         check("fc-match %s → %s" % (familie, soll), ist == soll, ist)
+    fehlen = [(a["name"], z, "U+%04X" % ord(z)) for a in apps.APPS for z in a.get("zeichen", "") if not hat_schrift(z)]
+    check("Symbole der mitgelieferten Apps: jedes Zeichen hat eine Schrift (%d Apps)" % len(apps.APPS), not fehlen,
+          fehlen)
 
     start_probe_server()
     restart_service()

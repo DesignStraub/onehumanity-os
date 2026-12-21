@@ -36,6 +36,8 @@ HINWEIS_CRYPTPAD = "Ohne CryptPad-Konto findest du es später nicht wieder"
 HINWEIS_RAM = "Deine Arbeit ist weg, sobald du das Fenster schließt"
 
 # name, titel, beschreibung, art | url, farbe (Symbol), zeichen (Symbol), stichwoerter, hinweis
+# zeichen: nur Zeichen, die eine installierte Schrift hat (test_schriften prüft es; „⌖“ für Karten hatte keine
+# und erschien bis 21.12. als Kästchen mit „2316“).
 APPS = [
     {"name": "notizen", "titel": "Notizen", "art": "notizen", "farbe": "#ffb800", "zeichen": "N",
      "beschreibung": "Texte schreiben – offline, gespeichert in Dateien › Notizen",
@@ -62,7 +64,7 @@ APPS = [
      "zeichen": "◇", "beschreibung": "Flussdiagramme und Pläne (diagrams.net)",
      "stichwoerter": "diagramm flussdiagramm visio uml plan drawio", "hinweis": HINWEIS_RAM},
     {"name": "karten", "titel": "Karten", "url": "https://www.openstreetmap.org/", "farbe": "#2fa84f",
-     "zeichen": "⌖", "beschreibung": "Stadtpläne und Routen (OpenStreetMap)",
+     "zeichen": "◎", "beschreibung": "Stadtpläne und Routen (OpenStreetMap)",
      "stichwoerter": "karte map route navi stadtplan osm"},
     {"name": "wikipedia", "titel": "Wikipedia", "url": "https://de.wikipedia.org/", "farbe": "#54595d",
      "zeichen": "W", "beschreibung": "Die freie Enzyklopädie",
