@@ -549,6 +549,7 @@ class Api:
         if len(q) > suche.MAX_ANFRAGE:
             raise bad_request("bad_query", "Suchtext zu lang (max. %d Zeichen)" % suche.MAX_ANFRAGE)
         favs = self.core.extra_state.get("favoriten", lambda: {"liste": []})()["liste"]
+        sprache = self.einstellungen.sprache if self.einstellungen is not None else "de"
         quellen = {
             "kacheln": self.core.tile_list(),
             "favoriten": [dict(f, nummer=i) for i, f in enumerate(favs, 1)],
@@ -557,14 +558,16 @@ class Api:
             "dateien": self.dateien.liste()["dateien"] if self.dateien is not None else [],
             "suchmaschine": self.einstellungen.suchmaschine if self.einstellungen is not None
             else suche.STANDARD_SUCHMASCHINE,
-            "apps": apps.suchquellen(self._apps()),
+            "apps": apps.suchquellen(self._apps(), sprache),
             "oeffnen": self._oeffenbar(wirksam=True),
             # Desktop-Programme (3i S4): nur mit Suchtext; ist die Option aus, fragt liste() den Dienst nicht
             "programme": self.core.programme.liste() if q.strip() and self.core.programme is not None else [],
         }
         # Leere Anfrage: die Such-Seite zeigt die Apps als Raster über der Liste
-        return 200, {"anfrage": q, "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port),
-                     "apps": apps.katalog(self._apps()) if not q.strip() else []}
+        # Sprache (3zh): Die Such-Seite bleibt offen, solange das System läuft; mit jeder Antwort folgt sie der Sprache
+        return 200, {"anfrage": q, "sprache": sprache,
+                     "vorschlaege": suche.vorschlaege(q, quellen, api_port=self.core.api_port, sprache=sprache),
+                     "apps": apps.katalog(self._apps(), sprache) if not q.strip() else []}
 
     # --- Installierte Apps (App-Store) -------------------------------------
     def _apps(self):

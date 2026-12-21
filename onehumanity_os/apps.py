@@ -83,6 +83,51 @@ APPS = [
 NAMEN = tuple(a["name"] for a in APPS)
 _NACH_NAME = {a["name"]: a for a in APPS}
 
+# Englisch (3zh, 21.12.): Titel, Beschreibung und englische Stichwörter je App (die deutschen gelten weiter); Kennungen
+# und Farben bleiben. Wikipedia öffnet auf Englisch die englische Ausgabe (gleiche Prüfung wie jede Kachel, unten).
+# Den Ordner der Notizen nennt die Beschreibung nicht: Er heißt auf der Platte „Notizen“, in jeder Sprache.
+EN = {
+    "notizen": ("Notes", "Write text – offline, saved in Files", "note notes text write editor memo"),
+    "dokument": ("Document", "Word processing (CryptPad, encrypted)", "word text letter document docx office"),
+    "tabelle": ("Spreadsheet", "Spreadsheets (CryptPad, encrypted)", "excel spreadsheet sheet calculate xlsx office"),
+    "praesentation": ("Presentation", "Slides (CryptPad, encrypted)", "powerpoint slides presentation talk pptx office"),
+    "aufgaben": ("Tasks", "Kanban board (CryptPad, encrypted)", "todo tasks kanban list plan board"),
+    "whiteboard": ("Whiteboard", "Sketches and ideas (Excalidraw)", "draw sketch whiteboard board paint excalidraw"),
+    "diagramm": ("Diagram", "Flowcharts and plans (diagrams.net)", "diagram flowchart visio uml plan drawio"),
+    "karten": ("Maps", "City maps and routes (OpenStreetMap)", "map maps route navigation directions osm"),
+    "wikipedia": ("Wikipedia", "The free encyclopedia", "wiki knowledge encyclopedia encyclopaedia look up"),
+    "rechner": ("Calculator", "Basic calculator – offline", "calculator calculate maths math"),
+    "dateien": ("Files", "Folders, preview, bin", "files folders finder explorer"),
+    "einstellungen": ("Settings", "Appearance, sound, Wi-Fi, region …", "settings system preferences options"),
+    "store": ("App Store", "Find and install web apps from GitHub",
+              "app store appstore apps install download github programs"),
+    "inbox": ("Inbox", "Messages from the system: what’s new, restart",
+              "inbox messages notifications news changelog what's new restart"),
+}
+HINWEIS_EN = {HINWEIS_CRYPTPAD: "Without a CryptPad account, it can’t be found again after closing",
+              HINWEIS_RAM: "Only kept until the window is closed"}
+URL_EN = {"wikipedia": "https://en.wikipedia.org/"}
+assert set(EN) == set(NAMEN)
+
+
+def lokal(a, sprache):
+    """Mitgelieferte App a in der Sprache der Oberfläche: auf Englisch Titel, Beschreibung, Hinweis und Adresse aus
+    EN, HINWEIS_EN und URL_EN, die Stichwörter um die englischen ergänzt. Sonst a selbst."""
+    if sprache != "en" or a["name"] not in EN:
+        return a
+    titel, beschreibung, stich = EN[a["name"]]
+    b = dict(a, titel=titel, beschreibung=beschreibung, stichwoerter=a.get("stichwoerter", "") + " " + stich)
+    if a.get("hinweis"):
+        b["hinweis"] = HINWEIS_EN[a["hinweis"]]
+    if a["name"] in URL_EN:
+        b["url"] = URL_EN[a["name"]]
+    return b
+
+
+def _sprache(core):
+    f = getattr(core, "extra_state", {}).get("sprache")
+    return f() if f is not None else "de"
+
 # Installierte Apps (App-Store, meine_apps): Symbol aus dem Paket; bis es geladen ist, Anfangsbuchstabe auf Grau.
 FARBE_INSTALLIERT = "#3a3a3c"
 
@@ -90,11 +135,14 @@ FARBE_INSTALLIERT = "#3a3a3c"
 for _a in APPS:
     if "url" in _a:
         assert _a["url"].startswith("https://") and check_url(_a["url"]) == _a["url"], _a["name"]
+for _n, _u in URL_EN.items():
+    assert _u.startswith("https://") and check_url(_u) == _u, _n
 
 
 # Kachel -> mitgelieferte App (Leiste, 7.12.): System-Kacheln nach ihrer Art, Web-Kacheln nach Host und Pfad
 _NACH_ART = {a["art"]: a for a in APPS if "art" in a}
-_WEB = [(urlsplit(a["url"]).netloc.lower(), urlsplit(a["url"]).path.rstrip("/"), a) for a in APPS if "url" in a]
+_WEB = [(urlsplit(a["url"]).netloc.lower(), urlsplit(a["url"]).path.rstrip("/"), a) for a in APPS if "url" in a] + \
+    [(urlsplit(u).netloc.lower(), urlsplit(u).path.rstrip("/"), _NACH_NAME[n]) for n, u in URL_EN.items()]
 
 # Farben auf der Leiste (7.12.): Die Felder der aktiven Aufteilung liegen auf dem Grund des gedrückten Knopfs, die
 # Punkte unter den Desktops auf der Leiste selbst. Damit sich jede Farbe abhebt (WCAG 1.4.11, Grafik: mindestens
@@ -223,26 +271,29 @@ def farbe_des_fensters(art, url, kennung=None):
     return dict(farbe=f, **_PALETTE_LEISTE[f])
 
 
-def katalog(installiert=None):
+def katalog(installiert=None, sprache="de"):
     """Für Suche und App-Raster: mitgelieferte Apps (feste Reihenfolge, ohne interne Felder; "hinweis", wenn es
     einen gibt), dahinter die installierten nach Titel. Titel kommen bei installierten Apps aus dem Manifest: nur als
     Text zeigen."""
-    out = [{k: a[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen", "hinweis") if k in a} for a in APPS]
+    out = [{k: b[k] for k in ("name", "titel", "beschreibung", "farbe", "zeichen", "hinweis") if k in b}
+           for b in (lokal(a, sprache) for a in APPS)]
     for a in (installiert.liste() if installiert is not None else ()):
         out.append({"name": a["name"], "titel": a["titel"], "farbe": FARBE_INSTALLIERT,
                     "zeichen": a["titel"][:1].upper(), "installiert": True, "version": a["version"],
-                    "beschreibung": "Installiert · %s · Version %s" % (a["repo"], a["version"])})
+                    "beschreibung": ("Installed · %s · version %s" if sprache == "en"
+                                     else "Installiert · %s · Version %s") % (a["repo"], a["version"])})
     return out
 
 
-def suchquellen(installiert=None):
+def suchquellen(installiert=None, sprache="de"):
     """Apps für die zentrale Suche: Katalog plus Stichwörter."""
     out = []
-    for a in katalog(installiert):
+    for a in katalog(installiert, sprache):
         if a.get("installiert"):
-            stich = a["titel"] + " " + a["beschreibung"] + " app programm anwendung installiert"
+            stich = a["titel"] + " " + a["beschreibung"] + " app programm anwendung installiert" + \
+                (" program application installed" if sprache == "en" else "")
         else:
-            stich = stichwoerter(a["name"])
+            stich = stichwoerter(a["name"], sprache)
         out.append(dict(a, stichwoerter=stich))
     return out
 
@@ -251,7 +302,7 @@ def suchquellen(installiert=None):
 NICHT_IM_STORE = ("einstellungen", "store", "inbox")
 
 
-def mitgeliefert(text=None):
+def mitgeliefert(text=None, sprache="de"):
     """Für den App-Store (store.mitgeliefert): die mitgelieferten Apps ohne NICHT_IM_STORE, in der Reihenfolge des
     Katalogs. Mit Suchwörtern nur Apps, zu denen jedes Wort passt (Titel, Stichwörter, Beschreibung; Wertung wie in
     der zentralen Suche), beste zuerst. Je App: name, titel, beschreibung, farbe, zeichen, dazu offline (eigene App,
@@ -259,7 +310,7 @@ def mitgeliefert(text=None):
     GitHub: geht auch ohne Netz und kostet kein Limit."""
     woerter = _norm(text or "").split()
     gefunden = []
-    for i, a in enumerate(APPS):
+    for i, a in enumerate(lokal(a, sprache) for a in APPS):
         if a["name"] in NICHT_IM_STORE:
             continue
         punkte = 0
@@ -294,12 +345,15 @@ def oeffnen(core, name, ausgabe=None, ersetze=None):
         if offen:
             return core.focus_tile(offen[0]["id"])
         return core.open_tile(None, ausgabe, art=a["art"], ersetze=ersetze)
-    return core.open_tile(a["url"], ausgabe, ersetze=ersetze)
+    return core.open_tile(lokal(a, _sprache(core))["url"], ausgabe, ersetze=ersetze)
 
 
-def stichwoerter(name):
+def stichwoerter(name, sprache="de"):
     a = _NACH_NAME[name]
-    return a["titel"] + " " + a.get("stichwoerter", "") + " app programm anwendung"
+    if sprache != "en":
+        return a["titel"] + " " + a.get("stichwoerter", "") + " app programm anwendung"
+    return lokal(a, "en")["titel"] + " " + a["titel"] + " " + lokal(a, "en")["stichwoerter"] + \
+        " app programm anwendung program application"
 
 
 def _installiert(core):

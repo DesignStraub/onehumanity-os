@@ -136,12 +136,13 @@ class FarbeInDerLeiste(unittest.TestCase):
         self.assertEqual(self.name("web", "https://cryptpad.fr/doc"), "dokument")
         self.assertEqual(self.name("web", "https://CryptPad.fr/kanban/"), "aufgaben")
         self.assertEqual(self.name("web", "https://de.wikipedia.org/wiki/Erde"), "wikipedia")
+        self.assertEqual(self.name("web", "https://en.wikipedia.org/wiki/Earth"), "wikipedia")    # Englisch (3zh)
         self.assertEqual(self.name("web", "https://excalidraw.com/#room=1,2"), "whiteboard")
 
     def test_andere_seiten_keine_app(self):
         for url in ("https://cryptpad.fr/", "https://cryptpad.fr/drive/", "https://cryptpad.fr/document/",
                     "http://cryptpad.fr/doc/", "https://cryptpad.fr.example/doc/", "https://x.cryptpad.fr/doc/",
-                    "https://en.wikipedia.org/", "https://excalidraw.com.evil.example/", "https://a.example/",
+                    "https://fr.wikipedia.org/", "https://excalidraw.com.evil.example/", "https://a.example/",
                     "", None, "https://[::1/", "notizen:"):
             self.assertIsNone(self.name("web", url), url)
 
@@ -197,10 +198,51 @@ class FarbeInDerLeiste(unittest.TestCase):
         self.assertEqual(A.LEISTE_GRUND["dunkel"][2], weiss_ueber_schwarz(.08, .18))
 
 
+class Englisch(unittest.TestCase):
+    """3zh (21.12.): Auf Englisch heißen die mitgelieferten Apps englisch, in Raster, Suche und App-Store."""
+
+    def test_jede_app_hat_englische_texte(self):
+        self.assertEqual(set(A.EN), set(A.NAMEN))
+        for name, (titel, beschreibung, stich) in A.EN.items():
+            self.assertTrue(titel and beschreibung and stich, name)
+            self.assertNotRegex(beschreibung + titel, r"[äöüÄÖÜß]", name)
+        self.assertEqual(set(A.HINWEIS_EN), {a["hinweis"] for a in A.APPS if a.get("hinweis")})
+
+    def test_katalog_suchquellen_store(self):
+        k = {a["name"]: a for a in A.katalog(sprache="en")}
+        self.assertEqual([a["name"] for a in A.katalog(sprache="en")], list(A.NAMEN))
+        self.assertEqual((k["notizen"]["titel"], k["rechner"]["titel"], k["store"]["titel"]),
+                         ("Notes", "Calculator", "App Store"))
+        self.assertEqual(k["dokument"]["hinweis"], A.HINWEIS_EN[A.HINWEIS_CRYPTPAD])
+        self.assertEqual(A.katalog()[0]["titel"], "Notizen")                     # ohne Sprache: Deutsch
+        q = {a["name"]: a for a in A.suchquellen(sprache="en")}
+        for wort in ("Spreadsheet", "Tabelle", "excel", "spreadsheet", "program"):
+            self.assertIn(wort, q["tabelle"]["stichwoerter"], wort)
+        m = {a["name"]: a for a in A.mitgeliefert(sprache="en")}
+        self.assertEqual((m["karten"]["titel"], m["wikipedia"]["host"]), ("Maps", "en.wikipedia.org"))
+        self.assertEqual([a["name"] for a in A.mitgeliefert("spreadsheet", sprache="en")], ["tabelle"])
+        self.assertEqual(A.mitgeliefert(sprache="de")[0]["titel"], "Notizen")
+
+    def test_lokal_aendert_den_katalog_nicht(self):
+        vorher = repr(A.APPS)
+        A.lokal(A.APPS[0], "en")
+        A.katalog(sprache="en")
+        self.assertEqual(repr(A.APPS), vorher)
+        self.assertIs(A.lokal(A.APPS[0], "de"), A.APPS[0])
+
+
 class Oeffnen(Base):
     def setUp(self):
         Base.setUp(self)
         self.core.system_urls = dict(SYSTEM_URLS)
+
+    def test_wikipedia_in_der_sprache_des_systems(self):
+        self.core.extra_state["sprache"] = lambda: "en"
+        t = self.core.tiles[A.oeffnen(self.core, "wikipedia")["id"]]
+        self.assertEqual(t.url, "https://en.wikipedia.org/")
+        self.core.extra_state["sprache"] = lambda: "de"
+        t = self.core.tiles[A.oeffnen(self.core, "wikipedia")["id"]]
+        self.assertEqual(t.url, "https://de.wikipedia.org/")
 
     def test_web_app_ist_normale_kachel(self):
         r = A.oeffnen(self.core, "whiteboard")

@@ -2,43 +2,44 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Suche</title>
+<title data-t="s.titel">Suche</title>
 <link rel="stylesheet" href="/suche.css">
 <script src="/neuladen.js" defer></script>
+<script src="/texte.js" defer></script>
 <script src="/suche.js" defer></script>
 </head>
 <body>
-<div id="karte" role="dialog" aria-modal="true" aria-label="Suche">
+<div id="karte" role="dialog" aria-modal="true" aria-label="Suche" data-t-label="s.titel">
   <div id="kopf">
     <span id="lupe" aria-hidden="true"></span>
     <input id="q" type="text" placeholder="Suchen, Adresse eingeben oder Befehl …" spellcheck="false"
-           autocomplete="off" aria-label="Suche" aria-controls="liste">
+           autocomplete="off" aria-label="Suche" data-t-label="s.titel" data-t-placeholder="s.feld" aria-controls="liste">
   </div>
   <div id="apps" role="group" aria-label="Apps"></div>
-  <ul id="liste" role="listbox" aria-label="Vorschläge"></ul>
-  <div id="fuss"><span>↑↓ auswählen</span><span id="fuss-enter">↵ öffnen</span><span id="fuss-shift">⇧↵ als neues Fenster</span><span>esc schließen</span></div>
-  <section id="editor" hidden aria-label="Vorlage bearbeiten">
-    <textarea id="vtext" rows="4" spellcheck="false" aria-label="Vorlagentext" aria-describedby="vfehler"></textarea>
-    <div id="chips" role="group" aria-label="Variablen einfügen"></div>
+  <ul id="liste" role="listbox" aria-label="Vorschläge" data-t-label="s.vorschlaege"></ul>
+  <div id="fuss"><span data-t="s.fuss_auswaehlen">↑↓ auswählen</span><span id="fuss-enter">↵ öffnen</span><span id="fuss-shift" data-t="s.fuss_shift">⇧↵ als neues Fenster</span><span data-t="s.fuss_esc">esc schließen</span></div>
+  <section id="editor" hidden aria-label="Vorlage bearbeiten" data-t-label="s.vorlage_bearbeiten">
+    <textarea id="vtext" rows="4" spellcheck="false" aria-label="Vorlagentext" data-t-label="s.vorlagentext" aria-describedby="vfehler"></textarea>
+    <div id="chips" role="group" aria-label="Variablen einfügen" data-t-label="s.variablen"></div>
     <div id="vfuss">
       <span id="vfehler" role="status"></span>
-      <button id="vkachel" type="button">Als Fenster öffnen</button>
-      <button id="vspeichern" type="button" class="primaer">Speichern</button>
+      <button id="vkachel" type="button" data-t="s.als_fenster">Als Fenster öffnen</button>
+      <button id="vspeichern" type="button" class="primaer" data-t="s.speichern">Speichern</button>
     </div>
   </section>
-  <section id="leditor" hidden aria-label="Aufteilung entwerfen">
+  <section id="leditor" hidden aria-label="Aufteilung entwerfen" data-t-label="s.entwerfen">
     <div id="lkopf">
       <input id="lname" type="text" maxlength="64" spellcheck="false" autocomplete="off"
-             placeholder="Name, z. B. arbeit-gross" aria-label="Name der Aufteilung">
-      <div id="lstart" role="group" aria-label="Ausgangspunkt"></div>
+             placeholder="Name, z. B. arbeit-gross" aria-label="Name der Aufteilung" data-t-placeholder="s.lname" data-t-label="s.lname_label">
+      <div id="lstart" role="group" aria-label="Ausgangspunkt" data-t-label="s.ausgang"></div>
     </div>
-    <div id="lraster" role="application" aria-label="Raster 12 × 12: Felder aufziehen, anklicken und Entf zum Löschen"
+    <div id="lraster" role="application" aria-label="Raster 12 × 12: Felder aufziehen, anklicken und Entf zum Löschen" data-t-label="s.raster"
          tabindex="0"></div>
     <div id="lfuss">
       <span id="lstatus" role="status"></span>
-      <button id="lleeren" type="button">Leeren</button>
-      <button id="lspeichern" type="button">Speichern</button>
-      <button id="lanwenden" type="button" class="primaer">Speichern &amp; anwenden</button>
+      <button id="lleeren" type="button" data-t="s.leeren">Leeren</button>
+      <button id="lspeichern" type="button" data-t="s.speichern">Speichern</button>
+      <button id="lanwenden" type="button" class="primaer" data-t="s.anwenden">Speichern &amp; anwenden</button>
     </div>
   </section>
 </div>

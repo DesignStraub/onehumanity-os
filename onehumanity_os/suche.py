@@ -11,7 +11,7 @@ from urllib.parse import quote_plus, urlsplit
 
 from . import apppaket, schema
 from .ansicht import TYPEN as ANSICHT_TYPEN
-from .core import SYSTEM_TITEL
+from .core import SYSTEM_TITEL, SYSTEM_TITEL_EN
 from .urlcheck import UrlError, check_url
 
 MAX_ANFRAGE = 256
@@ -89,6 +89,79 @@ SYSTEM += [("Einstellungen: " + titel, "einstellungen " + stichwoerter, "einstel
 DATEI_TYPEN = {"bild": "Bild", "pdf": "PDF", "text": "Text", "audio": "Audio", "video": "Video", "archiv": "Archiv",
                "dokument": "Dokument"}
 
+# Englisch (3zh, 21.12.): Titel der festen Einträge (Schlüssel: der deutsche Titel) mit englischen Stichwörtern dazu.
+# Die deutschen Stichwörter gelten weiter: Wer Englisch eingestellt hat, findet auch mit deutschen Wörtern.
+LAYOUT_NAMEN_EN = {"full": "Full", "halves": "Halves", "thirds": "Thirds (1/3 + 2/3)", "columns": "Columns (3 × 1/3)",
+                   "quarters": "Quarters (2 × 2)", "sixths": "Sixths (3 × 2)", "ninths": "Ninths (3 × 3)"}
+BEREICHE_EN = {     # Namen wie in den Einstellungen auf Englisch (einstellungen.js)
+    "netz": ("Network and Wi-Fi", "wifi wi-fi network ethernet cable internet connection"),
+    "bluetooth": ("Bluetooth", "bluetooth headphones speaker mouse pair"),
+    "ton": ("Sound", "sound volume mute audio"),
+    "darstellung": ("Appearance", "appearance background colour color focus border gap brightness"),
+    "leiste": ("Bar", "bar dock taskbar clock date icons battery percent position top bottom left right"),
+    "sperre": ("Lock screen", "lock screen wallpaper automatic"),
+    "konto": ("Account and password", "account password change remove sign out log out logins cookies"),
+    "energie": ("Power and battery", "power battery restart shut down power saving"),
+    "sprache": ("Language and region", "language keyboard time zone clock region english german"),
+    "suche": ("Search engine", "search engine web browser"),
+    "dateien": ("Open files with", "open files with default app type image pdf audio video"),
+    "programme": ("Desktop programs", "desktop programs program sandbox flatpak flathub"),
+    "updates": ("Updates", "updates update upgrade version restart channel history apps automatic"),
+    "info": ("About this device", "about info system version memory storage kernel device"),
+}
+SYSTEM_EN = dict([("Aufteilung: %s" % LAYOUT_NAMEN[n], ("Layout: %s" % t, "layout grid arrangement split"))
+                  for n, t in LAYOUT_NAMEN_EN.items()] + [
+    ("Aufteilung anpassen (Ränder ziehen)", ("Adjust layout (drag the edges)",
+                                            "adjust layout resize edges drag wider narrower size split custom")),
+    ("Aktives Fenster merken", ("Save active window as favourite", "favourite favorite bookmark star remember")),
+    ("Aktives Fenster schließen", ("Close active window", "close window tile quit")),
+    ("Nächster Desktop", ("Next desktop", "next desktop page switch screen")),
+    ("Voriger Desktop", ("Previous desktop", "previous desktop page back switch screen")),
+    ("Bildschirm sperren", ("Lock screen", "lock screen away pause")),
+    ("Stromsparen: Automatisch", ("Power saving: Automatic", "power saving energy battery laptop automatic default")),
+    ("Stromsparen: An", ("Power saving: On", "power saving energy battery on")),
+    ("Stromsparen: Aus", ("Power saving: Off", "power saving energy off")),
+    ("Einstellungen öffnen", ("Open settings", "settings preferences options system configuration")),
+    ("Dateien öffnen", ("Open files", "files folders downloads documents bin trash")),
+    ("Vorlage als Fenster öffnen", ("Open template as window", "template variables clock time battery widget text")),
+    ("Vorlage bearbeiten", ("Edit template", "template variables text placeholder edit")),
+    ("Neue Aufteilung entwerfen", ("Design a new layout", "new layout design editor grid custom")),
+] + [("Einstellungen: " + titel, ("Settings: " + BEREICHE_EN[b][0], "settings " + BEREICHE_EN[b][1]))
+     for titel, _s, b in EINSTELLUNGS_BEREICHE])
+DATEI_TYPEN_EN = {"bild": "Image", "pdf": "PDF", "text": "Text", "audio": "Audio", "video": "Video",
+                  "archiv": "Archive", "dokument": "Document"}
+# Texte der Vorschläge mit Platzhalter {} (Namen, Adressen und Suchtext kommen nur als Wert hinein)
+TEXTE = {
+    "de": {"oeffnen": "Öffnen: {}", "fenster": "Offenes Fenster", "fenster_aktiv": "Offenes Fenster (aktiv)",
+           "app": "App · {}", "programm": "Programm · {}", "programm_titel": "Programm", "datei_titel": "Datei",
+           "raum": "Raum {}", "fav_raum": "Favorit · Arbeitsraum", "fav_programm": "Favorit · Programm",
+           "fav_web": "Favorit · {}", "raum_laden": "Arbeitsraum laden: {}",
+           "raum_laden_detail": "Ersetzt die offenen Fenster", "layout": "Aufteilung: {}",
+           "layout_eigen": "Eigene Aufteilung", "layout_bearbeiten": "Aufteilung bearbeiten: {}",
+           "layout_editor": "Editor (Raster 12 × 12)", "dateien": "Dateien", "systembefehl": "Systembefehl",
+           "speichern": "Arbeitsraum speichern: {}", "speichern_detail": "Alle offenen Fenster samt Aufteilung",
+           "speichern_hinweis": "Arbeitsraum speichern", "speichern_tippe": "Tippe: speichern NAME (A–Z, 0–9, _ . -)",
+           "fav_entfernen": "Favorit entfernen: {}", "favorit_n": "Favorit {}",
+           "layout_loeschen": "Aufteilung löschen: {}",
+           "layout_loeschen_detail": "Bildschirme damit wechseln auf Hälften", "web": "Im Web suchen: {}",
+           "store_repo": "Im App-Store ansehen: {}", "store_repo_detail": "App-Store · Repo auf GitHub",
+           "store_suchen": "Im App-Store suchen: {}", "store_suchen_detail": "App-Store · Web-Apps aus GitHub"},
+    "en": {"oeffnen": "Open: {}", "fenster": "Open window", "fenster_aktiv": "Open window (active)",
+           "app": "App · {}", "programm": "Program · {}", "programm_titel": "Program", "datei_titel": "File",
+           "raum": "Workspace {}", "fav_raum": "Favourite · Workspace", "fav_programm": "Favourite · Program",
+           "fav_web": "Favourite · {}", "raum_laden": "Load workspace: {}",
+           "raum_laden_detail": "Replaces the open windows", "layout": "Layout: {}",
+           "layout_eigen": "Your own layout", "layout_bearbeiten": "Edit layout: {}",
+           "layout_editor": "Editor (12 × 12 grid)", "dateien": "Files", "systembefehl": "System command",
+           "speichern": "Save workspace: {}", "speichern_detail": "All open windows and their layout",
+           "speichern_hinweis": "Save workspace", "speichern_tippe": "Type: save NAME (A–Z, 0–9, _ . -)",
+           "fav_entfernen": "Remove favourite: {}", "favorit_n": "Favourite {}",
+           "layout_loeschen": "Delete layout: {}",
+           "layout_loeschen_detail": "Desktops using it switch to Halves", "web": "Search the web: {}",
+           "store_repo": "View in the App Store: {}", "store_repo_detail": "App Store · repo on GitHub",
+           "store_suchen": "Search the App Store: {}", "store_suchen_detail": "App Store · web apps from GitHub"},
+}
+
 # Nur diese Befehle darf die Such-Seite ausführen (Prüfung in server.py, eigenes Token).
 BEFEHLE = frozenset(["kachel.oeffnen", "kachel.zeigen", "kachel.schliessen", "kachel.wechseln",
                      "seite.weiter", "seite.zurueck", "seite.zeigen",
@@ -149,7 +222,7 @@ def als_url(anfrage, api_port=None):
         return None
 
 
-def _store_eintrag(text, url):
+def _store_eintrag(text, url, t=TEXTE["de"]):
     """„Im App-Store suchen“ (A5): Repo-Adresse von GitHub -> dieses Repo im Store ansehen; sonst Suchwörter. Bei
     anderen Web-Adressen keiner (die öffnet der erste Vorschlag)."""
     if "github.com/" in text.lower():
@@ -158,7 +231,7 @@ def _store_eintrag(text, url):
         except apppaket.PaketFehler:
             pass
         else:
-            return {"art": "store", "titel": "Im App-Store ansehen: " + repo, "detail": "App-Store · Repo auf GitHub",
+            return {"art": "store", "titel": t["store_repo"].format(repo), "detail": t["store_repo_detail"],
                     "befehl": "store.oeffnen", "args": {"repo": repo}}
     if url:
         return None
@@ -167,17 +240,20 @@ def _store_eintrag(text, url):
     text = text[:MAX_STORE_TEXT].strip()
     if not text:
         return None
-    return {"art": "store", "titel": "Im App-Store suchen: " + text, "detail": "App-Store · Web-Apps aus GitHub",
+    return {"art": "store", "titel": t["store_suchen"].format(text), "detail": t["store_suchen_detail"],
             "befehl": "store.oeffnen", "args": {"text": text}}
 
 
-def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
+def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER, sprache="de"):
     """anfrage: Text aus dem Suchfeld.
     quellen: {"kacheln": [{"id", "url", "aktiv"}], "favoriten": [{"nummer", "typ", "url"|"name"|"kennung", "titel"}],
               "raeume": [name], "layouts": [eigene Layout-Namen], "suchmaschine": schlüssel,
               "programme": [{"kennung", "titel"}] (Desktop-Programme, 3i S4; nur mit Suchtext)}
+    sprache: "de" oder "en" (Titel und Details; Namen, Adressen und Suchtext bleiben, wie sie sind).
     Rückgabe: Liste {"art", "titel", "detail", "befehl", "args"[, "hinweis"]} – beste zuerst.
     """
+    en = sprache == "en"
+    t = TEXTE["en" if en else "de"]
     if not isinstance(anfrage, str):
         raise ValueError("Anfrage muss Text sein")
     anfrage = anfrage[:MAX_ANFRAGE]
@@ -190,7 +266,7 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
 
     url = als_url(anfrage, api_port)
     if url:
-        treffer.append((100, 0, 0, {"art": "adresse", "titel": "Öffnen: " + _kurz(url), "detail": url,
+        treffer.append((100, 0, 0, {"art": "adresse", "titel": t["oeffnen"].format(_kurz(url)), "detail": url,
                                     "befehl": "kachel.oeffnen", "args": {"url": url}}))
     for k in quellen.get("kacheln", []):
         system = k.get("art", "web") != "web"
@@ -199,21 +275,21 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
             titel = k.get("titel") or k.get("app") or "App"
             stich = "app " + (k.get("app") or "")
         elif k.get("art") == "ansicht":
-            titel = k.get("titel") or "Datei"     # Ansicht (7.12.): Name der Datei
+            titel = k.get("titel") or t["datei_titel"]     # Ansicht (7.12.): Name der Datei
             stich = "datei ansicht"
         elif k.get("art") == "programm":
-            titel = k.get("titel") or k.get("programm") or "Programm"     # Name aus der Desktop-Datei (nur Text)
+            titel = k.get("titel") or k.get("programm") or t["programm_titel"]  # aus der Desktop-Datei (nur Text)
             stich = "programm " + (k.get("programm") or "")
         else:
-            titel = SYSTEM_TITEL.get(k.get("art"), "System") if system else _kurz(k["url"])
+            titel = (SYSTEM_TITEL_EN if en else SYSTEM_TITEL).get(k.get("art"), "System") if system else _kurz(k["url"])
             stich = k["art"] if system else k["url"]
         add(_punkte(q, titel, stich), 1,
-            {"art": "kachel", "titel": titel, "detail": "Offenes Fenster" + (" (aktiv)" if k.get("aktiv") else ""),
+            {"art": "kachel", "titel": titel, "detail": t["fenster_aktiv" if k.get("aktiv") else "fenster"],
              "befehl": "kachel.zeigen", "args": {"id": k["id"]}})
     # Apps (G): nur mit Suchtext (ohne Text zeigt die Such-Seite sie als Raster). Mit "hinweis" (was nach dem
     # Schließen bleibt, apps.py): Die Seite zeigt ihn als eigene Zeile unter der App, nur als Text (9.12., PLAN.md 3m).
     for a in quellen.get("apps", []) if q else []:
-        e = {"art": "app", "titel": a["titel"], "detail": "App · " + a.get("beschreibung", ""),
+        e = {"art": "app", "titel": a["titel"], "detail": t["app"].format(a.get("beschreibung", "")),
              "befehl": "app.oeffnen", "args": {"name": a["name"]}}
         if a.get("hinweis"):
             e["hinweis"] = a["hinweis"]
@@ -222,30 +298,32 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
     # Such-Seite zeigt ihn nur als Text), dazu die Kennung
     for pr in quellen.get("programme", []) if q else []:
         add(_punkte(q, pr["titel"], pr["kennung"] + " programm"), 1,
-            {"art": "programm", "titel": pr["titel"], "detail": "Programm · " + pr["kennung"],
+            {"art": "programm", "titel": pr["titel"], "detail": t["programm"].format(pr["kennung"]),
              "befehl": "programm.oeffnen", "args": {"kennung": pr["kennung"]}})
     for f in quellen.get("favoriten", []):
         if f.get("typ") == "raum":
-            titel, detail = "Raum " + f["name"], "Favorit · Arbeitsraum"
-            p = _punkte(q, f["name"], "raum arbeitsraum favorit")
+            titel, detail = t["raum"].format(f["name"]), t["fav_raum"]
+            p = _punkte(q, f["name"], "raum arbeitsraum favorit" + (" workspace favourite favorite" if en else ""))
         elif f.get("typ") == "programm":
-            titel, detail = f.get("titel") or f["kennung"], "Favorit · Programm"
-            p = _punkte(q, titel, f["kennung"], "favorit programm")
+            titel, detail = f.get("titel") or f["kennung"], t["fav_programm"]
+            p = _punkte(q, titel, f["kennung"], "favorit programm" + (" favourite favorite program" if en else ""))
         else:
-            titel, detail = f.get("titel") or _kurz(f["url"]), "Favorit · " + _kurz(f["url"])
-            p = _punkte(q, titel, f["url"], "favorit")
+            titel, detail = f.get("titel") or _kurz(f["url"]), t["fav_web"].format(_kurz(f["url"]))
+            p = _punkte(q, titel, f["url"], "favorit" + (" favourite favorite" if en else ""))
         add(p, 2, {"art": "favorit", "titel": titel, "detail": detail,
                    "befehl": "favorit.oeffnen", "args": {"nummer": f["nummer"]}})
     for name in quellen.get("raeume", []):
-        add(_punkte(q, name, "raum arbeitsraum laden") if q else 0, 3,
-            {"art": "raum", "titel": "Arbeitsraum laden: " + name, "detail": "Ersetzt die offenen Fenster",
+        add(_punkte(q, name, "raum arbeitsraum laden" + (" workspace load" if en else "")) if q else 0, 3,
+            {"art": "raum", "titel": t["raum_laden"].format(name), "detail": t["raum_laden_detail"],
              "befehl": "raum.laden", "args": {"name": name}})
     for name in quellen.get("layouts", []):
-        add(_punkte(q, "Aufteilung: " + name, "layout aufteilung raster anordnung eigenes") if q else 0, 4,
-            {"art": "system", "titel": "Aufteilung: " + name, "detail": "Eigene Aufteilung", "befehl": "layout.setzen",
+        add(_punkte(q, t["layout"].format(name), "layout aufteilung raster anordnung eigenes"
+                    + (" grid custom" if en else "")) if q else 0, 4,
+            {"art": "system", "titel": t["layout"].format(name), "detail": t["layout_eigen"], "befehl": "layout.setzen",
              "args": {"name": name}})
-        add(_punkte(q, "Aufteilung bearbeiten: " + name, "layout bearbeiten editor ändern aufteilung") if q else 0, 5,
-            {"art": "system", "titel": "Aufteilung bearbeiten: " + name, "detail": "Editor (Raster 12 × 12)",
+        add(_punkte(q, t["layout_bearbeiten"].format(name), "layout bearbeiten editor ändern aufteilung"
+                    + (" edit change" if en else "")) if q else 0, 5,
+            {"art": "system", "titel": t["layout_bearbeiten"].format(name), "detail": t["layout_editor"],
              "befehl": "layout.bearbeiten", "args": {"name": name}})
     # Dateien (F6): nur mit Suchtext, höchstens 8 Treffer (neueste zuerst kommen schon so an). Bilder, Text und PDF
     # öffnet Enter gleich in einer Ansicht (7.12.), Typen mit gewählter App in der App (Standard-Öffner, oeffnen.py),
@@ -257,51 +335,55 @@ def vorschlaege(anfrage, quellen, api_port=None, limit=MAX_TREFFER):
         if p > 0 and n_dateien < 8:
             n_dateien += 1
             add(p, 3, {"art": "datei", "titel": d["anzeige"],
-                       "detail": "%s · %s" % (DATEI_TYPEN.get(d["typ"], "Datei"), d["ordner"] or "Dateien"),
+                       "detail": "%s · %s" % ((DATEI_TYPEN_EN if en else DATEI_TYPEN).get(d["typ"], t["datei_titel"]),
+                                              d["ordner"] or t["dateien"]),
                        "befehl": "datei.oeffnen" if d["typ"] in oeffenbar else "dateien.oeffnen",
                        "args": {"ordner": d["ordner"], "name": d["name"]}})
     for titel, stichwoerter, befehl, args in SYSTEM:
+        if en:
+            titel, mehr = SYSTEM_EN[titel]
+            stichwoerter = stichwoerter + " " + mehr
         add(_punkte(q, titel, stichwoerter) if q else 0, 4,
-            {"art": "system", "titel": titel, "detail": "Systembefehl", "befehl": befehl, "args": dict(args)})
+            {"art": "system", "titel": titel, "detail": t["systembefehl"], "befehl": befehl, "args": dict(args)})
 
     # "speichern NAME": offene Kacheln als Arbeitsraum speichern
     teile = q.split(" ", 1)
-    if teile[0] in ("speichern", "sichern") :
+    if teile[0] in ("speichern", "sichern", "save"):
         name = anfrage.strip().split(" ", 1)[1].strip() if len(teile) > 1 else ""
         if name and schema.valid_name(name):
-            treffer.append((90, 0, 0, {"art": "system", "titel": "Arbeitsraum speichern: " + name,
-                                       "detail": "Alle offenen Fenster samt Aufteilung",
+            treffer.append((90, 0, 0, {"art": "system", "titel": t["speichern"].format(name),
+                                       "detail": t["speichern_detail"],
                                        "befehl": "raum.speichern", "args": {"name": name}}))
         else:
-            treffer.append((90, 0, 0, {"art": "hinweis", "titel": "Arbeitsraum speichern",
-                                       "detail": "Tippe: speichern NAME (A–Z, 0–9, _ . -)", "befehl": None, "args": {}}))
+            treffer.append((90, 0, 0, {"art": "hinweis", "titel": t["speichern_hinweis"],
+                                       "detail": t["speichern_tippe"], "befehl": None, "args": {}}))
     # "entfernen …": Favoriten zum Entfernen anbieten
-    if teile[0] in ("entfernen", "löschen", "loeschen"):
+    if teile[0] in ("entfernen", "löschen", "loeschen", "remove", "delete"):
         rest = _norm(teile[1]) if len(teile) > 1 else ""
         for f in quellen.get("favoriten", []):
-            titel = ("Raum " + f["name"] if f.get("typ") == "raum" else f.get("titel") or f["kennung"]
+            titel = (t["raum"].format(f["name"]) if f.get("typ") == "raum" else f.get("titel") or f["kennung"]
                      if f.get("typ") == "programm" else f.get("titel") or _kurz(f["url"]))
             if not rest or rest in _norm(titel):
-                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Favorit entfernen: " + titel,
-                                                      "detail": "Favorit %d" % f["nummer"],
+                treffer.append((80, 0, len(treffer), {"art": "system", "titel": t["fav_entfernen"].format(titel),
+                                                      "detail": t["favorit_n"].format(f["nummer"]),
                                                       "befehl": "favorit.entfernen", "args": {"nummer": f["nummer"]}}))
         for name in quellen.get("layouts", []):
             if not rest or rest in _norm(name) or rest in "layout" or rest in "aufteilung":
-                treffer.append((80, 0, len(treffer), {"art": "system", "titel": "Aufteilung löschen: " + name,
-                                                      "detail": "Bildschirme damit wechseln auf Hälften",
+                treffer.append((80, 0, len(treffer), {"art": "system", "titel": t["layout_loeschen"].format(name),
+                                                      "detail": t["layout_loeschen_detail"],
                                                       "befehl": "layout.loeschen", "args": {"name": name}}))
 
     treffer.sort(key=lambda t: (-t[0], t[1], t[2]))
     # Mit Eingabe stehen am Ende „Im Web suchen“ und „Im App-Store suchen“ (nicht bei Web-Adressen). Die Websuche
     # zuerst: Findet die Suche sonst nichts, sucht Enter im Web, nicht im Store (Wunsch vom 10.12., PLAN.md 3t).
-    store = _store_eintrag(anfrage.strip(), url) if anfrage.strip() else None
+    store = _store_eintrag(anfrage.strip(), url, t) if anfrage.strip() else None
     out = [t[3] for t in treffer][:limit - 1 - (store is not None) if anfrage.strip() else limit]
     # Ohne Eingabe und ohne Treffer bleibt die Liste leer: Die Suche zeigt dann nur die Apps, das Feld sagt selbst,
     # was man eintippen kann. Bis 20.12. stand hier eine Erklärzeile mit Befehlen („viertel“, „speichern arbeit“),
     # markiert wie ein Treffer, den Enter aber nicht ausführte (PLAN.md 3zf).
     if anfrage.strip():
         name, basis = SUCHMASCHINEN.get(quellen.get("suchmaschine"), SUCHMASCHINEN[STANDARD_SUCHMASCHINE])
-        out.append({"art": "web", "titel": "Im Web suchen: " + anfrage.strip(), "detail": name,
+        out.append({"art": "web", "titel": t["web"].format(anfrage.strip()), "detail": name,
                     "befehl": "kachel.oeffnen", "args": {"url": basis + quote_plus(anfrage.strip())}})
     if store is not None:
         out.append(store)

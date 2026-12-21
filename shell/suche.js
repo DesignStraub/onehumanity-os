@@ -3,8 +3,55 @@
 // Holt Vorschläge vom Daemon und führt nur deren Befehle aus. Kein innerHTML.
 (function () {
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
-  history.replaceState(null, "", "/suche");
+  history.replaceState(null, "", "/suche");   // texte.js hat die Sprache schon aus dem Fragment gelesen
   const $ = (id) => document.getElementById(id);
+  const T = (k, w) => window.Texte.t(k, w);
+  window.Texte.dazu({
+    "s.titel": "Suche", "s.feld": "Suchen, Adresse eingeben oder Befehl …", "s.feld_kurz": "Suchen oder Adresse …",
+    "s.frei": "Neues Fenster: suchen oder Adresse eingeben …", "s.frei_kurz": "Neues Fenster: suchen …",
+    "s.vorschlaege": "Vorschläge", "s.fuss_auswaehlen": "↑↓ auswählen", "s.fuss_enter": "↵ öffnen",
+    "s.fuss_enter_frei": "↵ als neues Fenster öffnen", "s.fuss_shift": "⇧↵ als neues Fenster", "s.fuss_esc": "esc schließen",
+    "s.fehler": "Fehler", "s.nicht_moeglich": "Nicht möglich",
+    "s.vorlage_bearbeiten": "Vorlage bearbeiten", "s.vorlagentext": "Vorlagentext", "s.variablen": "Variablen einfügen",
+    "s.als_fenster": "Als Fenster öffnen", "s.speichern": "Speichern", "s.vorlage_fehlt": "Vorlage nicht verfügbar",
+    "s.unbekannt": "Unbekannt: {liste} (bleibt als Text stehen)",
+    "s.zeichen": "{n} Zeichen · Platzhalter anklicken zum Einfügen",
+    "s.entwerfen": "Aufteilung entwerfen", "s.lname": "Name, z. B. arbeit-gross", "s.lname_label": "Name der Aufteilung",
+    "s.ausgang": "Ausgangspunkt", "s.ausgang_von": "Ausgangspunkt: {name}",
+    "s.raster": "Raster 12 × 12: Felder aufziehen, anklicken und Entf zum Löschen", "s.leeren": "Leeren",
+    "s.anwenden": "Speichern & anwenden", "s.feld_loeschen": "Feld löschen", "s.min_feld": "Feld mindestens {m} × {m}",
+    "s.ueberlappt": "überlappt Feld {n}", "s.max_felder": "höchstens {n} Felder",
+    "s.name_fest": "Name einer festen Aufteilung", "s.name_regel": "Name: A–Z, 0–9, _ . - (max. 64)",
+    "s.aufziehen": "Im Raster Felder aufziehen (mind. {m} × {m})", "s.ein_feld": "1 Feld", "s.felder": "{n} Felder",
+    "s.frei_einheiten": " · {n} Einheiten frei (Lücken erlaubt)", "s.voll": " · Raster voll",
+    "s.layout_bearbeiten": "Aufteilung bearbeiten: {name}", "s.layout_neu": "Neue Aufteilung",
+    "s.editor_fehlt": "Editor für Aufteilungen nicht verfügbar",
+    "lt.full": "Voll", "lt.halves": "Hälften", "lt.thirds": "Drittel", "lt.columns": "Spalten", "lt.quarters": "Viertel",
+    "lt.sixths": "Sechstel", "lt.ninths": "Neuntel",
+  }, {
+    "s.titel": "Search", "s.feld": "Search, enter an address or a command …", "s.feld_kurz": "Search or address …",
+    "s.frei": "New window: search or enter an address …", "s.frei_kurz": "New window: search …",
+    "s.vorschlaege": "Suggestions", "s.fuss_auswaehlen": "↑↓ select", "s.fuss_enter": "↵ open",
+    "s.fuss_enter_frei": "↵ open as new window", "s.fuss_shift": "⇧↵ as new window", "s.fuss_esc": "esc close",
+    "s.fehler": "Error", "s.nicht_moeglich": "Not possible",
+    "s.vorlage_bearbeiten": "Edit template", "s.vorlagentext": "Template text", "s.variablen": "Insert variables",
+    "s.als_fenster": "Open as window", "s.speichern": "Save", "s.vorlage_fehlt": "Template not available",
+    "s.unbekannt": "Unknown: {liste} (stays as text)",
+    "s.zeichen": "{n} characters · click a placeholder to insert it",
+    "s.entwerfen": "Design layout", "s.lname": "Name, e.g. work-large", "s.lname_label": "Layout name",
+    "s.ausgang": "Starting point", "s.ausgang_von": "Starting point: {name}",
+    "s.raster": "12 × 12 grid: drag out areas, click one and press Delete to remove it", "s.leeren": "Clear",
+    "s.anwenden": "Save & apply", "s.feld_loeschen": "Delete area", "s.min_feld": "Area at least {m} × {m}",
+    "s.ueberlappt": "overlaps area {n}", "s.max_felder": "at most {n} areas",
+    "s.name_fest": "Name of a built-in layout", "s.name_regel": "Name: A–Z, 0–9, _ . - (max. 64)",
+    "s.aufziehen": "Drag out areas in the grid (at least {m} × {m})", "s.ein_feld": "1 area", "s.felder": "{n} areas",
+    "s.frei_einheiten": " · {n} units free (gaps allowed)", "s.voll": " · grid full",
+    "s.layout_bearbeiten": "Edit layout: {name}", "s.layout_neu": "New layout",
+    "s.editor_fehlt": "Layout editor not available",
+    "lt.full": "Full", "lt.halves": "Halves", "lt.thirds": "Thirds", "lt.columns": "Columns", "lt.quarters": "Quarters",
+    "lt.sixths": "Sixths", "lt.ninths": "Ninths",
+  });
+  window.Texte.anwenden();
   const q = $("q");
   const liste = $("liste");
   const ICON = { kachel: "▣", favorit: "★", adresse: "↗", raum: "▦", system: "⚙", hinweis: "i", datei: "▤", app: "◆",
@@ -109,12 +156,14 @@
     try {
       const out = await api("GET", "/api/suche?q=" + encodeURIComponent(q.value));
       if (nr !== anfrageNr) return; // veraltete Antwort
+      // Die Seite bleibt offen, solange das System läuft: Sie folgt der Sprache mit jeder Antwort (3zh)
+      if (window.Texte.setzen(out.sprache)) { window.Texte.anwenden(); modus(freiJetzt); }
       items = out.vorschlaege;
       sel = 0;
       zeichnen();
       appsZeichnen(out.apps || []);
     } catch (e) {
-      items = [{ art: "hinweis", titel: "Fehler", detail: e.message, befehl: null, args: {} }];
+      items = [{ art: "hinweis", titel: T("s.fehler"), detail: e.message, befehl: null, args: {} }];
       sel = 0;
       zeichnen();
     }
@@ -188,8 +237,8 @@
     const f = $("vfehler");
     f.classList.toggle("fehler", unbekannt.length > 0);
     vtext.setAttribute("aria-invalid", unbekannt.length ? "true" : "false");
-    f.textContent = unbekannt.length ? "Unbekannt: " + unbekannt.join(" ") + " (bleibt als Text stehen)"
-      : vtext.value.length + " Zeichen · Platzhalter anklicken zum Einfügen";
+    f.textContent = unbekannt.length ? T("s.unbekannt", { liste: unbekannt.join(" ") })
+      : T("s.zeichen", { n: vtext.value.length });
   }
 
   function einfuegen(name) {
@@ -224,12 +273,12 @@
       platzFuerEditor();
       $("karte").classList.add("bearbeiten");
       $("editor").hidden = false;
-      q.value = "Vorlage bearbeiten";
+      q.value = T("s.vorlage_bearbeiten");
       q.readOnly = true;
       pruefen();
       vtext.focus();
     } catch (e) {
-      items = [{ art: "hinweis", titel: "Vorlage nicht verfügbar", detail: e.message, befehl: null, args: {} }];
+      items = [{ art: "hinweis", titel: T("s.vorlage_fehlt"), detail: e.message, befehl: null, args: {} }];
       sel = 0;
       zeichnen();
     }
@@ -295,10 +344,10 @@
 
   function fehlerVon(r) {
     const m = minSeite();
-    if (r[2] < m || r[3] < m) return "Feld mindestens " + m + " × " + m;
+    if (r[2] < m || r[3] < m) return T("s.min_feld", { m: m });
     const i = lfelder.findIndex((f) => ueberlappt(f, r));
-    if (i >= 0) return "überlappt Feld " + (i + 1);
-    if (lfelder.length >= lregeln.max_felder) return "höchstens " + lregeln.max_felder + " Felder";
+    if (i >= 0) return T("s.ueberlappt", { n: i + 1 });
+    if (lfelder.length >= lregeln.max_felder) return T("s.max_felder", { n: lregeln.max_felder });
     return null;
   }
 
@@ -313,7 +362,7 @@
   function lzeichnen() {
     raster.replaceChildren();
     lfelder.forEach((f, i) => {
-      const x = el("button", { type: "button", className: "x", title: "Feld löschen", tabIndex: -1 }, ["×"]);
+      const x = el("button", { type: "button", className: "x", title: T("s.feld_loeschen"), tabIndex: -1 }, ["×"]);
       x.addEventListener("mousedown", (ev) => { ev.stopPropagation(); ev.preventDefault(); });
       x.addEventListener("click", (ev) => { ev.stopPropagation(); lfelder.splice(i, 1); lsel = -1; lzeichnen(); });
       const d = el("div", { className: "f" + (i === lsel ? " sel" : "") }, [String(i + 1), x]);
@@ -344,12 +393,12 @@
     lname.setAttribute("aria-invalid", name && !nameOk ? "true" : "false");
     let text;
     if (fehler) text = fehler;
-    else if (name && !nameOk) { fehler = true; text = lstandard.indexOf(name.toLowerCase()) >= 0 ? "Name einer festen Aufteilung" : "Name: A–Z, 0–9, _ . - (max. 64)"; }
-    else if (!lfelder.length) text = "Im Raster Felder aufziehen (mind. " + minSeite() + " × " + minSeite() + ")";
+    else if (name && !nameOk) { fehler = true; text = T(lstandard.indexOf(name.toLowerCase()) >= 0 ? "s.name_fest" : "s.name_regel"); }
+    else if (!lfelder.length) text = T("s.aufziehen", { m: minSeite() });
     else {
       const frei = R * R - lfelder.reduce((s, f) => s + f[2] * f[3], 0);
-      text = lfelder.length + (lfelder.length === 1 ? " Feld" : " Felder") +
-        (frei ? " · " + frei + " Einheiten frei (Lücken erlaubt)" : " · Raster voll");
+      text = (lfelder.length === 1 ? T("s.ein_feld") : T("s.felder", { n: lfelder.length })) +
+        (frei ? T("s.frei_einheiten", { n: frei }) : T("s.voll"));
     }
     st.textContent = text;
     st.classList.toggle("fehler", !!fehler);
@@ -406,7 +455,8 @@
       li.layouts.filter((l) => l.standard).forEach((l) => {
         const ikon = el("span", { className: "ikon" });
         l.felder.forEach((f) => { const i = el("i"); platz(i, f, l.raster || 12); ikon.appendChild(i); });
-        const b = el("button", { type: "button", title: "Ausgangspunkt: " + l.name }, [ikon]);
+        const lt = T("lt." + l.name);           // Name wie in der Suche („Hälften“), unbekannte wie vom Daemon
+        const b = el("button", { type: "button", title: T("s.ausgang_von", { name: lt === "lt." + l.name ? l.name : lt }) }, [ikon]);
         // Ausgangspunkt im Raster des bearbeiteten Layouts (Standard-Layouts liegen im Raster 12)
         b.addEventListener("click", () => {
           lfelder = l.felder.map((f) => f.map((v) => v * R / (l.raster || 12)));
@@ -426,13 +476,13 @@
       $("karte").classList.add("layout");
       document.body.classList.add("layout");
       $("leditor").hidden = false;
-      q.value = vorhanden ? "Aufteilung bearbeiten: " + name : "Neue Aufteilung";
+      q.value = vorhanden ? T("s.layout_bearbeiten", { name: name }) : T("s.layout_neu");
       q.readOnly = true;
       lzeichnen();
       if (li.fehler) lstatusSetzen(li.fehler);
       (vorhanden ? raster : lname).focus();
     } catch (e) {
-      items = [{ art: "hinweis", titel: "Editor für Aufteilungen nicht verfügbar", detail: e.message, befehl: null, args: {} }];
+      items = [{ art: "hinweis", titel: T("s.editor_fehlt"), detail: e.message, befehl: null, args: {} }];
       sel = 0;
       zeichnen();
     }
@@ -478,7 +528,7 @@
       await api("POST", "/api/befehle/" + encodeURIComponent(befehl), args || {});
       await schliessen();
     } catch (e) {
-      items = [{ art: "hinweis", titel: "Nicht möglich", detail: e.message, befehl: null, args: {} }].concat(items);
+      items = [{ art: "hinweis", titel: T("s.nicht_moeglich"), detail: e.message, befehl: null, args: {} }].concat(items);
       sel = 0;
       zeichnen();
     }
@@ -530,15 +580,13 @@
   // In schmalen Feldern wären die langen Platzhalter abgeschnitten: dann die kurzen (Punkt 2, PLAN 3x). Grenzen nach
   // den Bildern der Probe (tests/vm/probe_responsiv.py): Der lange Text passt im Neuntel (410 px), im kleinsten Feld
   // (320 px) nicht. Der für Super+N braucht rund 460 px und passt erst im Viertel.
-  const FELD_TEXT = q.placeholder;      // Platzhalter des Suchfelds wie im HTML
   const schmal = matchMedia("(max-width: 399px)"), schmalFrei = matchMedia("(max-width: 479px)");
   let freiJetzt = false;
   function modus(frei) {
     freiJetzt = !!frei;
-    const freiLang = "Neues Fenster: suchen oder Adresse eingeben …";
-    if (frei) q.placeholder = schmalFrei.matches ? "Neues Fenster: suchen …" : freiLang;
-    else q.placeholder = schmal.matches ? "Suchen oder Adresse …" : FELD_TEXT;
-    $("fuss-enter").textContent = frei ? "↵ als neues Fenster öffnen" : "↵ öffnen";
+    if (frei) q.placeholder = T(schmalFrei.matches ? "s.frei_kurz" : "s.frei");
+    else q.placeholder = T(schmal.matches ? "s.feld_kurz" : "s.feld");
+    $("fuss-enter").textContent = T(frei ? "s.fuss_enter_frei" : "s.fuss_enter");
     $("fuss-shift").hidden = !!frei;
   }
   schmal.addEventListener("change", () => modus(freiJetzt));

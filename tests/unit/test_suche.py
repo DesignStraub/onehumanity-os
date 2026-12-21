@@ -15,6 +15,41 @@ def befehle(v):
     return [(x["befehl"], x["args"]) for x in v]
 
 
+class Englisch(unittest.TestCase):
+    """3zh (21.12.): Titel und Details auf Englisch; Namen, Adressen und Suchtext bleiben, deutsche Wörter finden weiter."""
+
+    def test_feste_eintraege_alle_uebersetzt(self):
+        self.assertEqual(set(S.SYSTEM_EN), {t for t, _s, _b, _a in S.SYSTEM})
+        self.assertEqual(set(S.BEREICHE_EN), {b for _t, _s, b in S.EINSTELLUNGS_BEREICHE})
+        self.assertEqual(set(S.TEXTE["en"]), set(S.TEXTE["de"]))
+        for titel, _stich in S.SYSTEM_EN.values():
+            self.assertNotRegex(titel, r"[äöüÄÖÜß]", titel)
+
+    def test_englische_vorschlaege(self):
+        v = S.vorschlaege("sound", {}, sprache="en")
+        self.assertEqual(v[0]["titel"], "Settings: Sound")
+        self.assertEqual(v[0]["detail"], "System command")
+        self.assertEqual(v[-1]["titel"], "Search the App Store: sound")
+        self.assertEqual(v[-2]["titel"], "Search the web: sound")
+        self.assertEqual(S.vorschlaege("lautstärke", {}, sprache="en")[0]["titel"], "Settings: Sound")
+        self.assertEqual(S.vorschlaege("debian.org", {}, sprache="en")[0]["titel"], "Open: debian.org")
+        k = S.vorschlaege("", QUELLEN, sprache="en")
+        self.assertIn({"art": "raum", "titel": "Load workspace: arbeit", "detail": "Replaces the open windows",
+                       "befehl": "raum.laden", "args": {"name": "arbeit"}}, S.vorschlaege("arbeit", QUELLEN, sprache="en"))
+        self.assertTrue(all(x["detail"] in ("Open window", "Open window (active)") for x in k if x["art"] == "kachel"))
+
+    def test_speichern_und_entfernen_auch_englisch(self):
+        v = S.vorschlaege("save abend", {}, sprache="en")
+        self.assertEqual((v[0]["titel"], v[0]["befehl"], v[0]["args"]),
+                         ("Save workspace: abend", "raum.speichern", {"name": "abend"}))
+        v = S.vorschlaege("remove debian", QUELLEN, sprache="en")
+        self.assertEqual((v[0]["titel"], v[0]["befehl"]), ("Remove favourite: Debian-Wiki", "favorit.entfernen"))
+        self.assertEqual(S.vorschlaege("speichern abend", {})[0]["titel"], "Arbeitsraum speichern: abend")
+
+    def test_ohne_sprache_deutsch(self):
+        self.assertEqual(S.vorschlaege("ton", {})[0]["titel"], "Einstellungen: Ton")
+
+
 class Vorschlaege(unittest.TestCase):
     def test_app_mit_hinweis(self):
         """Seit 9.12. (PLAN.md 3m): Der App-Treffer trägt den Hinweis der App (was nach dem Schließen bleibt); die

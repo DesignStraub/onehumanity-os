@@ -25,7 +25,7 @@ Das System bringt einen festen Katalog mit (`onehumanity_os/apps.py`). Installie
 | `whiteboard` | Whiteboard | Excalidraw (`excalidraw.com`) | MIT | Bleibt nur, bis die Kachel geschlossen wird |
 | `diagramm` | Diagramm | diagrams.net (`app.diagrams.net`) | Apache-2.0 | wie oben |
 | `karten` | Karten | OpenStreetMap | ODbL (Daten) | – |
-| `wikipedia` | Wikipedia | de.wikipedia.org | CC BY-SA (Inhalte) | – |
+| `wikipedia` | Wikipedia | de.wikipedia.org (auf Englisch en.wikipedia.org, 3zh) | CC BY-SA (Inhalte) | – |
 | `rechner` | Rechner | eigene App | – | – |
 | `dateien` | Dateien | eigene App (F6) | – | – |
 | `einstellungen` | Einstellungen | eigene App (F5, G) | – | – |
