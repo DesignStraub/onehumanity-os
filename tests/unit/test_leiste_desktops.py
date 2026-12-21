@@ -273,9 +273,9 @@ class WenigerElemente(unittest.TestCase):
         self.assertIn('<span id="adr-domain" class="adr-domain"><svg class="schloss"', html)
         css = lesen("shell.css")
         self.assertIn(".adresse.unsicher .schloss { display: none; }", css)
-        # unverschlüsselt: offenes Schloss in Warnfarbe statt „http · “ (21.12., Befund D12)
-        self.assertIn('<svg class="schloss-offen"', html)
-        self.assertIn(".adresse.unsicher .schloss-offen { display: block; color: var(--warn); }", css)
+        # unverschlüsselt: durchgestrichenes Schloss in Warnfarbe statt „http · “ (21.12., Befund D12)
+        self.assertIn('<svg class="schloss-unsicher"', html)
+        self.assertIn(".adresse.unsicher .schloss-unsicher { display: block; color: var(--warn); }", css)
         self.assertNotIn('content: "http', css)
 
 

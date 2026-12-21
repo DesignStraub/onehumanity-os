@@ -102,7 +102,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 
 /* Aktives Fenster (10.12., PLAN.md 3p): seine Farbe, Zurück, bei Webseiten die Domain, Schließen – in einer Fläche.
    Die Domain nur als Text, leise; bleibt sichtbar, ein zu langer Anfang fällt weg (shell.js); unverschlüsselt
-   warnfarben mit offenem Schloss (21.12., Befund D12: „http · “ davor war ein Fachwort). Herkunft im title. */
+   warnfarben mit durchgestrichenem Schloss (21.12., Befund D12: „http · “ davor war ein Fachwort; ein offenes Schloss
+   sah in 13 px aus wie ein geschlossenes). Herkunft im title. */
 .adresse { display: flex; align-items: center; gap: 1px; height: 32px; padding: 0 2px; border-radius: 10px;
   background: var(--flaeche); min-width: 0; }
 .adresse .adr-knopf { width: 28px; height: 28px; }
@@ -115,11 +116,11 @@ body.leiste-hell .adr-farbe.farbig { background: var(--f-hell); }
 .adresse-text { display: block; min-width: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; }
 .adresse.unsicher .adr-domain { color: var(--warn); }
 /* Schloss vor der Domain (7.12. spät): Die Adresse allein las sich wie irgendein Text; mit Schloss wie im Browser */
-.adresse .schloss, .adresse .schloss-offen { width: 13px; height: 13px; margin-right: 5px; flex: none; stroke-width: 2;
-  color: var(--dim); }
-.adresse .schloss-offen { display: none; }
+.adresse .schloss, .adresse .schloss-unsicher { width: 13px; height: 13px; margin-right: 5px; flex: none;
+  stroke-width: 2; color: var(--dim); }
+.adresse .schloss-unsicher { display: none; }
 .adresse.unsicher .schloss { display: none; }
-.adresse.unsicher .schloss-offen { display: block; color: var(--warn); }
+.adresse.unsicher .schloss-unsicher { display: block; color: var(--warn); }
 
 /* Desktops im Kleinen (10.12., PLAN.md 3p): je Desktop ein Bild seiner Aufteilung (Breite nach der Fläche, --mini-b),
    jedes Fenster ein Feld in seiner Farbe (shell.js, renderDesktops), freie Felder blass. Der sichtbare umrandet, die
@@ -416,7 +417,7 @@ body.seite .adresse { flex-direction: column; width: 36px; height: auto; padding
 body.seite .adr-farbe { margin: 6px 0; }
 body.seite .adr-domain { writing-mode: vertical-rl; width: 28px; height: auto; max-width: none; max-height: 150px;
   min-height: 0; padding: 4px 0; }
-body.seite .adresse .schloss, body.seite .adresse .schloss-offen { margin: 0 0 5px; }
+body.seite .adresse .schloss, body.seite .adresse .schloss-unsicher { margin: 0 0 5px; }
 body.seite .adresse-text { min-height: 0; }
 body.seite.eng-2 .adr-domain { max-height: 110px; }
 body.seite.eng-3 .adr-domain { max-height: 80px; }
