@@ -2889,7 +2889,7 @@ Dein Auftrag: „mach dannach weiter“, nach dem Fast-Forward von `rund` auf `m
 **Ungetestet**
 - Echte Hardware und deine Anzeige-VM: nicht angesehen.
 - Der englische Satz zur Namensregel im Editor (aa1e94b): nur `make test`, nicht im Bild.
-- Nichts gepusht. `main` steht weiter auf 543e3ed.
+- Seit 21.12. auf main (Fast-Forward mit 3zj), nichts gepusht.
 
 ## 3zj. Die Ansicht wächst und schrumpft, Stromsparen nur auf Wunsch, CryptPad behält das Dokument (21.12. mittags)
 
@@ -2928,7 +2928,7 @@ Dein Auftrag: „man muss die Fenster auch wieder reduzieren können, dass wir i
 - Zwei echte Bildschirme: Wachsen und Schrumpfen beim Verschieben nur mit virtuellen Ausgaben in der VM (`test_m5`) und in Unit-Tests.
 - Schrumpfen, wenn ein Fenster von selbst endet oder seine App entfernt wird: nur in Unit-Tests. In der VM geprüft sind Schließen und Verschieben.
 - Deine Anzeige-VM (3840 × 2160, 200 %) hat den neuen Stand: cog `+onehumanity25` statt `+onehumanity24`, die Dateien gleich dem Branch, Größe weiter 200 %. Ohne Fenster eingespielt und wieder angehalten, dort selbst angesehen habe ich ihn nicht (Tests laufen nur in der Test-VM).
-- Nichts gepusht. `main` steht weiter auf 543e3ed.
+- Am 21.12. auf main per Fast-Forward („Ja, auf main“): 543e3ed → 5f1d50b, 25 Commits mit 3zi, `make test` auf main 2729 grün. Nichts gepusht.
 
 ## 4. Repo-Struktur (geplant)
 
