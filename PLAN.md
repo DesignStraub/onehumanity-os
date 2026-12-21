@@ -2732,6 +2732,99 @@ Deine Antwort (20.12.) auf meine Frage aus 3zf („Sollen alle System-Seiten dun
 - Eine Einstellung Hell/Dunkel gibt es nicht; das wäre eigene Arbeit.
 - main ist unverändert, nichts gepusht.
 
+## 3zh. Runde aus Nutzersicht: Befunde aus den Bildern, Englisch (21.12. nachts)
+
+Dein Auftrag (20.12.): „baue weiter und schau wirklich mal aus consumer sicht drauf was wir noch verbessern muessen damit es ne runde sache ist …“, in der Nacht: „arbeite bitte bis das kontinget aufgebraucht ist“. Alles liegt auf dem Branch `rund` (Worktree `build/wt-schlank`). main ist unverändert, nichts gepusht.
+
+**Vorgehen:** Vier Agents haben die Bilder in `artifacts/` nach Bereichen durchgesehen, mit den Augen eines Erstnutzers: Einrichtung und Konto; Store, Apps, Updates und Inbox; Dateien, Ansicht und Programme; Desktop, Leiste und Fehlerseiten. Jeden Befund habe ich im Code oder in der Test-VM nachgesehen, bevor ich etwas geändert habe. Einige waren Testartefakte oder sind bewusst so (siehe unten).
+
+**Behoben**
+- Einrichtung und Konto:
+  - Unter den Passwortfeldern steht die Regel wie in Einstellungen › Konto („4 bis 128 Zeichen. Gut merken …“).
+  - Ein Punkt je Schritt, den es gab; auf der letzten Seite fehlt keiner mehr.
+  - „Die Passwörter stimmen nicht überein“.
+  - „Abmelden“ steht in einer eigenen Gruppe; vorher stand es unter „Anmeldungen bei Websites“.
+  - „Alle Anmeldungen entfernen“ ist aus, wenn nichts gespeichert ist; „Für eine Website gespeichert“.
+  - „Ändern“ ist ein Knopf.
+- Zeitzonen: deutsche Namen bekannter Städte und Regionen, rechts das Land. Die Suche findet Stadt oder Land, deutsch und englisch, ohne Akzente, auch Länder ohne eigene Zone („Niederlande“). Einstellungen: „Wien – Österreich“.
+- Websites in der Sprache des Systems: cog Patch 0023 (`+onehumanity24`), Accept-Language, `navigator.language` und Intl; CryptPad und PDF-Ansicht kommen deutsch.
+- Store und Inbox:
+  - Knöpfe sagen, was sie tun („1 Update installieren“, „Ausblenden“ für eine Nachricht).
+  - Ohne Fachwörter: „Version 1.0.0“, „Geprüft“, „Lizenz MIT“, „Darf Daten laden von“, die Prüfsumme zuletzt. Tag und SHA-256 gehen unverändert an `app.installieren`.
+  - Keine Erfolgsmeldungen mehr.
+  - Karten ohne „Öffnen“ sagen, warum: „Die Webseite dieses Projekts lässt sich hier nicht öffnen: Die Adresse ist unsicher oder ungewöhnlich.“ bzw. „Keine Webseite zum Öffnen, nur das Projekt auf GitHub“. Dazu meldet `store.suchen` `webseite_abgelehnt`, die Adresse selbst nicht.
+- Einstellungen:
+  - Keine Meldung nach einer Wahl, die die Seite selbst zeigt.
+  - Leiste: ein verständlicher Satz statt „Ort wählen; ‹ › verschiebt …“.
+  - In schmalen Fenstern haben die Bereiche ihren Namen als Tooltip und für Vorleser.
+  - Updates: „Zurück auf 0.1.0“ statt „Zurück“. „Wartet auf Neustart“ statt „Neustart nötig“, das dringender klang als „Neustart empfohlen“. Dazu „Systempakete“, „seit einem Tag“ und „seit heute“.
+  - Desktop-Programme: „abgeschirmt vom Rest des Systems“ statt „strenge Sandbox“, die Hilfe ohne „Dateidialog“ und „Angriffsfläche“, „An – noch keine Programme installiert“.
+  - Sprache: „Andere offene Fenster wechseln, wenn du sie neu öffnest“.
+- Leiste:
+  - Ladefehler als kurzer Satz, das Genaue im Tooltip.
+  - Hinweise passen in ihren Raum (etwa 60 Zeichen).
+  - Unverschlüsselte Seiten: durchgestrichenes Schloss in Warnfarbe statt „http · “. Ein offenes Schloss sah in 13 px aus wie ein geschlossenes; im Bild gesehen.
+- Suche:
+  - „Einstellungen“ passt ins kleinste App-Raster.
+  - Fenster mitgelieferter Apps und die Apps tragen Farbe und Zeichen ihrer App (vorher alle dasselbe grüne Symbol).
+- Notizen: Eine Notiz heißt wie ihre erste Zeile und folgt ihr, bis man sie selbst umbenennt. Ohne brauchbare erste Zeile heißt sie wie bisher nach dem Datum.
+- Dateien:
+  - Beim neuen Ordner ist gleich er gewählt (offen aus 3zg).
+  - „Papierkorb leeren?“ mit einem Eintrag nennt ihn.
+  - In schmalen Fenstern (bis 639 px) zeigt der Pfad nur den Ort, an dem man ist, statt „D… › Eing…“.
+- Hinweise der Apps als ganze Sätze („Deine Arbeit ist weg, sobald du das Fenster schließt“).
+- Englisch:
+  - Notizen; Rechner mit Punkt als Dezimaltrennzeichen.
+  - Suche mit beiden Editoren; mitgelieferte Apps mit Titel, Beschreibung, Hinweis und Stichwörtern; Wikipedia öffnet en.wikipedia.org.
+  - Dateien, auch als Dateiauswahl.
+  - Vorlage: Werte, Beschreibungen und Standardtext, solange kein eigener Text gespeichert ist.
+  - Die Suche bleibt offen, solange das System läuft, und folgt der Sprache mit jeder Antwort (Feld `sprache` in `GET /api/suche`).
+
+**Geprüft** (21.12. nachts, Test-VM `vm-fehler`, 1280 × 800)
+- `make test`: 2691 grün, 3 übersprungen.
+- VM-Tests nach den Änderungen, je Bereich, alle grün:
+  - Dateien: `test_dateien_neu` 23, `test_f6` 30, `test_dateien_kopieren` 8, `test_dateien_ziehen` 10, `test_dateiwahl` 151.
+  - Einrichtung und Konto: `test_einrichtung` 47, `test_h2` 43, `test_h3` 75, `test_h6` 61.
+  - cog: `test_cog_paket` 19, `test_ansicht` 44, `test_g2` 40, `test_absturz` 60, `test_ladefehler` 57, `test_kopfleiste` 27, `test_klick` 7.
+  - Store, Inbox, Updates: `test_a3` 33, `test_a5` 37, `test_a6` 22, `test_u6` 8, `test_u6b` 14, `test_u7b` 26, `test_sprung` 13.
+  - Leiste, Suche, Fenster: `test_suche` 33, `test_ablegen` 14, `test_leiste_farben` 13, `test_leiste_ansicht` 24, `test_leiste_halten` 23, `test_leiste_oben` 38, `test_fenster` 20, `test_design` 9, `test_e5` 29.
+  - Weitere: `test_g1` 55, `test_cache` 33.
+- Proben mit Bildern, angesehen:
+  - Englisch: Suche, Notizen, Rechner, Store, Dateien.
+  - Diese Runde: Schloss in der Leiste, Symbole in der Suche, schmaler Pfad, Desktop-Programme, Updates, Store-Karten mit Grund.
+
+**Geprüft und so gelassen**
+- Testartefakt: WLAN-Schritt trotz Kabel (nur mit Testschalter).
+- Kein Fehler: Nach einem falschen Passwort geht Tippen auf der Sperre immer ins Feld. Das fehlende Lautstärke-Symbol nach einem Neustart war in den Bildern dieser Nacht da.
+- Bewusst so:
+  - Das Ein/Aus-Menü ersetzt den rechten Teil der Leiste oder steht daneben.
+  - Favoriten sind Farbfelder mit Nummer (Entscheidung vom 10.12.).
+  - Die Vorschau eines neuen Felds ist durchscheinend, damit man sieht, was darunter liegt.
+
+**Offen**
+- Kopfleiste (cog, Patch 0018), nur mit einer neuen cog-Version zu ändern:
+  - Sie schimmert über den Kopf einer Seite (Notizen).
+  - „unverschlüsselt“ steht auch auf Englisch deutsch da.
+- Weitere Stellen, die nur cog-Patches ändern können: die Fehlerseite eines Downloads nennt keinen Dateinamen, bei einem TLS-Fehler gibt es nur „Erneut versuchen“, die Absturzseite spricht von Prozess und Speicher.
+- Englisch:
+  - Die Ordner auf der Platte („Eingang“, „Notizen“) bleiben deutsch.
+  - Notizen, Dateien, Rechner, Store, Inbox und Websites wechseln die Sprache erst beim nächsten Öffnen; die Einstellungen sagen das jetzt.
+  - „Choose File“ (WPE), Tipps in OnlyOffice und Fehlermeldungen des Daemons bleiben, wie sie sind.
+- Namen eigener Aufteilungen („Eigene-1“, ohne Leerzeichen und Umlaute).
+- Klein, nicht geändert:
+  - Texte zum Debian-Sprung in der Inbox („Wäre dieses Gerät bereit?“).
+  - „Nicht öffnen“ bei Audio.
+  - Die Zeile zum Stromsparen.
+  - Uneinheitliche Datumsformen.
+  - Der Dateidialog der Programme ist hell (Portal, GTK).
+- Deine Entscheidung:
+  - Die Taste heißt überall „Super“.
+  - Schrift für chinesische und japanische Zeichen (ein Paket mehr).
+
+**Ungetestet**
+- Echte Hardware und deine Anzeige-VM: nicht angesehen.
+- main unverändert, nichts gepusht.
+
 ## 4. Repo-Struktur (geplant)
 
 ```
