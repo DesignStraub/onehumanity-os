@@ -50,6 +50,20 @@ class Englisch(unittest.TestCase):
         self.assertEqual(S.vorschlaege("ton", {})[0]["titel"], "Einstellungen: Ton")
 
 
+class KurzeAnfrage(unittest.TestCase):
+    """21.12.: Mitten im Wort zählt in Stichwörtern erst ab drei Zeichen; „no“ fand über „anordnung“ alle
+    Aufteilungen. Im Titel zählt es weiter („ti“ findet Notizen)."""
+
+    def test_zwei_zeichen_nicht_mitten_im_stichwort(self):
+        from onehumanity_os import apps as A
+        q = {"kacheln": [], "apps": A.suchquellen()}
+        titel = [v["titel"] for v in S.vorschlaege("no", q, limit=20)]
+        self.assertEqual(titel[0], "Notizen")
+        self.assertFalse([t for t in titel if t.startswith("Aufteilung")], titel)
+        self.assertIn("Notizen", [v["titel"] for v in S.vorschlaege("ti", q, limit=20)])
+        self.assertTrue([v for v in S.vorschlaege("ord", q, limit=40) if v["titel"].startswith("Aufteilung")])
+
+
 class Symbole(unittest.TestCase):
     """Befund D8 (21.12.): Fenster mitgelieferter Apps und Apps tragen Farbe und Zeichen der App."""
 

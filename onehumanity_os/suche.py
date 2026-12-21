@@ -178,7 +178,8 @@ def _norm(s):
 
 
 def _punkte(anfrage, *texte):
-    """0 = kein Treffer. Höher = besser: Anfang > Wortanfang > irgendwo."""
+    """0 = kein Treffer. Höher = besser: Anfang > Wortanfang > irgendwo. Mitten im Wort zählt in Stichwörtern und
+    Adresse erst ab drei Zeichen (21.12.): „no“ fand sonst über „anordnung“ alle Aufteilungen."""
     if not anfrage:
         return 1
     best = 0
@@ -189,7 +190,7 @@ def _punkte(anfrage, *texte):
             best = max(best, 30 - abzug)
         elif (" " + anfrage) in (" " + t) or ("." + anfrage) in t or ("/" + anfrage) in t:
             best = max(best, 20 - abzug)
-        elif anfrage in t:
+        elif anfrage in t and (i == 0 or len(anfrage) >= 3):
             best = max(best, 10 - abzug)
     return best
 
