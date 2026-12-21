@@ -560,8 +560,10 @@ def _zeichne(lw, bild, ausgabe, ziel=None, quelle=None, zug=None, hover=None, pl
     for i, st in enumerate(koepfe_von(a)):
         an = kopf == i
         pille = kopf_pille(st, an)
+        # In Ruhe 40 % (seit 21.12.; vorher 28 % und 22 %: auf Schwarz #454545, 2,2 : 1 – der Griff, an dem man
+        # Fenster zieht, ging leicht unter); auf Schwarz jetzt #626262, 3,4 : 1
         lw.formen([(pille, KOPF_PILLE_H / 2.0)], (29, 29, 31) if hb else (245, 245, 247),
-                  (0.6 if an else 0.22) if hb else (0.75 if an else 0.28))
+                  (0.6 if an else 0.4) if hb else (0.75 if an else 0.4))
     griffe = griffe_von(a)
     if not griffe:
         return
