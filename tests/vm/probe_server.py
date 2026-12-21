@@ -715,6 +715,18 @@ class H(BaseHTTPRequestHandler):
         if name in COLORS:
             self._send(200, '<!DOCTYPE html><html><body style="margin:0;background:%s;font:64px sans-serif">'
                             '<h1 style="margin:20px">Kachel %s</h1></body></html>' % (COLORS[name], name), "text/html")
+        elif u.path == "/sprache.html":
+            # Sprache der Engine (3zh): meldet den Kopf Accept-Language dieser Anfrage und (sprache.js) navigator.language,
+            # navigator.languages und die Sprache von Intl, die eine Website ohne eigene Wahl nimmt.
+            REPORTS.append({"art": "sprache-kopf", "accept_language": self.headers.get("Accept-Language", "")})
+            self._send(200, '<!DOCTYPE html><html><head><script src="/sprache.js"></script></head>'
+                            '<body style="margin:0;background:%s;font:64px sans-serif"><h1 style="margin:20px">Sprache'
+                            '</h1></body></html>' % COLORS["A"], "text/html")
+        elif u.path == "/sprache.js":
+            self._send(200, 'fetch("/report?art=sprache&language=" + encodeURIComponent(navigator.language) +'
+                            ' "&languages=" + encodeURIComponent((navigator.languages || []).join(",")) +'
+                            ' "&intl=" + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().locale));',
+                            "text/javascript")
         elif u.path == "/langsam.html":
             # Startgröße (7.12.): Antwort erst nach 3 s, wie eine Seite im Internet, die lange lädt. Bis dahin zeigt
             # die Kachel nur ihr erstes Bild (ohne Patch 0003: 1024 x 768, mittig im Feld).

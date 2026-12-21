@@ -1,0 +1,39 @@
+Description: Sprache der Seiten aus der Sprache des Systems (One Humanity OS)
+ WebKit nimmt die Sprache für Accept-Language, navigator.language und die Vorgabe von Intl aus der Locale des
+ Prozesses. Das Gerät hat nur C.UTF-8, also meldete jede Seite "en-US": Websites kamen englisch, auch wenn das System
+ deutsch ist, ebenso CryptPad (die mitgelieferten Apps Dokument, Tabelle, Präsentation und Aufgaben) und die Leiste der PDF-Ansicht; Datum
+ und Zahlen, die eine Seite mit Intl ohne eigene Wahl formatiert, standen amerikanisch da. Jetzt setzt cog beim Start
+ die Sprachen aus ONEHUMANITY_COG_SPRACHE (wie die eigenen Seiten aus Patch 0014 und 0015): "en" ergibt en-GB, en,
+ sonst de-DE, de, en. Ohne die Variable (cog ohne den Daemon) bleibt es, wie es war. Eine Kachel behält die Sprache
+ ihres Starts; neue Kacheln nehmen die neue.
+ Nicht betroffen: Texte, die WebKit selbst mitbringt (etwa der Knopf eines Dateifelds), WPE hat keine Übersetzungen.
+ Plan und Befund: PLAN.md 3zh (Durchsicht der Bilder, 21.12.).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-21
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -861,6 +861,22 @@
+             g_unix_fd_add(s_file_chooser.fd, G_IO_IN | G_IO_HUP | G_IO_ERR, on_file_chooser_channel, NULL);
+     }
+ 
++    /*
++     * One Humanity OS (PLAN.md 3zh): Sprache der Seiten wie bei den eigenen Seiten von cog (Patch 0014, 0015) aus
++     * ONEHUMANITY_COG_SPRACHE ("en", sonst Deutsch). Ohne das meldete WebKit jeder Website "en-US" (Accept-Language,
++     * navigator.language, Intl), denn das Gerät hat nur die Locale C.UTF-8: Websites, CryptPad und die PDF-Ansicht
++     * kamen englisch. Ohne die Variable (cog ohne den Daemon) bleibt es, wie WebKit es macht.
++     */
++    {
++        const char *oh_sprache = g_getenv("ONEHUMANITY_COG_SPRACHE");
++        if (oh_sprache) {
++            static const char *const oh_de[] = {"de-DE", "de", "en", NULL};
++            static const char *const oh_en[] = {"en-GB", "en", NULL};
++            webkit_web_context_set_preferred_languages(cog_shell_get_web_context(self->shell),
++                                                       g_strcmp0(oh_sprache, "en") == 0 ? oh_en : oh_de);
++        }
++    }
++
+     g_object_set(self->shell, "device-scale-factor", s_options.device_scale_factor, NULL);
+ 
+     cog_shell_startup(self->shell);
