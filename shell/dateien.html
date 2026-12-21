@@ -3,39 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dateien</title>
+<title data-t="f.dateien">Dateien</title>
 <link rel="stylesheet" href="/dateien.css">
 <script src="/neuladen.js" defer></script>
 <script src="/bereit.js" defer></script>
+<script src="/texte.js" defer></script>
 <script src="/dateien.js" defer></script>
 </head>
 <body>
 <div id="app">
-  <nav id="seite" aria-label="Orte und Ordner">
-    <ul id="orte" class="baum" aria-label="Orte"></ul>
-    <div class="abschnitt">Ordner</div>
-    <ul id="baum" class="baum" aria-label="Ordner"></ul>
+  <nav id="seite" aria-label="Orte und Ordner" data-t-label="f.orte_ordner">
+    <ul id="orte" class="baum" aria-label="Orte" data-t-label="f.orte"></ul>
+    <div class="abschnitt" data-t="f.ordner_n">Ordner</div>
+    <ul id="baum" class="baum" aria-label="Ordner" data-t-label="f.ordner_n"></ul>
   </nav>
   <main id="haupt">
     <header id="kopf">
-      <button id="seite-zeigen" type="button" class="symbol" aria-label="Orte und Ordner"></button>
-      <button id="zurueck" type="button" class="symbol" aria-label="Zurück (Alt+Pfeil links)" title="Zurück"></button>
-      <button id="vor" type="button" class="symbol" aria-label="Vor (Alt+Pfeil rechts)" title="Vor"></button>
-      <nav id="pfad" aria-label="Pfad"></nav>
-      <input id="filter" type="search" placeholder="Alle Dateien durchsuchen" aria-label="Alle Dateien durchsuchen"
+      <button id="seite-zeigen" type="button" class="symbol" aria-label="Orte und Ordner" data-t-label="f.orte_ordner"></button>
+      <button id="zurueck" type="button" class="symbol" aria-label="Zurück (Alt+Pfeil links)" title="Zurück" data-t-label="f.zurueck_taste" data-t-title="f.zurueck"></button>
+      <button id="vor" type="button" class="symbol" aria-label="Vor (Alt+Pfeil rechts)" title="Vor" data-t-label="f.vor_taste" data-t-title="f.vor"></button>
+      <nav id="pfad" aria-label="Pfad" data-t-label="f.pfad"></nav>
+      <input id="filter" type="search" placeholder="Alle Dateien durchsuchen" aria-label="Alle Dateien durchsuchen" data-t-label="f.durchsuchen"
              autocomplete="off" spellcheck="false">
-      <span class="umschalter" role="group" aria-label="Darstellung">
-        <button id="als-liste" type="button" class="symbol" aria-label="Liste" title="Liste" aria-pressed="true"></button>
-        <button id="als-raster" type="button" class="symbol" aria-label="Symbole" title="Symbole" aria-pressed="false"></button>
+      <span class="umschalter" role="group" aria-label="Darstellung" data-t-label="f.darstellung">
+        <button id="als-liste" type="button" class="symbol" aria-label="Liste" title="Liste" data-t-label="f.liste" data-t-title="f.liste" aria-pressed="true"></button>
+        <button id="als-raster" type="button" class="symbol" aria-label="Symbole" title="Symbole" data-t-label="f.symbole" data-t-title="f.symbole" aria-pressed="false"></button>
       </span>
     </header>
-    <div id="werkzeuge" role="toolbar" aria-label="Aktionen"></div>
+    <div id="werkzeuge" role="toolbar" aria-label="Aktionen" data-t-label="f.aktionen"></div>
     <div id="inhalt">
       <div id="flaeche">
         <div id="spalten" role="row"></div>
-        <ul id="liste" role="listbox" aria-multiselectable="true" aria-label="Dateien und Ordner" tabindex="0"></ul>
+        <ul id="liste" role="listbox" aria-multiselectable="true" aria-label="Dateien und Ordner" data-t-label="f.dateien_ordner" tabindex="0"></ul>
       </div>
-      <aside id="vorschau" hidden aria-label="Vorschau">
+      <aside id="vorschau" hidden aria-label="Vorschau" data-t-label="f.vorschau">
         <div id="v-flaeche"></div>
         <div id="v-name"></div>
         <dl id="v-info"></dl>
@@ -49,12 +50,12 @@
   <div id="dialog" role="dialog" aria-modal="true" aria-labelledby="d-titel">
     <h2 id="d-titel"></h2>
     <p id="d-text"></p>
-    <ul id="d-baum" class="baum" role="listbox" aria-label="Zielordner"></ul>
+    <ul id="d-baum" class="baum" role="listbox" aria-label="Zielordner" data-t-label="f.zielordner"></ul>
     <div id="d-knoepfe"></div>
   </div>
 </div>
 <div id="blick-hg" hidden>
-  <div id="blick" role="dialog" aria-modal="true" aria-label="Vorschau"></div>
+  <div id="blick" role="dialog" aria-modal="true" aria-label="Vorschau" data-t-label="f.vorschau"></div>
 </div>
 </body>
 </html>

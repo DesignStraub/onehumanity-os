@@ -20,7 +20,92 @@
   let wahlLaeuft = false;      // Wahl gesendet, Antwort steht aus
   // Token aus der Adresse entfernen; Verlauf: siehe popstate
   history.replaceState({ schritt: 0 }, "", WAHL ? "/dateiwahl" : "/dateien");
-  if (WAHL) document.title = wahl.mehrfach ? "Dateien wählen" : "Datei wählen";
+  const T = (k, w) => window.Texte.t(k, w);
+  window.Texte.dazu({
+    "f.dateien": "Dateien", "f.orte_ordner": "Orte und Ordner", "f.orte": "Orte", "f.ordner_n": "Ordner",
+    "f.zurueck": "Zurück", "f.zurueck_taste": "Zurück (Alt+Pfeil links)", "f.vor": "Vor", "f.vor_taste": "Vor (Alt+Pfeil rechts)",
+    "f.pfad": "Pfad", "f.durchsuchen": "Alle Dateien durchsuchen", "f.suchen": "Suchen", "f.darstellung": "Darstellung",
+    "f.liste": "Liste", "f.symbole": "Symbole", "f.aktionen": "Aktionen", "f.dateien_ordner": "Dateien und Ordner",
+    "f.vorschau": "Vorschau", "f.zielordner": "Zielordner", "f.wahl_n": "Dateien wählen", "f.wahl_1": "Datei wählen",
+    "f.wahl_fuer_n": "Dateien für {fuer}", "f.wahl_fuer_1": "Datei für {fuer}",
+    "f.typ_bild": "Bild", "f.typ_pdf": "PDF-Dokument", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
+    "f.typ_archiv": "Archiv", "f.typ_dokument": "Dokument", "f.typ_datei": "Datei", "f.typ_ordner": "Ordner",
+    "f.heute": "Heute, {zeit}", "f.gestern": "Gestern, {zeit}", "f.objekt_1": "1 Objekt", "f.objekte": "{n} Objekte",
+    "f.morgen": "morgen", "f.in_tagen": "in {n} Tagen", "f.nicht": "{n} von {m} nicht {verb}: {fehler}",
+    "f.v_geloescht": "gelöscht", "f.v_wiederhergestellt": "wiederhergestellt", "f.v_kopiert": "kopiert",
+    "f.v_verschoben": "verschoben", "f.v_dupliziert": "dupliziert",
+    "f.zuletzt": "Zuletzt", "f.korb": "Papierkorb", "f.suche_alle": "Suche in allen Dateien", "f.suche": "Suche",
+    "f.name": "Name", "f.geaendert": "Geändert", "f.groesse": "Größe", "f.ort": "Ort", "f.urspruenglich": "Ursprünglich in",
+    "f.geloescht": "Gelöscht", "f.endgueltig_weg": "Endgültig weg", "f.inhalt": "Inhalt", "f.art": "Art",
+    "f.nichts": "Nichts gefunden", "f.kein_name": "Kein Name enthält „{q}“.", "f.korb_leer": "Der Papierkorb ist leer",
+    "f.keine_dateien": "Noch keine Dateien", "f.ordner_leer": "Dieser Ordner ist leer",
+    "f.ordner_leer_text": "Zieh Dateien hierher oder leg mit „Neuer Ordner“ einen an.",
+    "f.von_ausgewaehlt": "{n} von {m} ausgewählt", "f.ausgewaehlt": "{n} ausgewählt", "f.objekte_ausgewaehlt": "{n} Objekte ausgewählt",
+    "f.wiederherstellen": "Wiederherstellen", "f.endgueltig": "Endgültig löschen", "f.endgueltig_p": "Endgültig löschen …",
+    "f.korb_hinweis": "Was hier liegt, wird nach 30 Tagen endgültig gelöscht.", "f.leeren": "Papierkorb leeren",
+    "f.leeren_p": "Papierkorb leeren …", "f.neuer_ordner": "Neuer Ordner", "f.neuer_ordner_taste": "Neuer Ordner (Strg+Umschalt+N)",
+    "f.max_ebenen": "Höchstens {n} Ebenen", "f.oeffnen": "Öffnen", "f.umbenennen": "Umbenennen", "f.umbenennen_taste": "Umbenennen (F2)",
+    "f.kopieren_nach": "Kopieren nach …", "f.verschieben_nach": "Verschieben nach …", "f.im_ordner": "Im Ordner zeigen",
+    "f.in_korb": "In den Papierkorb", "f.in_korb_taste": "In den Papierkorb (Entf)", "f.nur_passende": "Nur passende",
+    "f.alle_dateien": "Alle Dateien", "f.nur_passende_titel": "Nur Dateien zeigen, die die Seite erwartet ({endungen})",
+    "f.alle_dateien_titel": "Auch Dateien anderer Typen zeigen", "f.abbrechen": "Abbrechen", "f.abbrechen_taste": "Abbrechen (Esc)",
+    "f.oeffnen_taste": "Öffnen (Enter)", "f.oeffnen_mehrere": "Öffnen (Enter); mehrere mit Strg oder Umschalt",
+    "f.nur_eine": "Hier geht nur eine Datei", "f.weg_frage": "Endgültig löschen?",
+    "f.weg_1": "„{name}“ wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "f.weg_n": "{n} Einträge werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "f.weg_alle": "Alle {n} Einträge werden endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
+    "f.leeren_frage": "Papierkorb leeren?", "f.gekuerzt": "… (gekürzt, nur die ersten 256 KB)",
+    "f.schnellansicht": "Schnellansicht", "f.duplizieren": "Duplizieren", "f.ausschneiden": "Ausschneiden", "f.kopieren": "Kopieren",
+    "f.einfuegen": "Einfügen", "f.alles": "Alles auswählen", "f.als_symbole": "Als Symbole", "f.als_liste": "Als Liste",
+    "f.ordner_darin": "Neuer Ordner darin", "f.hier_einfuegen": "Hier einfügen", "f.verschieben": "Verschieben",
+    "f.ziel_kopieren": "Kopieren nach …", "f.ziel_verschieben": "Verschieben nach …", "f.wohin": "{was} – wohin?",
+    "f.verbindung": "Verbindung: {m}",
+    "k.entf": "Entf", "k.enter": "Enter", "k.leer": "Leertaste", "k.d": "Strg+D", "k.x": "Strg+X", "k.c": "Strg+C",
+    "k.v": "Strg+V", "k.a": "Strg+A", "k.n": "Strg+Umschalt+N",
+  }, {
+    "f.dateien": "Files", "f.orte_ordner": "Places and folders", "f.orte": "Places", "f.ordner_n": "Folders",
+    "f.zurueck": "Back", "f.zurueck_taste": "Back (Alt+Left arrow)", "f.vor": "Forward", "f.vor_taste": "Forward (Alt+Right arrow)",
+    "f.pfad": "Path", "f.durchsuchen": "Search all files", "f.suchen": "Search", "f.darstellung": "View",
+    "f.liste": "List", "f.symbole": "Icons", "f.aktionen": "Actions", "f.dateien_ordner": "Files and folders",
+    "f.vorschau": "Preview", "f.zielordner": "Destination folder", "f.wahl_n": "Choose files", "f.wahl_1": "Choose a file",
+    "f.wahl_fuer_n": "Files for {fuer}", "f.wahl_fuer_1": "File for {fuer}",
+    "f.typ_bild": "Image", "f.typ_pdf": "PDF document", "f.typ_text": "Text", "f.typ_audio": "Audio", "f.typ_video": "Video",
+    "f.typ_archiv": "Archive", "f.typ_dokument": "Document", "f.typ_datei": "File", "f.typ_ordner": "Folder",
+    "f.heute": "Today, {zeit}", "f.gestern": "Yesterday, {zeit}", "f.objekt_1": "1 item", "f.objekte": "{n} items",
+    "f.morgen": "tomorrow", "f.in_tagen": "in {n} days", "f.nicht": "{n} of {m} not {verb}: {fehler}",
+    "f.v_geloescht": "deleted", "f.v_wiederhergestellt": "restored", "f.v_kopiert": "copied",
+    "f.v_verschoben": "moved", "f.v_dupliziert": "duplicated",
+    "f.zuletzt": "Recent", "f.korb": "Bin", "f.suche_alle": "Search in all files", "f.suche": "Search",
+    "f.name": "Name", "f.geaendert": "Modified", "f.groesse": "Size", "f.ort": "Location", "f.urspruenglich": "Originally in",
+    "f.geloescht": "Deleted", "f.endgueltig_weg": "Gone for good", "f.inhalt": "Contents", "f.art": "Kind",
+    "f.nichts": "Nothing found", "f.kein_name": "No name contains “{q}”.", "f.korb_leer": "The bin is empty",
+    "f.keine_dateien": "No files yet", "f.ordner_leer": "This folder is empty",
+    "f.ordner_leer_text": "Drag files here, or create a folder with “New folder”.",
+    "f.von_ausgewaehlt": "{n} of {m} selected", "f.ausgewaehlt": "{n} selected", "f.objekte_ausgewaehlt": "{n} items selected",
+    "f.wiederherstellen": "Restore", "f.endgueltig": "Delete for good", "f.endgueltig_p": "Delete for good …",
+    "f.korb_hinweis": "Items here are deleted for good after 30 days.", "f.leeren": "Empty bin",
+    "f.leeren_p": "Empty bin …", "f.neuer_ordner": "New folder", "f.neuer_ordner_taste": "New folder (Ctrl+Shift+N)",
+    "f.max_ebenen": "At most {n} levels", "f.oeffnen": "Open", "f.umbenennen": "Rename", "f.umbenennen_taste": "Rename (F2)",
+    "f.kopieren_nach": "Copy to …", "f.verschieben_nach": "Move to …", "f.im_ordner": "Show in folder",
+    "f.in_korb": "Move to bin", "f.in_korb_taste": "Move to bin (Delete)", "f.nur_passende": "Matching only",
+    "f.alle_dateien": "All files", "f.nur_passende_titel": "Show only files the page expects ({endungen})",
+    "f.alle_dateien_titel": "Also show files of other types", "f.abbrechen": "Cancel", "f.abbrechen_taste": "Cancel (Esc)",
+    "f.oeffnen_taste": "Open (Enter)", "f.oeffnen_mehrere": "Open (Enter); several with Ctrl or Shift",
+    "f.nur_eine": "Only one file works here", "f.weg_frage": "Delete for good?",
+    "f.weg_1": "“{name}” will be deleted for good. This can’t be undone.",
+    "f.weg_n": "{n} items will be deleted for good. This can’t be undone.",
+    "f.weg_alle": "All {n} items will be deleted for good. This can’t be undone.",
+    "f.leeren_frage": "Empty the bin?", "f.gekuerzt": "… (shortened, only the first 256 KB)",
+    "f.schnellansicht": "Quick look", "f.duplizieren": "Duplicate", "f.ausschneiden": "Cut", "f.kopieren": "Copy",
+    "f.einfuegen": "Paste", "f.alles": "Select all", "f.als_symbole": "As icons", "f.als_liste": "As list",
+    "f.ordner_darin": "New folder inside", "f.hier_einfuegen": "Paste here", "f.verschieben": "Move",
+    "f.ziel_kopieren": "Copy to …", "f.ziel_verschieben": "Move to …", "f.wohin": "{was} – where to?",
+    "f.verbindung": "Connection: {m}",
+    "k.entf": "Del", "k.enter": "Enter", "k.leer": "Space", "k.d": "Ctrl+D", "k.x": "Ctrl+X", "k.c": "Ctrl+C",
+    "k.v": "Ctrl+V", "k.a": "Ctrl+A", "k.n": "Ctrl+Shift+N",
+  });
+  window.Texte.anwenden();
+  if (WAHL) document.title = T(wahl.mehrfach ? "f.wahl_n" : "f.wahl_1");
   const $ = (id) => document.getElementById(id);
   const KORB = "\u0000korb", ZULETZT = "\u0000zuletzt";   // Orte, die kein gültiger Ordnerpfad sein können
   const ZULETZT_ANZAHL = 50;
@@ -28,8 +113,9 @@
   // (daten.oeffnen), bis dahin die Typen der Ansicht. Der Daemon prüft selbst und sagt, wenn es nichts gibt.
   const ANSICHT_TYPEN = ["bild", "text", "pdf"];
   const DOPPEL_MS = 450;
-  const TYPNAMEN = { bild: "Bild", pdf: "PDF-Dokument", text: "Text", audio: "Audio", video: "Video",
-    archiv: "Archiv", dokument: "Dokument", datei: "Datei", ordner: "Ordner" };
+  const TYPNAMEN = {};          // Namen der Typen in der Sprache der Seite (sie wechselt nicht, solange sie offen ist)
+  ["bild", "pdf", "text", "audio", "video", "archiv", "dokument", "datei", "ordner"].forEach((t) => { TYPNAMEN[t] = T("f.typ_" + t); });
+  const KOMMA = window.Texte.sprache() === "en" ? "." : ",";
 
   let daten = { ordner: [], ordner_geaendert: {}, dateien: [], papierkorb: [], eingang: "Eingang", max_tiefe: 8,
     version: -1 };
@@ -130,7 +216,7 @@
     for (const e of liste) {
       try { ok.push(await f(e)); } catch (err) { n += 1; fehler = fehler || err.message; }
     }
-    if (n) melden(liste.length === 1 ? fehler : n + " von " + liste.length + " nicht " + verb + ": " + fehler);
+    if (n) melden(liste.length === 1 ? fehler : T("f.nicht", { n: n, m: liste.length, verb: T(verb), fehler: fehler }));
     return ok;
   }
 
@@ -139,7 +225,7 @@
   const verbinden = (a, b) => (a ? a + "/" + b : b);
   const tiefe = (p) => (p ? p.split("/").length : 0);
   const liegtIn = (p, a) => p === a || p.startsWith(a + "/");        // p ist a oder liegt darin
-  const ortText = (p) => (p === "" ? "Dateien" : p.split("/").join(" › "));
+  const ortText = (p) => (p === "" ? T("f.dateien") : p.split("/").join(" › "));
   const normal = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLocaleLowerCase("de");
   const kannOeffnen = (d) => (daten.oeffnen || ANSICHT_TYPEN).includes(d.typ);
 
@@ -150,23 +236,23 @@
   function datum(sek) {
     if (!sek) return "";
     const d = new Date(sek * 1000), jetzt = new Date();
-    const zeit = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const zeit = d.toLocaleTimeString(window.Texte.locale(), { hour: "2-digit", minute: "2-digit" });
     const tag = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const diff = Math.round((tag(jetzt) - tag(d)) / 86400000);
-    if (diff === 0) return "Heute, " + zeit;
-    if (diff === 1) return "Gestern, " + zeit;
-    return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) + ", " + zeit;
+    if (diff === 0) return T("f.heute", { zeit: zeit });
+    if (diff === 1) return T("f.gestern", { zeit: zeit });
+    return d.toLocaleDateString(window.Texte.locale(), { day: "2-digit", month: "2-digit", year: "numeric" }) + ", " + zeit;
   }
   function groesse(b) {
     if (b < 1000) return b + " B";
-    if (b < 1e6) return (b / 1e3).toFixed(b < 1e4 ? 1 : 0).replace(".", ",") + " KB";
-    if (b < 1e9) return (b / 1e6).toFixed(1).replace(".", ",") + " MB";
-    return (b / 1e9).toFixed(1).replace(".", ",") + " GB";
+    if (b < 1e6) return (b / 1e3).toFixed(b < 1e4 ? 1 : 0).replace(".", KOMMA) + " KB";
+    if (b < 1e9) return (b / 1e6).toFixed(1).replace(".", KOMMA) + " MB";
+    return (b / 1e9).toFixed(1).replace(".", KOMMA) + " GB";
   }
-  const objekte = (n) => (n === 1 ? "1 Objekt" : n + " Objekte");
+  const objekte = (n) => (n === 1 ? T("f.objekt_1") : T("f.objekte", { n: n }));
   function restTage(sek) {
     const t = Math.max(0, Math.ceil((sek * 1000 - Date.now()) / 86400000));
-    return t <= 1 ? "morgen" : "in " + t + " Tagen";
+    return t <= 1 ? T("f.morgen") : T("f.in_tagen", { n: t });
   }
 
   // --- Daten ---------------------------------------------------------------------
@@ -309,8 +395,8 @@
 
   function zeichneSeite() {
     const orte = $("orte");
-    orte.replaceChildren(ortZeile(ZULETZT, "Zuletzt", "zuletzt"), ortZeile("", "Dateien", "dateien"));
-    if (!WAHL) orte.appendChild(ortZeile(KORB, "Papierkorb", "korb", daten.papierkorb.length));
+    orte.replaceChildren(ortZeile(ZULETZT, T("f.zuletzt"), "zuletzt"), ortZeile("", T("f.dateien"), "dateien"));
+    if (!WAHL) orte.appendChild(ortZeile(KORB, T("f.korb"), "korb", daten.papierkorb.length));
     const baum = $("baum");
     baum.replaceChildren();
     (kinder.get("") || { ordner: [] }).ordner.forEach((p) => baumZeile(baum, p, 0));
@@ -360,11 +446,11 @@
       }
       pfad.appendChild(b);
     };
-    if (a === "suche") teil("Suche in allen Dateien", null);
-    else if (a === "korb") teil("Papierkorb", null);
-    else if (a === "zuletzt") teil("Zuletzt", null);
+    if (a === "suche") teil(T("f.suche_alle"), null);
+    else if (a === "korb") teil(T("f.korb"), null);
+    else if (a === "zuletzt") teil(T("f.zuletzt"), null);
     else {
-      teil("Dateien", "");
+      teil(T("f.dateien"), "");
       let p = "";
       ort.split("/").filter(Boolean).forEach((t) => {
         p = verbinden(p, t);
@@ -379,10 +465,11 @@
   }
 
   const SPALTEN = {
-    ordner: [["name", "Name", ""], ["geaendert", "Geändert", ""], ["groesse", "Größe", "groesse rechts"]],
-    suche: [["name", "Name", ""], ["ort", "Ort", "ort"], ["geaendert", "Geändert", ""], ["groesse", "Größe", "groesse rechts"]],
-    korb: [["name", "Name", ""], ["ort", "Ursprünglich in", "ort"], ["zeit", "Gelöscht", ""],
-      [null, "Endgültig weg", "groesse rechts"]],
+    ordner: [["name", T("f.name"), ""], ["geaendert", T("f.geaendert"), ""], ["groesse", T("f.groesse"), "groesse rechts"]],
+    suche: [["name", T("f.name"), ""], ["ort", T("f.ort"), "ort"], ["geaendert", T("f.geaendert"), ""],
+      ["groesse", T("f.groesse"), "groesse rechts"]],
+    korb: [["name", T("f.name"), ""], ["ort", T("f.urspruenglich"), "ort"], ["zeit", T("f.geloescht"), ""],
+      [null, T("f.endgueltig_weg"), "groesse rechts"]],
   };
   SPALTEN.zuletzt = SPALTEN.suche;
   function zeichneSpalten() {
@@ -415,10 +502,10 @@
     eintraege = sichtbare();
     ul.replaceChildren();
     if (!eintraege.length) {
-      const [titel, text] = a === "suche" ? ["Nichts gefunden", "Kein Name enthält „" + suche + "“."]
-        : a === "korb" ? ["Der Papierkorb ist leer", ""]
-          : a === "zuletzt" ? ["Noch keine Dateien", ""]
-            : ["Dieser Ordner ist leer", "Zieh Dateien hierher oder leg mit „Neuer Ordner“ einen an."];
+      const [titel, text] = a === "suche" ? [T("f.nichts"), T("f.kein_name", { q: suche })]
+        : a === "korb" ? [T("f.korb_leer"), ""]
+          : a === "zuletzt" ? [T("f.keine_dateien"), ""]
+            : [T("f.ordner_leer"), T("f.ordner_leer_text")];
       ul.appendChild(el("li", { className: "leer" }, [el("b", {}, [titel]), text]));
       return;
     }
@@ -479,33 +566,33 @@
     w.replaceChildren();
     const k = (sym, wort, f, opt) => w.appendChild(knopf(sym, wort, f, opt));
     const zahl = () => el("span", { className: "zahl" },
-      [sel.length ? sel.length + " von " + eintraege.length + " ausgewählt" : objekte(eintraege.length)]);
+      [sel.length ? T("f.von_ausgewaehlt", { n: sel.length, m: eintraege.length }) : objekte(eintraege.length)]);
     if (a === "korb") {
       if (sel.length) {
-        k("wiederherstellen", "Wiederherstellen", () => wiederherstellen(auswahl()));
-        k("korb", "Endgültig löschen …", () => endgueltig(auswahl()), { gefahr: true });
+        k("wiederherstellen", T("f.wiederherstellen"), () => wiederherstellen(auswahl()));
+        k("korb", T("f.endgueltig_p"), () => endgueltig(auswahl()), { gefahr: true });
       } else {
-        w.appendChild(el("span", { className: "hinweis" }, ["Was hier liegt, wird nach 30 Tagen endgültig gelöscht."]));
+        w.appendChild(el("span", { className: "hinweis" }, [T("f.korb_hinweis")]));
       }
       w.appendChild(el("span", { className: "raum" }));
       w.appendChild(zahl());
-      k("korb", "Papierkorb leeren …", leeren, { gefahr: true, aus: !daten.papierkorb.length });
+      k("korb", T("f.leeren_p"), leeren, { gefahr: true, aus: !daten.papierkorb.length });
       fokusZurueck();
       return;
     }
     if (a === "ordner") {
       const zuTief = tiefe(ort) >= daten.max_tiefe;
-      k("neuer_ordner", "Neuer Ordner", neuerOrdner,
-        { aus: zuTief, titel: zuTief ? "Höchstens " + daten.max_tiefe + " Ebenen" : "Neuer Ordner (Strg+Umschalt+N)" });
+      k("neuer_ordner", T("f.neuer_ordner"), neuerOrdner,
+        { aus: zuTief, titel: zuTief ? T("f.max_ebenen", { n: daten.max_tiefe }) : T("f.neuer_ordner_taste") });
     }
     if (sel.length) {
       const alleAenderbar = sel.every(aenderbar);
-      if (sel.length === 1) k("oeffnen", "Öffnen", () => oeffnen(sel[0]));
-      if (sel.length === 1 && alleAenderbar) k("stift", "Umbenennen", () => umbenennenStart(sel[0].key), { titel: "Umbenennen (F2)" });
-      k("kopieren", "Kopieren nach …", () => zielWaehlen("kopieren", auswahl()));
-      if (alleAenderbar) k("verschieben", "Verschieben nach …", () => zielWaehlen("verschieben", auswahl()));
-      if (a !== "ordner" && sel.length === 1) k("ordner", "Im Ordner zeigen", () => imOrdnerZeigen(sel[0]));
-      if (alleAenderbar) k("korb", "In den Papierkorb", () => inDenKorb(auswahl()), { titel: "In den Papierkorb (Entf)" });
+      if (sel.length === 1) k("oeffnen", T("f.oeffnen"), () => oeffnen(sel[0]));
+      if (sel.length === 1 && alleAenderbar) k("stift", T("f.umbenennen"), () => umbenennenStart(sel[0].key), { titel: T("f.umbenennen_taste") });
+      k("kopieren", T("f.kopieren_nach"), () => zielWaehlen("kopieren", auswahl()));
+      if (alleAenderbar) k("verschieben", T("f.verschieben_nach"), () => zielWaehlen("verschieben", auswahl()));
+      if (a !== "ordner" && sel.length === 1) k("ordner", T("f.im_ordner"), () => imOrdnerZeigen(sel[0]));
+      if (alleAenderbar) k("korb", T("f.in_korb"), () => inDenKorb(auswahl()), { titel: T("f.in_korb_taste") });
     }
     w.appendChild(el("span", { className: "raum" }));
     w.appendChild(zahl());
@@ -519,21 +606,20 @@
     const gueltig = ordner || (dateien.length > 0 && dateien.length === sel.length &&
       (wahl.mehrfach || dateien.length === 1));
     w.replaceChildren();
-    const was = wahl.mehrfach ? "Dateien" : "Datei";
+    const n1 = wahl.mehrfach ? "n" : "1";
     w.appendChild(el("span", { className: "hinweis fuer", title: wahl.fuer },        // bleibt auch schmal (CSS)
-      [wahl.fuer ? was + " für " + wahl.fuer : was + " wählen"]));
+      [wahl.fuer ? T("f.wahl_fuer_" + n1, { fuer: wahl.fuer }) : T("f.wahl_" + n1)]));
     w.appendChild(el("span", { className: "raum" }));
-    if (sel.length) w.appendChild(el("span", { className: "zahl" }, [sel.length + " ausgewählt"]));
+    if (sel.length) w.appendChild(el("span", { className: "zahl" }, [T("f.ausgewaehlt", { n: sel.length })]));
     if (wahl.endungen.length) {
-      w.appendChild(knopf("filter", alleTypen ? "Nur passende" : "Alle Dateien", () => { alleTypen = !alleTypen; render(); },
-        { titel: alleTypen ? "Nur Dateien zeigen, die die Seite erwartet (" + wahl.endungen.join(" ") + ")"
-          : "Auch Dateien anderer Typen zeigen" }));
+      w.appendChild(knopf("filter", T(alleTypen ? "f.nur_passende" : "f.alle_dateien"), () => { alleTypen = !alleTypen; render(); },
+        { titel: alleTypen ? T("f.nur_passende_titel", { endungen: wahl.endungen.join(" ") }) : T("f.alle_dateien_titel") }));
     }
-    const ab = knopf("schliessen", "Abbrechen", abbrechen, { titel: "Abbrechen (Esc)" });
+    const ab = knopf("schliessen", T("f.abbrechen"), abbrechen, { titel: T("f.abbrechen_taste") });
     ab.classList.add("wahl");
     w.appendChild(ab);
-    const ok = knopf("oeffnen", "Öffnen", () => (ordner ? gehe(sel[0].pfad) : waehlen(sel)),
-      { aus: !gueltig || wahlLaeuft, titel: wahl.mehrfach ? "Öffnen (Enter); mehrere mit Strg oder Umschalt" : "Öffnen (Enter)" });
+    const ok = knopf("oeffnen", T("f.oeffnen"), () => (ordner ? gehe(sel[0].pfad) : waehlen(sel)),
+      { aus: !gueltig || wahlLaeuft, titel: T(wahl.mehrfach ? "f.oeffnen_mehrere" : "f.oeffnen_taste") });
     ok.classList.add("haupt", "wahl");
     w.appendChild(ok);
     fokusZurueck();
@@ -541,7 +627,7 @@
   async function waehlen(liste) {
     const dateien = (liste || []).filter((e) => e && e.art !== "ordner" && e.art !== "korb");
     if (wahlLaeuft || !dateien.length || dateien.length !== liste.length) return;
-    if (!wahl.mehrfach && dateien.length !== 1) { melden("Hier geht nur eine Datei"); return; }
+    if (!wahl.mehrfach && dateien.length !== 1) { melden(T("f.nur_eine")); return; }
     wahlLaeuft = true;
     zeichneWerkzeuge();
     const r = await tun(() => befehl("dateiwahl.waehlen",
@@ -574,12 +660,12 @@
     liste = liste.filter(aenderbar);
     if (!liste.length) return;
     await jeder(liste, (e) => (e.art === "ordner" ? befehl("ordner.loeschen", { ordner: e.pfad })
-      : befehl("datei.loeschen", { ordner: e.ordner, name: e.name })), "gelöscht");
+      : befehl("datei.loeschen", { ordner: e.ordner, name: e.name })), "f.v_geloescht");
     gewaehlt = new Set();
     zeichneAuswahl();
   }
   async function wiederherstellen(liste) {
-    const r = await jeder(liste, (e) => befehl("datei.wiederherstellen", { kennung: e.kennung }), "wiederhergestellt");
+    const r = await jeder(liste, (e) => befehl("datei.wiederherstellen", { kennung: e.kennung }), "f.v_wiederhergestellt");
     if (liste.length === 1 && r.length === 1) {
       const z = r[0].ergebnis;                               // gleich dorthin, wo es jetzt liegt
       if (z.art === "ordner") gehe(eltern(z.ordner), { waehle: ["o:" + z.ordner] });
@@ -588,19 +674,20 @@
   }
   async function endgueltig(liste) {
     if (!liste.length) return;
-    const ok = await frage("Endgültig löschen?",
-      (liste.length === 1 ? "„" + liste[0].anzeige + "“ wird" : liste.length + " Einträge werden") +
-      " endgültig gelöscht. Das lässt sich nicht rückgängig machen.", "Endgültig löschen");
+    const ok = await frage(T("f.weg_frage"),
+      liste.length === 1 ? T("f.weg_1", { name: liste[0].anzeige }) : T("f.weg_n", { n: liste.length }), T("f.endgueltig"));
     if (!ok) return;
-    await jeder(liste, (e) => befehl("papierkorb.entfernen", { kennung: e.kennung }), "gelöscht");
+    await jeder(liste, (e) => befehl("papierkorb.entfernen", { kennung: e.kennung }), "f.v_geloescht");
     gewaehlt = new Set();
     zeichneAuswahl();
   }
   async function leeren() {
     const n = daten.papierkorb.length;
     if (!n) return;
-    const ok = await frage("Papierkorb leeren?", (n === 1 ? "Der Eintrag wird" : "Alle " + n + " Einträge werden") +
-      " endgültig gelöscht. Das lässt sich nicht rückgängig machen.", "Papierkorb leeren");
+    // Ein einzelner Eintrag mit Namen, wie beim endgültigen Löschen (bis 21.12. „Der Eintrag wird …“, Befund C6)
+    const eins = daten.papierkorb[0];
+    const ok = await frage(T("f.leeren_frage"), n === 1 ? T("f.weg_1", { name: eins.anzeige || eins.name })
+      : T("f.weg_alle", { n: n }), T("f.leeren"));
     if (ok) await tun(() => befehl("papierkorb.leeren"));
   }
 
@@ -615,7 +702,7 @@
       }
       return wie === "kopieren" ? befehl("datei.kopieren", { ordner: e.ordner, name: e.name, ziel })
         : befehl("datei.verschieben", { ordner: e.ordner, name: e.name, ziel });
-    }, wie === "kopieren" ? "kopiert" : "verschoben");
+    }, wie === "kopieren" ? "f.v_kopiert" : "f.v_verschoben");
     if (ziel !== ort) angekommen(ziel);
     return r.map(neuerKey);
   }
@@ -663,7 +750,7 @@
   function feldIn(li, wert, auswahlEnde, speichern) {
     const n = li.querySelector(".n");
     const feld = el("input", { className: "umbenennen", value: wert, spellcheck: false });
-    feld.setAttribute("aria-label", "Name");
+    feld.setAttribute("aria-label", T("f.name"));
     n.replaceChildren(feld);
     feld.focus();
     feld.setSelectionRange(0, auswahlEnde);
@@ -699,7 +786,7 @@
     li.setAttribute("aria-selected", "true");
     ul.insertBefore(li, ul.firstChild);
     li.scrollIntoView({ block: "nearest" });
-    const vorschlag = freierName("Neuer Ordner");
+    const vorschlag = freierName(T("f.neuer_ordner"));
     const hier = ort;
     const zurueck = () => {          // ohne Einträge, die es inzwischen nicht mehr gibt (wie in schleife)
       gewaehlt = new Set(Array.from(vorher.gewaehlt).filter((k) => alle.has(k)));
@@ -772,33 +859,35 @@
       if (sel.length > 1) {
         const dateien = sel.filter((e) => e.art === "datei"), ordner = sel.length - dateien.length;
         flaeche(svg("kopieren"), "mehrere");
-        $("v-name").textContent = sel.length + " Objekte ausgewählt";
-        infoZeilen([["Dateien", dateien.length ? String(dateien.length) : ""], ["Ordner", ordner ? String(ordner) : ""],
-          ["Größe", dateien.length ? groesse(dateien.reduce((s, e) => s + (e.groesse || 0), 0)) : ""]]);
+        $("v-name").textContent = T("f.objekte_ausgewaehlt", { n: sel.length });
+        infoZeilen([[T("f.dateien"), dateien.length ? String(dateien.length) : ""], [T("f.ordner_n"), ordner ? String(ordner) : ""],
+          [T("f.groesse"), dateien.length ? groesse(dateien.reduce((s, e) => s + (e.groesse || 0), 0)) : ""]]);
         return;
       }
       const sym = a === "korb" ? "korb" : a === "zuletzt" ? "zuletzt" : a === "suche" ? "liste" : ort === "" ? "dateien" : "ordner_voll";
       flaeche(svg(sym, sym === "ordner_voll"), "ort:" + a + ":" + ort);
-      $("v-name").textContent = a === "suche" ? "Suche" : a === "korb" ? "Papierkorb" : a === "zuletzt" ? "Zuletzt"
-        : ort === "" ? "Dateien" : letzter(ort);
-      infoZeilen([["Inhalt", objekte(eintraege.length)], ["Ort", a === "ordner" && ort ? ortText(eltern(ort)) : ""]]);
+      $("v-name").textContent = a === "suche" ? T("f.suche") : a === "korb" ? T("f.korb") : a === "zuletzt" ? T("f.zuletzt")
+        : ort === "" ? T("f.dateien") : letzter(ort);
+      infoZeilen([[T("f.inhalt"), objekte(eintraege.length)], [T("f.ort"), a === "ordner" && ort ? ortText(eltern(ort)) : ""]]);
       return;
     }
     const e = sel[0];
     $("v-name").textContent = e.art === "datei" ? e.name : e.anzeige;
     if (e.art === "korb") {
-      infoZeilen([["Art", TYPNAMEN[e.typ] || "Datei"], ["Ursprünglich in", ortText(e.ordner)], ["Gelöscht", datum(e.zeit)],
-        ["Endgültig weg", new Date(e.endgueltig_am * 1000).toLocaleDateString("de-DE")]]);
+      infoZeilen([[T("f.art"), TYPNAMEN[e.typ] || TYPNAMEN.datei], [T("f.urspruenglich"), ortText(e.ordner)],
+        [T("f.geloescht"), datum(e.zeit)],
+        [T("f.endgueltig_weg"), new Date(e.endgueltig_am * 1000).toLocaleDateString(window.Texte.locale())]]);
       flaeche(e.typ === "ordner" ? svg("ordner_voll", true) : symbolGross(e), e.key);
       return;
     }
     if (e.art === "ordner") {
-      infoZeilen([["Art", "Ordner"], ["Inhalt", objekte(e.inhalt)], ["Geändert", datum(e.geaendert)], ["Ort", ortText(e.ordner)]]);
+      infoZeilen([[T("f.art"), TYPNAMEN.ordner], [T("f.inhalt"), objekte(e.inhalt)], [T("f.geaendert"), datum(e.geaendert)],
+        [T("f.ort"), ortText(e.ordner)]]);
       flaeche(svg("ordner_voll", true), e.key);
       return;
     }
-    infoZeilen([["Art", (TYPNAMEN[e.typ] || "Datei") + (kuerzel(e.name) ? " (" + kuerzel(e.name) + ")" : "")],
-      ["Größe", groesse(e.groesse)], ["Geändert", datum(e.geaendert)], ["Ort", ortText(e.ordner)]]);
+    infoZeilen([[T("f.art"), (TYPNAMEN[e.typ] || TYPNAMEN.datei) + (kuerzel(e.name) ? " (" + kuerzel(e.name) + ")" : "")],
+      [T("f.groesse"), groesse(e.groesse)], [T("f.geaendert"), datum(e.geaendert)], [T("f.ort"), ortText(e.ordner)]]);
     const key = e.key + "|" + e.geaendert + "|" + e.groesse;
     if (e.typ !== "bild" && e.typ !== "text") { flaeche(symbolGross(e), key); return; }
     if (!flaeche(el("span"), key)) return;
@@ -821,7 +910,7 @@
         img.dataset.blob = url;
         return img;
       }
-      return el("pre", {}, [r.text + (r.abgeschnitten ? "\n\n… (gekürzt, nur die ersten 256 KB)" : "")]);
+      return el("pre", {}, [r.text + (r.abgeschnitten ? "\n\n" + T("f.gekuerzt") : "")]);
     } catch (err) {
       const s = symbolGross(e);
       s.title = err.message;
@@ -916,56 +1005,56 @@
     const sel = auswahl(), a = artDerAnsicht();
     if (!sel.length) return;
     if (a === "korb") {
-      menue(x, y, [{ wort: "Wiederherstellen", f: () => wiederherstellen(sel) }, "-",
-        { wort: "Endgültig löschen …", gefahr: true, kurz: "Entf", f: () => endgueltig(sel) }]);
+      menue(x, y, [{ wort: T("f.wiederherstellen"), f: () => wiederherstellen(sel) }, "-",
+        { wort: T("f.endgueltig_p"), gefahr: true, kurz: T("k.entf"), f: () => endgueltig(sel) }]);
       return;
     }
     const eins = sel.length === 1 ? sel[0] : null, aenderbarAlle = sel.every(aenderbar);
     const punkte = [];
-    if (eins) punkte.push({ wort: "Öffnen", kurz: "Enter", f: () => oeffnen(eins) });
+    if (eins) punkte.push({ wort: T("f.oeffnen"), kurz: T("k.enter"), f: () => oeffnen(eins) });
     if (eins && eins.art === "datei" && (eins.typ === "bild" || eins.typ === "text")) {
-      punkte.push({ wort: "Schnellansicht", kurz: "Leertaste", f: blick });
+      punkte.push({ wort: T("f.schnellansicht"), kurz: T("k.leer"), f: blick });
     }
-    if (eins && a !== "ordner") punkte.push({ wort: "Im Ordner zeigen", f: () => imOrdnerZeigen(eins) });
+    if (eins && a !== "ordner") punkte.push({ wort: T("f.im_ordner"), f: () => imOrdnerZeigen(eins) });
     punkte.push("-");
-    if (eins) punkte.push({ wort: "Umbenennen", kurz: "F2", aus: !aenderbarAlle, f: () => umbenennenStart(eins.key) });
-    punkte.push({ wort: "Duplizieren", kurz: "Strg+D", f: duplizieren });
-    punkte.push({ wort: "Kopieren nach …", f: () => zielWaehlen("kopieren", sel) });
-    punkte.push({ wort: "Verschieben nach …", aus: !aenderbarAlle, f: () => zielWaehlen("verschieben", sel) });
+    if (eins) punkte.push({ wort: T("f.umbenennen"), kurz: "F2", aus: !aenderbarAlle, f: () => umbenennenStart(eins.key) });
+    punkte.push({ wort: T("f.duplizieren"), kurz: T("k.d"), f: duplizieren });
+    punkte.push({ wort: T("f.kopieren_nach"), f: () => zielWaehlen("kopieren", sel) });
+    punkte.push({ wort: T("f.verschieben_nach"), aus: !aenderbarAlle, f: () => zielWaehlen("verschieben", sel) });
     punkte.push("-");
-    punkte.push({ wort: "Ausschneiden", kurz: "Strg+X", aus: !aenderbarAlle, f: () => merken(true) });
-    punkte.push({ wort: "Kopieren", kurz: "Strg+C", f: () => merken(false) });
+    punkte.push({ wort: T("f.ausschneiden"), kurz: T("k.x"), aus: !aenderbarAlle, f: () => merken(true) });
+    punkte.push({ wort: T("f.kopieren"), kurz: T("k.c"), f: () => merken(false) });
     punkte.push("-");
-    punkte.push({ wort: "In den Papierkorb", kurz: "Entf", gefahr: true, aus: !aenderbarAlle, f: () => inDenKorb(sel) });
+    punkte.push({ wort: T("f.in_korb"), kurz: T("k.entf"), gefahr: true, aus: !aenderbarAlle, f: () => inDenKorb(sel) });
     menue(x, y, punkte);
   }
   function menueHintergrund(x, y) {
     const a = artDerAnsicht();
     if (a === "korb") {
-      menue(x, y, [{ wort: "Papierkorb leeren …", gefahr: true, aus: !daten.papierkorb.length, f: leeren }]);
+      menue(x, y, [{ wort: T("f.leeren_p"), gefahr: true, aus: !daten.papierkorb.length, f: leeren }]);
       return;
     }
     const punkte = [];
     if (a === "ordner") {
-      punkte.push({ wort: "Neuer Ordner", kurz: "Strg+Umschalt+N", aus: tiefe(ort) >= daten.max_tiefe, f: neuerOrdner });
-      punkte.push({ wort: "Einfügen", kurz: "Strg+V", aus: !ablage, f: einfuegen });
+      punkte.push({ wort: T("f.neuer_ordner"), kurz: T("k.n"), aus: tiefe(ort) >= daten.max_tiefe, f: neuerOrdner });
+      punkte.push({ wort: T("f.einfuegen"), kurz: T("k.v"), aus: !ablage, f: einfuegen });
       punkte.push("-");
     }
-    punkte.push({ wort: "Alles auswählen", kurz: "Strg+A", aus: !eintraege.length, f: allesWaehlen });
-    punkte.push({ wort: ansicht === "liste" ? "Als Symbole" : "Als Liste", f: () => darstellung(ansicht === "liste" ? "raster" : "liste") });
+    punkte.push({ wort: T("f.alles"), kurz: T("k.a"), aus: !eintraege.length, f: allesWaehlen });
+    punkte.push({ wort: T(ansicht === "liste" ? "f.als_symbole" : "f.als_liste"), f: () => darstellung(ansicht === "liste" ? "raster" : "liste") });
     menue(x, y, punkte);
   }
   // Rechte Taste auf einem Ordner der Seitenleiste
   function menueOrdner(ev, p) {
     const e = p ? alle.get("o:" + p) : null;
-    const punkte = [{ wort: "Öffnen", f: () => gehe(p) },
-      { wort: "Neuer Ordner darin", aus: tiefe(p) >= daten.max_tiefe, f: () => { gehe(p); setTimeout(neuerOrdner, 0); } }];
-    if (ablage) punkte.push({ wort: "Hier einfügen", f: () => { gehe(p); einfuegen(); } });
+    const punkte = [{ wort: T("f.oeffnen"), f: () => gehe(p) },
+      { wort: T("f.ordner_darin"), aus: tiefe(p) >= daten.max_tiefe, f: () => { gehe(p); setTimeout(neuerOrdner, 0); } }];
+    if (ablage) punkte.push({ wort: T("f.hier_einfuegen"), f: () => { gehe(p); einfuegen(); } });
     if (e) {
-      punkte.push("-", { wort: "Umbenennen", aus: !aenderbar(e), f: () => { gehe(e.ordner, { waehle: [e.key] }); setTimeout(() => umbenennenStart(e.key), 0); } },
-        { wort: "Kopieren nach …", f: () => zielWaehlen("kopieren", [e]) },
-        { wort: "Verschieben nach …", aus: !aenderbar(e), f: () => zielWaehlen("verschieben", [e]) }, "-",
-        { wort: "In den Papierkorb", gefahr: true, aus: !aenderbar(e), f: () => inDenKorb([e]) });
+      punkte.push("-", { wort: T("f.umbenennen"), aus: !aenderbar(e), f: () => { gehe(e.ordner, { waehle: [e.key] }); setTimeout(() => umbenennenStart(e.key), 0); } },
+        { wort: T("f.kopieren_nach"), f: () => zielWaehlen("kopieren", [e]) },
+        { wort: T("f.verschieben_nach"), aus: !aenderbar(e), f: () => zielWaehlen("verschieben", [e]) }, "-",
+        { wort: T("f.in_korb"), gefahr: true, aus: !aenderbar(e), f: () => inDenKorb([e]) });
     }
     menue(ev.clientX, ev.clientY, punkte);
   }
@@ -973,7 +1062,7 @@
     const sel = auswahl().filter((e) => e.art !== "korb");
     if (!sel.length) return;
     const r = await jeder(sel, (e) => (e.art === "ordner" ? befehl("ordner.kopieren", { ordner: e.pfad, ziel: e.ordner })
-      : befehl("datei.kopieren", { ordner: e.ordner, name: e.name, ziel: e.ordner })), "dupliziert");
+      : befehl("datei.kopieren", { ordner: e.ordner, name: e.name, ziel: e.ordner })), "f.v_dupliziert");
     if (artDerAnsicht() === "ordner") {
       gewaehlt = new Set(r.map(neuerKey));
       render();
@@ -1019,7 +1108,7 @@
     });
   }
   function frage(titel, text, wort) {
-    return dialog(titel, text, [{ wort: "Abbrechen", wert: false }, { wort, wert: true, cls: "bestaetigen" }], false);
+    return dialog(titel, text, [{ wort: T("f.abbrechen"), wert: false }, { wort, wert: true, cls: "bestaetigen" }], false);
   }
   async function zielWaehlen(wie, liste) {
     liste = liste.filter((e) => e.art !== "korb" && (wie === "kopieren" || aenderbar(e)));
@@ -1078,9 +1167,10 @@
         los();
       }
     };
-    const was = liste.length === 1 ? "„" + liste[0].anzeige + "“" : liste.length + " Objekte";
-    const p = dialog((wie === "kopieren" ? "Kopieren" : "Verschieben") + " nach …", was + " – wohin?",
-      [{ wort: "Abbrechen", wert: null }, { wort: wie === "kopieren" ? "Kopieren" : "Verschieben", f: () => los(), cls: "haupt", id: "d-ok" }], true);
+    const was = liste.length === 1 ? (window.Texte.sprache() === "en" ? "“" + liste[0].anzeige + "”" : "„" + liste[0].anzeige + "“")
+      : objekte(liste.length);
+    const p = dialog(T(wie === "kopieren" ? "f.ziel_kopieren" : "f.ziel_verschieben"), T("f.wohin", { was: was }),
+      [{ wort: T("f.abbrechen"), wert: null }, { wort: T(wie === "kopieren" ? "f.kopieren" : "f.verschieben"), f: () => los(), cls: "haupt", id: "d-ok" }], true);
     $("d-ok").disabled = true;
     const ziel = await p;
     if (ziel === null || ziel === undefined) return;
@@ -1107,7 +1197,7 @@
   // Platzhalter der Suche: In schmalen Feldern ist sie 96–120 px breit, „Alle Dateien durchsuchen“ wäre abgeschnitten
   // (Punkt 2). Die Beschriftung für Vorleser bleibt lang.
   const schmal = matchMedia("(max-width: 639px)");
-  const platzhalter = () => { $("filter").placeholder = schmal.matches ? "Suchen" : "Alle Dateien durchsuchen"; };
+  const platzhalter = () => { $("filter").placeholder = T(schmal.matches ? "f.suchen" : "f.durchsuchen"); };
   schmal.addEventListener("change", platzhalter);
   platzhalter();
   $("filter").addEventListener("input", () => {
@@ -1451,7 +1541,7 @@
         }
         if (!WAHL) window.Bereit.melden();  // erstes Bild mit Inhalt: Fenster darf sichtbar werden (Vorschlag 10)
       } catch (e) {
-        melden("Verbindung: " + e.message);
+        melden(T("f.verbindung", { m: e.message }));
         if (!WAHL) window.Bereit.melden();
         await new Promise((r) => setTimeout(r, 1500));
       }
