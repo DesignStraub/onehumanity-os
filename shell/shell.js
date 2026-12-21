@@ -1042,7 +1042,8 @@
   // Ziffer der Uhr neben „Anpassen“). Ohne Zeiger: Ein Klick dorthin schließt das Menü wie jeder Klick daneben.
   function halbVerdeckte() {
     const w = $("layout-wahl");
-    $("dock").querySelectorAll(".unter-wahl").forEach((e) => e.classList.remove("unter-wahl"));
+    // Im ganzen Dokument: Ein Element kann inzwischen im Vorrat liegen (Leiste umgebaut, solange das Menü offen war)
+    document.querySelectorAll(".unter-wahl").forEach((e) => e.classList.remove("unter-wahl"));
     if (w.hidden || senkrecht()) return;
     const r = w.getBoundingClientRect();
     $("dock").querySelectorAll(AUSWAHL).forEach((e) => {
