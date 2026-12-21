@@ -69,6 +69,9 @@ html:not(.gezeigt) #karte { opacity: 0; }
   flex: none; max-height: calc(1px + 3 * var(--reihe) + 2 * 4px + 18px); overflow-y: auto; }
 #apps:empty { display: none; }
 #karte.bearbeiten #apps, #karte.layout #apps { display: none; }
+/* In den Editoren ist das Feld oben ihr Titel („Neue Aufteilung“): ohne Lupe, sonst sah es aus wie die Suche */
+#karte.bearbeiten #lupe, #karte.layout #lupe { display: none; }
+#karte.bearbeiten #q, #karte.layout #q { font-weight: 600; }
 .rasterapp { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px 6px; border: 0; border-radius: 10px;
   background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 500; color: var(--fg); min-width: 0; }
 .rasterapp:hover, .rasterapp:focus-visible { background: rgba(255, 255, 255, .08); outline: none; }

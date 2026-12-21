@@ -21,9 +21,10 @@
     "s.raster": "Raster 12 × 12: Felder aufziehen, anklicken und Entf zum Löschen", "s.leeren": "Leeren",
     "s.anwenden": "Speichern & anwenden", "s.feld_loeschen": "Feld löschen", "s.min_feld": "Feld mindestens {m} × {m}",
     "s.ueberlappt": "überlappt Feld {n}", "s.max_felder": "höchstens {n} Felder",
-    "s.name_fest": "Name einer festen Aufteilung", "s.name_regel": "Name: A–Z, 0–9, _ . - (max. 64)",
+    "s.name_fest": "Name einer festen Aufteilung", "s.abbrechen": "Abbrechen",
+    "s.name_regel": "Name nur aus Buchstaben ohne Umlaute, Ziffern und - _ . (bis 64 Zeichen)",
     "s.aufziehen": "Im Raster Felder aufziehen (mind. {m} × {m})", "s.ein_feld": "1 Feld", "s.felder": "{n} Felder",
-    "s.frei_einheiten": " · {n} Einheiten frei (Lücken erlaubt)", "s.voll": " · Raster voll",
+    "s.frei_einheiten": " · {n} Kästchen frei (Lücken erlaubt)", "s.voll": " · alles belegt",
     "s.layout_bearbeiten": "Aufteilung bearbeiten: {name}", "s.layout_neu": "Neue Aufteilung",
     "s.editor_fehlt": "Editor für Aufteilungen nicht verfügbar",
     "lt.full": "Voll", "lt.halves": "Hälften", "lt.thirds": "Drittel", "lt.columns": "Spalten", "lt.quarters": "Viertel",
@@ -43,9 +44,10 @@
     "s.raster": "12 × 12 grid: drag out areas, click one and press Delete to remove it", "s.leeren": "Clear",
     "s.anwenden": "Save & apply", "s.feld_loeschen": "Delete area", "s.min_feld": "Area at least {m} × {m}",
     "s.ueberlappt": "overlaps area {n}", "s.max_felder": "at most {n} areas",
-    "s.name_fest": "Name of a built-in layout", "s.name_regel": "Name: A–Z, 0–9, _ . - (max. 64)",
+    "s.name_fest": "Name of a built-in layout", "s.abbrechen": "Cancel",
+    "s.name_regel": "Name only with letters a–z, digits and - _ . (up to 64 characters)",
     "s.aufziehen": "Drag out areas in the grid (at least {m} × {m})", "s.ein_feld": "1 area", "s.felder": "{n} areas",
-    "s.frei_einheiten": " · {n} units free (gaps allowed)", "s.voll": " · grid full",
+    "s.frei_einheiten": " · {n} cells free (gaps allowed)", "s.voll": " · all filled",
     "s.layout_bearbeiten": "Edit layout: {name}", "s.layout_neu": "New layout",
     "s.editor_fehlt": "Layout editor not available",
     "lt.full": "Full", "lt.halves": "Halves", "lt.thirds": "Thirds", "lt.columns": "Columns", "lt.quarters": "Quarters",
@@ -521,8 +523,16 @@
   $("lspeichern").addEventListener("click", () => layoutSpeichern(false));
   $("lanwenden").addEventListener("click", () => layoutSpeichern(true));
   $("lleeren").addEventListener("click", () => { lfelder = []; lsel = -1; lzeichnen(); raster.focus(); });
+  // Abbrechen wie Esc: zurück zur Suche (seit 21.12. auch als Knopf; vorher ging es nur mit Esc)
+  function layoutAbbrechen() {
+    layoutZu();
+    q.value = "";
+    laden();
+    q.focus();
+  }
+  $("labbrechen").addEventListener("click", layoutAbbrechen);
   $("leditor").addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape") { layoutZu(); q.value = ""; laden(); q.focus(); ev.preventDefault(); }
+    if (ev.key === "Escape") { layoutAbbrechen(); ev.preventDefault(); }
     else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
       if (!$("lanwenden").disabled) layoutSpeichern(true);
       ev.preventDefault();
