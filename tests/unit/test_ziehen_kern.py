@@ -143,11 +143,24 @@ class AusSeiten(KernBasis):
         self.pb.melden("ueber-antwort", 1, False)
         self.assertEqual(self.pa.zeilen(), [])
         self.assertIsNone(self.ablage())
+        # wie im Browser: Sie sagte zur letzten Lage nein, also kein drop, und sie sieht die Daten nie
         self.pa.melden("ende", 900, 300)
-        n = int(self.pb.zeilen()[-1].split(b" ")[1])      # "fallen": die Seite entscheidet beim Loslassen selbst
-        self.pb.melden("gefallen", n, False)
+        self.assertEqual(self.pb.zeilen(), [b"ueber 1 260 300 text/plain,text/uri-list\n", b"weg\n"])
         self.assertEqual(self.pa.zeilen(), [b"fertig 0\n"])
+        self.assertEqual((self.core._zug, self.core._zz_fallen), (None, {}))
         self.assertNotEqual(self.core.focused_tile, self.b)
+
+    def test_antwort_steht_aus_die_seite_entscheidet(self):
+        self.pa.melden("start", "auswahl", {"text/plain": "x"})
+        self.pa.melden("lage", 900, 300)
+        self.pb.melden("ueber-antwort", 1, False)
+        self.pa.melden("lage", 950, 300)                  # neue Lage, die Antwort darauf steht noch aus
+        self.pb.zeilen()
+        self.pa.melden("ende", 950, 300)
+        self.assertEqual(self.pb.zeilen(), [("fallen 3 310 300 text/plain=%s\n" % b64("x")).encode("ascii")])
+        self.pb.melden("gefallen", 3, True)
+        self.assertEqual(self.pa.zeilen(), [b"fertig 1\n"])
+        self.assertEqual(self.core.focused_tile, self.b)
 
     def test_wechsel_zurueck_und_ohne_ziel(self):
         self.pa.melden("start", "auswahl", {"text/plain": "x"})
@@ -380,6 +393,27 @@ class DateienInSeiten(KernBasis):
         self.assertIsNone(self.ablage())
         self.pw.melden("ueber-antwort", 2, True)
         self.assertEqual(self.ablage(), [640, 0, 640, 748])
+
+    def test_seite_nimmt_nicht(self):
+        self.core.datei_ziehen(15000, 5000, "bild", False, name="Foto 1.png")
+        self.pw.melden("ueber-antwort", 1, False)
+        self.pw.zeilen()
+        r = self.core.datei_ablegen(15000, 5000, "Eingang", "Foto 1.png", "bild", False,
+                                    bereitstellen=self.bereitstellen)
+        self.assertEqual(r, {"abgelegt": None})
+        self.assertEqual(self.bereitgestellt, [])         # nicht in ihren Upload-Ordner
+        self.assertEqual(self.pw.zeilen(), [b"weg\n"])
+        self.assertEqual((self.core._datei_ueber, self.core._zz_fallen), (None, {}))
+
+    def test_antwort_steht_aus_die_seite_entscheidet(self):
+        self.core.datei_ziehen(15000, 5000, "bild", False, name="Foto 1.png")
+        self.pw.melden("ueber-antwort", 1, False)
+        self.core.datei_ziehen(15000, 5100, "bild", False, name="Foto 1.png")   # ueber 2, noch ohne Antwort
+        self.pw.zeilen()
+        r = self.core.datei_ablegen(15000, 5100, "Eingang", "Foto 1.png", "bild", False,
+                                    bereitstellen=self.bereitstellen)
+        self.assertEqual(r, {"abgelegt": "seite", "id": self.w})
+        self.assertEqual(self.pw.zeilen()[0][:9], b"fallen 3 ")
 
     def test_ablegen_ohne_vorher_drueber(self):
         r = self.core.datei_ablegen(15000, 5000, "Eingang", "Foto 1.png", "bild", False,

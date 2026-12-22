@@ -313,9 +313,11 @@ class Core(EventHandler):
         self._ablage_timer = None
         # Ziehen über Kacheln hinweg (PLAN.md 3zk, cog ab Patch 0025, ziehen.py): ziehen_cog setzt __main__
         # (tiles.ZIEHEN_AB), ebenso notiz_einfuegen(text) (Notizen nimmt Text aus Seiten). _zug: Ziehen aus einer Seite
-        # ({"id", "proc", "art", "daten", "typen", "ziel", "ok", "antwort", "gemeldet"}), _datei_ueber: eine Datei aus
-        # Dateien über einer Seite ({"id", "proc", "ok", "antwort"}), _zz_fallen: abgelegt, die Antwort der Seite steht
-        # aus (Nummer -> {"id", "proc", "quelle", "timer"}); _zz_nr: Nummer der letzten Anfrage an ein Ziel.
+        # ({"id", "proc", "art", "daten", "typen", "ziel", "ok", "gemeldet", "ab", "gesendet", "beantwortet"}),
+        # _datei_ueber: eine Datei aus Dateien über einer Seite ({"id", "proc", "ok", "ab", "gesendet", "beantwortet"});
+        # ab: erste Anfrage ("ueber") an dieses Ziel, ältere Antworten zählen nicht; gesendet, beantwortet: Nummer der
+        # letzten Anfrage und der letzten Antwort darauf (ok). _zz_fallen: abgelegt, die Antwort der Seite steht aus
+        # (Nummer -> {"id", "proc", "quelle", "timer"}); _zz_nr: Nummer der letzten Anfrage an ein Ziel.
         self.ziehen_cog = False
         self.notiz_einfuegen = None
         self._zug = None
@@ -3905,7 +3907,8 @@ class Core(EventHandler):
             return None
         n = self._zz_naechste()
         if d is None:       # ältere Antworten der Seite (aus einem früheren Ziehen) zählen nicht
-            d = self._datei_ueber = {"id": t.id, "proc": t.proc, "ok": False, "antwort": n}
+            d = self._datei_ueber = {"id": t.id, "proc": t.proc, "ok": False, "ab": n, "beantwortet": 0}
+        d["gesendet"] = n
         t.proc.ziehen_senden(Z.zeile_ueber(n, lage[0], lage[1], [Z.datei_typ(name)]))
         self._ablage_setzen(self._zz_rahmen(t) if d["ok"] else None)
         return "seite" if d["ok"] else None
@@ -3937,7 +3940,9 @@ class Core(EventHandler):
                 d["proc"].ziehen_senden(Z.ZEILE_WEG)
                 d = None
             upload = getattr(t.proc, "dateiwahl_ordner", None) if lage is not None else None
-            if not upload or bereitstellen is None:
+            if not upload or bereitstellen is None or (d is not None and self._zz_nimmt_nicht(d)):
+                # Wie im Browser: Sagte die Seite zur letzten Lage schon, dass sie die Datei nicht nimmt, wird nicht
+                # abgelegt, und die Datei kommt nicht in ihren Upload-Ordner
                 if d is not None:
                     t.proc.ziehen_senden(Z.ZEILE_WEG)
                 return {"abgelegt": None}
@@ -4016,6 +4021,12 @@ class Core(EventHandler):
         self._zz_nr = self._zz_nr % Z.N_MAX + 1
         return self._zz_nr
 
+    @staticmethod
+    def _zz_nimmt_nicht(f):
+        """Hat das Ziel auf die letzte Anfrage ("ueber") geantwortet, dass es nicht nimmt (f: _zug oder _datei_ueber)?
+        Steht die Antwort noch aus, entscheidet die Seite beim Ablegen selbst."""
+        return f["beantwortet"] == f["gesendet"] and not f["ok"]
+
     def _zz_ziel(self, quelle, x, y, notiz):
         """Ziel unter (x, y) in der Ansicht der Quelle: ("seite", Kachel, x, y in ihrer Ansicht), ("notizen", Kachel)
         (nur mit notiz: Text, der in Notizen passt) oder None. Nie die Quelle, nichts unter der offenen Suche, nichts
@@ -4058,7 +4069,7 @@ class Core(EventHandler):
                     return
                 daten = ereignis[2]
                 self._zug = {"id": t.id, "proc": proc, "art": ereignis[1], "daten": daten, "typen": Z.typen(daten),
-                             "ziel": None, "ok": False, "antwort": 0, "gemeldet": False}
+                             "ziel": None, "ok": False, "gemeldet": False, "ab": 0, "gesendet": 0, "beantwortet": 0}
                 log.info("Ziehen aus Kachel %s: %s (%s)", t.id, ereignis[1], ", ".join(Z.typen(daten)) or "leer")
                 return
             z = self._zug
@@ -4101,8 +4112,9 @@ class Core(EventHandler):
             self._zug_ok(True)
             return
         n = self._zz_naechste()
-        if neu:
-            z["antwort"] = n            # ältere Antworten der Seite (aus einem früheren Ziehen) zählen nicht
+        if neu:                         # ältere Antworten der Seite (aus einem früheren Ziehen) zählen nicht
+            z["ab"], z["beantwortet"] = n, 0
+        z["gesendet"] = n
         u.proc.ziehen_senden(Z.zeile_ueber(n, ziel[2], ziel[3], z["typen"]))
 
     def _zug_ok(self, ok):
@@ -4133,6 +4145,10 @@ class Core(EventHandler):
             z["proc"].ziehen_senden(Z.zeile_fertig(False))
             return
         u = ziel[1]
+        if ziel[0] == "seite" and alt is not None and alt["proc"] is u.proc and self._zz_nimmt_nicht(z):
+            u.proc.ziehen_senden(Z.ZEILE_WEG)       # wie im Browser: Sie nimmt es nicht, also kein drop
+            z["proc"].ziehen_senden(Z.zeile_fertig(False))
+            return
         if ziel[0] == "notizen":
             self.notiz_einfuegen(Z.notiz_text(z["daten"]))
             z["proc"].ziehen_senden(Z.zeile_fertig(True))
@@ -4192,13 +4208,13 @@ class Core(EventHandler):
             return
         z = self._zug
         if z is not None and z["ziel"] is not None and z["ziel"]["proc"] is proc and z["ziel"]["art"] == "seite":
-            if n >= z["antwort"]:
-                z["antwort"] = n
+            if n >= z["ab"] and n >= z["beantwortet"]:
+                z["beantwortet"] = n
                 self._zug_ok(ok)
             return
         d = self._datei_ueber
-        if d is not None and d["proc"] is proc and n >= d["antwort"]:
-            d["antwort"], d["ok"] = n, ok
+        if d is not None and d["proc"] is proc and n >= d["ab"] and n >= d["beantwortet"]:
+            d["beantwortet"], d["ok"] = n, ok
             u = self.tiles.get(d["id"])
             self._ablage_setzen(self._zz_rahmen(u) if ok and u is not None and self._zz_sichtbar(u) else None)
 
