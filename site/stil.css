@@ -61,7 +61,8 @@ section > p + p { margin-top: 12px; }
   border: 1px solid var(--linie); border-radius: var(--r);
 }
 .hinweis h2 { margin-bottom: 8px; }
-.fakten + .leise { margin-top: 16px; }
+/* Abstand zwischen Listen, Tabellen und Text */
+.punkte + p, .fakten + p, p + .fakten { margin-top: 16px; }
 
 /* Trailer: Vorschaubild im 16:9-Rahmen, auch bevor das Video lädt */
 video {
