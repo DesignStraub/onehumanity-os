@@ -1,0 +1,1638 @@
+Description: Ziehen und Ablegen in Seiten, zwischen Kacheln und aus Dateien (One Humanity OS)
+ WPE WebKit ist ohne DRAG_SUPPORT gebaut: Ziehen auf einem Bild, einem Verweis, einem ziehbaren Element oder einer
+ Auswahl löst nur Maus-Ereignisse aus, nie dragstart oder drop. Seiten, die Ziehen und Ablegen brauchen (Listen
+ umsortieren, Dateien hochladen, Bilder und Text in Editoren ziehen), gingen nicht (gemeldet 22.12.).
+ Mit ONEHUMANITY_COG_ZIEHEN=1 bildet ein Skript in der Welt „onehumanity-os“ (alle Frames, für die Seite unsichtbar)
+ die Ereignisse nach wie ein Browser: Schwelle 3 px (Bilder und Verweise 5 px), dragstart mit den Daten, die ein
+ Browser mitgibt (Text und HTML der Auswahl, Adresse und HTML von Bild und Verweis), drag, dragenter, dragover,
+ dragleave, drop, dragend; Esc bricht ab; danach bekommt die Seite kein mouseup und keinen click. Text legt es in
+ Textfelder und bearbeitbaren Inhalt an der Stelle unter dem Zeiger (eine Auswahl im selben Feld wird verschoben).
+ Ein Skript in der Welt der Seite gibt DataTransfer dabei dropEffect, effectAllowed und „Files“ in types.
+ Über die Kachel hinaus: Das Skript meldet sich über die Nachricht „ohZiehen“ (nur in seiner Welt), cog verfolgt den
+ Zeiger und meldet dem Daemon über das Socket aus ONEHUMANITY_COG_ZIEHEN_FD Daten, Lage und Ende, sobald er die
+ Ansicht verlässt. Als Ziel bekommt die Seite vom Daemon Lage und Daten (Text, Adressen, bereinigtes HTML) und
+ Dateien aus dem Ordner aus ONEHUMANITY_COG_ZIEHEN_DIR (über ein Dateifeld der eigenen Welt, das cog mit genau diesen
+ Dateien beantwortet; Patch 0001 lässt diese eine Auswahl dann aus). Beim Ziehen zeigt cog einen eigenen Zeiger mit
+ einer Marke (Text, Link, Bild; weiß mit „+“, wenn das Ziel es nimmt).
+ Patch 0011 gibt dafür die Stelle in Textfeldern her und markiert nicht, wo gezogen wird.
+ Plan und Protokoll: PLAN.md 3zk, docs/webview.md („Ziehen und Ablegen“).
+Author: One Humanity OS
+Forwarded: not-needed
+Last-Update: 2026-12-22
+---
+--- a/launcher/cog-launcher.c
++++ b/launcher/cog-launcher.c
+@@ -323,8 +323,12 @@
+ }
+ 
+ static gboolean
+-on_run_file_chooser(G_GNUC_UNUSED WebKitWebView *web_view, WebKitFileChooserRequest *request, G_GNUC_UNUSED void *data)
++on_run_file_chooser(WebKitWebView *web_view, WebKitFileChooserRequest *request, G_GNUC_UNUSED void *data)
+ {
++    /* One Humanity OS (Patch 0025): Dateien, die man auf die Seite gezogen hat, gibt cog selbst (cog-platform-wl.c) */
++    if (g_object_get_data(G_OBJECT(web_view), "oh-ablage") != NULL)
++        return FALSE;
++
+     if (s_file_chooser.fd < 0 || g_hash_table_size(s_file_chooser.pending) >= FILE_CHOOSER_MAX_PENDING) {
+         webkit_file_chooser_request_cancel(request);
+         return TRUE;
+--- a/platform/wayland/cog-platform-wl.c
++++ b/platform/wayland/cog-platform-wl.c
+@@ -35,6 +35,7 @@
+ 
+ /* for mmap */
+ #include <sys/mman.h>
++#include <sys/socket.h>
+ #include <sys/stat.h>
+ #include <sys/statvfs.h>
+ #include <cairo.h>
+@@ -3594,7 +3595,1529 @@
+     g_signal_connect(view, "notify::uri", G_CALLBACK(oh_kopf_uri), NULL);
+     g_signal_connect(webkit_web_view_get_back_forward_list(view), "changed", G_CALLBACK(oh_kopf_liste), NULL);
+ }
++
++/*
++ * One Humanity OS (Patch 0025, PLAN.md 3zk): Ziehen und Ablegen. WPE ist ohne DRAG_SUPPORT gebaut (Voreinstellung des
++ * Ports): Ziehen auf einem Bild, einem Verweis, einem ziehbaren Element oder einer Auswahl löst nur Maus-Ereignisse
++ * aus, nie dragstart oder drop. Mit ONEHUMANITY_COG_ZIEHEN=1 (der Daemon setzt es nur für Web- und App-Kacheln) bildet
++ * ein Skript in der Welt „onehumanity-os“ (alle Frames, für die Seite unsichtbar) die Ereignisse nach; ein zweites in
++ * der Welt der Seite gibt DataTransfer dabei die Regeln des Ziehens (dropEffect, effectAllowed, „Files“ in types).
++ * Text legt es wie ein Browser in Textfelder und bearbeitbaren Inhalt.
++ * Über die Kachel hinaus: Das Skript meldet Beginn, Annahme und Ende als Nachricht „ohZiehen“ (gibt es nur in seiner
++ * Welt; jede Nachricht bekommt eine Antwort). cog verfolgt den Zeiger (bis zum Loslassen schickt der Compositor jede
++ * Bewegung an die Fläche, auf der gedrückt wurde) und meldet dem Daemon über das Socket aus ONEHUMANITY_COG_ZIEHEN_FD
++ * erst, wenn er die Ansicht verlässt: „start ART TYP=BASE64 …“, „lage X Y“, „drinnen“, „ende X Y“, „abbruch“, „vorbei“
++ * (logische Pixel in der Ansicht). Der Daemon antwortet „ziel 0|1“ (das Ziel darunter nimmt es) und „fertig 0|1“.
++ * Als Ziel: Der Daemon schickt „ueber N X Y TYPEN“, „weg“ und „fallen N X Y [TYP=BASE64 …] [datei=BASE64 …]“; cog gibt
++ * das der Seite als Antwort auf ihre wartende Nachricht „lausche“ (nur der oberste Frame) und meldet „ueber-antwort N
++ * 0|1“ und „gefallen N 0|1“. Dateien (aus Dateien gezogen) legt der Daemon in den Ordner aus
++ * ONEHUMANITY_COG_ZIEHEN_DIR (derselbe wie für die Dateiauswahl, nur lesend in der Sandbox). cog öffnet dafür mit einer
++ * Nutzergeste ein Dateifeld der eigenen Welt (nie im Dokument) und beantwortet dessen Auswahl mit genau diesen Dateien
++ * (nur kanonische Pfade regulärer Dateien in diesem Ordner); sonst geht jede Dateiauswahl wie bisher (Patch 0001).
++ * Beim Ziehen zeigt cog einen eigenen Zeiger: Pfeil und eine Marke, was gezogen wird (Text, Link, Bild); weiß mit „+“,
++ * wenn das Ziel darunter es nimmt. Auf stderr, jeweils mit „(Patch 0025)“: „Ziehen: start ART“, „Ziehen: draussen“,
++ * „Ziehen: ende lokal|draussen|abbruch|ohne“, „Ablegen: N ok|nein“, „Ablegen: N Dateien“.
++ */
++#define OH_ZZ_START_MAX (1100 * 1024)     /* Nachricht „start“ der Seite höchstens (Base64, rund 1 MiB Daten) */
++#define OH_ZZ_ZEILE_MAX (2 * 1024 * 1024) /* Zeile vom Daemon höchstens */
++#define OH_ZZ_SEITE_MAX (2200 * 1024)     /* wartende Befehle für die Seite höchstens */
++#define OH_ZZ_TAKT      12                /* ms höchstens eine Lage an den Daemon */
++#define OH_ZZ_WARTEN    4000              /* ms höchstens auf „fertig“ */
++#define OH_ZZ_DATEIEN   100               /* Dateien höchstens in einem Ablegen */
++#define OH_ZZ_ZB        150               /* Zeigerbild, logische Pixel */
++#define OH_ZZ_ZH        44
++
++static const char oh_zz_skript[] =
++    "(function () {\n"
++    "  'use strict';\n"
++    "  /* One Humanity OS (Patch 0025): Ziehen und Ablegen. WPE ist ohne DRAG_SUPPORT gebaut: Ein Druck mit Ziehen auf ein\n"
++    "     Bild, einen Verweis, ein ziehbares Element oder eine Auswahl löst sonst nur Maus-Ereignisse aus. Dieses Skript (eigene\n"
++    "     Welt, alle Frames) bildet die Ereignisse nach (dragstart, drag, dragenter, dragover, dragleave, drop, dragend) und\n"
++    "     legt Text an der Stelle ab, wie ein Browser. Über die Fläche hinaus und aus Dateien ziehen geht über cog und den\n"
++    "     Daemon (ohZiehen): nur Text, Verweise, HTML (vom Daemon bereinigt) und Dateien, die der Nutzer selbst ablegt. */\n"
++    "  if (window.__ohZiehen)\n"
++    "    return;\n"
++    "  var mh = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.ohZiehen;\n"
++    "  var TEXTFELD = /^(text|search|url|tel)$/i;\n"
++    "  var SCHWELLE = { auswahl: 3, element: 3, bild: 5, link: 5 };\n"
++    "  var TYPEN = ['text/plain', 'text/uri-list', 'text/html'];\n"
++    "  var GRENZE = 1048576; /* Zeichen Base64 für den Daemon, alle Typen zusammen; HTML fällt zuerst weg */\n"
++    "  var TAKT = 100;\n"
++    "  var lage = null, zug = null, nach = false, schlucken = false, fremd = null, dateien = {};\n"
++    "\n"
++    "  function post(text) {\n"
++    "    if (!mh)\n"
++    "      return Promise.resolve(null);\n"
++    "    try {\n"
++    "      return Promise.resolve(mh.postMessage(text)).then(null, function () { return null; });\n"
++    "    } catch (x) {\n"
++    "      return Promise.resolve(null);\n"
++    "    }\n"
++    "  }\n"
++    "  function weg(e) {\n"
++    "    e.stopImmediatePropagation();\n"
++    "    e.preventDefault();\n"
++    "  }\n"
++    "  function feld(n) {\n"
++    "    return !!n && n.nodeType === 1 && !n.disabled &&\n"
++    "      (n.tagName === 'TEXTAREA' || (n.tagName === 'INPUT' && TEXTFELD.test(n.type)));\n"
++    "  }\n"
++    "  /* Ziel, das Text von selbst nimmt (wie im Browser: Textfelder und bearbeitbarer Inhalt) */\n"
++    "  function beschreibbar(n) {\n"
++    "    if (!n || n.nodeType !== 1)\n"
++    "      return false;\n"
++    "    return feld(n) ? !n.readOnly : !!n.isContentEditable;\n"
++    "  }\n"
++    "  function hatText(dt) {\n"
++    "    var t = dt.types;\n"
++    "    return t.indexOf('text/plain') >= 0 || t.indexOf('text/uri-list') >= 0 || t.indexOf('text/html') >= 0;\n"
++    "  }\n"
++    "  function attr(s) {\n"
++    "    return String(s).replace(/&/g, '&amp;').replace(/\"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n"
++    "  }\n"
++    "  function b64(s) {\n"
++    "    var b = new TextEncoder().encode(s), t = '';\n"
++    "    for (var i = 0; i < b.length; i += 8192)\n"
++    "      t += String.fromCharCode.apply(null, b.subarray(i, i + 8192));\n"
++    "    return btoa(t);\n"
++    "  }\n"
++    "  function unb64(s) {\n"
++    "    var t = atob(s), b = new Uint8Array(t.length);\n"
++    "    for (var i = 0; i < t.length; i++)\n"
++    "      b[i] = t.charCodeAt(i);\n"
++    "    return new TextDecoder().decode(b);\n"
++    "  }\n"
++    "\n"
++    "  /* Was ein Druck ziehen würde: wie WebKit (DragController::draggableElement) nach -webkit-user-drag vom getroffenen\n"
++    "     Element nach oben: „element“ (draggable=\"true\"), sonst geladene Bilder und Verweise; liegt der Druck in der Auswahl,\n"
++    "     die Auswahl (außer über einem ziehbaren Element). Nicht aus Text- und bearbeitbaren Feldern heraus (dort markiert\n"
++    "     man), nicht auf Bildlaufleisten. */\n"
++    "  function ziehArt(n) {\n"
++    "    var d = getComputedStyle(n).webkitUserDrag;\n"
++    "    if (d === 'element')\n"
++    "      return 'element';\n"
++    "    if (d === 'none')\n"
++    "      return null;\n"
++    "    if (n.tagName === 'IMG' && n.complete && n.naturalWidth > 0 && (n.currentSrc || n.src))\n"
++    "      return 'bild';\n"
++    "    if ((n.tagName === 'A' || n.tagName === 'AREA') && typeof n.href === 'string' && n.href)\n"
++    "      return 'link';\n"
++    "    return null;\n"
++    "  }\n"
++    "  function auswahlBei(t, x, y) {\n"
++    "    if (feld(t)) {\n"
++    "      if (t.type === 'password' || document.activeElement !== t || t.selectionStart === t.selectionEnd ||\n"
++    "          !window.__ohFeldStelle)\n"
++    "        return null;\n"
++    "      var o = window.__ohFeldStelle(t, x, y);\n"
++    "      if (o < t.selectionStart || o > t.selectionEnd)\n"
++    "        return null;\n"
++    "      return { quelle: t, art: 'auswahl', feld: t, s: t.selectionStart, e: t.selectionEnd,\n"
++    "               text: t.value.slice(t.selectionStart, t.selectionEnd) };\n"
++    "    }\n"
++    "    var g = getSelection();\n"
++    "    if (!g || g.isCollapsed || !g.rangeCount)\n"
++    "      return null;\n"
++    "    var r = g.getRangeAt(0), q = r.getClientRects();\n"
++    "    for (var i = 0; i < q.length; i++) {\n"
++    "      if (x >= q[i].left && x < q[i].right && y >= q[i].top && y < q[i].bottom)\n"
++    "        return { quelle: t, art: 'auswahl', bereich: r.cloneRange() };\n"
++    "    }\n"
++    "    return null;\n"
++    "  }\n"
++    "  function quelleBei(e) {\n"
++    "    var t = e.target;\n"
++    "    if (!t || t.nodeType !== 1)\n"
++    "      return null;\n"
++    "    if ((t.scrollHeight > t.clientHeight && e.offsetX >= t.clientLeft + t.clientWidth) ||\n"
++    "        (t.scrollWidth > t.clientWidth && e.offsetY >= t.clientTop + t.clientHeight))\n"
++    "      return null;\n"
++    "    var el = null, art = null;\n"
++    "    for (var n = t; n && n.nodeType === 1; n = n.parentElement) {\n"
++    "      art = ziehArt(n);\n"
++    "      if (art) {\n"
++    "        el = n;\n"
++    "        break;\n"
++    "      }\n"
++    "    }\n"
++    "    if (art === 'element' && !feld(t) && !(t.isContentEditable && !el.isContentEditable))\n"
++    "      return { quelle: el, art: 'element' };\n"
++    "    var a = auswahlBei(t, e.clientX, e.clientY);\n"
++    "    if (a)\n"
++    "      return a;\n"
++    "    if (el && art !== 'element' && !feld(t) && !(t.isContentEditable && !el.isContentEditable))\n"
++    "      return { quelle: el, art: art };\n"
++    "    return null;\n"
++    "  }\n"
++    "  /* Daten, die ein Browser von selbst mitgibt (vor dragstart: die Seite kann sie mit clearData entfernen) */\n"
++    "  function vorgaben(l, dt) {\n"
++    "    if (l.art === 'auswahl') {\n"
++    "      if (l.feld) {\n"
++    "        dt.setData('text/plain', l.text);\n"
++    "        return;\n"
++    "      }\n"
++    "      dt.setData('text/plain', l.bereich.toString());\n"
++    "      var d = document.createElement('div');\n"
++    "      d.appendChild(l.bereich.cloneContents());\n"
++    "      dt.setData('text/html', d.innerHTML);\n"
++    "    } else if (l.art === 'bild') {\n"
++    "      var src = l.quelle.currentSrc || l.quelle.src, a = l.quelle.closest('a[href]');\n"
++    "      var url = a && a.href ? a.href : src;\n"
++    "      var img = '<img src=\"' + attr(src) + '\" alt=\"' + attr(l.quelle.alt || '') + '\">';\n"
++    "      dt.setData('text/uri-list', url);\n"
++    "      dt.setData('text/plain', url);\n"
++    "      dt.setData('text/html', a && a.href ? '<a href=\"' + attr(a.href) + '\">' + img + '</a>' : img);\n"
++    "    } else if (l.art === 'link') {\n"
++    "      dt.setData('text/uri-list', l.quelle.href);\n"
++    "      dt.setData('text/plain', l.quelle.href);\n"
++    "      dt.setData('text/html', '<a href=\"' + attr(l.quelle.href) + '\">' +\n"
++    "                 attr((l.quelle.textContent || l.quelle.href).trim()) + '</a>');\n"
++    "    }\n"
++    "  }\n"
++    "\n"
++    "  function init(z, extra) {\n"
++    "    var o = { bubbles: true, cancelable: true, composed: true, view: z.w || window, detail: 0,\n"
++    "              clientX: z.x, clientY: z.y, screenX: z.x + z.sx, screenY: z.y + z.sy,\n"
++    "              ctrlKey: z.ctrl, shiftKey: z.shift, altKey: z.alt, metaKey: z.meta,\n"
++    "              button: 0, buttons: 1, relatedTarget: null, dataTransfer: z.dt };\n"
++    "    for (var k in extra)\n"
++    "      o[k] = extra[k];\n"
++    "    return o;\n"
++    "  }\n"
++    "  /* -> true, wenn nicht verhindert (wie dispatchEvent) */\n"
++    "  function feuern(el, art, z, extra) {\n"
++    "    return el.dispatchEvent(new DragEvent(art, init(z, extra)));\n"
++    "  }\n"
++    "  function verlassen(el, z, nach) {\n"
++    "    if (el)\n"
++    "      feuern(el, 'dragleave', z, { cancelable: false, relatedTarget: nach || null });\n"
++    "  }\n"
++    "  function elementBei(x, y) {\n"
++    "    return x < 0 || y < 0 || x >= innerWidth || y >= innerHeight ? null : document.elementFromPoint(x, y);\n"
++    "  }\n"
++    "  function mods(z, e) {\n"
++    "    z.ctrl = e.ctrlKey;\n"
++    "    z.shift = e.shiftKey;\n"
++    "    z.alt = e.altKey;\n"
++    "    z.meta = e.metaKey;\n"
++    "  }\n"
++    "\n"
++    "  /* --- Ziehen in dieser Seite ------------------------------------------------------------------------------------ */\n"
++    "  function startText(z) {\n"
++    "    var t = 'start ' + z.art, n = 0;\n"
++    "    for (var i = 0; i < TYPEN.length; i++) {\n"
++    "      var v = z.dt.getData(TYPEN[i]);\n"
++    "      if (!v)\n"
++    "        continue;\n"
++    "      var b = b64(v);\n"
++    "      if (n + b.length > GRENZE)\n"
++    "        continue;\n"
++    "      n += b.length;\n"
++    "      t += ' ' + TYPEN[i] + '=' + b;\n"
++    "    }\n"
++    "    return t;\n"
++    "  }\n"
++    "  function beginnen(l, e) {\n"
++    "    var z = { dt: new DataTransfer(), quelle: l.quelle, art: l.art, l: l, ziel: null, ok: false, x: e.clientX,\n"
++    "              y: e.clientY, sx: e.screenX - e.clientX, sy: e.screenY - e.clientY, uhr: 0 };\n"
++    "    mods(z, e);\n"
++    "    vorgaben(l, z.dt);\n"
++    "    if (!feuern(l.quelle, 'dragstart', z))\n"
++    "      return;\n"
++    "    zug = z;\n"
++    "    try {\n"
++    "      l.quelle.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, composed: true, pointerId: 1,\n"
++    "                                                                 pointerType: 'mouse', isPrimary: true }));\n"
++    "    } catch (x) {}\n"
++    "    post(startText(z));\n"
++    "    z.uhr = setInterval(schritt, TAKT);\n"
++    "    schritt();\n"
++    "  }\n"
++    "  function schritt() {\n"
++    "    var z = zug;\n"
++    "    if (!z)\n"
++    "      return;\n"
++    "    if (!feuern(z.quelle, 'drag', z)) {\n"
++    "      abbrechen();\n"
++    "      return;\n"
++    "    }\n"
++    "    if (zug !== z)\n"
++    "      return;\n"
++    "    var el = elementBei(z.x, z.y);\n"
++    "    if (el !== z.ziel) {\n"
++    "      var alt = z.ziel;\n"
++    "      z.ziel = el;\n"
++    "      if (el)\n"
++    "        feuern(el, 'dragenter', z, { relatedTarget: alt });\n"
++    "      verlassen(alt, z, el);\n"
++    "    }\n"
++    "    var ok = false;\n"
++    "    if (z.ziel)\n"
++    "      ok = !feuern(z.ziel, 'dragover', z) || (beschreibbar(z.ziel) && hatText(z.dt));\n"
++    "    if (ok !== z.ok) {\n"
++    "      z.ok = ok;\n"
++    "      post('wirkung ' + (ok ? 1 : 0));\n"
++    "    }\n"
++    "  }\n"
++    "  function loslassen() {\n"
++    "    var z = zug;\n"
++    "    schritt();\n"
++    "    if (zug !== z)\n"
++    "      return;\n"
++    "    zug = null;\n"
++    "    clearInterval(z.uhr);\n"
++    "    if (z.ziel && z.ok) {\n"
++    "      var code = 1;\n"
++    "      if (feuern(z.ziel, 'drop', z, { buttons: 0 }))\n"
++    "        code = einfuegen(z, z.ziel, z.x, z.y);\n"
++    "      post('ende lokal');\n"
++    "      ende(z, code);\n"
++    "      return;\n"
++    "    }\n"
++    "    verlassen(z.ziel, z, null);\n"
++    "    z.ziel = null;\n"
++    "    post('ende').then(function (r) {\n"
++    "      ende(z, r === '1' ? 2 : 0);\n"
++    "    });\n"
++    "  }\n"
++    "  function abbrechen() {\n"
++    "    var z = zug;\n"
++    "    if (!z)\n"
++    "      return;\n"
++    "    zug = null;\n"
++    "    clearInterval(z.uhr);\n"
++    "    nach = true;\n"
++    "    verlassen(z.ziel, z, null);\n"
++    "    post('ende abbruch');\n"
++    "    ende(z, 0);\n"
++    "  }\n"
++    "  /* dragend an der Quelle; detail sagt dem Skript der Seitenwelt (dropEffect), was geschah: 0 nichts, 1 die Seite\n"
++    "     legte ab, 2 kopiert, 3 verschoben */\n"
++    "  function ende(z, code) {\n"
++    "    feuern(z.quelle, 'dragend', z, { cancelable: false, buttons: 0, detail: code });\n"
++    "    var l = z.l;\n"
++    "    /* WebKit hebt die Auswahl beim Loslassen auf (ohne DRAG_SUPPORT ist für WebKit nie gezogen worden): Blieb sie, wo\n"
++    "       sie war, wiederherstellen; nie, wenn der Text in diesem Dokument hingekommen ist (dort steht dann die Auswahl) */\n"
++    "    var hier = z.ziel && code !== 0 && !(l.feld && z.ziel !== l.feld);\n"
++    "    if (l.art !== 'auswahl' || code === 3 || hier)\n"
++    "      return;\n"
++    "    setTimeout(function () {\n"
++    "      if (l.feld) {\n"
++    "        if (l.feld.selectionStart === l.feld.selectionEnd)\n"
++    "          l.feld.setSelectionRange(l.s, l.e);\n"
++    "        return;\n"
++    "      }\n"
++    "      var g = getSelection();\n"
++    "      if (g && g.isCollapsed && !l.bereich.collapsed) {\n"
++    "        g.removeAllRanges();\n"
++    "        g.addRange(l.bereich);\n"
++    "      }\n"
++    "    }, 0);\n"
++    "  }\n"
++    "\n"
++    "  /* Text ablegen, wo die Seite das nicht selbst tut (Textfelder, bearbeitbarer Inhalt): an der Stelle unter dem Zeiger;\n"
++    "     eine Auswahl im selben Feld oder Bereich wird verschoben. -> 0 nichts, 2 kopiert, 3 verschoben */\n"
++    "  function nurText(html) {\n"
++    "    try {\n"
++    "      return new DOMParser().parseFromString(html, 'text/html').body.textContent || '';\n"
++    "    } catch (x) {\n"
++    "      return '';\n"
++    "    }\n"
++    "  }\n"
++    "  function einfuegen(z, el, x, y) {\n"
++    "    var dt = z.dt, html = dt.getData('text/html'), text = dt.getData('text/plain');\n"
++    "    if (!text)\n"
++    "      text = dt.getData('text/uri-list').split(/\\r?\\n/).filter(function (s) { return s && s[0] !== '#'; })[0] || '';\n"
++    "    if (!text && html)\n"
++    "      text = nurText(html);\n"
++    "    if (!text && !html)\n"
++    "      return 0;\n"
++    "    var d = el.ownerDocument, l = z.l;\n"
++    "    if (feld(el)) {\n"
++    "      if (el.readOnly || !text)\n"
++    "        return 0;\n"
++    "      if (el.tagName === 'INPUT')\n"
++    "        text = text.replace(/[\\r\\n]+/g, ' ');\n"
++    "      el.focus({ preventScroll: true });\n"
++    "      var o = window.__ohFeldStelle && el.ownerDocument === document ? window.__ohFeldStelle(el, x, y) : el.value.length;\n"
++    "      if (l && l.feld === el) {\n"
++    "        if (o >= l.s && o <= l.e)\n"
++    "          return 0;\n"
++    "        if (o > l.e) {\n"
++    "          el.setSelectionRange(o, o);\n"
++    "          d.execCommand('insertText', false, text);\n"
++    "          el.setSelectionRange(l.s, l.e);\n"
++    "          d.execCommand('delete');\n"
++    "          o -= l.e - l.s;\n"
++    "        } else {\n"
++    "          el.setSelectionRange(l.s, l.e);\n"
++    "          d.execCommand('delete');\n"
++    "          el.setSelectionRange(o, o);\n"
++    "          d.execCommand('insertText', false, text);\n"
++    "        }\n"
++    "        el.setSelectionRange(o, o + text.length);\n"
++    "        return 3;\n"
++    "      }\n"
++    "      el.setSelectionRange(o, o);\n"
++    "      d.execCommand('insertText', false, text);\n"
++    "      el.setSelectionRange(o, o + text.length);\n"
++    "      return 2;\n"
++    "    }\n"
++    "    if (!el.isContentEditable)\n"
++    "      return 0;\n"
++    "    var r = d.caretRangeFromPoint(x, y);\n"
++    "    if (!r)\n"
++    "      return 0;\n"
++    "    var host = el;\n"
++    "    while (host.parentElement && host.parentElement.isContentEditable)\n"
++    "      host = host.parentElement;\n"
++    "    host.focus({ preventScroll: true });\n"
++    "    var g = d.defaultView.getSelection();\n"
++    "    var quelle = l && l.bereich && host.contains(l.bereich.commonAncestorContainer) ? l.bereich : null;\n"
++    "    var setzen = function (b) {\n"
++    "      g.removeAllRanges();\n"
++    "      g.addRange(b);\n"
++    "    };\n"
++    "    var rein = function () {\n"
++    "      if (html)\n"
++    "        d.execCommand('insertHTML', false, html);\n"
++    "      else\n"
++    "        d.execCommand('insertText', false, text);\n"
++    "    };\n"
++    "    if (quelle) {\n"
++    "      if (quelle.isPointInRange(r.startContainer, r.startOffset))\n"
++    "        return 0;\n"
++    "      if (r.compareBoundaryPoints(Range.START_TO_START, quelle) < 0) {\n"
++    "        setzen(quelle);\n"
++    "        d.execCommand('delete');\n"
++    "        setzen(r);\n"
++    "        rein();\n"
++    "      } else {\n"
++    "        setzen(r);\n"
++    "        rein();\n"
++    "        setzen(quelle);\n"
++    "        d.execCommand('delete');\n"
++    "      }\n"
++    "      return 3;\n"
++    "    }\n"
++    "    setzen(r);\n"
++    "    rein();\n"
++    "    if (l && (l.art === 'bild' || l.art === 'element') && host.contains(l.quelle) && l.quelle.isContentEditable) {\n"
++    "      l.quelle.remove();\n"
++    "      return 3;\n"
++    "    }\n"
++    "    return 2;\n"
++    "  }\n"
++    "\n"
++    "  addEventListener('mousedown', function (e) {\n"
++    "    if (zug)\n"
++    "      abbrechen();\n"
++    "    nach = false;\n"
++    "    lage = null;\n"
++    "    if (!e.isTrusted || e.button !== 0 || e.detail > 1 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)\n"
++    "      return;\n"
++    "    lage = quelleBei(e);\n"
++    "    if (lage) {\n"
++    "      lage.md = e;\n"
++    "      lage.x = e.clientX;\n"
++    "      lage.y = e.clientY;\n"
++    "    }\n"
++    "  }, true);\n"
++    "  addEventListener('mousemove', function (e) {\n"
++    "    if (zug) {\n"
++    "      weg(e);\n"
++    "      if (e.isTrusted) {\n"
++    "        zug.x = e.clientX;\n"
++    "        zug.y = e.clientY;\n"
++    "        mods(zug, e);\n"
++    "        schritt();\n"
++    "      }\n"
++    "      return;\n"
++    "    }\n"
++    "    if (nach) {\n"
++    "      if (e.buttons & 1)\n"
++    "        weg(e);\n"
++    "      else\n"
++    "        nach = false;\n"
++    "      return;\n"
++    "    }\n"
++    "    if (!lage || !e.isTrusted)\n"
++    "      return;\n"
++    "    if (!(e.buttons & 1)) {\n"
++    "      lage = null;\n"
++    "      return;\n"
++    "    }\n"
++    "    var s = SCHWELLE[lage.art] || 3;\n"
++    "    if (Math.abs(e.clientX - lage.x) < s && Math.abs(e.clientY - lage.y) < s)\n"
++    "      return;\n"
++    "    var l = lage;\n"
++    "    lage = null;\n"
++    "    if (l.md.defaultPrevented)\n"
++    "      return;\n"
++    "    beginnen(l, e);\n"
++    "    if (zug)\n"
++    "      weg(e);\n"
++    "  }, true);\n"
++    "  addEventListener('mouseup', function (e) {\n"
++    "    if (zug) {\n"
++    "      weg(e);\n"
++    "      if (e.isTrusted) {\n"
++    "        zug.x = e.clientX;\n"
++    "        zug.y = e.clientY;\n"
++    "      }\n"
++    "      schlucken = true;\n"
++    "      setTimeout(function () { schlucken = false; }, 0);\n"
++    "      loslassen();\n"
++    "      return;\n"
++    "    }\n"
++    "    if (nach) {\n"
++    "      weg(e);\n"
++    "      nach = false;\n"
++    "      schlucken = true;\n"
++    "      setTimeout(function () { schlucken = false; }, 0);\n"
++    "      return;\n"
++    "    }\n"
++    "    lage = null;\n"
++    "  }, true);\n"
++    "  addEventListener('click', function (e) {\n"
++    "    if (schlucken) {\n"
++    "      schlucken = false;\n"
++    "      weg(e);\n"
++    "    }\n"
++    "  }, true);\n"
++    "  ['pointermove', 'pointerup'].forEach(function (art) {\n"
++    "    addEventListener(art, function (e) {\n"
++    "      if (zug || nach)\n"
++    "        weg(e);\n"
++    "    }, true);\n"
++    "  });\n"
++    "  addEventListener('keydown', function (e) {\n"
++    "    if (zug && e.key === 'Escape') {\n"
++    "      weg(e);\n"
++    "      abbrechen();\n"
++    "    }\n"
++    "  }, true);\n"
++    "\n"
++    "  /* --- Ziehen von außen über diese Seite (nur im obersten Frame; gleiche Herkunft auch in Frames darin) ------------ */\n"
++    "  function fremdZiel(x, y) {\n"
++    "    var w = window, d = document, el = null;\n"
++    "    for (var i = 0; i < 8; i++) {\n"
++    "      el = x < 0 || y < 0 || x >= w.innerWidth || y >= w.innerHeight ? null : d.elementFromPoint(x, y);\n"
++    "      if (!el || (el.tagName !== 'IFRAME' && el.tagName !== 'FRAME'))\n"
++    "        break;\n"
++    "      var cd = null;\n"
++    "      try {\n"
++    "        cd = el.contentDocument;\n"
++    "      } catch (x) {}\n"
++    "      if (!cd || !el.contentWindow)\n"
++    "        break;\n"
++    "      var r = el.getBoundingClientRect(), cs = w.getComputedStyle(el);\n"
++    "      x -= r.left + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.paddingLeft) || 0);\n"
++    "      y -= r.top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);\n"
++    "      w = el.contentWindow;\n"
++    "      d = cd;\n"
++    "    }\n"
++    "    return el ? { el: el, x: x, y: y, w: w } : null;\n"
++    "  }\n"
++    "  function fremdZug(dt) {\n"
++    "    return { dt: dt, ziel: null, ok: false, x: 0, y: 0, sx: 0, sy: 0, w: window,\n"
++    "             ctrl: false, shift: false, alt: false, meta: false };\n"
++    "  }\n"
++    "  /* Der Zeiger steht über (x, y): dragenter/dragleave beim Wechsel, dann dragover. -> angenommen? */\n"
++    "  function fremdHin(f, zi) {\n"
++    "    var el = zi ? zi.el : null;\n"
++    "    if (el !== f.ziel) {\n"
++    "      var alt = f.ziel, altW = f.w;\n"
++    "      f.ziel = el;\n"
++    "      if (el) {\n"
++    "        f.x = zi.x;\n"
++    "        f.y = zi.y;\n"
++    "        f.w = zi.w;\n"
++    "        feuern(el, 'dragenter', f, { relatedTarget: alt && alt.ownerDocument === el.ownerDocument ? alt : null });\n"
++    "      }\n"
++    "      if (alt)\n"
++    "        feuern(alt, 'dragleave', f, { cancelable: false, view: altW,\n"
++    "                                      relatedTarget: el && el.ownerDocument === alt.ownerDocument ? el : null });\n"
++    "    }\n"
++    "    if (!el)\n"
++    "      return false;\n"
++    "    f.x = zi.x;\n"
++    "    f.y = zi.y;\n"
++    "    f.w = zi.w;\n"
++    "    return !feuern(el, 'dragover', f) || (beschreibbar(el) && hatText(f.dt));\n"
++    "  }\n"
++    "  function fremdUeber(n, x, y, typen) {\n"
++    "    if (!fremd) {\n"
++    "      var dt = new DataTransfer();\n"
++    "      typen.forEach(function (t) {\n"
++    "        if (t.indexOf('Files:') === 0)\n"
++    "          dt.items.add(new File([], '', { type: t.slice(6) }));\n"
++    "        else\n"
++    "          dt.setData(t, '');\n"
++    "      });\n"
++    "      fremd = fremdZug(dt);\n"
++    "    }\n"
++    "    var ok = fremdHin(fremd, fremdZiel(x, y));\n"
++    "    fremd.ok = ok;\n"
++    "    post('ueber-antwort ' + n + ' ' + (ok ? 1 : 0));\n"
++    "  }\n"
++    "  function fremdWeg() {\n"
++    "    var f = fremd;\n"
++    "    fremd = null;\n"
++    "    if (f && f.ziel)\n"
++    "      feuern(f.ziel, 'dragleave', f, { cancelable: false });\n"
++    "  }\n"
++    "  function dateienFuer(n) {\n"
++    "    var d = dateien[n] || (dateien[n] = {});\n"
++    "    if (!d.p)\n"
++    "      d.p = new Promise(function (ja) { d.ja = ja; });\n"
++    "    return Promise.race([d.p, new Promise(function (ja) { setTimeout(function () { ja(null); }, 4000); })]);\n"
++    "  }\n"
++    "  function fremdFallen(n, x, y, daten, k) {\n"
++    "    (k > 0 ? dateienFuer(n) : Promise.resolve([])).then(function (liste) {\n"
++    "      delete dateien[n];\n"
++    "      var alt = fremd;\n"
++    "      fremd = null;\n"
++    "      if (!liste || liste.length !== k) {\n"
++    "        if (alt && alt.ziel)\n"
++    "          feuern(alt.ziel, 'dragleave', alt, { cancelable: false });\n"
++    "        post('gefallen ' + n + ' 0');\n"
++    "        return;\n"
++    "      }\n"
++    "      var dt = new DataTransfer();\n"
++    "      Object.keys(daten).forEach(function (t) { dt.setData(t, daten[t]); });\n"
++    "      liste.forEach(function (f) { dt.items.add(f); });\n"
++    "      var f = fremdZug(dt), zi = fremdZiel(x, y);\n"
++    "      if (alt && alt.ziel) {\n"
++    "        f.ziel = alt.ziel;\n"
++    "        f.w = alt.w;\n"
++    "      }\n"
++    "      var ok = fremdHin(f, zi);\n"
++    "      if (!ok) {\n"
++    "        if (f.ziel)\n"
++    "          feuern(f.ziel, 'dragleave', f, { cancelable: false });\n"
++    "        post('gefallen ' + n + ' 0');\n"
++    "        return;\n"
++    "      }\n"
++    "      var code = 1;\n"
++    "      if (feuern(f.ziel, 'drop', f, { buttons: 0 }))\n"
++    "        code = einfuegen(f, f.ziel, f.x, f.y);\n"
++    "      post('gefallen ' + n + ' ' + (code ? 1 : 0));\n"
++    "    });\n"
++    "  }\n"
++    "  function befehl(zeile) {\n"
++    "    var t = zeile.split(' ');\n"
++    "    if (t[0] === 'ueber' && t.length === 5) {\n"
++    "      fremdUeber(+t[1], +t[2], +t[3], t[4] === '-' ? [] : t[4].split(','));\n"
++    "    } else if (t[0] === 'weg') {\n"
++    "      fremdWeg();\n"
++    "    } else if (t[0] === 'fallen' && t.length >= 4) {\n"
++    "      var daten = {}, k = 0;\n"
++    "      for (var i = 4; i < t.length; i++) {\n"
++    "        var p = t[i].indexOf('=');\n"
++    "        if (p < 0)\n"
++    "          continue;\n"
++    "        var typ = t[i].slice(0, p), wert = t[i].slice(p + 1);\n"
++    "        if (typ === 'dateien')\n"
++    "          k = +wert;\n"
++    "        else if (TYPEN.indexOf(typ) >= 0)\n"
++    "          daten[typ] = unb64(wert);\n"
++    "      }\n"
++    "      fremdFallen(+t[1], +t[2], +t[3], daten, k);\n"
++    "    }\n"
++    "  }\n"
++    "  /* cog fragt mit einer Nutzergeste (webkit_web_view_call_async_javascript_function): ein Dateifeld, nur für diese\n"
++    "     Welt, nie im Dokument; seine Auswahl beantwortet cog mit den abgelegten Dateien */\n"
++    "  window.__ohZiehen = {\n"
++    "    dateien: function (n) {\n"
++    "      var d = dateien[n] || (dateien[n] = {});\n"
++    "      if (!d.p)\n"
++    "        d.p = new Promise(function (ja) { d.ja = ja; });\n"
++    "      var i = document.createElement('input');\n"
++    "      i.type = 'file';\n"
++    "      i.multiple = true;\n"
++    "      i.addEventListener('change', function () { d.ja(Array.prototype.slice.call(i.files)); });\n"
++    "      i.click();\n"
++    "      return true;\n"
++    "    }\n"
++    "  };\n"
++    "  window.__ohZiehenDrueckt = function () {\n"
++    "    return !!lage || !!zug;\n"
++    "  };\n"
++    "  if (mh && window.top === window) {\n"
++    "    (function lauschen() {\n"
++    "      post('lausche').then(function (r) {\n"
++    "        if (typeof r !== 'string' || r === 'alt')\n"
++    "          return;\n"
++    "        r.split('\\n').forEach(function (z) {\n"
++    "          if (z)\n"
++    "            befehl(z);\n"
++    "        });\n"
++    "        lauschen();\n"
++    "      });\n"
++    "    })();\n"
++    "  }\n"
++    "})();\n";
+ 
++static const char oh_zz_seitenskript[] =
++    "(function () {\n"
++    "  'use strict';\n"
++    "  /* One Humanity OS (Patch 0025), Welt der Seite: Ein DataTransfer aus new DataTransfer() ist für WebKit eine\n"
++    "     Zwischenablage, kein Ziehen. dropEffect und effectAllowed bleiben dann „none“ und „uninitialized“ (WebKit verwirft\n"
++    "     jedes Setzen), und „Files“ fehlt in types, obwohl Dateien darin liegen. Für die nachgebildeten Ereignisse\n"
++    "     (isTrusted false, die einzigen beim Ziehen in WPE) gelten hier die Regeln aus HTML für das Ziehen. */\n"
++    "  var D = window.DataTransfer;\n"
++    "  if (!D || !window.DataTransferItemList || !window.DataTransferItem)\n"
++    "    return;\n"
++    "  var P = D.prototype;\n"
++    "  var typen = Object.getOwnPropertyDescriptor(P, 'types');\n"
++    "  var wirkung = Object.getOwnPropertyDescriptor(P, 'dropEffect');\n"
++    "  var erlaubt = Object.getOwnPropertyDescriptor(P, 'effectAllowed');\n"
++    "  var items = Object.getOwnPropertyDescriptor(P, 'items');\n"
++    "  var laenge = Object.getOwnPropertyDescriptor(DataTransferItemList.prototype, 'length');\n"
++    "  var art = Object.getOwnPropertyDescriptor(DataTransferItem.prototype, 'kind');\n"
++    "  if (!typen || !typen.get || !wirkung || !erlaubt || !items || !laenge || !art)\n"
++    "    return;\n"
++    "  var lesen = Function.prototype.call.bind(Function.prototype.call);\n"
++    "  var indexOf = Array.prototype.indexOf, slice = Array.prototype.slice, freeze = Object.freeze;\n"
++    "  var stand = new WeakMap();\n"
++    "  var WIRKUNGEN = ['none', 'copy', 'link', 'move'];\n"
++    "  var ERLAUBT = ['none', 'copy', 'copyLink', 'copyMove', 'link', 'linkMove', 'move', 'all', 'uninitialized'];\n"
++    "\n"
++    "  function mitDatei(dt) {\n"
++    "    var liste = lesen(items.get, dt), n = lesen(laenge.get, liste);\n"
++    "    for (var i = 0; i < n; i++) {\n"
++    "      if (lesen(art.get, liste[i]) === 'file')\n"
++    "        return true;\n"
++    "    }\n"
++    "    return false;\n"
++    "  }\n"
++    "  function vorgabe(e) {\n"
++    "    switch (e) {\n"
++    "    case 'none':\n"
++    "      return 'none';\n"
++    "    case 'link':\n"
++    "    case 'linkMove':\n"
++    "      return 'link';\n"
++    "    case 'move':\n"
++    "      return 'move';\n"
++    "    default:\n"
++    "      return 'copy';\n"
++    "    }\n"
++    "  }\n"
++    "  Object.defineProperty(P, 'types', {\n"
++    "    configurable: true, enumerable: true,\n"
++    "    get: function () {\n"
++    "      var t = lesen(typen.get, this);\n"
++    "      if (lesen(indexOf, t, 'Files') < 0 && mitDatei(this)) {\n"
++    "        t = lesen(slice, t);\n"
++    "        t.push('Files');\n"
++    "        freeze(t);\n"
++    "      }\n"
++    "      return t;\n"
++    "    }\n"
++    "  });\n"
++    "  Object.defineProperty(P, 'dropEffect', {\n"
++    "    configurable: true, enumerable: true,\n"
++    "    get: function () {\n"
++    "      var s = stand.get(this);\n"
++    "      return s ? s.wirkung : lesen(wirkung.get, this);\n"
++    "    },\n"
++    "    set: function (v) {\n"
++    "      var s = stand.get(this);\n"
++    "      if (!s)\n"
++    "        return lesen(wirkung.set, this, v);\n"
++    "      v = String(v);\n"
++    "      if (lesen(indexOf, WIRKUNGEN, v) >= 0)\n"
++    "        s.wirkung = v;\n"
++    "    }\n"
++    "  });\n"
++    "  Object.defineProperty(P, 'effectAllowed', {\n"
++    "    configurable: true, enumerable: true,\n"
++    "    get: function () {\n"
++    "      var s = stand.get(this);\n"
++    "      return s ? s.erlaubt : lesen(erlaubt.get, this);\n"
++    "    },\n"
++    "    set: function (v) {\n"
++    "      var s = stand.get(this);\n"
++    "      if (!s)\n"
++    "        return lesen(erlaubt.set, this, v);\n"
++    "      v = String(v);\n"
++    "      if (s.phase === 'dragstart' && lesen(indexOf, ERLAUBT, v) >= 0)\n"
++    "        s.erlaubt = v;\n"
++    "    }\n"
++    "  });\n"
++    "  ['dragstart', 'drag', 'dragenter', 'dragover', 'dragleave', 'drop', 'dragend'].forEach(function (typ) {\n"
++    "    addEventListener(typ, function (e) {\n"
++    "      var dt = e.dataTransfer;\n"
++    "      if (e.isTrusted || !dt)\n"
++    "        return;\n"
++    "      var s = stand.get(dt);\n"
++    "      if (!s) {\n"
++    "        s = { wirkung: 'none', erlaubt: 'uninitialized', phase: '' };\n"
++    "        stand.set(dt, s);\n"
++    "      }\n"
++    "      s.phase = typ;\n"
++    "      if (typ === 'dragenter' || typ === 'dragover')\n"
++    "        s.wirkung = vorgabe(s.erlaubt);\n"
++    "      else if (typ === 'dragstart' || typ === 'drag' || typ === 'dragleave')\n"
++    "        s.wirkung = 'none';\n"
++    "      else if (typ === 'dragend')\n"
++    "        s.wirkung = e.detail === 1 ? (s.wirkung === 'none' ? vorgabe(s.erlaubt) : s.wirkung) :\n"
++    "                    e.detail === 2 ? 'copy' : e.detail === 3 ? 'move' : 'none';\n"
++    "    }, true);\n"
++    "  });\n"
++    "})();\n";
++
++static struct {
++    WebKitWebView            *web_view;
++    int                       kanal; /* Socket zum Daemon, -1: keins */
++    guint                     kanal_id;
++    GString                  *rein;   /* angefangene Zeile vom Daemon */
++    char                     *ordner; /* ONEHUMANITY_COG_ZIEHEN_DIR, kanonisch; NULL: keine Dateien */
++    /* Ziehen aus dieser Seite */
++    bool                      aktiv;
++    char                      art[12];
++    char                     *start; /* Zeile für den Daemon („start …\n“); NULL: keine Daten für draußen */
++    bool                      gemeldet;
++    bool                      draussen;
++    bool                      losgelassen;
++    int                       wirkung;  /* das Ziel in der Seite nimmt es: 0/1 */
++    int                       ziel;     /* das Ziel draußen nimmt es (Daemon): 0/1 */
++    int                       ergebnis; /* „fertig“ vom Daemon: -1 noch nicht, sonst 0/1 */
++    int32_t                   mx, my;
++    gint64                    gemeldet_um;
++    WebKitScriptMessageReply *ende; /* wartet auf „fertig“ */
++    JSCContext               *ende_ctx;
++    guint                     ende_uhr;
++    /* Ziel beim Ziehen von draußen */
++    WebKitScriptMessageReply *lausche;
++    JSCContext               *lausche_ctx;
++    GString                  *seite;  /* Befehle für die Seite, je Zeile */
++    char                    **ablage; /* Dateien für das nächste Dateifeld der eigenen Welt */
++    guint                     ablage_uhr;
++    /* Zeiger */
++    struct wl_surface        *zeiger;
++    uint32_t                  eintritt; /* serial des letzten Eintritts in die Ansicht */
++    bool                      eigener;  /* unser Zeigerbild ist gesetzt */
++} oh_zz = {.kanal = -1, .ergebnis = -1};
++
++static void
++oh_zz_antwort(WebKitScriptMessageReply *antwort, JSCContext *ctx, const char *text)
++{
++    JSCValue *wert = jsc_value_new_string(ctx, text);
++    webkit_script_message_reply_return_value(antwort, wert);
++    g_object_unref(wert);
++}
++
++static void
++oh_zz_kanal_zu(void)
++{
++    if (oh_zz.kanal < 0)
++        return;
++    g_clear_handle_id(&oh_zz.kanal_id, g_source_remove);
++    close(oh_zz.kanal);
++    oh_zz.kanal = -1;
++    g_message("Ziehen: Kanal zu (Patch 0025)");
++}
++
++/* Eine Zeile an den Daemon. Er liest in einem eigenen Faden; nimmt er 2 s lang nichts an, geht der Kanal zu. */
++static void
++oh_zz_senden(const char *zeile)
++{
++    if (oh_zz.kanal < 0)
++        return;
++    const size_t laenge = strlen(zeile);
++    size_t       weg = 0;
++    const gint64 bis = g_get_monotonic_time() + 2 * G_USEC_PER_SEC;
++    while (weg < laenge) {
++        const ssize_t n = send(oh_zz.kanal, zeile + weg, laenge - weg, MSG_NOSIGNAL | MSG_DONTWAIT);
++        if (n > 0) {
++            weg += (size_t) n;
++            continue;
++        }
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
++            const gint64  rest = (bis - g_get_monotonic_time()) / 1000;
++            struct pollfd p = {.fd = oh_zz.kanal, .events = POLLOUT};
++            if (rest > 0 && poll(&p, 1, (int) rest) > 0 && !(p.revents & (POLLERR | POLLHUP)))
++                continue;
++        }
++        g_warning("Ziehen: Daemon nimmt nichts an (Patch 0025)");
++        oh_zz_kanal_zu();
++        return;
++    }
++}
++
++/* --- Zeiger beim Ziehen: Pfeil und Marke ------------------------------------------------------------------------- */
++
++static const char *
++oh_zz_marke(void)
++{
++    if (strcmp(oh_zz.art, "auswahl") == 0)
++        return "Text";
++    if (strcmp(oh_zz.art, "link") == 0)
++        return "Link";
++    if (strcmp(oh_zz.art, "bild") == 0)
++        return g_strcmp0(g_getenv("ONEHUMANITY_COG_SPRACHE"), "en") == 0 ? "Image" : "Bild";
++    return NULL;
++}
++
++static bool
++oh_zz_nimmt(void)
++{
++    return oh_zz.draussen ? oh_zz.ziel == 1 : oh_zz.wirkung == 1;
++}
++
++static void
++oh_zz_zeiger_zeichnen(void *daten, int32_t w, int32_t h, int stride, int32_t skala)
++{
++    cairo_surface_t *flaeche = cairo_image_surface_create_for_data(daten, CAIRO_FORMAT_ARGB32, w, h, stride);
++    cairo_t         *cr = cairo_create(flaeche);
++    cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
++    cairo_paint(cr);
++    cairo_set_operator(cr, CAIRO_OPERATOR_OVER);
++    cairo_scale(cr, skala, skala);
++    /* Pfeil wie left_ptr, Spitze bei (1, 1) */
++    cairo_move_to(cr, 1, 1);
++    cairo_line_to(cr, 1, 17);
++    cairo_line_to(cr, 5, 13.2);
++    cairo_line_to(cr, 8, 19.6);
++    cairo_line_to(cr, 10.6, 18.4);
++    cairo_line_to(cr, 7.7, 12.2);
++    cairo_line_to(cr, 13, 12.2);
++    cairo_close_path(cr);
++    cairo_set_source_rgb(cr, 1, 1, 1);
++    cairo_fill_preserve(cr);
++    cairo_set_source_rgb(cr, 0x1c / 255.0, 0x1c / 255.0, 0x1e / 255.0);
++    cairo_set_line_width(cr, 1.1);
++    cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND);
++    cairo_stroke(cr);
++
++    const char *text = oh_zz_marke();
++    const bool  ok = oh_zz_nimmt();
++    if (text != NULL || ok) {
++        oh_km_schrift(cr);
++        cairo_set_font_size(cr, 12.5);
++        cairo_text_extents_t te = {0};
++        cairo_font_extents_t fe;
++        cairo_font_extents(cr, &fe);
++        if (text != NULL)
++            cairo_text_extents(cr, text, &te);
++        const double x = 12, y = 18, hoehe = 22;
++        double       breite = 18 + (ok ? 9 : 0) + (ok && text ? 5 : 0) + (text ? te.x_advance : 0);
++        breite = MIN(breite, OH_ZZ_ZB - x - 2);
++        oh_km_rund(cr, x + 0.5, y + 0.5, breite - 1, hoehe - 1, (hoehe - 1) / 2);
++        if (ok)
++            cairo_set_source_rgb(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0);
++        else
++            cairo_set_source_rgba(cr, 0x2c / 255.0, 0x2c / 255.0, 0x2e / 255.0, 0.96);
++        cairo_fill_preserve(cr);
++        cairo_set_source_rgba(cr, ok ? 0 : 1, ok ? 0 : 1, ok ? 0 : 1, ok ? 0.25 : 0.18);
++        cairo_set_line_width(cr, 1);
++        cairo_stroke(cr);
++        if (ok)
++            cairo_set_source_rgb(cr, 0x1c / 255.0, 0x1c / 255.0, 0x1e / 255.0);
++        else
++            cairo_set_source_rgb(cr, 0xf5 / 255.0, 0xf5 / 255.0, 0xf7 / 255.0);
++        double tx = x + 9;
++        if (ok) {
++            cairo_set_line_width(cr, 1.8);
++            cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
++            cairo_move_to(cr, tx + 0.5, y + hoehe / 2);
++            cairo_line_to(cr, tx + 8.5, y + hoehe / 2);
++            cairo_move_to(cr, tx + 4.5, y + hoehe / 2 - 4);
++            cairo_line_to(cr, tx + 4.5, y + hoehe / 2 + 4);
++            cairo_stroke(cr);
++            tx += 9 + (text ? 5 : 0);
++        }
++        if (text != NULL) {
++            cairo_move_to(cr, tx, y + (hoehe - fe.ascent - fe.descent) / 2 + fe.ascent);
++            cairo_show_text(cr, text);
++        }
++    }
++    cairo_destroy(cr);
++    cairo_surface_flush(flaeche);
++    cairo_surface_destroy(flaeche);
++}
++
++/* Unser Zeigerbild zeichnen und setzen (nur solange der Zeiger der Ansicht gehört: beim Ziehen bis zum Loslassen) */
++static void
++oh_zz_zeiger(void)
++{
++    if (!oh_zz.aktiv || wl_data.pointer.obj == NULL || wl_data.shm == NULL || oh_zz.eintritt == 0)
++        return;
++    if (oh_zz.zeiger == NULL)
++        oh_zz.zeiger = wl_compositor_create_surface(wl_data.compositor);
++    int32_t skala = 1;
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    const bool mit_skala = wl_surface_get_version(oh_zz.zeiger) >= WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION;
++    if (mit_skala && wl_data.current_output != NULL && wl_data.current_output->scale > 1)
++        skala = wl_data.current_output->scale;
++#endif
++    const int32_t w = OH_ZZ_ZB * skala, h = OH_ZZ_ZH * skala;
++    const int     stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, w);
++    const size_t  groesse = (size_t) stride * (size_t) h;
++    const int     fd = os_create_anonymous_file((off_t) groesse);
++    if (fd < 0)
++        return;
++    void *daten = mmap(NULL, groesse, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++    if (daten == MAP_FAILED) {
++        close(fd);
++        return;
++    }
++    struct wl_shm_pool *pool = wl_shm_create_pool(wl_data.shm, fd, (int32_t) groesse);
++    OhKopfPuffer       *p = g_new0(OhKopfPuffer, 1);
++    p->daten = daten;
++    p->groesse = groesse;
++    p->puffer = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_ARGB8888);
++    wl_shm_pool_destroy(pool);
++    close(fd);
++    wl_buffer_add_listener(p->puffer, &oh_kopf_puffer_listener, p);
++    oh_zz_zeiger_zeichnen(daten, w, h, stride, skala);
++#ifdef WL_SURFACE_SET_BUFFER_SCALE_SINCE_VERSION
++    if (mit_skala)
++        wl_surface_set_buffer_scale(oh_zz.zeiger, skala);
++#endif
++    wl_surface_attach(oh_zz.zeiger, p->puffer, 0, 0);
++    wl_surface_damage(oh_zz.zeiger, 0, 0, INT32_MAX, INT32_MAX);
++    wl_surface_commit(oh_zz.zeiger);
++    if (!oh_zz.eigener) {
++        wl_pointer_set_cursor(wl_data.pointer.obj, oh_zz.eintritt, oh_zz.zeiger, 1, 1);
++        oh_zz.eigener = true;
++    }
++}
++
++static void
++oh_zz_zeiger_zurueck(void)
++{
++    if (!oh_zz.eigener)
++        return;
++    oh_zz.eigener = false;
++#ifdef COG_USE_WAYLAND_CURSOR
++    if (wl_data.pointer.obj != NULL && wl_data.cursor_left_ptr != NULL && wl_data.cursor_left_ptr_surface != NULL &&
++        wl_data.pointer.surface == win_data.wl_surface) {
++        wl_pointer_set_cursor(wl_data.pointer.obj, oh_zz.eintritt, wl_data.cursor_left_ptr_surface,
++                              wl_data.cursor_left_ptr->images[0]->hotspot_x,
++                              wl_data.cursor_left_ptr->images[0]->hotspot_y);
++    }
++#endif
++}
++
++/* --- Ziehen aus dieser Seite ------------------------------------------------------------------------------------- */
++
++static void
++oh_zz_ende_antworten(const char *text)
++{
++    g_clear_handle_id(&oh_zz.ende_uhr, g_source_remove);
++    if (oh_zz.ende == NULL)
++        return;
++    oh_zz_antwort(oh_zz.ende, oh_zz.ende_ctx, text);
++    webkit_script_message_reply_unref(oh_zz.ende);
++    oh_zz.ende = NULL;
++    g_clear_object(&oh_zz.ende_ctx);
++}
++
++/* Ziehen vorbei: Zustand weg, Zeiger zurück. Wusste der Daemon davon und kam kein Ende, „abbruch“. */
++static void
++oh_zz_vorbei(const char *grund)
++{
++    if (oh_zz.gemeldet && !oh_zz.losgelassen)
++        oh_zz_senden(strcmp(grund, "lokal") == 0 ? "vorbei\n" : "abbruch\n");
++    if (oh_zz.aktiv)
++        g_message("Ziehen: ende %s (Patch 0025)", grund);
++    oh_zz.aktiv = oh_zz.gemeldet = oh_zz.draussen = oh_zz.losgelassen = false;
++    oh_zz.wirkung = oh_zz.ziel = 0;
++    g_clear_pointer(&oh_zz.start, g_free);
++    oh_zz_zeiger_zurueck();
++}
++
++static gboolean
++oh_zz_ende_ablauf(gpointer data)
++{
++    oh_zz.ende_uhr = 0;
++    oh_zz_ende_antworten("0");
++    return G_SOURCE_REMOVE;
++}
++
++/* „start ART [TYP=BASE64 …]“ von der Seite */
++static void
++oh_zz_start(const char *text)
++{
++    oh_zz_ende_antworten(oh_zz.ergebnis == 1 ? "1" : "0"); /* ein früheres Ziehen wartete noch */
++    oh_zz_vorbei("neu");
++    const char *rest = strchr(text, ' ');
++    const size_t n = rest ? (size_t) (rest - text) : strlen(text);
++    if (n == 0 || n >= sizeof oh_zz.art)
++        return;
++    memcpy(oh_zz.art, text, n);
++    oh_zz.art[n] = '\0';
++    if (strcmp(oh_zz.art, "auswahl") != 0 && strcmp(oh_zz.art, "bild") != 0 && strcmp(oh_zz.art, "link") != 0 &&
++        strcmp(oh_zz.art, "element") != 0)
++        return;
++    oh_zz.aktiv = true;
++    oh_zz.ergebnis = -1;
++    oh_zz.mx = oh_zz.my = G_MININT32;
++    g_message("Ziehen: start %s (Patch 0025)", oh_zz.art);
++    /* Daten nur in Base64 und nur bekannte Typen (der Daemon prüft noch einmal) */
++    bool gut = rest != NULL;
++    for (const char *p = rest; gut && *p; p++)
++        gut = g_ascii_isalnum(*p) || strchr(" +/=-.", *p) != NULL;
++    if (gut && strlen(text) <= OH_ZZ_START_MAX)
++        oh_zz.start = g_strdup_printf("start %s\n", text);
++    oh_zz_zeiger();
++}
++
++/* Aus pointer_on_motion: Lage beim Ziehen, auch außerhalb der Ansicht */
++static void
++oh_zz_bewegung(int32_t x, int32_t y)
++{
++    if (!oh_zz.aktiv || oh_zz.losgelassen)
++        return;
++    const bool draussen = x < 0 || y < 0 || x >= (int32_t) win_data.width || y >= (int32_t) win_data.height;
++    if (draussen != oh_zz.draussen) {
++        oh_zz.draussen = draussen;
++        if (draussen) {
++            if (!oh_zz.gemeldet && oh_zz.start != NULL && oh_zz.kanal >= 0) {
++                oh_zz_senden(oh_zz.start);
++                oh_zz.gemeldet = oh_zz.kanal >= 0;
++                g_message("Ziehen: draussen (Patch 0025)");
++            }
++        } else {
++            if (oh_zz.gemeldet)
++                oh_zz_senden("drinnen\n");
++            oh_zz.ziel = 0;
++        }
++        oh_zz_zeiger();
++    }
++    if (!draussen || !oh_zz.gemeldet || (x == oh_zz.mx && y == oh_zz.my))
++        return;
++    const gint64 jetzt = g_get_monotonic_time();
++    if (jetzt - oh_zz.gemeldet_um < OH_ZZ_TAKT * 1000)
++        return;
++    char zeile[48];
++    g_snprintf(zeile, sizeof zeile, "lage %d %d\n", (int) x, (int) y);
++    oh_zz_senden(zeile);
++    oh_zz.mx = x;
++    oh_zz.my = y;
++    oh_zz.gemeldet_um = jetzt;
++}
++
++/* Aus pointer_on_button (vor WebKit): Loslassen der linken Taste beim Ziehen außerhalb der Ansicht */
++static void
++oh_zz_taste(uint32_t button, uint32_t state)
++{
++    if (!oh_zz.aktiv || oh_zz.losgelassen || button != 1 || state != WL_POINTER_BUTTON_STATE_RELEASED)
++        return;
++    const int32_t x = wl_data.pointer.x, y = wl_data.pointer.y;
++    if (x >= 0 && y >= 0 && x < (int32_t) win_data.width && y < (int32_t) win_data.height)
++        return;
++    if (!oh_zz.gemeldet)
++        return;
++    char zeile[48];
++    g_snprintf(zeile, sizeof zeile, "ende %d %d\n", (int) x, (int) y);
++    oh_zz_senden(zeile);
++    oh_zz.losgelassen = true;
++    oh_zz.ergebnis = oh_zz.kanal >= 0 ? -1 : 0;
++}
++
++/* „ende“, „ende lokal“, „ende abbruch“ von der Seite. Nur „ende“ nach einem Loslassen draußen wartet auf den Daemon. */
++static void
++oh_zz_ende(const char *wie, WebKitScriptMessageReply *antwort, JSCContext *ctx)
++{
++    oh_zz_ende_antworten("0");
++    if (wie == NULL && oh_zz.aktiv && oh_zz.losgelassen && oh_zz.ergebnis < 0) {
++        oh_zz.ende = webkit_script_message_reply_ref(antwort);
++        oh_zz.ende_ctx = g_object_ref(ctx);
++        oh_zz.ende_uhr = g_timeout_add(OH_ZZ_WARTEN, oh_zz_ende_ablauf, NULL);
++        oh_zz_vorbei("draussen");
++        return;
++    }
++    const bool ok = wie == NULL && oh_zz.losgelassen && oh_zz.ergebnis == 1;
++    oh_zz_vorbei(wie == NULL ? (oh_zz.losgelassen ? "draussen" : "ohne") : wie);
++    oh_zz_antwort(antwort, ctx, ok ? "1" : "0");
++}
++
++/* --- Ziel beim Ziehen von draußen -------------------------------------------------------------------------------- */
++
++static void
++oh_zz_fluss(void)
++{
++    if (oh_zz.lausche == NULL || oh_zz.seite == NULL || oh_zz.seite->len == 0)
++        return;
++    WebKitScriptMessageReply *a = oh_zz.lausche;
++    JSCContext               *ctx = oh_zz.lausche_ctx;
++    oh_zz.lausche = NULL;
++    oh_zz.lausche_ctx = NULL;
++    oh_zz_antwort(a, ctx, oh_zz.seite->str);
++    g_string_truncate(oh_zz.seite, 0);
++    webkit_script_message_reply_unref(a);
++    g_object_unref(ctx);
++}
++
++static void
++oh_zz_fuer_seite(const char *zeile)
++{
++    if (oh_zz.seite == NULL)
++        oh_zz.seite = g_string_new(NULL);
++    if (oh_zz.seite->len + strlen(zeile) + 1 > OH_ZZ_SEITE_MAX)
++        g_string_truncate(oh_zz.seite, 0); /* die Seite hört nicht zu (lädt noch) */
++    g_string_append(oh_zz.seite, zeile);
++    g_string_append_c(oh_zz.seite, '\n');
++    oh_zz_fluss();
++}
++
++static void
++oh_zz_lausche_alt(void)
++{
++    if (oh_zz.lausche == NULL)
++        return;
++    oh_zz_antwort(oh_zz.lausche, oh_zz.lausche_ctx, "alt");
++    webkit_script_message_reply_unref(oh_zz.lausche);
++    oh_zz.lausche = NULL;
++    g_clear_object(&oh_zz.lausche_ctx);
++}
++
++static void
++oh_zz_ablage_weg(void)
++{
++    g_clear_handle_id(&oh_zz.ablage_uhr, g_source_remove);
++    g_clear_pointer(&oh_zz.ablage, g_strfreev);
++    if (oh_zz.web_view != NULL)
++        g_object_set_data(G_OBJECT(oh_zz.web_view), "oh-ablage", NULL);
++}
++
++static gboolean
++oh_zz_ablage_ablauf(gpointer data)
++{
++    oh_zz.ablage_uhr = 0;
++    oh_zz_ablage_weg();
++    return G_SOURCE_REMOVE;
++}
++
++/* Nur kanonische Pfade regulärer Dateien unter ONEHUMANITY_COG_ZIEHEN_DIR (wie file_chooser_path_ok in Patch 0001) */
++static bool
++oh_zz_pfad_ok(const char *pfad)
++{
++    if (oh_zz.ordner == NULL)
++        return false;
++    const size_t n = strlen(oh_zz.ordner);
++    if (strncmp(pfad, oh_zz.ordner, n) != 0 || pfad[n] != '/' || pfad[n + 1] == '\0')
++        return false;
++    for (const char *p = pfad; *p; p++) {
++        if ((unsigned char) *p < 0x20 || *p == 0x7f)
++            return false;
++    }
++    char      *echt = realpath(pfad, NULL);
++    const bool kanonisch = echt != NULL && strcmp(echt, pfad) == 0;
++    free(echt);
++    struct stat info;
++    return kanonisch && stat(pfad, &info) == 0 && S_ISREG(info.st_mode);
++}
++
++static gboolean
++oh_zz_dateiwahl(WebKitWebView *view, WebKitFileChooserRequest *anfrage, gpointer data)
++{
++    if (oh_zz.ablage == NULL)
++        return FALSE;
++    char     **pfade = g_steal_pointer(&oh_zz.ablage);
++    const bool ok = g_strv_length(pfade) == 1 || webkit_file_chooser_request_get_select_multiple(anfrage);
++    oh_zz_ablage_weg();
++    if (ok)
++        webkit_file_chooser_request_select_files(anfrage, (const char *const *) pfade);
++    else
++        webkit_file_chooser_request_cancel(anfrage);
++    g_strfreev(pfade);
++    return TRUE;
++}
++
++static void
++oh_zz_dateien_geholt(GObject *quelle, GAsyncResult *ergebnis, gpointer data)
++{
++    GError   *fehler = NULL;
++    JSCValue *wert = webkit_web_view_call_async_javascript_function_finish(WEBKIT_WEB_VIEW(quelle), ergebnis, &fehler);
++    if (wert == NULL) {
++        g_warning("Ablegen: kein Dateifeld (%s) (Patch 0025)", fehler ? fehler->message : "?");
++        g_clear_error(&fehler);
++        oh_zz_ablage_weg();
++        return;
++    }
++    g_object_unref(wert);
++}
++
++/* „fallen N X Y [TYP=BASE64 …] [datei=BASE64 …]“: an die Seite ohne die Pfade, nur ihre Zahl; die Dateien bekommt sie
++ * über das Dateifeld der eigenen Welt */
++static void
++oh_zz_fallen(const char *zeile)
++{
++    g_auto(GStrv) teile = g_strsplit(zeile, " ", -1);
++    const guint   n = g_strv_length(teile);
++    if (n < 4)
++        return;
++    GString   *fuer = g_string_new(NULL);
++    GPtrArray *pfade = g_ptr_array_new_with_free_func(g_free);
++    g_string_append_printf(fuer, "fallen %s %s %s", teile[1], teile[2], teile[3]);
++    bool gut = true;
++    for (guint i = 4; gut && i < n; i++) {
++        if (g_str_has_prefix(teile[i], "datei=")) {
++            gsize   laenge = 0;
++            guchar *pfad = g_base64_decode(teile[i] + strlen("datei="), &laenge);
++            char   *text = pfad ? g_strndup((const char *) pfad, laenge) : NULL;
++            g_free(pfad);
++            if (text == NULL || strlen(text) != laenge || pfade->len >= OH_ZZ_DATEIEN || !oh_zz_pfad_ok(text)) {
++                g_free(text);
++                gut = false;
++                break;
++            }
++            g_ptr_array_add(pfade, text);
++        } else {
++            g_string_append_c(fuer, ' ');
++            g_string_append(fuer, teile[i]);
++        }
++    }
++    if (!gut) {
++        g_warning("Ablegen: Datei abgelehnt (Patch 0025)");
++        char antwort[64];
++        g_snprintf(antwort, sizeof antwort, "gefallen %s 0\n", teile[1]);
++        oh_zz_senden(antwort);
++        g_string_free(fuer, TRUE);
++        g_ptr_array_free(pfade, TRUE);
++        return;
++    }
++    if (pfade->len > 0 && oh_zz.web_view != NULL) {
++        g_string_append_printf(fuer, " dateien=%u", pfade->len);
++        oh_zz_ablage_weg();
++        g_ptr_array_add(pfade, NULL);
++        oh_zz.ablage = (char **) g_ptr_array_free(pfade, FALSE);
++        pfade = NULL;
++        g_object_set_data(G_OBJECT(oh_zz.web_view), "oh-ablage", GINT_TO_POINTER(1));
++        oh_zz.ablage_uhr = g_timeout_add(OH_ZZ_WARTEN, oh_zz_ablage_ablauf, NULL);
++        g_message("Ablegen: %s Dateien (Patch 0025)", teile[1]);
++        GVariantDict argumente;
++        g_variant_dict_init(&argumente, NULL);
++        g_variant_dict_insert(&argumente, "n", "d", g_ascii_strtod(teile[1], NULL));
++        webkit_web_view_call_async_javascript_function(
++            oh_zz.web_view, "return window.__ohZiehen ? window.__ohZiehen.dateien(n) : false;", -1,
++            g_variant_dict_end(&argumente), "onehumanity-os", NULL, NULL, oh_zz_dateien_geholt, NULL);
++    }
++    if (pfade != NULL)
++        g_ptr_array_free(pfade, TRUE);
++    oh_zz_fuer_seite(fuer->str);
++    g_string_free(fuer, TRUE);
++}
++
++/* Eine Zeile vom Daemon (nur druckbares ASCII) */
++static void
++oh_zz_zeile(const char *zeile)
++{
++    if (g_str_equal(zeile, "ziel 0") || g_str_equal(zeile, "ziel 1")) {
++        const int z = zeile[5] == '1';
++        if (oh_zz.aktiv && oh_zz.draussen && z != oh_zz.ziel) {
++            oh_zz.ziel = z;
++            oh_zz_zeiger();
++        }
++    } else if (g_str_equal(zeile, "fertig 0") || g_str_equal(zeile, "fertig 1")) {
++        oh_zz.ergebnis = zeile[7] == '1';
++        oh_zz_ende_antworten(oh_zz.ergebnis ? "1" : "0");
++    } else if (g_str_has_prefix(zeile, "ueber ") || g_str_equal(zeile, "weg")) {
++        oh_zz_fuer_seite(zeile);
++    } else if (g_str_has_prefix(zeile, "fallen ")) {
++        oh_zz_fallen(zeile);
++    } else {
++        g_warning("Ziehen: unbekannte Zeile vom Daemon (Patch 0025)");
++    }
++}
++
++static gboolean
++oh_zz_lesen(gint fd, GIOCondition bedingung, gpointer data)
++{
++    char puffer[65536];
++    for (;;) {
++        const ssize_t n = read(fd, puffer, sizeof puffer);
++        if (n > 0) {
++            for (ssize_t i = 0; i < n; i++) {
++                const char c = puffer[i];
++                if (c == '\n') {
++                    oh_zz_zeile(oh_zz.rein->str);
++                    if (oh_zz.kanal < 0)
++                        return G_SOURCE_REMOVE;
++                    g_string_truncate(oh_zz.rein, 0);
++                } else if ((unsigned char) c < 0x20 || (unsigned char) c > 0x7e || oh_zz.rein->len >= OH_ZZ_ZEILE_MAX) {
++                    g_warning("Ziehen: ungültige Zeile vom Daemon (Patch 0025)");
++                    oh_zz.kanal_id = 0;
++                    oh_zz_kanal_zu();
++                    return G_SOURCE_REMOVE;
++                } else {
++                    g_string_append_c(oh_zz.rein, c);
++                }
++            }
++            continue;
++        }
++        if (n < 0 && errno == EINTR)
++            continue;
++        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
++            return G_SOURCE_CONTINUE;
++        oh_zz.kanal_id = 0;
++        oh_zz_kanal_zu();
++        return G_SOURCE_REMOVE;
++    }
++}
++
++/* --- Nachrichten der Seite (nur aus der Welt „onehumanity-os“) --------------------------------------------------- */
++
++static gboolean
++oh_zz_nachricht(WebKitUserContentManager *manager, JSCValue *wert, WebKitScriptMessageReply *antwort, gpointer data)
++{
++    JSCContext *ctx = jsc_value_get_context(wert);
++    if (!jsc_value_is_string(wert)) {
++        webkit_script_message_reply_return_error_message(antwort, "Text erwartet");
++        return TRUE;
++    }
++    g_autofree char *text = jsc_value_to_string(wert);
++    if (text == NULL) {
++        webkit_script_message_reply_return_error_message(antwort, "Text erwartet");
++        return TRUE;
++    }
++    if (g_str_has_prefix(text, "start ")) {
++        oh_zz_start(text + strlen("start "));
++        oh_zz_antwort(antwort, ctx, "ok");
++    } else if (g_str_equal(text, "wirkung 0") || g_str_equal(text, "wirkung 1")) {
++        const int w = text[8] == '1';
++        if (oh_zz.aktiv && w != oh_zz.wirkung) {
++            oh_zz.wirkung = w;
++            if (!oh_zz.draussen)
++                oh_zz_zeiger();
++        }
++        oh_zz_antwort(antwort, ctx, "ok");
++    } else if (g_str_equal(text, "ende")) {
++        oh_zz_ende(NULL, antwort, ctx);
++    } else if (g_str_equal(text, "ende lokal") || g_str_equal(text, "ende abbruch")) {
++        oh_zz_ende(text + strlen("ende "), antwort, ctx);
++    } else if (g_str_equal(text, "lausche")) {
++        oh_zz_lausche_alt();
++        oh_zz.lausche = webkit_script_message_reply_ref(antwort);
++        oh_zz.lausche_ctx = g_object_ref(ctx);
++        oh_zz_fluss();
++    } else if (g_str_has_prefix(text, "ueber-antwort ") || g_str_has_prefix(text, "gefallen ")) {
++        /* nur Ziffern und Leerzeichen; der Daemon prüft die Nummer */
++        bool gut = strlen(text) < 64;
++        for (const char *p = strchr(text, ' '); gut && *p; p++)
++            gut = g_ascii_isdigit(*p) || *p == ' ';
++        if (gut) {
++            if (g_str_has_prefix(text, "gefallen "))
++                g_message("Ablegen: %s (Patch 0025)", text + strlen("gefallen "));
++            char *zeile = g_strconcat(text, "\n", NULL);
++            oh_zz_senden(zeile);
++            g_free(zeile);
++        }
++        oh_zz_antwort(antwort, ctx, "ok");
++    } else {
++        webkit_script_message_reply_return_error_message(antwort, "unbekannt");
++    }
++    return TRUE;
++}
++
++/* Neue Seite: Ziehen aus der alten ist vorbei, ihre wartende Nachricht gilt nicht mehr */
++static void
++oh_zz_laden(WebKitWebView *view, WebKitLoadEvent ereignis, gpointer data)
++{
++    if (ereignis != WEBKIT_LOAD_STARTED)
++        return;
++    oh_zz_ende_antworten("0");
++    oh_zz_vorbei("laden");
++    oh_zz_lausche_alt();
++    if (oh_zz.seite != NULL)
++        g_string_truncate(oh_zz.seite, 0);
++    oh_zz_ablage_weg();
++}
++
++/* Socket aus ONEHUMANITY_COG_ZIEHEN_FD; -1, wenn es fehlt oder kein Socket ist. Kein Prozess von WebKit erbt es. */
++static int
++oh_zz_kanal(void)
++{
++    const char *text = g_getenv("ONEHUMANITY_COG_ZIEHEN_FD");
++    gint64      fd = -1;
++    int         typ = 0;
++    socklen_t   laenge = sizeof typ;
++    if (text == NULL)
++        return -1;
++    /* ein Stream-Socket (getsockopt statt S_ISSOCK: cog baut mit -std=c99) */
++    if (!g_ascii_string_to_signed(text, 10, 3, G_MAXINT, &fd, NULL) ||
++        getsockopt((int) fd, SOL_SOCKET, SO_TYPE, &typ, &laenge) == -1 || typ != SOCK_STREAM ||
++        fcntl((int) fd, F_SETFD, FD_CLOEXEC) == -1 || !g_unix_set_fd_nonblocking((int) fd, TRUE, NULL)) {
++        g_warning("Ziehen: ONEHUMANITY_COG_ZIEHEN_FD ungültig, nur innerhalb der Seite (Patch 0025)");
++        return -1;
++    }
++    return (int) fd;
++}
++
++/* Ordner aus ONEHUMANITY_COG_ZIEHEN_DIR: absolut und kanonisch (realpath gleich), ein echter Ordner; sonst NULL */
++static char *
++oh_zz_ordner_aus_env(void)
++{
++    const char *ordner = g_getenv("ONEHUMANITY_COG_ZIEHEN_DIR");
++    if (ordner == NULL || ordner[0] != '/')
++        return NULL;
++    char       *echt = realpath(ordner, NULL);
++    struct stat info;
++    if (echt == NULL || strcmp(echt, ordner) != 0 || stat(ordner, &info) != 0 || !S_ISDIR(info.st_mode)) {
++        free(echt);
++        g_warning("Ziehen: ONEHUMANITY_COG_ZIEHEN_DIR ungültig, keine Dateien (Patch 0025)");
++        return NULL;
++    }
++    char *kopie = g_strdup(echt);
++    free(echt);
++    return kopie;
++}
++
++/* Aus pointer_on_enter: serial für unser Zeigerbild */
++static void
++oh_zz_eintritt(struct wl_surface *flaeche, uint32_t serial)
++{
++    if (flaeche == NULL || flaeche != win_data.wl_surface)
++        return;
++    oh_zz.eintritt = serial;
++    if (oh_zz.aktiv) {
++        oh_zz.eigener = false;
++        oh_zz_zeiger();
++    }
++}
++
++static void
++oh_zz_web_view(WebKitWebView *view)
++{
++    if (g_strcmp0(g_getenv("ONEHUMANITY_COG_ZIEHEN"), "1") != 0)
++        return;
++    oh_zz.web_view = view;
++    g_object_add_weak_pointer(G_OBJECT(view), (gpointer *) &oh_zz.web_view);
++    WebKitUserContentManager *inhalt = webkit_web_view_get_user_content_manager(view);
++    if (!webkit_user_content_manager_register_script_message_handler_with_reply(inhalt, "ohZiehen",
++                                                                                 "onehumanity-os")) {
++        g_warning("Ziehen: Nachricht ohZiehen nicht angemeldet, kein Ziehen (Patch 0025)");
++        return;
++    }
++    g_signal_connect(inhalt, "script-message-with-reply-received::ohZiehen", G_CALLBACK(oh_zz_nachricht), NULL);
++    WebKitUserScript *skript =
++        webkit_user_script_new_for_world(oh_zz_skript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                         WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, "onehumanity-os", NULL, NULL);
++    webkit_user_content_manager_add_script(inhalt, skript);
++    webkit_user_script_unref(skript);
++    skript = webkit_user_script_new(oh_zz_seitenskript, WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
++                                    WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, NULL, NULL);
++    webkit_user_content_manager_add_script(inhalt, skript);
++    webkit_user_script_unref(skript);
++    g_signal_connect(view, "load-changed", G_CALLBACK(oh_zz_laden), NULL);
++    g_signal_connect(view, "run-file-chooser", G_CALLBACK(oh_zz_dateiwahl), NULL);
++    oh_zz.rein = g_string_new(NULL);
++    oh_zz.kanal = oh_zz_kanal();
++    if (oh_zz.kanal >= 0) {
++        oh_zz.ordner = oh_zz_ordner_aus_env();
++        oh_zz.kanal_id = g_unix_fd_add(oh_zz.kanal, G_IO_IN | G_IO_HUP | G_IO_ERR, oh_zz_lesen, NULL);
++    }
++    g_message("Ziehen: an%s (Patch 0025)", oh_zz.kanal >= 0 ? ", mit Daemon" : ", nur in der Seite");
++}
++
+ static uint32_t button_modifier(void);
+ static uint32_t oh_tasten(void);
+ 
+@@ -3655,6 +5178,7 @@
+                               wl_data.cursor_left_ptr->images[0]->hotspot_y);
+     }
+ #endif /* COG_USE_WAYLAND_CURSOR */
++    oh_zz_eintritt(surface, serial); /* One Humanity OS (Patch 0025): Zeiger beim Ziehen */
+ }
+ 
+ static void
+@@ -3743,6 +5267,7 @@
+     wl_data.pointer.x = wl_fixed_to_int(fixed_x);
+     wl_data.pointer.y = wl_fixed_to_int(fixed_y);
+     oh_kopf_seite(wl_data.pointer.x, wl_data.pointer.y); /* One Humanity OS (Patch 0018): Oberkante */
++    oh_zz_bewegung(wl_data.pointer.x, wl_data.pointer.y); /* One Humanity OS (Patch 0025): Ziehen über die Ansicht hinaus */
+ 
+     struct wpe_input_pointer_event event = {wpe_input_pointer_event_type_motion,
+                                             time,
+@@ -3955,6 +5480,7 @@
+ 
+     if (state == WL_POINTER_BUTTON_STATE_PRESSED)
+         oh_dl_eingabe(); /* One Humanity OS (Patch 0019) */
++    oh_zz_taste(button, state); /* One Humanity OS (Patch 0025): Loslassen beim Ziehen außerhalb der Ansicht */
+     wpe_view_backend_dispatch_pointer_event(wpe_view_data.backend, &event);
+ }
+ 
+@@ -5835,6 +7361,18 @@
+     "    var text = f.value.slice(a, e > a ? e : f.value.length).replace(/\\n$/, '');\n"
+     "    return a + spalte(f, text, x - links);\n"
+     "  }\n"
++    "  /* Für das Ziehen (Patch 0025): Stelle in einem Textfeld, ohne die Merker eines laufenden Markierens */\n"
++    "  window.__ohFeldStelle = function (f, x, y) {\n"
++    "    var z = zeilen, m = mass;\n"
++    "    zeilen = null;\n"
++    "    mass = null;\n"
++    "    try {\n"
++    "      return feldStelle(f, x, y);\n"
++    "    } finally {\n"
++    "      zeilen = z;\n"
++    "      mass = m;\n"
++    "    }\n"
++    "  };\n"
+     "  function ende() {\n"
+     "    md = null; anfang = null; feld = null; zieht = false; zeilen = null; mass = null;\n"
+     "    if (uhr) {\n"
+@@ -5866,6 +7404,8 @@
+     "    ende();\n"
+     "    if (!e.isTrusted || e.button !== 0 || e.detail !== 1 || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)\n"
+     "      return;\n"
++    "    if (window.__ohZiehenDrueckt && window.__ohZiehenDrueckt())\n"
++    "      return; /* Druck auf etwas Ziehbares, auch auf eine Auswahl (Patch 0025) */\n"
+     "    var t = e.target;\n"
+     "    if (!t || t.nodeType !== 1 || t.closest(NICHT) || (t.tagName === 'INPUT' && !textfeld(t)))\n"
+     "      return;\n"
+@@ -5958,6 +7498,7 @@
+     oh_km_web_view(view);  /* One Humanity OS (Patch 0017): Kontextmenü, Downloads */
+     oh_kopf_web_view(view); /* One Humanity OS (Patch 0018): Kopfleiste */
+     oh_adr_web_view(view);  /* One Humanity OS (Patch 0024): Adressen ohne Ladevorgang an den Daemon */
++    oh_zz_web_view(view);   /* One Humanity OS (Patch 0025): Ziehen und Ablegen */
+ }
+ 
+ static WebKitInputMethodContext *
