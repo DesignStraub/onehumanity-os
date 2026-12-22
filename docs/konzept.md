@@ -61,7 +61,7 @@ Ausführlich in `docs/security.md`, dort auch die offenen Punkte.
 - Raster mit acht Aufteilungen, Desktops, zwei Bildschirme mit je eigenem Layout und eigener Leiste.
 - Leiste unten, oben, links oder rechts, mit Desktops im Kleinen, Plus, Favoriten, Ton, Uhr, Einstellungen und Ein/Aus. Aussehen und Reihenfolge sind einstellbar.
 - Zentrale Suche als Dialog (Super antippen): Apps, Adressen, offene Fenster, Favoriten, Arbeitsräume, Befehle, sonst Websuche.
-- Kopfleiste am Fenster (Zurück, Vor, Neu laden, Name der Website, Schließen), Fenster tauschen, Zurück im selben Feld.
+- Kopfleiste am Fenster (Zurück, Vor, Neu laden, Name der Website, Schließen), Fenster tauschen, Felder teilen („+“ aus der Leiste auf ein Fenster ziehen), Zurück im selben Feld.
 - Einrichtung beim ersten Start (Sprache, WLAN, Passwort), Sperre, Abmelden, Startbild.
 - Mitgelieferte Apps (`docs/apps.md`): Notizen, Rechner und Dateien auf dem Gerät; CryptPad, Excalidraw, diagrams.net, OpenStreetMap und Wikipedia als Web-Kacheln.
 - Hochladen in Websites über die Dateien-Seite und Downloads nach einem Klick in den Eingang von Dateien.
