@@ -39,7 +39,7 @@ root: einstellungen_dienst.py (feste Befehle) · programme_dienst.py (nur bei Be
 - **root nur über zwei Dienste mit festen Befehlen** und einem Unix-Socket, den nur der Daemon (UID `one`) erreicht:
   - Einstellungs-Dienst: Ton, Helligkeit, WLAN, Energie, Passwort des Geräts, verschlüsselter Speicher, Prüfen und Entpacken von OS-Updates.
   - Programm-Dienst: Desktop-Programme über Flatpak (Option, Standard aus). Er startet nur bei Bedarf und endet nach 5 Minuten ohne Anfrage.
-- **Unser cog:** Debians Quelle `cog 0.18.5-1` plus 24 eigene Patches (`cog/patches/`, rund 4 300 neue Zeilen C), Paket `0.18.5-1+onehumanity25`, gebaut in einer Wegwerf-VM (`cog/bauen.sh`). Die Patches bringen, was cog fehlte: Dateiauswahl, Downloads nach einem Klick, die Leiste als Ebene, die Kopfleiste am Fenster, Zwischenablage, Markieren, eigene Seiten bei Absturz und Ladefehler, Zurück und Vor, Rechtsklickmenü, Sprache der Seiten und Adressen ohne Ladevorgang (`docs/webview.md`).
+- **Unser cog:** Debians Quelle `cog 0.18.5-1` plus 24 eigene Patches (`cog/patches/`, rund 4 300 neue Zeilen C), Paket `0.18.5-1+onehumanity25`, gebaut in einer Wegwerf-VM (`cog/bauen.sh`). Die Patches bringen, was cog fehlte, unter anderem: Dateiauswahl, Downloads nach einem Klick, die Leiste als Ebene, die Kopfleiste am Fenster, Zwischenablage, Markieren, eigene Seiten bei Absturz und Ladefehler, Zurück und Vor, Rechtsklickmenü, Sprache der Seiten und Adressen, die sich ohne Laden ändern (`docs/webview.md`).
 - **Updates:** OS-Pakete nur mit Signatur (minisign, Ed25519). Laden im Daemon (`osupdate.py`), Prüfen und Entpacken im Einstellungs-Dienst an einer root-eigenen Kopie (`ospaket.py`); der Starter holt die neue Version beim Gerätestart. Updates enthalten keinen nativen Code. Debian-Pakete kommen über apt.
 
 ## 4. Sicherheit in Kürze
@@ -61,7 +61,7 @@ Ausführlich in `docs/security.md`, dort auch die offenen Punkte.
 - Raster mit acht Aufteilungen, Desktops, zwei Bildschirme mit je eigenem Layout und eigener Leiste.
 - Leiste unten, oben, links oder rechts, mit Desktops im Kleinen, Plus, Favoriten, Ton, Uhr, Einstellungen und Ein/Aus. Aussehen und Reihenfolge sind einstellbar.
 - Zentrale Suche als Dialog (Super antippen): Apps, Adressen, offene Fenster, Favoriten, Arbeitsräume, Befehle, sonst Websuche.
-- Kopfleiste am Fenster (Zurück, Vor, Neu laden, Name der Website, Schließen), Fenster tauschen, Felder teilen, Zurück im selben Feld.
+- Kopfleiste am Fenster (Zurück, Vor, Neu laden, Name der Website, Schließen), Fenster tauschen, Zurück im selben Feld.
 - Einrichtung beim ersten Start (Sprache, WLAN, Passwort), Sperre, Abmelden, Startbild.
 - Mitgelieferte Apps (`docs/apps.md`): Notizen, Rechner und Dateien auf dem Gerät; CryptPad, Excalidraw, diagrams.net, OpenStreetMap und Wikipedia als Web-Kacheln.
 - Hochladen in Websites über die Dateien-Seite und Downloads nach einem Klick in den Eingang von Dateien.
@@ -71,12 +71,12 @@ Ausführlich in `docs/security.md`, dort auch die offenen Punkte.
 
 ## 6. Messwerte
 
-VM auf dem Mac: 4 Kerne, 4 GiB, ohne GPU (Sway mit pixman). Die Werte stammen aus `README.md` und `PLAN.md`.
+VM auf dem Mac mit 4 vCPU und 4 GiB RAM, ohne 3D-Grafik (Sway mit pixman). Die Werte stammen aus `README.md`, `docs/webview.md` und `PLAN.md`.
 
 | Messung | Wert |
 |---|---|
-| Start bis zur Oberfläche (5.12.) | 4,5–5,0 s ab dem Kernelstart |
-| RAM belegt ohne Kachel, mit einer, mit vier (5.12.) | 619, 742 und 1 219 MiB |
+| Start bis zur Leiste (erste Anfrage der Leiste an den Daemon; 5.12., 1280 × 800) | 4,5–5,0 s ab dem Kernelstart |
+| RAM belegt im System ohne Kachel, mit einer, mit vier (5.12., 1280 × 800) | 619, 742 und 1 219 MiB |
 | je weitere Kachel | etwa 130–140 MiB, vor allem der eigene WebKit-Prozess |
 | eine WebKit-Instanz (Leiste, Suche, Kachel; 20.12.) | 155–175 MiB bei 1280 × 800, 210–265 MiB in 4K mit 200 % |
 | Bildrate einer animierten Testseite (6.12.) | 47,9 Bilder/s in Full HD, 12,9 Bilder/s in 4K |
@@ -85,7 +85,7 @@ Die Bildrate liegt an der VM: QEMU aus Homebrew gibt dem Gast keine 3D-Grafik, S
 
 ## 7. Grenzen
 
-- **Ton und Video** spielen in Websites nicht ab: WebKit braucht dafür `gstreamer1.0-plugins-good`, das nie eingebaut wurde (Frage 5 in `PLAN.md`). Widevine für geschützte Videos gibt es für WPE unter Linux nicht.
+- **Ton und Video** spielen in Websites nicht ab: WebKit braucht dafür `gstreamer1.0-plugins-good`, das nie eingebaut wurde (Frage 5 in `PLAN.md`).
 - **Drucken** gibt es nicht.
 - **Passkeys und ein Passwort-Manager** gehen mit WPE nicht (in `libWPEWebKit-2.0.so` fehlt WebAuthn, geprüft am 5.12.).
 - **Ziehen und Ablegen** zwischen Fenstern fehlt auf `main` (begonnen im Branch `ziehen`).
@@ -119,7 +119,7 @@ Grundlage: Messung H1 vom 5.12. und Abwägung 3v vom 11.12. in `PLAN.md`.
 
 - **Was es bringt:** Sicherheitsupdates über trixie-security (am 11.12. `chromium 156.0.8078.149-1~deb13u1`). Passkeys: In einer Testseite war `PublicKeyCredential` in Chromium vorhanden, in cog nicht. Dazu File System Access (`showOpenFilePicker`) und echte Popups, etwa Anmeldungen mit `window.opener`.
 - **Was es kostet:** 57 neue Pakete ohne Empfehlungen, 480 MB Platte (geprüft am 5.12. mit 156.0.8078.129), zusätzlich zu cog.
-- **RAM** (5.12., VM mit 4 Kernen und 4 GiB, ohne GPU, 1920 × 1080; PSS aller Prozesse der Engine; Rohdaten `artifacts/h1-ram.txt`):
+- **RAM** (5.12., VM mit 4 vCPU und 4 GiB, Sway headless mit pixman, beide Engines ohne GPU, 1920 × 1080; PSS aller Prozesse der Engine, 25 s nach dem letzten Fenster; Aufbau in `PLAN.md`, H1):
 
 | Fenster | cog, je Kachel ein Prozess | Chromium, ein Profil | Chromium, je Kachel ein Profil |
 |---|---|---|---|
