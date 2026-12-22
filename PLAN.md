@@ -2930,6 +2930,23 @@ Dein Auftrag: „man muss die Fenster auch wieder reduzieren können, dass wir i
 - Deine Anzeige-VM (3840 × 2160, 200 %) hat den neuen Stand: cog `+onehumanity25` statt `+onehumanity24`, die Dateien gleich dem Branch, Größe weiter 200 %. Ohne Fenster eingespielt und wieder angehalten, dort selbst angesehen habe ich ihn nicht (Tests laufen nur in der Test-VM).
 - Am 21.12. auf main per Fast-Forward („Ja, auf main“): 543e3ed → 5f1d50b, 25 Commits mit 3zi, `make test` auf main 2729 grün. Nichts gepusht.
 
+## 3zk. Plus nur in der Leiste, die Ansicht passt genau, Ziehen und Ablegen (22.12.)
+
+Dein Auftrag: „Drag and Drop zwischen Fenstern muss noch funktionieren. Also entweder im Browser selber Bilder oder so, dass der Content verschoben werden kann und auch aus dem File Explorer natürlich heraus.“ Dazu: „ich will jetzt doch nicht, dass immer ein Plus sichtbar ist, sondern … wir machen das Plus unten in die Leiste mit rein“, und noch einmal aus Nutzersicht schauen, was zu 100 % fehlt. Deine Antwort auf meine Frage zu 5 und 7 Fenstern: „Ein Fenster doppelt“. Gebaut auf `rund`, Test-VM `vm-fehler`.
+
+**Kein Plus in den Feldern, die Ansicht passt genau**
+- So viele Felder wie Fenster: Beim Öffnen wächst die Ansicht auf genau die Zahl der Fenster, beim Schließen schrumpft sie schon bei einem freien Feld (bis 21.12. erst bei zwei). Folge auf deinem Bildschirm (1920 × 1080 Punkte): Voll, Hälften, Spalten, Viertel, 5 Felder, Sechstel, 7 Felder, Achtel, Neuntel. Auf 1280 × 800 (Achtel zu schmal): … Sechstel, 7 Felder, 8 Felder, Neuntel.
+- „Ein Fenster doppelt“: Geht kein Raster auf, nimmt das Fenster links die obersten Felder seiner Spalte zusammen. Bei 5 Fenstern ist es links doppelt hoch, bei 7 über die ganze Höhe. Mit dem nächsten Fenster wird es wieder normal groß; nur dieses Fenster ändert sich dabei.
+- Beim Schließen rückt in derselben Aufteilung höchstens ein Fenster (`layout.umziehen` verteilt jetzt alle Fenster zusammen: größte Überdeckung, dann kürzeste Wege). Vorher konnte das Schließen eines Fensters in Sechsteln drei andere verschieben.
+- Ein Plus im Feld gibt es nur noch auf dem leeren Bildschirm und in einer Aufteilung, die man selbst mit freien Feldern wählt (bis zum nächsten Schließen).
+- Das „+“ der Leiste steht jetzt direkt neben den Desktops, gefüllt und so groß wie ein Desktop im Kleinen. Gespeicherte Leisten bekommen es einmal an diese Stelle (`leiste.FASSUNG` 5). In deiner Anzeige-VM stand es allein ganz links, die Desktops in der Mitte. Ausgeschaltet bleibt es aus.
+- Die Leiste nennt die neuen Aufteilungen „5 Felder, links groß“ usw., nicht „Eigene Ansicht“. Selbst hat sie niemand geteilt.
+- Die Demo (`site/demo`) macht es wie das System.
+
+**Geprüft (Ansicht und Plus)**
+- Unit-Tests: Auf und zu in zufälliger Folge (300 Schritte auf vier Bildschirmgrößen) nie ein freies Feld. Beim Schließen rückt höchstens ein Fenster. Ungültige Felder lehnt `umziehen` ab. Die neuen Aufteilungen werden auch aus einer Arbeitsraum-Datei erkannt. Die Leiste von Fassung 3 und 4 wird umgestellt.
+- Test-VM (1280 × 800 und ein zweiter Bildschirm mit 1920 × 1080 Punkten), 10 Tests, 334 Prüfungen, alle grün: `test_schrumpfen` 67/67, `test_m5` 31/31, `test_e5` 29/29, `test_neue_fenster` 6/6, `test_teilen` 33/33, `test_ansicht` 44/44, `test_leiste_ansicht` 24/24, `test_aufteilung` 30/30, `test_ablegen` 14/14, `test_g1` 56/56. Bei jedem Schritt hin und zurück: kein freies Feld, jedes Fenster in Sway in seinem Feld, keins überlappt. Bilder: `artifacts/schrumpfen-1-sieben.png` (7 Fenster, links über die ganze Höhe), `artifacts/schrumpfen-2-fuenf.png` (5, links doppelt), `artifacts/schrumpfen-5-breit-sieben.png` (7 in Achteln).
+
 ## 4. Repo-Struktur (geplant)
 
 ```
