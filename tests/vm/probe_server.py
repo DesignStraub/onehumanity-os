@@ -36,6 +36,8 @@
                     ?mehrfach: Mehrfachauswahl mit accept="image/png,text/plain,.txt"; ?gross: das Feld ist 320 px
                     hoch und so breit wie die Seite (Klick irgendwo hinein öffnet die Auswahl); ?nicht_senden: kein
                     Formular danach (die Seite bleibt stehen)
+/ziehen.html?name=X Ziehen und Ablegen (PLAN.md 3zk): ziehbares Element (Text), Element mit HTML (Skripte darin),
+                    Bild /ziehen.png, Verweis, Absatz, Feld und eine Ablage, die meldet, was ankommt (auch Dateien)
 /zwa.html           Zwischenablage (Vorschlag 2): Feld #q (textarea) mit ?text= (davor ?gross=N mal "x" und ?zeilen=N
                     Zeilen mit Umlauten, € und CJK), Knopf „Kopieren“ (Auswahl, execCommand("copy")), Knopf „Lesen“
                     (execCommand("paste"), readText), Feld #z, Absatz #r (fett, Umlaute, €, CJK), Feld #k
@@ -552,63 +554,84 @@ if (p.get("lesen") === "1") lesen("lesen-laden");
 else { q.focus(); q.select(); }
 melden("bereit", "", {api: typeof navigator.clipboard, sicher: String(window.isSecureContext)});
 """
-# Textauswahl mit der Maus (7.12. abends gemeldet: Markieren ging nur mit Doppelklick; cog-Patch 0011). Feste Lagen,
-# damit der Test die Stellen kennt (Schrift 24 px, Zeile 36 px). Meldet Drücken, die ersten Bewegungen mit gedrückter
-# Taste und nach dem Loslassen den markierten Text (im Feld: den markierten Teil seines Werts).
+# Ziehen und Ablegen (PLAN.md 3zk, cog ab Patch 0025, tests/vm/test_ziehen_seiten.py). Feste Lagen in CSS-px.
+# ?name= unterscheidet die Kacheln. Meldet: drop auf der Ablage (Typen, Text, Adressen, HTML, Dateien mit Name, Größe,
+# Typ und Inhalt bzw. Prüfsumme), dragleave der Ablage, dragend an jeder Quelle (dropEffect) und jede Eingabe ins Feld.
 ZIEHEN_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/ziehen.js" defer></script>
 <style>body{margin:0;font:16px sans-serif;background:#fff;color:#000}
-#quelle{position:absolute;left:40px;top:40px;width:160px;height:80px;background:#4a8;color:#fff}
-#ziel{position:absolute;left:480px;top:40px;width:240px;height:160px;background:#ccc}
-#text{position:absolute;left:40px;top:260px;width:600px}
-#feld{position:absolute;left:40px;top:340px;width:400px;font:16px sans-serif}</style></head>
-<body><div id="quelle" draggable="true">Quelle</div><div id="ziel">Ziel</div>
-<p id="text">Ein Absatz zum Markieren und Ziehen.</p><input id="feld" value="Feld"></body></html>"""
+div,img,a,p,input{position:absolute;margin:0;box-sizing:border-box}
+#element{left:20px;top:20px;width:160px;height:60px;background:#4a8;color:#fff}
+#html{left:20px;top:100px;width:160px;height:60px;background:#a48;color:#fff}
+#bild{left:20px;top:180px;width:120px;height:80px}
+#link{left:20px;top:280px;font:20px sans-serif}
+#text{left:20px;top:330px;width:560px;font:20px/30px sans-serif;white-space:nowrap}
+#feld{left:20px;top:400px;width:360px;height:36px;font:18px sans-serif}
+#zone{left:300px;top:20px;width:280px;height:260px;background:#ccc}
+#zone.ueber{background:#fc6}</style></head>
+<body><div id="element" draggable="true">Element</div><div id="html" draggable="true">HTML</div>
+<img id="bild" src="/ziehen.png" alt="Bild"><a id="link" href="/C.html?von=ziehen">Verweis</a>
+<p id="text">Markierbarer Text zum Ziehen hinüber.</p><input id="feld" value=""><div id="zone">Ablage</div></body></html>"""
 
-# Probe 22.12. (Ziehen und Ablegen): Was WPE ohne ENABLE_DRAG_SUPPORT hat (DataTransfer, DragEvent, Dateien darin) und
-# welche Ereignisse ein echtes Ziehen mit der Maus auslöst.
-ZIEHEN_JS = """const r = {seite: "ziehen", art: "bausteine"};
-const t = (k, f) => { try { const v = f(); r[k] = typeof v === "string" ? v : JSON.stringify(v); } catch (e) { r[k] = "FEHLER " + e; } };
-t("DragEvent", () => typeof DragEvent);
-t("DataTransfer", () => typeof DataTransfer);
-let dt = null, ev = null, gesehen = null;
-t("dt_neu", () => { dt = new DataTransfer(); return "ok"; });
-t("dt_text", () => { dt.setData("text/plain", "hallo \\u00fc"); return dt.getData("text/plain"); });
-t("dt_html", () => { dt.setData("text/html", "<b>fett</b>"); return dt.getData("text/html"); });
-t("dt_uri", () => { dt.setData("text/uri-list", "https://example.org/"); return dt.getData("text/uri-list") + " | URL=" + dt.getData("URL"); });
-t("dt_types", () => Array.from(dt.types).join(","));
-t("dt_datei", () => { dt.items.add(new File(["abc"], "a.txt", {type: "text/plain"})); return dt.files.length + " Dateien, " + dt.items.length + " Teile, Typen " + Array.from(dt.types).join(","); });
-t("dt_effekt", () => { dt.effectAllowed = "copyMove"; dt.dropEffect = "move"; return dt.effectAllowed + "/" + dt.dropEffect; });
-t("dt_bild", () => typeof dt.setDragImage);
-t("dragevent_neu", () => { ev = new DragEvent("drop", {dataTransfer: dt, bubbles: true, cancelable: true, clientX: 11, clientY: 22}); return "ok, gleich " + (ev.dataTransfer === dt) + ", x " + ev.clientX; });
-t("mouseevent_dt", () => { const m = new MouseEvent("dragover", {bubbles: true}); return "dataTransfer" in m ? "Feld da: " + m.dataTransfer : "kein Feld"; });
-const ziel = document.getElementById("ziel");
-ziel.addEventListener("drop", (e) => {
-  const d = e.dataTransfer;
-  gesehen = {klasse: e.constructor.name, echt: e.isTrusted, dateien: d ? d.files.length : -1, text: d ? d.getData("text/plain") : null,
-    name: d && d.files[0] ? d.files[0].name : null, teile: d ? Array.from(d.items).map((i) => i.kind + ":" + i.type).join(",") : null, x: e.clientX};
-  e.preventDefault();
+ZIEHEN_JS = """const name = new URLSearchParams(location.search).get("name") || "";
+const melden = (d) => fetch("/report?" + new URLSearchParams(Object.assign({seite: "ziehen", name: name}, d)));
+const zone = document.getElementById("zone"), feld = document.getElementById("feld");
+document.getElementById("element").addEventListener("dragstart", (e) => {
+  e.dataTransfer.setData("text/plain", "Element " + name);
+  e.dataTransfer.effectAllowed = "copy";
 });
-t("abschicken", () => { if (!ev) return "kein Ereignis"; const res = ziel.dispatchEvent(ev); return "Rückgabe " + res + ", gesehen " + JSON.stringify(gesehen); });
-t("input_files", () => { const i = document.createElement("input"); i.type = "file"; i.files = dt.files; return String(i.files.length); });
-t("caret", () => typeof document.caretRangeFromPoint);
-t("ondragstart", () => "ondragstart" in window);
-t("ua", () => navigator.userAgent);
-const fertig = () => fetch("/report?" + new URLSearchParams(r));
-if (dt && dt.files && dt.files[0]) dt.files[0].text().then((s) => { r.datei_text = s; fertig(); }, (e) => { r.datei_text = "FEHLER " + e; fertig(); });
-else fertig();
-// echtes Ziehen: zählen, was kommt; beim Loslassen melden
-const n = {};
-for (const typ of ["mousedown", "mousemove", "mouseup", "click", "dragstart", "drag", "dragend", "dragenter", "dragover", "dragleave", "drop", "selectstart", "pointerdown", "pointerup"]) {
-  document.addEventListener(typ, (e) => { n[typ] = (n[typ] || 0) + 1; if (typ === "dragover" || typ === "dragenter") e.preventDefault(); }, true);
+document.getElementById("html").addEventListener("dragstart", (e) => {
+  e.dataTransfer.setData("text/plain", "HTML " + name);
+  e.dataTransfer.setData("text/html", '<p onclick="boese()">Fett <b>' + name + '</b> <a href="/rel?x=1" onmouseover="boese()">Link</a>' +
+    '<a href="javascript:boese()">JS</a><img src="/ziehen.png" onerror="boese()"><script>boese()<\/script><style>p{}</style></p>');
+});
+for (const id of ["element", "html", "bild", "link", "text", "feld"]) {
+  document.getElementById(id).addEventListener("dragend", (e) => melden({art: "ende", quelle: id,
+    wirkung: e.dataTransfer ? e.dataTransfer.dropEffect : "-"}));
 }
-document.addEventListener("mouseup", (e) => setTimeout(() => {
-  fetch("/report?" + new URLSearchParams({seite: "ziehen", art: "maus", ziel: e.target.id || e.target.tagName,
-    zahlen: JSON.stringify(n), auswahl: String(getSelection())}));
-  for (const k of Object.keys(n)) delete n[k];
-}, 300), true);
+let enter = 0;
+zone.addEventListener("dragenter", (e) => { e.preventDefault(); enter += 1; zone.className = "ueber"; });
+zone.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+zone.addEventListener("dragleave", (e) => { zone.className = ""; melden({art: "verlassen", enter: enter}); });
+const lesen = (f) => f.arrayBuffer().then((b) => {
+  const u = new Uint8Array(b);
+  let summe = 0;
+  for (const x of u) summe = (summe * 31 + x) >>> 0;
+  return {name: f.name, groesse: f.size, typ: f.type, summe: summe,
+          text: f.type.startsWith("text/") ? new TextDecoder().decode(u).slice(0, 200) : ""};
+});
+zone.addEventListener("drop", (e) => {
+  e.preventDefault();
+  zone.className = "";
+  const d = e.dataTransfer;
+  const daten = {art: "drop", ziel: "zone", enter: enter, x: e.clientX, y: e.clientY, typen: Array.from(d.types).join(","),
+    text: d.getData("text/plain"), uri: d.getData("text/uri-list"), html: d.getData("text/html")};
+  Promise.all(Array.from(d.files).map(lesen)).then((l) => melden(Object.assign(daten, {dateien: JSON.stringify(l)})),
+    (x) => melden(Object.assign(daten, {dateien: "FEHLER " + x})));
+});
+feld.addEventListener("input", (e) => melden({art: "feld", wert: feld.value, eingabe: e.inputType || ""}));
+// Außerhalb der Ablage nimmt die Seite nichts: Sieht sie dort beim Ziehen darüber Daten (Text, Dateien mit Inhalt)
+// oder nur die Typen („nichts“)? Gemeldet mit jedem dragleave außerhalb der Ablage
+let gesehen = "nichts";
+document.addEventListener("dragover", (e) => {
+  const d = e.dataTransfer;
+  if (!d || zone.contains(e.target)) return;
+  const text = ["text/plain", "text/uri-list", "text/html"].map((t) => d.getData(t)).join("");
+  if (text || Array.from(d.files).some((f) => f.size > 0)) gesehen = "daten";
+}, true);
+document.addEventListener("dragleave", (e) => {
+  if (zone.contains(e.target)) return;
+  melden({art: "weg", gesehen: gesehen});
+  gesehen = "nichts";
+}, true);
+addEventListener("load", () => melden({art: "geladen"}));
 """
 
 
+ZIEHEN_PNG = _png(120, 80, (40, 90, 200))
+
+# Textauswahl mit der Maus (7.12. abends gemeldet: Markieren ging nur mit Doppelklick; cog-Patch 0011). Feste Lagen,
+# damit der Test die Stellen kennt (Schrift 24 px, Zeile 36 px). Meldet Drücken, die ersten Bewegungen mit gedrückter
+# Taste und nach dem Loslassen den markierten Text (im Feld: den markierten Teil seines Werts).
 AUSWAHL_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/auswahl.js" defer></script>
 <style>
 body { margin: 0; background: #fff; color: #111; font: 24px/36px sans-serif; }
@@ -638,6 +661,10 @@ document.addEventListener("mousedown", (e) => { zuege = 0; melden({art: "runter"
   buttons: e.buttons, detail: e.detail}); });
 document.addEventListener("mousemove", (e) => { if (e.buttons && zuege++ < 3) melden({art: "zug", buttons: e.buttons}); });
 document.addEventListener("mouseup", (e) => setTimeout(() => melden({art: "hoch", detail: e.detail,
+  feld: (document.activeElement || {}).id || "", text: auswahl()}), 150));
+// Seit Patch 0025 zieht ein Druck in der Auswahl sie (wie im Browser): was gezogen wird und die Auswahl danach
+document.addEventListener("dragstart", (e) => melden({art: "ziehen", text: e.dataTransfer.getData("text/plain")}));
+document.addEventListener("dragend", () => setTimeout(() => melden({art: "los",
   feld: (document.activeElement || {}).id || "", text: auswahl()}), 150));
 """
 
@@ -921,6 +948,8 @@ class H(BaseHTTPRequestHandler):
             self._send(200, ZIEHEN_HTML, "text/html")
         elif u.path == "/ziehen.js":
             self._send(200, ZIEHEN_JS, "text/javascript")
+        elif u.path == "/ziehen.png":
+            self._send(200, ZIEHEN_PNG, "image/png")
         elif u.path == "/auswahl.html":
             self._send(200, AUSWAHL_HTML, "text/html")
         elif u.path == "/auswahl.js":

@@ -5,10 +5,12 @@ WPE WebKit ist ohne DRAG_SUPPORT gebaut: Ziehen mit gedrückter Taste verlänger
 Doppelklick (gemeldet 7.12. abends). Patch 0011 markiert beim Ziehen mit einem Skript in cogs eigener Welt. Die
 Probe-Seite /auswahl.html (feste Lagen, Schrift 24 px, Zeile 36 px) meldet nach dem Loslassen, was markiert ist.
 Geprüft:
-- Text der Seite: in einer Zeile, über zwei Absätze, neu ziehen in einer bestehenden Auswahl.
+- Text der Seite: in einer Zeile, über zwei Absätze. Seit Patch 0025 (Ziehen und Ablegen) zieht ein Druck in einer
+  bestehenden Auswahl sie wie im Browser (dragstart mit ihrem Text, kein mouseup, die Auswahl bleibt); ein Klick
+  hinein hebt sie auf.
 - Einzeiliges Feld vorwärts und rückwärts, mehrzeiliges Feld über zwei Zeilen und in einer umbrochenen Zeile.
-- Nicht markiert: Text mit user-select: none, ein Element, dessen mousedown die Seite verhindert, ein Verweis, ein
-  Klick ohne Ziehen. Ein Doppelklick markiert weiter ein Wort.
+- Nicht markiert: Text mit user-select: none, ein Element, dessen mousedown die Seite verhindert, ein Verweis (ab
+  Patch 0025 zieht man ihn, wie im Browser), ein Klick ohne Ziehen. Ein Doppelklick markiert weiter ein Wort.
 """
 import os
 import re
@@ -49,13 +51,23 @@ def los(*args):
             if r.get("seite") == "auswahl" and r.get("art") == "hoch"]
 
 
+def zug(*args):
+    """Zeiger-Aktion; danach die Meldungen der Seite zum Ziehen und Loslassen: [(Art, Text)]."""
+    n = len(reports())
+    zeiger(*args)
+    time.sleep(0.8)
+    return [(r.get("art"), r.get("text", "")) for r in reports()[n:]
+            if r.get("seite") == "auswahl" and r.get("art") in ("ziehen", "los", "hoch")]
+
+
 def letzte(ergebnis):
     return ergebnis[-1] if ergebnis else (None, None)
 
 
 def main():
     print("Text mit der Maus markieren (Patch 0011)")
-    info("cog-Stufe %d (Patch 0011 ab +onehumanity11)" % cog_stufe())
+    stufe = cog_stufe()
+    info("cog-Stufe %d (Patch 0011 ab +onehumanity11, 0025 ab +onehumanity26)" % stufe)
     start_probe_server()
     restart_service()
     ctl("layout", "full", "--output", "HEADLESS-1")
@@ -67,18 +79,32 @@ def main():
 
     f, t = letzte(los("ziehen", x + 42, y + 38, x + 300, y + 38, W, H))
     check("Zeile ziehen markiert den Anfang der Zeile", t.startswith("Erste Zeile") and 10 <= len(t) < 37, t)
+    erste = t
+    if stufe >= 26:
+        e = zug("ziehen", x + 150, y + 38, x + 250, y + 88, W, H)
+        check("in der Auswahl ziehen zieht sie, die Auswahl bleibt (Patch 0025)",
+              e == [("ziehen", erste), ("los", erste)], e)
+        f, t = letzte(los("klick", x + 150, y + 38, W, H))
+        check("Klick in die Auswahl hebt sie auf", t == "", t)
     f, t = letzte(los("ziehen", x + 150, y + 38, x + 250, y + 88, W, H))
     check("über zwei Absätze", "Markieren." in t and "Zweiter" in t and not t.startswith("Erste"), t)
     f, t = letzte(los("ziehen", x + 42, y + 138, x + 300, y + 138, W, H))
     check("user-select: none bleibt unmarkiert", t == "", t)
     f, t = letzte(los("ziehen", x + 42, y + 188, x + 300, y + 188, W, H))
     check("verhindert die Seite mousedown, wird nichts markiert", t == "", t)
-    f, t = letzte(los("ziehen", x + 50, y + 238, x + 200, y + 238, W, H))
-    check("auf einem Verweis wird nichts markiert", t == "", t)
+    if stufe >= 26:
+        e = zug("ziehen", x + 50, y + 238, x + 200, y + 238, W, H)
+        check("auf einem Verweis: zieht ihn (Patch 0025), markiert nichts",
+              e == [("ziehen", TEST + "/auswahl.html#ziel"), ("los", "")], e)
+    else:
+        f, t = letzte(los("ziehen", x + 50, y + 238, x + 200, y + 238, W, H))
+        check("auf einem Verweis wird nichts markiert", t == "", t)
 
     f, t = letzte(los("ziehen", x + 50, y + 293, x + 350, y + 293, W, H))
     check("Eingabefeld vorwärts", f == "e" and t.startswith("Eingabefeld mit") and len(t) >= 18, (f, t))
     vor = t
+    if stufe >= 26:     # der Druck am Ende der Auswahl zöge sie (Patch 0025, wie im Browser): erst hinter den Text
+        los("klick", x + 650, y + 293, W, H)
     f, t = letzte(los("ziehen", x + 350, y + 293, x + 120, y + 293, W, H))
     check("Eingabefeld rückwärts (gleiches Ende, späterer Anfang)",
           f == "e" and len(t) >= 10 and not t.startswith("Ein") and vor.endswith(t), (f, t))
@@ -93,8 +119,9 @@ def main():
     check("Doppelklick markiert ein Wort", letzte(ergebnis)[1] == "Erste", ergebnis)
     f, t = letzte(los("ziehen", x + 50, y + 88, x + 400, y + 88, W, H))
     check("zweiten Absatz markieren", t.startswith("weiter Absatz") or t.startswith("Zweiter Absatz"), t)
-    f, t2 = letzte(los("ziehen", x + 200, y + 88, x + 600, y + 88, W, H))
-    check("in der Auswahl neu ziehen: neue Auswahl bleibt", t2 and t2 != t and "Zeilen" in t2, t2)
+    if stufe < 26:      # ab Patch 0025 zieht ein Druck in der Auswahl sie (oben geprüft)
+        f, t2 = letzte(los("ziehen", x + 200, y + 88, x + 600, y + 88, W, H))
+        check("in der Auswahl neu ziehen: neue Auswahl bleibt", t2 and t2 != t and "Zeilen" in t2, t2)
     f, t = letzte(los("klick", x + 300, y + 38, W, H))
     check("Klick ohne Ziehen markiert nichts", t == "", t)
     screenshot("markieren")

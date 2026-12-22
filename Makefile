@@ -106,6 +106,7 @@ vm-test:
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_dateien_neu.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_dateien_kopieren.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ablegen.py
+	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_ziehen_seiten.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_f5.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e1.py
 	./vm/ssh.sh sudo python3 /usr/local/lib/onehumanity-os-tests/test_e2.py
