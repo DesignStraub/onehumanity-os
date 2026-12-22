@@ -555,6 +555,60 @@ melden("bereit", "", {api: typeof navigator.clipboard, sicher: String(window.isS
 # Textauswahl mit der Maus (7.12. abends gemeldet: Markieren ging nur mit Doppelklick; cog-Patch 0011). Feste Lagen,
 # damit der Test die Stellen kennt (Schrift 24 px, Zeile 36 px). Meldet Drücken, die ersten Bewegungen mit gedrückter
 # Taste und nach dem Loslassen den markierten Text (im Feld: den markierten Teil seines Werts).
+ZIEHEN_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/ziehen.js" defer></script>
+<style>body{margin:0;font:16px sans-serif;background:#fff;color:#000}
+#quelle{position:absolute;left:40px;top:40px;width:160px;height:80px;background:#4a8;color:#fff}
+#ziel{position:absolute;left:480px;top:40px;width:240px;height:160px;background:#ccc}
+#text{position:absolute;left:40px;top:260px;width:600px}
+#feld{position:absolute;left:40px;top:340px;width:400px;font:16px sans-serif}</style></head>
+<body><div id="quelle" draggable="true">Quelle</div><div id="ziel">Ziel</div>
+<p id="text">Ein Absatz zum Markieren und Ziehen.</p><input id="feld" value="Feld"></body></html>"""
+
+# Probe 22.12. (Ziehen und Ablegen): Was WPE ohne ENABLE_DRAG_SUPPORT hat (DataTransfer, DragEvent, Dateien darin) und
+# welche Ereignisse ein echtes Ziehen mit der Maus auslöst.
+ZIEHEN_JS = """const r = {seite: "ziehen", art: "bausteine"};
+const t = (k, f) => { try { const v = f(); r[k] = typeof v === "string" ? v : JSON.stringify(v); } catch (e) { r[k] = "FEHLER " + e; } };
+t("DragEvent", () => typeof DragEvent);
+t("DataTransfer", () => typeof DataTransfer);
+let dt = null, ev = null, gesehen = null;
+t("dt_neu", () => { dt = new DataTransfer(); return "ok"; });
+t("dt_text", () => { dt.setData("text/plain", "hallo \\u00fc"); return dt.getData("text/plain"); });
+t("dt_html", () => { dt.setData("text/html", "<b>fett</b>"); return dt.getData("text/html"); });
+t("dt_uri", () => { dt.setData("text/uri-list", "https://example.org/"); return dt.getData("text/uri-list") + " | URL=" + dt.getData("URL"); });
+t("dt_types", () => Array.from(dt.types).join(","));
+t("dt_datei", () => { dt.items.add(new File(["abc"], "a.txt", {type: "text/plain"})); return dt.files.length + " Dateien, " + dt.items.length + " Teile, Typen " + Array.from(dt.types).join(","); });
+t("dt_effekt", () => { dt.effectAllowed = "copyMove"; dt.dropEffect = "move"; return dt.effectAllowed + "/" + dt.dropEffect; });
+t("dt_bild", () => typeof dt.setDragImage);
+t("dragevent_neu", () => { ev = new DragEvent("drop", {dataTransfer: dt, bubbles: true, cancelable: true, clientX: 11, clientY: 22}); return "ok, gleich " + (ev.dataTransfer === dt) + ", x " + ev.clientX; });
+t("mouseevent_dt", () => { const m = new MouseEvent("dragover", {bubbles: true}); return "dataTransfer" in m ? "Feld da: " + m.dataTransfer : "kein Feld"; });
+const ziel = document.getElementById("ziel");
+ziel.addEventListener("drop", (e) => {
+  const d = e.dataTransfer;
+  gesehen = {klasse: e.constructor.name, echt: e.isTrusted, dateien: d ? d.files.length : -1, text: d ? d.getData("text/plain") : null,
+    name: d && d.files[0] ? d.files[0].name : null, teile: d ? Array.from(d.items).map((i) => i.kind + ":" + i.type).join(",") : null, x: e.clientX};
+  e.preventDefault();
+});
+t("abschicken", () => { if (!ev) return "kein Ereignis"; const res = ziel.dispatchEvent(ev); return "Rückgabe " + res + ", gesehen " + JSON.stringify(gesehen); });
+t("input_files", () => { const i = document.createElement("input"); i.type = "file"; i.files = dt.files; return String(i.files.length); });
+t("caret", () => typeof document.caretRangeFromPoint);
+t("ondragstart", () => "ondragstart" in window);
+t("ua", () => navigator.userAgent);
+const fertig = () => fetch("/report?" + new URLSearchParams(r));
+if (dt && dt.files && dt.files[0]) dt.files[0].text().then((s) => { r.datei_text = s; fertig(); }, (e) => { r.datei_text = "FEHLER " + e; fertig(); });
+else fertig();
+// echtes Ziehen: zählen, was kommt; beim Loslassen melden
+const n = {};
+for (const typ of ["mousedown", "mousemove", "mouseup", "click", "dragstart", "drag", "dragend", "dragenter", "dragover", "dragleave", "drop", "selectstart", "pointerdown", "pointerup"]) {
+  document.addEventListener(typ, (e) => { n[typ] = (n[typ] || 0) + 1; if (typ === "dragover" || typ === "dragenter") e.preventDefault(); }, true);
+}
+document.addEventListener("mouseup", (e) => setTimeout(() => {
+  fetch("/report?" + new URLSearchParams({seite: "ziehen", art: "maus", ziel: e.target.id || e.target.tagName,
+    zahlen: JSON.stringify(n), auswahl: String(getSelection())}));
+  for (const k of Object.keys(n)) delete n[k];
+}, 300), true);
+"""
+
+
 AUSWAHL_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"><script src="/auswahl.js" defer></script>
 <style>
 body { margin: 0; background: #fff; color: #111; font: 24px/36px sans-serif; }
@@ -863,6 +917,10 @@ class H(BaseHTTPRequestHandler):
             self._send(200, ZWA_HTML, "text/html")
         elif u.path == "/zwa.js":
             self._send(200, ZWA_JS, "text/javascript")
+        elif u.path == "/ziehen.html":
+            self._send(200, ZIEHEN_HTML, "text/html")
+        elif u.path == "/ziehen.js":
+            self._send(200, ZIEHEN_JS, "text/javascript")
         elif u.path == "/auswahl.html":
             self._send(200, AUSWAHL_HTML, "text/html")
         elif u.path == "/auswahl.js":
