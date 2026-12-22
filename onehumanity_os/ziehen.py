@@ -40,7 +40,6 @@ import re
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
-from .dateiwahl import MIME_TYPEN
 from .urlcheck import MAX_URL_LEN
 
 ARTEN = ("auswahl", "bild", "link", "element")
@@ -53,6 +52,7 @@ DATEIEN_MAX = 100            # wie cog (OH_ZZ_DATEIEN)
 PFAD_MAX = 4096
 ADRESSEN_MAX = 100           # so viele Adressen höchstens in text/uri-list
 TIEFE_MAX = 100              # so tief verschachteltes HTML bleibt erhalten, darunter nur der Text
+NOTIZ_MAX = 100000           # Byte Text höchstens für Notizen (wie notizen.MAX_EINFUEGEN)
 
 ZEILE_WEG = b"weg\n"
 
@@ -308,6 +308,7 @@ def typen(daten):
 def datei_typ(name):
     """"Files:<MIME>" für eine Datei, nach der Endung wie in der Dateiauswahl; unbekannt: "Files:" (File.type leer wie
     im Browser)."""
+    from .dateiwahl import MIME_TYPEN       # hier: dateiwahl lädt über app_eingang den Kern, der dieses Modul lädt
     endung = os.path.splitext(name or "")[1].lower()
     return "Files:" + MIME_TYPEN.get(endung, "")
 
@@ -354,6 +355,7 @@ def zeile_fallen(n, x, y, daten, pfade=()):
 
 
 def notiz_text(daten):
-    """Text für Notizen aus gezogenen Daten: text/plain, sonst die erste Adresse. None ohne beides."""
+    """Text für Notizen aus gezogenen Daten: text/plain, sonst die erste Adresse. None ohne beides oder wenn er nicht in
+    eine Notiz passt (NOTIZ_MAX)."""
     text = daten.get("text/plain") or daten.get("text/uri-list", "").split("\r\n")[0]
-    return text or None
+    return text if text and len(text.encode("utf-8")) <= NOTIZ_MAX else None
