@@ -129,6 +129,31 @@ class Rein(unittest.TestCase):
         wieder = {"elemente": [{"name": "adresse", "ort": "mitte"}], "fassung": L.FASSUNG}
         self.assertEqual(L.angleichen(wieder), wieder)
 
+    def test_angleichen_fassung_4_plus_zu_den_desktops(self):
+        """Seit 22.12. (PLAN.md 3zk) gibt es „+“ nur noch in der Leiste: Es kommt einmal direkt hinter die Desktops, an
+        ihren Ort (in der Anzeige-VM stand es allein am linken Rand, die Desktops in der Mitte). Danach bleibt, wie
+        man es stellt."""
+        el = [{"name": "fenster", "ort": "links"}, {"name": "favoriten", "ort": "mitte"},
+              {"name": "desktops", "ort": "mitte"}, {"name": "uhr", "ort": "rechts"}]
+        neu = L.angleichen({"form": "breit", "elemente": el, "fassung": 4})
+        self.assertEqual(neu, {"form": "breit", "fassung": L.FASSUNG,
+                               "elemente": [{"name": "favoriten", "ort": "mitte"}, {"name": "desktops", "ort": "mitte"},
+                                            {"name": "fenster", "ort": "mitte"}, {"name": "uhr", "ort": "rechts"}]})
+        self.assertEqual(el[0], {"name": "fenster", "ort": "links"})                    # Eingabe unverändert
+        self.assertEqual(L.angleichen(neu), neu)
+        self.assertEqual(L.pruefe(neu), neu)
+        # Ausgeblendetes bleibt aus
+        for aus in ({"desktops": "aus", "fenster": "links"}, {"desktops": "links", "fenster": "aus"}):
+            liste = [{"name": n, "ort": o} for n, o in sorted(aus.items())]
+            self.assertEqual(L.angleichen({"elemente": liste, "fassung": 4})["elemente"], liste)
+        # Fehlt „+“ in der Liste, kommt es ebenso hinter die Desktops; Fassung 3 bekommt beides
+        self.assertEqual(L.angleichen({"elemente": [{"name": "desktops", "ort": "rechts"}], "fassung": 4})["elemente"],
+                         [{"name": "desktops", "ort": "rechts"}, {"name": "fenster", "ort": "rechts"}])
+        self.assertEqual(
+            L.angleichen({"elemente": [{"name": "fenster", "ort": "rechts"}, {"name": "adresse", "ort": "mitte"},
+                                       {"name": "desktops", "ort": "links"}], "fassung": 3})["elemente"],
+            [{"name": "adresse", "ort": "aus"}, {"name": "desktops", "ort": "links"}, {"name": "fenster", "ort": "links"}])
+
     def test_textform(self):
         liste = L.elemente_aus_text(" desktops:links, uhr : rechts ,energie:aus,")
         self.assertEqual(liste, [{"name": "desktops", "ort": "links"}, {"name": "uhr", "ort": "rechts"},
@@ -288,11 +313,12 @@ class MitEinstellungen(Base):
         w = Einstellungen(self.core, self.tmp).leiste()
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "layouts", "fenster"])
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["adresse", "favoriten"])
-        # Mit Fassung 3 (vor der Kopfleiste, 11.12.) auch, nur das aktive Fenster ist aus
+        # Mit Fassung 3 (vor der Kopfleiste, 11.12.) auch, nur das aktive Fenster ist aus und „+“ direkt hinter den
+        # Desktops (seit 22.12.)
         with open(os.path.join(self.tmp, "einstellungen.json"), "w") as f:
             json.dump({"leiste": {"elemente": alt, "fassung": 3}}, f)
         w = Einstellungen(self.core, self.tmp).leiste()
-        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "layouts", "fenster"])
+        self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "links"], ["desktops", "fenster", "layouts"])
         self.assertEqual([e["name"] for e in w["elemente"] if e["ort"] == "mitte"], ["favoriten"])
         self.assertEqual({e["name"]: e["ort"] for e in w["elemente"]}["adresse"], "aus")
 

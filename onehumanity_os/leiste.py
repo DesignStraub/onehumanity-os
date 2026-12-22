@@ -72,8 +72,9 @@ STANDARD_ORTE = {"desktops": "links", "fenster": "links", "layouts": "aus", "anp
 # Fassung der gespeicherten Anordnung (elemente). 2 seit der Fensterliste (8.12. abends), 3 seit der kleinen Ansicht
 # (10.12.): Eine Anordnung von davor gilt einmal nicht mehr (einstellungen.py beim Laden, angleichen); Farbe, Form und
 # Schalter bleiben. 4 seit der Kopfleiste (11.12., PLAN.md 3u): Eine Anordnung der Fassung 3 bleibt, nur das aktive
-# Fenster geht einmal aus.
-FASSUNG = 4
+# Fenster geht einmal aus. 5 seit 22.12. (PLAN.md 3zk, „das Plus unten in die Leiste mit rein“; in den Feldern gibt es
+# keins mehr): „+“ kommt einmal direkt hinter die Desktops, an ihren Ort; der Rest der Anordnung bleibt.
+FASSUNG = 5
 # prozent: Ladezustand des Akkus auch als Zahl neben dem Symbol; ausblenden: siehe oben (Standard: angeheftet)
 STANDARD = {"farbe": "#000000", "form": "schwebend", "rand": "unten", "datum": True, "sekunden": False,
             "animationen": True, "prozent": True, "ausblenden": False}
@@ -147,17 +148,32 @@ def pruefe(obj):
     return aus
 
 
+def _plus_zu_den_desktops(elemente):
+    """Fassung 5: "fenster" („+“) direkt hinter "desktops", an deren Ort – wenn beide zu sehen sind (oder „+“ in der
+    Liste fehlt). Ausgeblendetes bleibt aus. Rückgabe: neue Liste."""
+    liste = [dict(e) for e in elemente]
+    d, f = _stelle(liste, "desktops"), _stelle(liste, "fenster")
+    if d is None or liste[d]["ort"] == "aus" or (f is not None and liste[f]["ort"] == "aus"):
+        return liste
+    plus = liste.pop(f) if f is not None else {"name": "fenster"}
+    d = _stelle(liste, "desktops")
+    liste.insert(d + 1, dict(plus, ort=liste[d]["ort"]))
+    return liste
+
+
 def angleichen(gespeichert):
     """Gespeicherte Einstellung einer älteren Fassung (geprüft). Bis Fassung 2 gilt ihre Anordnung der Elemente nicht
-    mehr, der Rest bleibt. Fassung 3: Die Anordnung bleibt, nur "adresse" kommt aus (seit 3u). Rückgabe: angeglichene
-    Kopie, ohne Änderung dieselben Werte."""
-    if not gespeichert or "elemente" not in gespeichert or gespeichert.get("fassung", 1) >= FASSUNG:
+    mehr, der Rest bleibt. Fassung 3: Die Anordnung bleibt, nur "adresse" kommt aus (seit 3u). Fassung 3 und 4: „+“
+    kommt direkt hinter die Desktops (seit 3zk). Rückgabe: angeglichene Kopie, ohne Änderung dieselben Werte."""
+    fassung = gespeichert.get("fassung", 1) if gespeichert else FASSUNG
+    if not gespeichert or "elemente" not in gespeichert or fassung >= FASSUNG:
         return gespeichert
-    if gespeichert.get("fassung", 1) == 3:
-        return dict(gespeichert, fassung=FASSUNG,
-                    elemente=[dict(e, ort="aus") if e["name"] == "adresse" else dict(e)
-                              for e in gespeichert["elemente"]])
-    return {k: v for k, v in gespeichert.items() if k not in ("elemente", "fassung")}
+    if fassung < 3:
+        return {k: v for k, v in gespeichert.items() if k not in ("elemente", "fassung")}
+    elemente = gespeichert["elemente"]
+    if fassung == 3:
+        elemente = [dict(e, ort="aus") if e["name"] == "adresse" else dict(e) for e in elemente]
+    return dict(gespeichert, fassung=FASSUNG, elemente=_plus_zu_den_desktops(elemente))
 
 
 def _stelle(liste, name):

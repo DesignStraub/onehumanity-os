@@ -150,9 +150,13 @@ body.leiste-hell .feld.farbig { --fx: var(--f-hell); }
 .feld.frei:disabled { opacity: 1; }
 .feld.neu { pointer-events: none; }
 .feld.neu::before { background: transparent; border: 1.5px dashed var(--akzent-leiste); }
-/* „+“ so groß wie ein Bild; steht es für einen kommenden Desktop: gestrichelt in der Akzentfarbe, leicht gefüllt */
-#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; }
-#fenster svg { position: relative; }
+/* „+“ so groß wie ein Bild, seit 22.12. (PLAN.md 3zk: in den Feldern gibt es keins mehr) gefüllt und hell wie ein
+   Knopf, direkt hinter den Desktops. Steht es für einen kommenden Desktop: gestrichelt in der Akzentfarbe, leicht
+   gefüllt */
+#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; color: var(--fg);
+  background: var(--flaeche); box-shadow: 0 0 0 1px var(--rand); }
+#fenster svg { position: relative; width: 20px; height: 20px; stroke-width: 2.2; }
+:where(body:not(.ohne-hover)) #fenster:hover { background: var(--aktiv); box-shadow: 0 0 0 1.5px var(--fg); }
 #fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste); outline-offset: -1.5px; }
 #fenster.kommt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 6px;
   background: var(--akzent-leiste); opacity: .2; }

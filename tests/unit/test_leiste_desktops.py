@@ -73,8 +73,9 @@ class Desktops(unittest.TestCase):
         self.assertIn('$("fenster").classList.toggle("kommt", kommt);', self.js)
         self.assertIn('document.body.style.setProperty("--mini-b", mass.b + "px");', self.js)
         self.assertIn('document.body.style.setProperty("--mini-h", mass.h + "px");', self.js)
-        self.assertIn("#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; }",
-                      self.css)
+        # so groß wie ein Bild, seit 22.12. gefüllt (PLAN.md 3zk: das Plus steht nur noch in der Leiste)
+        self.assertIn("#fenster { width: var(--mini-b, 46px); height: var(--mini-h, 28px); border-radius: 6px; "
+                      "color: var(--fg);\n  background: var(--flaeche); box-shadow: 0 0 0 1px var(--rand); }", self.css)
         self.assertIn("#fenster.kommt { color: var(--fg); outline: 1.5px dashed var(--akzent-leiste);", self.css)
         self.assertIn(".mini.leer { visibility: hidden; }", self.css)      # zusammenfallende Desktops: Platz bleibt
         # Vorschau nur solange Zeiger oder Tastatur auf „+“; ein Klick beendet sie und öffnet die Suche
