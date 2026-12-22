@@ -2,6 +2,8 @@
 
 Stand: 2026-12-04 · Status: freigegeben · M1–M7 erledigt, M8 recherchiert (docs/pi-zero.md)
 
+**Stand 22.12.2026: Die Arbeit ist beendet** (Abschnitt „Abschluss“ am Ende von Teil 3). Zusammenfassung als technisches Konzept: `docs/konzept.md`.
+
 ## 0. Ausgangslage (geprüft auf dem Host)
 
 | Punkt | Befund |
@@ -2929,6 +2931,16 @@ Dein Auftrag: „man muss die Fenster auch wieder reduzieren können, dass wir i
 - Schrumpfen, wenn ein Fenster von selbst endet oder seine App entfernt wird: nur in Unit-Tests. In der VM geprüft sind Schließen und Verschieben.
 - Deine Anzeige-VM (3840 × 2160, 200 %) hat den neuen Stand: cog `+onehumanity25` statt `+onehumanity24`, die Dateien gleich dem Branch, Größe weiter 200 %. Ohne Fenster eingespielt und wieder angehalten, dort selbst angesehen habe ich ihn nicht (Tests laufen nur in der Test-VM).
 - Am 21.12. auf main per Fast-Forward („Ja, auf main“): 543e3ed → 5f1d50b, 25 Commits mit 3zi, `make test` auf main 2729 grün. Nichts gepusht.
+
+## Abschluss (22.12.2026)
+
+Deine Worte: „stop die arbeit an one humanity OS wir halten es als technisches konzept fest und auch die idee mit chromium und stellen den stand online, auf der website sagen wir auch genau das“.
+
+- **Beendet am 22.12.2026.** Zusammenfassung mit Aufbau, Entscheidungen, Messwerten, Grenzen und der Idee mit Chromium: `docs/konzept.md`.
+- **`main`** ist der letzte vollständig geprüfte Stand (3zj, `make test` 2729 grün).
+- **Branch `ziehen`** (auf `rund`) hält die letzte, unfertige Arbeit vom 22.12.: Ansicht passt genau, Plus nur in der Leiste, Ziehen und Ablegen (cog-Patch 0025, `ziehen.py`). Pausiert mit einem WIP-Commit; die Runde aus Nutzersicht ist nicht abgeschlossen, ein Gesamtlauf der VM-Tests fehlt.
+- **Nicht mehr gemacht:** die Probe mit Chromium (etwa ein Tag: RAM mit sechs Websites, Hochladen aus Dateien, Ton und Video).
+- **Projektseite** (`site/`, Branch `claude/blissful-austin-f58737` vom 11.12.) auf den Stand gebracht und mit dem Pages-Workflow veröffentlicht: <https://designstraub.github.io/onehumanity-os/>.
 
 ## 4. Repo-Struktur (geplant)
 

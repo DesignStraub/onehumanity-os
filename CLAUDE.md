@@ -2,6 +2,8 @@
 
 Desktop-Konzept auf Debian 13: jede App ist eine Webview-Kachel in einem festen Raster. Plan und Meilensteine: `PLAN.md`.
 
+**Status: Die Arbeit ist am 22.12.2026 beendet.** Der Stand bleibt als technisches Konzept (`docs/konzept.md`). Nichts weiterbauen, ohne dass der Nutzer es ausdrücklich wieder aufnimmt.
+
 ## Arbeitsweise
 - Kleine, prüfbare Schritte. Kleine Commits mit klarer Nachricht.
 - Nicht raten: Paketnamen, Versionen und Befehle auf dem echten System prüfen (in der VM: `apt-cache policy <paket>`).

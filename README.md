@@ -1,5 +1,7 @@
 # One Humanity OS (MVP)
 
+> **Stand 22.12.2026: Die Arbeit ist beendet.** Der Stand bleibt als technisches Konzept: lauffähig in einer VM, mit Quellcode, Tests und Dokumentation. Aufbau, Entscheidungen, Messwerte, Grenzen und die Idee, Websites mit Chromium statt mit WebKit anzuzeigen: [`docs/konzept.md`](docs/konzept.md). Projektseite: <https://designstraub.github.io/onehumanity-os/>. `main` ist der letzte vollständig geprüfte Stand; die letzte, unfertige Arbeit (Ansicht passt genau, Plus nur in der Leiste, Ziehen und Ablegen) liegt im Branch `ziehen`.
+
 Desktop-Konzept auf Debian 13: Jede App ist eine Webseite in einer **Kachel**. Kacheln liegen in einem festen Raster, überlappen nie und lassen sich nicht minimieren. Die Leiste am Bildschirmrand, wahlweise unten, oben, links oder rechts (die **Shell**: Suche, Desktops, Aufteilungen, Favoriten, Uhr, Einstellungen, Ein/Aus) und die **zentrale Suche** sind selbst Webseiten.
 
 - Layouts: `full`, `halves`, `thirds` (1/3 + 2/3), `columns` (3 × 1/3), `quarters` (2 × 2), `sixths` (3 × 2), `eighths` (4 × 2), `ninths` (3 × 3)
@@ -111,7 +113,8 @@ Siehe `docs/security.md`, Abschnitt "Offene Punkte". Kurz:
 - Kacheln erreichen weder Loopback noch private Netze (Netzsperre); siehe Grenzen der DNS-Sperre in `docs/security.md`.
 - `cog` stürzt bei SIGTERM ab.
 - `grim` und `wtype` sind nur Test-Werkzeuge.
-- cog kann weder herunterladen noch hochladen (`docs/webview.md`). Favoriten merken bei Seiten, die nur den `#`-Teil ändern (z. B. CryptPad), die zuletzt geladene Adresse (`docs/apps.md`).
+- Hochladen geht nur über die Dateien-Seite und Herunterladen nur nach einem Klick in die Seite (eigene cog-Patches 0001 und 0019, `docs/webview.md`). Ton und Video spielen in Kacheln nicht ab (`gstreamer1.0-plugins-good` fehlt, Frage 5 in `PLAN.md`), Drucken gibt es nicht.
+- Die Engine (WPE WebKit 2.48.3) bekommt in Debian 13 keine Sicherheitsupdates (`docs/security.md`, Punkt 29; Abwägung in `docs/konzept.md`).
 - Beim Übergang vom Startbild zur Oberfläche flackert es einmal kurz (Plymouth → Sway, etwa 0,4 s; `PLAN.md`, G).
 - Kein eigenes Image: Das MVP baut auf dem Debian-Cloud-Image auf.
 
