@@ -15,7 +15,9 @@ from __future__ import annotations
 import glob
 import logging
 import os
+import queue
 import re
+import select
 import shutil
 import signal
 import socket
@@ -24,7 +26,7 @@ import sys
 import threading
 import time
 
-from . import app_eingang, webprofil as webprofil_mod
+from . import app_eingang, webprofil as webprofil_mod, ziehen as Z
 from .dateiwahl import antwort as wahl_antwort, parse_choose
 from .cgroups import KachelGruppe
 from .urlcheck import APP_SCHEMA, MAX_URL_LEN
@@ -73,6 +75,14 @@ KOPF_AB = 18
 # Sandbox). Ab +onehumanity1; Debians cog kennt die Optionen nicht und startete mit ihnen gar nicht.
 DATEIWAHL_AB = 1
 WAHL_ZEILE = 8192        # Zeilen von cog auf dem Kanal: längere fallen ganz weg (cog schreibt höchstens rund 4 KB)
+# Ziehen und Ablegen (PLAN.md 3zk, Patch 0025): Mit ONEHUMANITY_COG_ZIEHEN=1 bildet cog Ziehen und Ablegen in der Seite
+# nach (WPE ist ohne DRAG_SUPPORT gebaut). Über ein eigenes Socket-Paar (ONEHUMANITY_COG_ZIEHEN_FD) geht es über die
+# Kachel hinaus (ziehen.py, Kern: _on_ziehen), Dateien nur aus dem Upload-Ordner der Kachel (ONEHUMANITY_COG_ZIEHEN_DIR,
+# derselbe wie für die Dateiauswahl: nur er ist in der Sandbox lesbar). Ab +onehumanity26; älteres cog kennt die
+# Variablen nicht.
+ZIEHEN_AB = 26
+ZIEHEN_FRIST_S = 2.0     # so lange darf cog eine Zeile nicht annehmen, dann ist der Kanal zu (wie cog umgekehrt)
+ZIEHEN_SCHLANGE = 512    # Zeilen höchstens in der Schlange an cog; mehr: cog hängt, der Kanal ist zu
 
 # Absturz des Seitenprozesses (9.12., PLAN.md 3m, Befund 3): Stirbt der WebKit-Prozess einer Seite (meist beendet ihn
 # der Kernel bei Speichermangel), zeigt cog sonst seine englische Seite „Crash!“ und bleibt so stehen. In Leiste,
@@ -309,6 +319,31 @@ def _reste(pfad, grenze=1000):
 START_MAX = 16384   # wie Patch 0003: größere oder ungültige Werte ignoriert auch cog
 
 
+def senden_bis(sock, daten, frist):
+    """Sendet daten ganz über sock (nicht blockierend: setblocking(False)), ohne länger als frist Sekunden zu warten;
+    dazwischen poll. True = gesendet. (Nicht MSG_DONTWAIT an einem blockierenden Socket: macOS hält sich an
+    Unix-Sockets nicht daran, und dort laufen die Unit-Tests.)"""
+    rest = memoryview(daten)
+    ende = time.monotonic() + frist
+    p = select.poll()
+    p.register(sock.fileno(), select.POLLOUT)
+    while rest:
+        try:
+            rest = rest[sock.send(rest):]
+            continue
+        except (BlockingIOError, InterruptedError):
+            pass
+        except OSError:
+            return False
+        bleibt = ende - time.monotonic()
+        if bleibt <= 0:
+            return False
+        for _fd, ereignis in p.poll(bleibt * 1000):
+            if ereignis & (select.POLLERR | select.POLLHUP | select.POLLNVAL):
+                return False
+    return True
+
+
 def startgroesse_env(groesse):
     """Umgebung für unser cog (Patch 0003) aus (Breite, Höhe); leer, wenn keine gültige Größe vorliegt."""
     if not groesse:
@@ -403,6 +438,16 @@ class WebviewProcess:
         # für Web- und App-Kacheln (Ansichten melden Ziele an on_url, System-Kacheln nichts)
         self.on_adresse = None
         self._feld_bits = None      # zuletzt an cog gesendet: (Feld kann zurück, Feld kann vor)
+        # Ziehen und Ablegen (PLAN.md 3zk, cog ab Patch 0025): on_ziehen(proc, ereignis) mit Ereignissen aus
+        # ziehen.parse_zeile und ziehen_basis() -> Adresse der Seite (für relative Adressen in gezogenem HTML); setzt der
+        # Kern vor start(), nur für Web- und App-Kacheln. Dann bildet cog Ziehen und Ablegen nach und bekommt ein
+        # Socket-Paar (unser Ende: _zz). ziehen_senden() stellt Zeilen in eine Schlange, die ein eigener Thread der Reihe
+        # nach sendet (_send_ziehen); nur er schließt das Socket, nachdem der Leser (_read_ziehen) fertig ist.
+        self.on_ziehen = None
+        self.ziehen_basis = None
+        self._zz = None
+        self._zz_schlange = None
+        self._zz_lock = threading.Lock()
         self.cache = cache          # WebCache (nur Web-Kacheln); None: Cache flüchtig im Profil
         self.cache_dir = None
         self.cgroup_dir = cgroup_dir  # Web-cgroup (Netzsperre): darin bekommt die Kachel ihre eigene cgroup (S2)
@@ -495,7 +540,7 @@ class WebviewProcess:
         logdir = os.path.join(os.path.dirname(self.profile), "..", "logs")
         os.makedirs(logdir, mode=0o700, exist_ok=True)
         log = open(os.path.join(logdir, self.key + ".log"), "ab")
-        leiste_r = nav_r = kopf_r = kopf_w = wahl_cog = None
+        leiste_r = nav_r = kopf_r = kopf_w = wahl_cog = zz_cog = None
         self.steuerbar = self.kann_zurueck = self.kann_vor = False     # neuer Prozess: meldet sich neu
         self._feld_bits = None
         try:
@@ -534,6 +579,18 @@ class WebviewProcess:
                     self._wahl = hier
                 args[-1:-1] = ["--file-chooser-fd=%d" % wahl_cog.fileno(),
                                "--file-chooser-dir=" + self.dateiwahl_ordner]
+            if self.on_ziehen is not None:
+                # Ziehen und Ablegen (Patch 0025): die Skripte in der Seite und ein Ende des Socket-Paars für cog (er
+                # setzt close-on-exec, kein WebKit-Prozess erbt es). Dateien legt der Kern nur in den Upload-Ordner.
+                hier_zz, zz_cog = socket.socketpair()
+                hier_zz.setblocking(False)              # Leser und Sender warten mit poll (senden_bis)
+                with self._zz_lock:
+                    self._zz = hier_zz
+                    self._zz_schlange = queue.Queue()
+                env["ONEHUMANITY_COG_ZIEHEN"] = "1"
+                env["ONEHUMANITY_COG_ZIEHEN_FD"] = str(zz_cog.fileno())
+                if self.dateiwahl_ordner:
+                    env["ONEHUMANITY_COG_ZIEHEN_DIR"] = self.dateiwahl_ordner
             if self.cgroup_dir:
                 # Eigene cgroup je Kachel (S2): cgexec.py tritt ein, erst dann startet cog (fail-closed)
                 self.gruppe = KachelGruppe(self.cgroup_dir, self.key)
@@ -543,7 +600,7 @@ class WebviewProcess:
                 args, env=env, cwd=self.profile, stdin=subprocess.DEVNULL,
                 stdout=log, stderr=subprocess.PIPE, close_fds=True, start_new_session=True,
                 pass_fds=tuple(fd for fd in (leiste_r, nav_r, kopf_w) if fd is not None) +
-                ((wahl_cog.fileno(),) if wahl_cog is not None else ()),
+                tuple(s.fileno() for s in (wahl_cog, zz_cog) if s is not None),
             )
         except BaseException:
             log.close()
@@ -552,6 +609,7 @@ class WebviewProcess:
             if kopf_r is not None:
                 os.close(kopf_r)
             self._wahl_schliessen()
+            self._zz_schliessen()
             if self.dateiwahl_ordner:
                 self.hochladen.entfernen(self.dateiwahl_ordner)
             if self.gruppe is not None:
@@ -561,14 +619,20 @@ class WebviewProcess:
             for fd in (leiste_r, nav_r, kopf_w):
                 if fd is not None:
                     os.close(fd)
-            if wahl_cog is not None:
-                wahl_cog.close()
+            for s in (wahl_cog, zz_cog):
+                if s is not None:
+                    s.close()
         threading.Thread(target=self._read_stderr, args=(log,), name="err-%s" % self.key, daemon=True).start()
         if kopf_r is not None:
             threading.Thread(target=self._read_kopf, args=(kopf_r,), name="kopf-%s" % self.key, daemon=True).start()
         if self._wahl is not None:
             threading.Thread(target=self._read_wahl, args=(self._wahl,), name="wahl-%s" % self.key,
                              daemon=True).start()
+        if self._zz is not None:
+            threading.Thread(target=self._read_ziehen, args=(self._zz, self._zz_schlange), name="zz-%s" % self.key,
+                             daemon=True).start()
+            threading.Thread(target=self._send_ziehen, args=(self._zz, self._zz_schlange),
+                             name="zz-raus-%s" % self.key, daemon=True).start()
         threading.Thread(target=self._reap, name="reap-%s" % self.key, daemon=True).start()
 
     def leiste_befehl(self, holen):
@@ -720,6 +784,121 @@ class WebviewProcess:
         """Nur wenn start() scheitert: unser Ende des Socket-Paars schließen (sonst tut es _read_wahl)."""
         with self._wahl_lock:
             s, self._wahl = self._wahl, None
+        if s is not None:
+            s.close()
+
+    # --- Ziehen und Ablegen (Patch 0025, ziehen.py) -----------------------------------------------------------------
+    def _read_ziehen(self, sock, schlange):
+        """Zeilen von cog zum Ziehen und Ablegen lesen, bis cog endet (eigener Thread), und dem Kern melden. Zu lange
+        Zeilen fallen ganz weg. Am Ende bekommt der Sender das Zeichen zum Schließen (None)."""
+        puffer, verwerfen = bytearray(), False
+        p = select.poll()
+        p.register(sock.fileno(), select.POLLIN)
+        try:
+            while True:
+                try:
+                    p.poll()
+                    daten = sock.recv(65536)
+                except (BlockingIOError, InterruptedError):
+                    continue
+                except OSError:
+                    return
+                if not daten:
+                    return
+                such_ab = len(puffer)
+                puffer += daten
+                anfang = 0
+                while True:
+                    ende = puffer.find(b"\n", max(anfang, such_ab))
+                    if ende < 0:
+                        break
+                    if verwerfen:
+                        verwerfen = False           # Ende einer zu langen Zeile
+                    else:
+                        self._ziehen_melden(bytes(puffer[anfang:ende]))
+                    anfang = ende + 1
+                del puffer[:anfang]
+                if len(puffer) > Z.ZEILE_MAX:
+                    log.warning("Kachel %s: zu lange Zeile auf dem Kanal zum Ziehen", self.key)
+                    puffer, verwerfen = bytearray(), True
+        finally:
+            with self._zz_lock:
+                if self._zz is sock:
+                    self._zz = None
+                    self._zz_schlange = None
+            try:
+                sock.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            schlange.put(None)
+            if self.on_ziehen is not None:
+                try:
+                    self.on_ziehen(self, ("zu",))   # der Kern räumt auf: was dieses cog zog oder als Ziel bekam
+                except Exception:  # Aufräumen darf das Ende des Lesers nie verhindern
+                    log.exception("Kachel %s: Ziehen (Kanal zu)", self.key)
+
+    def _ziehen_melden(self, zeile):
+        basis = None
+        if zeile.startswith(b"start ") and self.ziehen_basis is not None:
+            try:
+                basis = self.ziehen_basis()
+            except Exception:  # ohne Adresse fallen nur relative Adressen weg
+                basis = None
+        ereignis = Z.parse_zeile(zeile, basis)
+        if ereignis is None:
+            log.warning("Kachel %s: unverständliche Zeile auf dem Kanal zum Ziehen", self.key)
+            return
+        if self.stopping or self.on_ziehen is None:
+            return
+        try:
+            self.on_ziehen(self, ereignis)
+        except Exception:  # Meldung darf den Leser nie beenden
+            log.exception("Kachel %s: Ziehen", self.key)
+
+    def ziehen_senden(self, zeile):
+        """Zeile an cog (ziehen.zeile_…, ziehen.ZEILE_WEG): in die Schlange, die _send_ziehen der Reihe nach sendet. Nie
+        blockierend. False, wenn das nicht geht (kein Kanal, beendet; hängt cog, ist der Kanal zu)."""
+        with self._zz_lock:
+            s, schlange = self._zz, self._zz_schlange
+            if s is None or schlange is None or self.stopping:
+                return False
+            if schlange.qsize() >= ZIEHEN_SCHLANGE:
+                log.warning("Kachel %s: cog nimmt beim Ziehen nichts an, Kanal zu", self.key)
+                self._zz = self._zz_schlange = None
+                try:
+                    s.shutdown(socket.SHUT_RDWR)        # weckt _read_ziehen, das den Sender beendet
+                except OSError:
+                    pass
+                return False
+            schlange.put(zeile)
+            return True
+
+    def _send_ziehen(self, sock, schlange):
+        """Sendet die Zeilen aus der Schlange (eigener Thread), jede höchstens ZIEHEN_FRIST_S lang. Geht eine nicht,
+        ist der Kanal zu (cog bricht dann selbst ab). Schließt das Socket, sobald der Leser fertig ist (None)."""
+        offen = True
+        try:
+            while True:
+                zeile = schlange.get()
+                if zeile is None:
+                    return
+                if offen and not senden_bis(sock, zeile, ZIEHEN_FRIST_S):
+                    log.warning("Kachel %s: Zeile zum Ziehen nicht gesendet, Kanal zu", self.key)
+                    offen = False
+                    with self._zz_lock:
+                        if self._zz is sock:
+                            self._zz = self._zz_schlange = None
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+        finally:
+            sock.close()
+
+    def _zz_schliessen(self):
+        """Nur wenn start() scheitert: unser Ende des Socket-Paars schließen (sonst tut es _send_ziehen)."""
+        with self._zz_lock:
+            s, self._zz, self._zz_schlange = self._zz, None, None
         if s is not None:
             s.close()
 

@@ -546,10 +546,11 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
     def datei_ziehen(ordner, name, x, y, ende=None):
         if ende == "ja":
             return core.datei_ziehen(0, 0, None, False, ende=True)
-        _o, _n, typ, passt = gezogen(ordner, name)
-        return core.datei_ziehen(x, y, typ, passt)
+        _o, n, typ, passt = gezogen(ordner, name)
+        return core.datei_ziehen(x, y, typ, passt, name=n)
     reg.register("datei.ziehen", "Dateien-Seite: Lage des Zeigers beim Ziehen einer Datei außerhalb ihrer Fläche; "
-                 "die System-Ebene hebt das Ziel hervor. Mit ende=ja ist das Ziehen vorbei.",
+                 "die System-Ebene hebt das Ziel hervor (eine Website oder App, sobald ihre Seite die Datei nimmt). "
+                 "Mit ende=ja ist das Ziehen vorbei.",
                  [ordner, dname] + lage + [Param("ende", "wahl", "ja: Ziehen vorbei", pflicht=False, werte=("ja",))],
                  datei_ziehen)
 
@@ -563,13 +564,22 @@ def build(core, workspaces, favorites, zuletzt=None, vorlage=None, eigene_layout
                 passt = False
             else:
                 text = einfuegbar(roh)
-        res = core.datei_ablegen(x, y, ordner, name, typ, passt)
+
+        def bereitstellen(upload):
+            """Über einer Seite: die Datei in den Upload-Ordner der Kachel, wie bei der Dateiauswahl -> Pfad."""
+            f = dat().lesen(ordner, name)                   # reguläre Datei, kein Symlink, Pfad geprüft
+            try:
+                return core.hochladen.ablegen(upload, [(f, name)])[0]
+            finally:
+                f.close()
+        res = core.datei_ablegen(x, y, ordner, name, typ, passt, bereitstellen=bereitstellen)
         if res.get("abgelegt") == "notizen":
             notizen.einfuegen(text)
         return res
     reg.register("datei.ablegen", "Dateien-Seite: Datei außerhalb ihrer Fläche losgelassen. Über einer Ansicht zeigt "
                  "eine neue Ansicht die Datei an ihrer Stelle, über einem freien Feld öffnet sie dort, über Notizen "
-                 "kommt der Text (Textdatei) an die Schreibmarke. Sonst passiert nichts.",
+                 "kommt der Text (Textdatei) an die Schreibmarke, über einer Website oder App bekommt ihre Seite die "
+                 "Datei wie beim Ablegen im Browser, wenn sie sie nimmt. Sonst passiert nichts.",
                  [ordner, dname] + lage, datei_ablegen)
 
     # Einstellungen (F5): Systemänderungen gehen an den root-Dienst (einstellungen_dienst.py)

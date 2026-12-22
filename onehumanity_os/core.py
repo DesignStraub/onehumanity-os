@@ -16,6 +16,7 @@ from . import anzeige
 from . import layout as L
 from . import leiste as LEISTE
 from . import verlauf as V
+from . import ziehen as Z
 from .ansicht import inhaltsfilter as ansicht_filter
 from .compositor import EventHandler
 from .einfrieren import auftauen, entdrosseln
@@ -120,6 +121,12 @@ VERSTECKT = "versteckt"         # Shell.applied, solange gesperrt (Leiste verste
 # Vorschlag 5 (ablegen.py): Meldet die Dateien-Seite beim Ziehen so lange nichts mehr (hängt, geschlossen), endet die
 # Hervorhebung des Ziels. Steht der Zeiger still, meldet sie jede Sekunde dieselbe Lage.
 ABLAGE_S = 3.0
+# Ziehen und Ablegen über Kacheln hinweg (PLAN.md 3zk, cog ab Patch 0025, ziehen.py): cog meldet ein Ziehen aus einer
+# Seite nur, wenn sich der Zeiger bewegt. Steht er still, bleibt die Hervorhebung des Ziels so lange; sonst endet sie mit
+# dem Loslassen, Esc oder dem Ende von cog. Nach "fallen" wartet der Kern so lange auf "gefallen" (cog wartet 4 s auf
+# "fertig").
+ZIEHEN_HALTEN_S = 120.0
+ZIEHEN_WARTEN_S = 3.5
 
 
 class ApiError(Exception):
@@ -304,6 +311,17 @@ class Core(EventHandler):
         self._ablage = None          # Datei aus Dateien gezogen (Vorschlag 5): Ziel unter dem Zeiger (ablegen.ziel)
         self._ablage_bis = 0.0       # ohne neue Meldung bis dahin endet die Hervorhebung (ABLAGE_S)
         self._ablage_timer = None
+        # Ziehen über Kacheln hinweg (PLAN.md 3zk, cog ab Patch 0025, ziehen.py): ziehen_cog setzt __main__
+        # (tiles.ZIEHEN_AB), ebenso notiz_einfuegen(text) (Notizen nimmt Text aus Seiten). _zug: Ziehen aus einer Seite
+        # ({"id", "proc", "art", "daten", "typen", "ziel", "ok", "antwort", "gemeldet"}), _datei_ueber: eine Datei aus
+        # Dateien über einer Seite ({"id", "proc", "ok", "antwort"}), _zz_fallen: abgelegt, die Antwort der Seite steht
+        # aus (Nummer -> {"id", "proc", "quelle", "timer"}); _zz_nr: Nummer der letzten Anfrage an ein Ziel.
+        self.ziehen_cog = False
+        self.notiz_einfuegen = None
+        self._zug = None
+        self._datei_ueber = None
+        self._zz_fallen = {}
+        self._zz_nr = 0
         self._vorlaeufig = None      # „+“ (11.12.): Ansicht vorläufig gewachsen, wie sie vorher war (_vorlaeufig_wachsen)
         self._vor_allein = {}        # Ausgabe -> Layout vor "kachel.allein" (Super+F schaltet zurück)
         # System-Ebene (runde Ecken, Fokusrahmen, Ziehen): Objekt mit bild(dict) und fangen().
@@ -1637,6 +1655,12 @@ class Core(EventHandler):
             wahl = self.dateiwahl_cog and self.hochladen is not None and t.art in ("web", "app")
             t.proc.hochladen = self.hochladen if wahl else None
             t.proc.on_dateiwahl = self._on_dateiwahl if wahl else None
+        if hasattr(t.proc, "on_ziehen"):
+            # Ziehen und Ablegen (Patch 0025): Web- und App-Kacheln. Ansichten und System-Kacheln nie (Seiten des Daemons:
+            # Dateien zieht selbst, Notizen nimmt Text über den Kern).
+            zz = self.ziehen_cog and t.art in ("web", "app")
+            t.proc.on_ziehen = self._on_ziehen if zz else None
+            t.proc.ziehen_basis = (lambda t=t: t.current_url) if zz else None
         t.proc.start()
 
     def _kopf_name(self, t):
@@ -3793,11 +3817,12 @@ class Core(EventHandler):
 
     # --- Datei aus Dateien auf eine andere Kachel ziehen (Vorschlag 5, ablegen.py) ------------------------
     def _ablage_daten(self):
-        """(Fläche der Dateien-Seite, sichtbare Kacheln, freie Felder, verdeckt), alles global, für ablegen.ziel.
-        None ohne sichtbare Dateien-Kachel, gesperrt oder während der Einrichtung."""
+        """(Fläche der Dateien-Seite, sichtbare Kacheln, freie Felder, verdeckt, Seiten), alles global, für
+        ablegen.ziel. Seiten: Kacheln, deren Seite Dateien nimmt (Web und Apps mit unserem cog ab Patch 0025 und
+        Upload-Ordner). None ohne sichtbare Dateien-Kachel, gesperrt oder während der Einrichtung."""
         if self.gesperrt or self._vorhang_zu():
             return None
-        quelle, kacheln = None, []
+        quelle, kacheln, seiten = None, [], set()
         for t in self.tiles.values():
             if t.win is None or not t.applied or t.applied[1] is not True:    # versteckt oder unsichtbar wartend
                 continue
@@ -3805,28 +3830,32 @@ class Core(EventHandler):
             if t.art == "dateien":
                 cw, ch = self.comp.inhalt(r, frame=self.rahmen)
                 quelle = (r[0] + (r[2] - cw) // 2, r[1] + (r[3] - ch) // 2, cw, ch)
+            if self._zz_seite(t) and getattr(t.proc, "dateiwahl_ordner", None):
+                seiten.add(t.id)
             kacheln.append((t.id, t.art, r))
         if quelle is None:
             return None
         freie = [(o.name, feld, tuple(r)) for o in self.outputs for feld, r in self._plus_felder(o.name)]
         verdeckt = [tuple(self._suche_lage)] if self._suche_offen() and self._suche_lage else []
-        return quelle, kacheln, freie, verdeckt
+        return quelle, kacheln, freie, verdeckt, seiten
 
     def _ablage_ziel(self, x, y, typ, notiz_passt):
         d = self._ablage_daten()
         if d is None:
             return None
         px, py = AB.punkt(d[0], x, y)
-        return AB.ziel(px, py, d[1], d[2], typ, notiz_passt, d[3])
+        return AB.ziel(px, py, d[1], d[2], typ, notiz_passt, d[3], seiten=d[4])
 
-    def _ablage_setzen(self, z):
-        """Ziel unter dem Zeiger merken; die Ebene zeichnet nur neu, wenn es sich ändert."""
+    def _ablage_setzen(self, z, frist=ABLAGE_S):
+        """Ziel unter dem Zeiger merken; die Ebene zeichnet nur neu, wenn es sich ändert. Ohne neue Meldung endet die
+        Hervorhebung (und eine Datei über einer Seite: _datei_ueber) nach frist Sekunden."""
         if not AB.gleich(z, self._ablage):
             self._ablage = z
             self._ebene_senden()
-        self._ablage_bis = time.monotonic() + ABLAGE_S
-        if z is not None and self._ablage_timer is None and not self.shutting_down:
-            self._ablage_timer_starten(ABLAGE_S)
+        self._ablage_bis = time.monotonic() + frist
+        if (z is not None or self._datei_ueber is not None) and self._ablage_timer is None and \
+                not self.shutting_down:
+            self._ablage_timer_starten(frist)
 
     def _ablage_timer_starten(self, sekunden):
         timer = threading.Timer(sekunden, self._ablage_ablauf)
@@ -3838,51 +3867,358 @@ class Core(EventHandler):
         """Timer: Kam ABLAGE_S lang keine Meldung der Dateien-Seite, endet die Hervorhebung."""
         with self.lock:
             self._ablage_timer = None
-            if self._ablage is None or self.shutting_down:
+            if (self._ablage is None and self._datei_ueber is None) or self.shutting_down:
                 return
             rest = self._ablage_bis - time.monotonic()
             if rest > 0:
                 self._ablage_timer_starten(rest + 0.05)
                 return
             self._ablage = None
+            self._datei_ueber_ende()
             self._ebene_senden()
 
-    def datei_ziehen(self, x, y, typ, notiz_passt, ende=False):
+    def datei_ziehen(self, x, y, typ, notiz_passt, ende=False, name=None):
         """datei.ziehen: Lage des Zeigers beim Ziehen einer Datei aus Dateien (x, y in Zehntausendsteln der Fläche
         der Dateien-Seite). Bestimmt das Ziel und lässt die Ebene es hervorheben. ende: Ziehen vorbei (zurück über
-        Dateien, abgebrochen). Rückgabe: {"ziel": "ansicht" | "notizen" | "feld" | None}."""
+        Dateien, abgebrochen). Über einer Seite (Web, App) fragt der Kern sie (dragover mit einer Datei vom Typ aus
+        name) und hebt sie erst hervor, wenn sie die Datei nimmt. Rückgabe: {"ziel": "ansicht" | "notizen" | "feld" |
+        "seite" | None}."""
         with self.lock:
             z = None if ende else self._ablage_ziel(x, y, typ, notiz_passt)
+            if z is not None and z["art"] == "seite":
+                return {"ziel": self._datei_ueber_seite(z, name)}
+            self._datei_ueber_ende()
             self._ablage_setzen(z)
             return {"ziel": z["art"] if z else None}
 
-    def datei_ablegen(self, x, y, ordner, name, typ, notiz_passt):
+    def _datei_ueber_seite(self, z, name):
+        """Datei aus Dateien über der Seite einer Kachel (Aufrufer hält das Lock): "ueber" an sie; hervorgehoben,
+        sobald sie die Datei nimmt (_zz_antwort). -> "seite" oder None."""
+        t = self.tiles.get(z["id"])
+        lage = self._zz_lage(t, *z["punkt"]) if t is not None else None
+        d = self._datei_ueber
+        if d is not None and (lage is None or d["proc"] is not t.proc):
+            self._datei_ueber_ende()
+            d = None
+        if lage is None:
+            self._ablage_setzen(None)
+            return None
+        n = self._zz_naechste()
+        if d is None:       # ältere Antworten der Seite (aus einem früheren Ziehen) zählen nicht
+            d = self._datei_ueber = {"id": t.id, "proc": t.proc, "ok": False, "antwort": n}
+        t.proc.ziehen_senden(Z.zeile_ueber(n, lage[0], lage[1], [Z.datei_typ(name)]))
+        self._ablage_setzen(self._zz_rahmen(t) if d["ok"] else None)
+        return "seite" if d["ok"] else None
+
+    def _datei_ueber_ende(self):
+        """Die Datei aus Dateien ist nicht mehr über der Seite: "weg" an sie."""
+        d, self._datei_ueber = self._datei_ueber, None
+        if d is not None:
+            d["proc"].ziehen_senden(Z.ZEILE_WEG)
+
+    def datei_ablegen(self, x, y, ordner, name, typ, notiz_passt, bereitstellen=None):
         """datei.ablegen: Loslassen außerhalb der Dateien-Kachel (Ordner, Name und Typ schon geprüft). Über einer
         Ansicht: Eine neue Ansicht mit dieser Datei ersetzt sie (zeigt sie die Datei schon, kommt sie nur nach vorn).
         Über einem freien Feld: dort eine Ansicht. Über Notizen: Notizen kommt nach vorn, den Text fügt der Aufrufer
-        ein (commands). Sonst nichts. Rückgabe: {"abgelegt": Art des Ziels oder None, ...}."""
+        ein (commands). Über einer Seite (Web, App, cog ab Patch 0025): bereitstellen(Upload-Ordner) legt die Datei in
+        den Upload-Ordner der Kachel (außerhalb des Locks) und gibt ihren Pfad zurück; die Seite bekommt sie wie beim
+        Ablegen im Browser (drop mit dataTransfer.files), wenn sie sie nimmt, und dann den Fokus (_zz_antwort). Sonst
+        nichts. Rückgabe: {"abgelegt": Art des Ziels oder None, ...}."""
         with self.lock:
             z = self._ablage_ziel(x, y, typ, notiz_passt)
             self._ablage_setzen(None)
-            if z is None:
+            if z is None or z["art"] != "seite":
+                self._datei_ueber_ende()
+                return self._datei_ablegen_hier(z, ordner, name, typ)
+            t = self.tiles.get(z["id"])
+            lage = self._zz_lage(t, *z["punkt"]) if t is not None else None
+            d, self._datei_ueber = self._datei_ueber, None
+            if d is not None and (lage is None or d["proc"] is not t.proc):
+                d["proc"].ziehen_senden(Z.ZEILE_WEG)
+                d = None
+            upload = getattr(t.proc, "dateiwahl_ordner", None) if lage is not None else None
+            if not upload or bereitstellen is None:
+                if d is not None:
+                    t.proc.ziehen_senden(Z.ZEILE_WEG)
                 return {"abgelegt": None}
-            info = {"id": secrets.token_urlsafe(16), "ordner": ordner, "name": name, "typ": typ}
-            if z["art"] == "notizen":
-                t = self.tiles[z["id"]]
-                self._focus(t)
+            proc = t.proc
+        try:
+            pfad = bereitstellen(upload)
+        except Exception:
+            if d is not None:
+                proc.ziehen_senden(Z.ZEILE_WEG)
+            raise
+        with self.lock:
+            if self.tiles.get(t.id) is not t or t.proc is not proc:
+                return {"abgelegt": None}
+            n = self._zz_naechste()
+            if not proc.ziehen_senden(Z.zeile_fallen(n, lage[0], lage[1], {}, [pfad])):
+                return {"abgelegt": None}
+            self._zz_warten(n, t, None)
+            log.info("Datei aus Dateien auf die Seite von Kachel %s gezogen (%s)", t.id, typ)
+            return {"abgelegt": "seite", "id": t.id}
+
+    def _datei_ablegen_hier(self, z, ordner, name, typ):
+        """datei_ablegen über einer Ansicht, Notizen oder einem freien Feld (Aufrufer hält das Lock)."""
+        if z is None:
+            return {"abgelegt": None}
+        info = {"id": secrets.token_urlsafe(16), "ordner": ordner, "name": name, "typ": typ}
+        if z["art"] == "notizen":
+            t = self.tiles[z["id"]]
+            self._focus(t)
+            self._bump()
+            return {"abgelegt": "notizen", "id": t.id}
+        if z["art"] == "feld":
+            res = self.open_tile(None, z["ausgabe"], slot=z["feld"], art=ANSICHT, ansicht=info)
+        else:
+            alt = self.tiles[z["id"]]
+            if (alt.ansicht["ordner"], alt.ansicht["name"]) == (ordner, name):
+                self._focus(alt)
                 self._bump()
-                return {"abgelegt": "notizen", "id": t.id}
-            if z["art"] == "feld":
-                res = self.open_tile(None, z["ausgabe"], slot=z["feld"], art=ANSICHT, ansicht=info)
-            else:
-                alt = self.tiles[z["id"]]
-                if (alt.ansicht["ordner"], alt.ansicht["name"]) == (ordner, name):
-                    self._focus(alt)
-                    self._bump()
-                    return {"abgelegt": "ansicht", "id": alt.id, "schon_offen": True}
-                res = self.open_tile(None, art=ANSICHT, ansicht=info, ersetze=alt)
-            log.info("Datei aus Dateien abgelegt: %s -> %s (Kachel %s)", typ, z["art"], res["id"])
-            return dict(res, abgelegt=z["art"])
+                return {"abgelegt": "ansicht", "id": alt.id, "schon_offen": True}
+            res = self.open_tile(None, art=ANSICHT, ansicht=info, ersetze=alt)
+        log.info("Datei aus Dateien abgelegt: %s -> %s (Kachel %s)", typ, z["art"], res["id"])
+        return dict(res, abgelegt=z["art"])
+
+    # --- Ziehen und Ablegen über Kacheln hinweg (PLAN.md 3zk, cog ab Patch 0025, ziehen.py) -----------------------
+    # cog meldet ein Ziehen aus einer Seite, sobald der Zeiger ihre Ansicht verlässt ("start" mit den Daten, schon
+    # bereinigt), dann jede Lage. Ziel ist die Web- oder App-Kachel darunter (nie die Quelle, nichts unter der offenen
+    # Suche): Sie bekommt "ueber" (die Seite sieht dragenter und dragover) und antwortet, ob sie es nimmt; dann hebt die
+    # Ebene sie hervor, und die Quelle zeigt den Zeiger mit „+“ ("ziel 1"). Notizen nimmt Text. Loslassen: "fallen" an
+    # das Ziel, dessen Antwort ("gefallen") geht als "fertig" an die Quelle, und das Ziel bekommt den Fokus.
+    def _zz_seite(self, t):
+        """Nimmt die Kachel Gezogenes über ihre Seite (Web, App, cog ab Patch 0025 mit Kanal)?"""
+        return t is not None and t.art in ("web", "app") and getattr(t.proc, "on_ziehen", None) is not None and \
+            not getattr(t.proc, "stopping", False)
+
+    def _zz_inhalt(self, t):
+        """(x, y, w, h) der Ansicht von t, global (wie _ablage_daten)."""
+        r = tuple(t.applied[0])
+        cw, ch = self.comp.inhalt(r, frame=self.rahmen)
+        return r[0] + (r[2] - cw) // 2, r[1] + (r[3] - ch) // 2, cw, ch
+
+    def _zz_sichtbar(self, t):
+        return t is not None and t.win is not None and bool(t.applied) and t.applied[1] is True
+
+    def _zz_lage(self, t, gx, gy):
+        """Globaler Punkt -> (x, y) in der Ansicht von t, None außerhalb oder wenn t nicht sichtbar ist."""
+        if not self._zz_sichtbar(t):
+            return None
+        ox, oy, cw, ch = self._zz_inhalt(t)
+        x, y = gx - ox, gy - oy
+        return (x, y) if 0 <= x < cw and 0 <= y < ch else None
+
+    def _zz_rahmen(self, t):
+        """Hervorhebung einer Kachel, deren Seite nimmt, was gezogen wird (die Ebene zeichnet "ablage")."""
+        return {"art": "seite", "id": t.id, "rect": tuple(t.applied[0])}
+
+    def _zz_naechste(self):
+        self._zz_nr = self._zz_nr % Z.N_MAX + 1
+        return self._zz_nr
+
+    def _zz_ziel(self, quelle, x, y, notiz):
+        """Ziel unter (x, y) in der Ansicht der Quelle: ("seite", Kachel, x, y in ihrer Ansicht), ("notizen", Kachel)
+        (nur mit notiz: Text, der in Notizen passt) oder None. Nie die Quelle, nichts unter der offenen Suche, nichts
+        gesperrt oder während der Einrichtung."""
+        if self._vorhang_zu() or self.shutting_down or not self._zz_sichtbar(quelle):
+            return None
+        ox, oy, _cw, _ch = self._zz_inhalt(quelle)
+        gx, gy = ox + x, oy + y
+        if self._suche_offen() and self._suche_lage and AB.drin(tuple(self._suche_lage), gx, gy):
+            return None
+        for u in self.tiles.values():
+            if not self._zz_sichtbar(u) or not AB.drin(tuple(u.applied[0]), gx, gy):
+                continue
+            if u is quelle:
+                return None
+            if self._zz_seite(u):
+                lage = self._zz_lage(u, gx, gy)
+                return ("seite", u) + lage if lage is not None else None
+            if notiz and u.art == "notizen":
+                return ("notizen", u)
+            return None
+        return None
+
+    def _on_ziehen(self, proc, ereignis):
+        """Meldung von cog zum Ziehen und Ablegen (Patch 0025, Thread des Lesers): Ereignisse aus ziehen.parse_zeile,
+        ("zu",), wenn der Kanal zu ist (cog beendet)."""
+        with self.lock:
+            art = ereignis[0]
+            if art == "zu":
+                self._zz_zu(proc)
+                return
+            if art in ("ueber-antwort", "gefallen"):
+                self._zz_antwort(proc, art, ereignis[1], ereignis[2])
+                return
+            t = next((k for k in self.tiles.values() if k.proc is proc), None)
+            if art == "start":
+                self._zug_vorbei()
+                if t is None or getattr(proc, "stopping", False) or self.shutting_down or self._vorhang_zu() or \
+                        t.art not in ("web", "app"):
+                    return
+                daten = ereignis[2]
+                self._zug = {"id": t.id, "proc": proc, "art": ereignis[1], "daten": daten, "typen": Z.typen(daten),
+                             "ziel": None, "ok": False, "antwort": 0, "gemeldet": False}
+                log.info("Ziehen aus Kachel %s: %s (%s)", t.id, ereignis[1], ", ".join(Z.typen(daten)) or "leer")
+                return
+            z = self._zug
+            if z is None or z["proc"] is not proc:
+                if art == "ende":
+                    proc.ziehen_senden(Z.zeile_fertig(False))       # niemand sonst antwortet
+                return
+            if art == "lage":
+                self._zug_ziel(self._zug_ziel_bei(t, ereignis[1], ereignis[2]))
+            elif art == "ende":
+                self._zug_ende(t, ereignis[1], ereignis[2])
+            elif art == "drinnen":
+                self._zug_ziel(None)
+            else:                                                   # abbruch, vorbei
+                self._zug_vorbei()
+
+    def _zug_ziel_bei(self, t, x, y):
+        z = self._zug
+        if not z["typen"]:
+            return None
+        return self._zz_ziel(t, x, y, Z.notiz_text(z["daten"]) is not None and self.notiz_einfuegen is not None)
+
+    def _zug_ziel(self, ziel):
+        """Das Ziel unter dem Zeiger beim Ziehen aus einer Seite ist ziel (aus _zz_ziel): beim Wechsel "weg" an das
+        alte, "ueber" an eine Seite (sie antwortet), Notizen nimmt Text gleich."""
+        z = self._zug
+        alt = z["ziel"]
+        if alt is not None and (ziel is None or alt["proc"] is not ziel[1].proc or alt["id"] != ziel[1].id):
+            if alt["art"] == "seite":
+                alt["proc"].ziehen_senden(Z.ZEILE_WEG)
+            z["ziel"] = None
+            self._zug_ok(False)
+        if ziel is None:
+            return
+        u = ziel[1]
+        neu = z["ziel"] is None
+        if neu:
+            z["ziel"] = {"art": ziel[0], "id": u.id, "proc": u.proc}
+        if ziel[0] == "notizen":
+            self._zug_ok(True)
+            return
+        n = self._zz_naechste()
+        if neu:
+            z["antwort"] = n            # ältere Antworten der Seite (aus einem früheren Ziehen) zählen nicht
+        u.proc.ziehen_senden(Z.zeile_ueber(n, ziel[2], ziel[3], z["typen"]))
+
+    def _zug_ok(self, ok):
+        """Nimmt das Ziel, was gezogen wird? Bei einer Änderung "ziel" an die Quelle und die Hervorhebung."""
+        z = self._zug
+        if z["ok"] == ok and z["gemeldet"]:
+            return
+        war = z["ok"]
+        z["ok"], z["gemeldet"] = ok, True
+        if ok != war:
+            z["proc"].ziehen_senden(Z.zeile_ziel(ok))
+        u = self.tiles.get(z["ziel"]["id"]) if ok and z["ziel"] is not None else None
+        self._ablage_setzen(self._zz_rahmen(u) if u is not None and self._zz_sichtbar(u) else None,
+                            frist=ZIEHEN_HALTEN_S)
+
+    def _zug_ende(self, t, x, y):
+        """Außerhalb der Quelle losgelassen: "fallen" an die Seite darunter (ihre Antwort geht als "fertig" an die
+        Quelle), Text an Notizen, sonst gleich "fertig 0"."""
+        z = self._zug
+        ziel = self._zug_ziel_bei(t, x, y)
+        alt = z["ziel"]
+        self._zug = None
+        if alt is not None and alt["art"] == "seite" and (ziel is None or ziel[1].proc is not alt["proc"]):
+            alt["proc"].ziehen_senden(Z.ZEILE_WEG)
+        if z["ok"]:
+            self._ablage_setzen(None)
+        if ziel is None:
+            z["proc"].ziehen_senden(Z.zeile_fertig(False))
+            return
+        u = ziel[1]
+        if ziel[0] == "notizen":
+            self.notiz_einfuegen(Z.notiz_text(z["daten"]))
+            z["proc"].ziehen_senden(Z.zeile_fertig(True))
+            self._focus(u)
+            self._bump()
+            log.info("Aus Kachel %s gezogen: Text in Notizen", z["id"])
+            return
+        n = self._zz_naechste()
+        if not u.proc.ziehen_senden(Z.zeile_fallen(n, ziel[2], ziel[3], z["daten"])):
+            z["proc"].ziehen_senden(Z.zeile_fertig(False))
+            return
+        self._zz_warten(n, u, z["proc"])
+
+    def _zug_vorbei(self):
+        """Das Ziehen aus einer Seite ist ohne Ablegen vorbei (Esc, in der eigenen Seite abgelegt, neues Ziehen)."""
+        z, self._zug = self._zug, None
+        if z is None:
+            return
+        if z["ziel"] is not None and z["ziel"]["art"] == "seite":
+            z["ziel"]["proc"].ziehen_senden(Z.ZEILE_WEG)
+        if z["ok"]:
+            self._ablage_setzen(None)
+
+    def _zz_warten(self, n, u, quelle):
+        """Nach "fallen" N an u: auf "gefallen" N warten, höchstens ZIEHEN_WARTEN_S (quelle: Prozess, der "fertig"
+        bekommt; None aus Dateien)."""
+        timer = threading.Timer(ZIEHEN_WARTEN_S, self._zz_warten_ablauf, args=(n,))
+        timer.daemon = True
+        self._zz_fallen[n] = {"id": u.id, "proc": u.proc, "quelle": quelle, "timer": timer}
+        timer.start()
+
+    def _zz_warten_ablauf(self, n):
+        with self.lock:
+            f = self._zz_fallen.pop(n, None)
+            if f is not None:
+                log.info("Kachel %s: keine Antwort auf das Ablegen", f["id"])
+                self._zz_fertig(f, False)
+
+    def _zz_fertig(self, f, ok):
+        if f["quelle"] is not None:
+            f["quelle"].ziehen_senden(Z.zeile_fertig(ok))
+        u = self.tiles.get(f["id"])
+        if ok and u is not None and u.proc is f["proc"] and not self._vorhang_zu() and not self.shutting_down:
+            self._focus(u)
+            self._bump()
+        log.info("Kachel %s: abgelegt %s", f["id"], "ja" if ok else "nein")
+
+    def _zz_antwort(self, proc, art, n, ok):
+        """Antwort einer Seite als Ziel: "ueber-antwort" (nimmt sie, was über ihr ist?) oder "gefallen"."""
+        if art == "gefallen":
+            f = self._zz_fallen.get(n)
+            if f is None or f["proc"] is not proc:
+                return
+            del self._zz_fallen[n]
+            f["timer"].cancel()
+            self._zz_fertig(f, ok)
+            return
+        z = self._zug
+        if z is not None and z["ziel"] is not None and z["ziel"]["proc"] is proc and z["ziel"]["art"] == "seite":
+            if n >= z["antwort"]:
+                z["antwort"] = n
+                self._zug_ok(ok)
+            return
+        d = self._datei_ueber
+        if d is not None and d["proc"] is proc and n >= d["antwort"]:
+            d["antwort"], d["ok"] = n, ok
+            u = self.tiles.get(d["id"])
+            self._ablage_setzen(self._zz_rahmen(u) if ok and u is not None and self._zz_sichtbar(u) else None)
+
+    def _zz_zu(self, proc):
+        """Der Kanal eines cog ist zu (beendet): Was er zog, ist vorbei; als Ziel nimmt er nichts mehr."""
+        z = self._zug
+        if z is not None and z["proc"] is proc:
+            self._zug_vorbei()
+        elif z is not None and z["ziel"] is not None and z["ziel"]["proc"] is proc:
+            z["ziel"] = None
+            self._zug_ok(False)
+        d = self._datei_ueber
+        if d is not None and d["proc"] is proc:
+            self._datei_ueber = None
+            self._ablage_setzen(None)
+        for n, f in list(self._zz_fallen.items()):
+            if f["proc"] is proc:
+                del self._zz_fallen[n]
+                f["timer"].cancel()
+                self._zz_fertig(f, False)
 
     def focus_shell(self, output):
         with self.lock:

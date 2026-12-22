@@ -471,6 +471,10 @@ def main():
     from .tiles import DATEIWAHL_AB, KLICK_DOWNLOADS_AB
     core.dateiwahl_cog = cog_stufe(cog) >= DATEIWAHL_AB
     log.info("Dateiauswahl in Kacheln: %s", "an" if core.dateiwahl_cog else "aus (älteres cog)")
+    # Ziehen und Ablegen (PLAN.md 3zk): in Seiten, über Kacheln hinweg und aus Dateien nur mit unserem cog ab Patch 0025
+    from .tiles import ZIEHEN_AB
+    core.ziehen_cog = cog_stufe(cog) >= ZIEHEN_AB
+    log.info("Ziehen und Ablegen: %s", "an" if core.ziehen_cog else "aus (älteres cog)")
     # Downloads der Seite nach einem Klick (PLAN.md 3v): unser cog ab Patch 0019; erst dann auch in Apps (blob:, data:)
     core.klick_downloads_cog = cog_stufe(cog) >= KLICK_DOWNLOADS_AB
     log.info("Downloads der Seite nach einem Klick: %s", "an, auch in Apps" if core.klick_downloads_cog
@@ -662,6 +666,9 @@ def main():
     startbild_beenden_einmal(einstellungen, core)
     from .notizen import Notizen
     notizen = Notizen(dateien, sprache=lambda: sprache_jetzt[0]())     # automatischer Name: "Notiz …" oder "Note …"
+    # Text aus Seiten auf Notizen ziehen (PLAN.md 3zk): an die Schreibmarke wie eine abgelegte Textdatei
+    from .notizen import einfuegbar
+    core.notiz_einfuegen = lambda text: notizen.einfuegen(einfuegbar(text.encode("utf-8")))
     # Einrichtung beim ersten Start: ohne Merker beginnt die Sitzung mit ihr (vor dem ersten Fenster).
     from .einrichtung import Einrichtung
     ohne_lan = os.environ.get("ONEHUMANITY_TESTSCHALTER_OHNE_LAN") == "1"
