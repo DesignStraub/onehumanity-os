@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="One Humanity OS: ein Betriebssystem, in dem jede App eine Kachel ist. Aufgeräumt, ohne Fenster, die sich verdecken. Video, Bedienung, Apps und Stand des Projekts.">
+<meta name="description" content="One Humanity OS: Entwurf für ein Betriebssystem, in dem jede App eine Kachel ist. Die Arbeit ist beendet, der Stand bleibt als technisches Konzept. Video, Bedienung, Stand und die Idee mit Chromium.">
 <title>One Humanity OS</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="stil.css">
@@ -22,15 +22,22 @@
     <a href="#apps">Apps</a>
     <a href="#sicher">Sicherheit</a>
     <a href="#stand">Stand</a>
+    <a href="#chromium">Chromium</a>
     <a href="#technik">Technik</a>
   </nav>
 </header>
 
 <main>
 
+<section id="ende" class="hinweis">
+  <h2>Die Arbeit ist beendet</h2>
+  <p>Am 22.12.2026 haben wir die Arbeit an One Humanity OS beendet. Der Stand bleibt hier als technisches Konzept: lauffähig in einer virtuellen Maschine, mit Quellcode, Tests und Dokumentation. Weiterentwickelt wird es nicht.</p>
+  <p>Als nächsten großen Schritt hatten wir überlegt, Websites mit Chromium statt mit WebKit anzuzeigen. Warum, steht unten unter <a href="#chromium">Die Idee mit Chromium</a>.</p>
+</section>
+
 <section id="idee">
   <h2>Worum es geht</h2>
-  <p>One Humanity OS ist ein Betriebssystem für den Computer, gebaut auf Debian Linux. Es hält den Bildschirm aufgeräumt: Jede App bekommt ein festes Feld, eine <strong>Kachel</strong>. Die Kacheln liegen nebeneinander, nie übereinander. Kein Fenster verdeckt ein anderes, nichts verschwindet im Hintergrund.</p>
+  <p>One Humanity OS ist ein Entwurf für ein Betriebssystem für den Computer, gebaut auf Debian Linux. Es hält den Bildschirm aufgeräumt: Jede App bekommt ein festes Feld, eine <strong>Kachel</strong>. Die Kacheln liegen nebeneinander, nie übereinander. Kein Fenster verdeckt ein anderes, nichts verschwindet im Hintergrund.</p>
   <p>Jede App ist eine Webseite. Notizen, Rechner, Dokumente, Karten oder jede beliebige Website öffnen sich auf dieselbe Weise in einer Kachel.</p>
 </section>
 
@@ -41,13 +48,13 @@
       <source src="video/one-humanity-os-trailer.mp4" type="video/mp4">
       <a href="video/one-humanity-os-trailer.mp4">Video als MP4 (8&nbsp;MB)</a>
     </video>
-    <figcaption>Aufnahme in Echtzeit, 70&nbsp;Sekunden, ohne Ton. Stand 10.12.2026: Die Leiste zeigte damals noch die Adresse. <a href="video/one-humanity-os-trailer.mp4">Als MP4 laden (8&nbsp;MB)</a></figcaption>
+    <figcaption>Aufnahme in Echtzeit, 70&nbsp;Sekunden, ohne Ton. Stand 10.12.2026: Die Leiste zeigte damals noch die Adresse, und die eigenen Seiten waren noch hell. <a href="video/one-humanity-os-trailer.mp4">Als MP4 laden (8&nbsp;MB)</a></figcaption>
   </figure>
 </section>
 
 <section id="bedienung">
   <h2>So bedienst du es</h2>
-  <p>Beim ersten Start hilft ein kurzer Assistent: mit dem Internet verbinden, ein Passwort festlegen, fertig. Danach ist der Bildschirm leer bis auf ein Plus. Am unteren Rand liegt die Leiste mit deinen Desktops, Favoriten, Uhr, Einstellungen und Ein/Aus.</p>
+  <p>Beim ersten Start hilft ein kurzer Assistent: Sprache wählen, mit dem Internet verbinden, ein Passwort festlegen, fertig. Danach ist der Bildschirm leer bis auf ein Plus. Am unteren Rand liegt die Leiste mit deinen Desktops, einem Plus für neue Fenster, Favoriten, Ton, Uhr, Einstellungen und Ein/Aus.</p>
 
   <div class="schritte">
     <article class="schritt">
@@ -63,17 +70,17 @@
     <article class="schritt">
       <div class="text">
         <h3>Platz für mehr</h3>
-        <p>Freie Felder zeigen ein Plus. Ein Klick darauf öffnet die Suche für genau dieses Feld. Mit dem Plus in der Leiste bekommt ein neues Fenster sofort Platz: Die Aufteilung wächst, etwa von drei Spalten zu Vierteln. Bis zu neun Fenster passen auf einen Bildschirm, danach kommen weitere Desktops dazu.</p>
+        <p>Jedes neue Fenster bekommt sofort Platz: Die Aufteilung wächst mit, etwa von Hälften zu drei Spalten und weiter zu Vierteln. Geht ein Fenster zu, schrumpft sie wieder. So bleibt in der Regel höchstens ein Feld frei, und dort zeigt ein Plus, wohin das nächste Fenster kommt. Bis zu neun Fenster passen auf einen Bildschirm, danach kommen weitere Desktops dazu.</p>
       </div>
       <figure>
-        <a href="bilder/rechner-klein-1-neuntel.png"><img src="bilder/rechner-klein-1-neuntel.png" width="1280" height="800" loading="lazy" decoding="async" alt="Neun Felder: oben links der Rechner, die anderen acht Felder leer mit einem Plus."></a>
+        <a href="bilder/ansicht-vier-fenster.png"><img src="bilder/ansicht-vier-fenster.png" width="1280" height="800" loading="lazy" decoding="async" alt="Vier farbige Testseiten in vier gleich großen Feldern, kein Feld frei; unten die Leiste."></a>
       </figure>
     </article>
 
     <article class="schritt">
       <div class="text">
         <h3>Aufteilung wählen</h3>
-        <p>In der Leiste siehst du deine Desktops im Kleinen. Ein Rechtsklick darauf zeigt die Aufteilungen: ganzer Bildschirm, Hälften, Drittel, Spalten, Viertel, Sechstel und Neuntel.</p>
+        <p>In der Leiste siehst du deine Desktops im Kleinen. Ein Rechtsklick darauf zeigt die Aufteilungen, vom ganzen Bildschirm über Hälften, Drittel und Viertel bis zu Neunteln.</p>
       </div>
       <figure>
         <a href="bilder/leiste-ansicht-5-menue.png"><img src="bilder/leiste-ansicht-5-menue.png" width="1280" height="800" loading="lazy" decoding="async" alt="Drei Spalten mit Inbox, Dateien und Notizen; in der Leiste ein Menü mit sieben Aufteilungen."></a>
@@ -101,7 +108,7 @@
     </article>
   </div>
 
-  <p class="leise">Seiten, die du oft brauchst, merkst du dir als Favorit. Ein Favorit kann auch eine ganze Anordnung von Fenstern sein. Die Bilder stammen aus automatischen Tests, die farbigen Seiten sind Testseiten. Ein Klick zeigt ein Bild in voller Größe.</p>
+  <p class="leise">Seiten, die du oft brauchst, merkst du dir als Favorit. Ein Favorit kann auch eine ganze Anordnung von Fenstern sein. Die Bilder stammen aus automatischen Tests vom 10. bis 21.12.2026, die farbigen Seiten sind Testseiten. Seit dem 20.12. sind auch Dateien, Notizen und alle anderen eigenen Seiten dunkel. Ein Klick zeigt ein Bild in voller Größe.</p>
 </section>
 
 <section id="apps">
@@ -129,7 +136,7 @@
       </ul>
     </div>
   </div>
-  <p>Weitere Apps gibt es im <strong>App-Store</strong>. Sie kommen aus offenen Projekten auf GitHub, und jede installierst du erst nach deiner Bestätigung. Jede andere Website öffnest du, indem du ihre Adresse in die Suche tippst. Auf Wunsch lassen sich in den Einstellungen auch klassische Desktop-Programme einschalten; auch sie laufen in einer Kachel.</p>
+  <p>Weitere Apps gibt es im <strong>App-Store</strong>. Sie kommen aus offenen Projekten auf GitHub, und jede installierst du erst nach deiner Bestätigung. Jede andere Website öffnest du, indem du ihre Adresse in die Suche tippst. Will eine Website eine Datei, wählst du sie in Dateien aus. Was eine Website zum Speichern anbietet, landet nach deinem Klick im Eingang von Dateien. Auf Wunsch lassen sich in den Einstellungen auch klassische Desktop-Programme einschalten; auch sie laufen in einer Kachel.</p>
 </section>
 
 <section id="sicher">
@@ -141,18 +148,40 @@
     <li>Ein Werbeblocker für das ganze System ist eingebaut und holt sich täglich neue Listen.</li>
     <li>Ein Passwort schützt das Gerät. Anmeldungen bei Websites liegen verschlüsselt auf dem Gerät.</li>
     <li>Updates des Systems kommen nur mit gültiger digitaler Unterschrift auf das Gerät.</li>
-    <li>Fenster, die du gerade nicht benutzt, werden angehalten oder gebremst. Das spart Strom. Fenster mit Ton laufen weiter.</li>
+    <li>Im Akkubetrieb ruhen Fenster, die du nicht siehst, und die ohne Fokus laufen langsamer. Das spart Strom. Fenster mit Ton laufen weiter.</li>
   </ul>
 </section>
 
 <section id="stand">
-  <h2>Stand des Projekts</h2>
-  <p>One Humanity OS ist eine frühe, lauffähige Fassung und wird gerade weiterentwickelt. Bisher läuft es in einer virtuellen Maschine auf dem Mac. Auf einem echten Computer ist es noch nicht erprobt.</p>
-  <p>Noch fehlt:</p>
+  <h2>Stand: beendet am 22.12.2026</h2>
+  <p>Alles oben läuft in einer virtuellen Maschine auf dem Mac und ist mit automatischen Tests geprüft, zuletzt mit 2&#8239;729 Tests im Code und 92 Tests im laufenden System. Auf einem echten Computer lief es nie, und eine Version zum Herunterladen und Installieren gibt es nicht.</p>
+  <p>Offen geblieben:</p>
   <ul class="punkte offen">
-    <li>eine fertige Version zum Herunterladen und Installieren</li>
-    <li>eigene Dateien vom Computer in Web-Apps öffnen und dort Erstelltes auf dem Computer speichern</li>
+    <li>Ton und Video in Websites: Die nötigen Pakete sind nie eingebaut worden.</li>
+    <li>Drucken</li>
+    <li>Passkeys und ein Passwort-Manager: Die Browser-Engine kann beides nicht.</li>
+    <li>Sicherheitsupdates für die Browser-Engine: Debian&nbsp;13 liefert für WPE WebKit keine.</li>
+    <li>Ziehen und Ablegen zwischen Fenstern: begonnen, aber nicht fertig</li>
+    <li>echte Geräte und eine Version zum Installieren</li>
   </ul>
+  <p>Die letzten, unfertigen Änderungen vom 22.12. liegen im Branch <code>ziehen</code>: eine Ansicht, die genau so viele Felder hat wie Fenster, das Plus nur noch in der Leiste und der Anfang von Ziehen und Ablegen. Der Hauptzweig <code>main</code> ist der letzte vollständig geprüfte Stand.</p>
+</section>
+
+<section id="chromium">
+  <h2>Die Idee mit Chromium</h2>
+  <p>Jede Kachel ist heute ein eigener kleiner Browser mit WPE WebKit aus Debian&nbsp;13. Das hat Vorteile: Jedes Fenster ist für sich abgeschottet, und das System kann jedes einzeln anhalten. Der Haken: Debian&nbsp;13 liefert für WPE WebKit keine Sicherheitsupdates. Für ein System, das fast nur Websites zeigt, wiegt das am schwersten. Dazu kommt ein eigener Stand von cog, dem Programm um die Engine, mit 24 Patches, den man selbst pflegen muss.</p>
+  <p>Die Idee: Websites laufen in Chromium. Debian&nbsp;13 versorgt Chromium laufend mit Sicherheitsupdates, und Chromium versteht sich am besten mit Web-Apps, etwa mit Passkeys und dem direkten Zugriff auf Dateien. Leiste, Suche, die eigenen Seiten und installierte Apps blieben bei WebKit.</p>
+  <dl class="fakten">
+    <dt>Speicher</dt>
+    <dd>Gemessen am 5.12.2026 in der virtuellen Maschine mit sechs echten Websites: cog 1&#8239;552&nbsp;MiB, Chromium mit einem Profil je Fenster 1&#8239;390&nbsp;MiB, mit einem gemeinsamen Profil 833&nbsp;MiB.</dd>
+    <dt>Preis</dt>
+    <dd>Zwei Browser-Engines statt einer. Fenster, Adresse, Dateiauswahl, Downloads und die Leiste am Fenster bräuchten je einen neuen Weg. Mit einem gemeinsamen Profil ließe sich kein Fenster mehr einzeln anhalten.</dd>
+    <dt>Aufwand</dt>
+    <dd>grob drei bis vier Wochen (Schätzung vom 11.12.2026)</dd>
+    <dt>Stand</dt>
+    <dd>nicht gebaut. Als Nächstes wäre eine Probe von etwa einem Tag gekommen: Speicher mit sechs Websites, Hochladen aus Dateien, Ton und Video.</dd>
+  </dl>
+  <p class="leise">Verglichen haben wir auch WebKitGTK, dieselbe Engine mit Sicherheitsupdates: Sie brauchte 29 bis 61&nbsp;% mehr Speicher als cog. Alle Messwerte und Abwägungen stehen im technischen Konzept.</p>
 </section>
 
 <section id="technik">
@@ -166,26 +195,28 @@
     <dt>Kacheln</dt>
     <dd>Jede Kachel ist ein eigener Prozess mit cog und WPE WebKit. WebKit ist auch die Engine von Safari und GNOME Web.</dd>
     <dt>Steuerung</dt>
-    <dd>Ein Dienst in Python 3, nur mit der Standardbibliothek: 27&#8239;848 Zeilen in 68 Dateien, dazu 55&#8239;837 Zeilen Tests.</dd>
+    <dd>Ein Dienst in Python 3, nur mit der Standardbibliothek: 28&#8239;863 Zeilen in 66 Dateien, dazu 63&#8239;050 Zeilen Tests.</dd>
     <dt>Oberfläche</dt>
-    <dd>HTML, CSS und JavaScript ohne Framework: 848, 1&#8239;801 und 8&#8239;003 Zeilen.</dd>
+    <dd>HTML, CSS und JavaScript ohne Framework: 833, 1&#8239;980 und 8&#8239;871 Zeilen.</dd>
     <dt>cog</dt>
-    <dd>18 Patches in C, rund 4&#8239;000 neue Zeilen.</dd>
-    <dt>VM und Bau</dt>
-    <dd>Skripte mit 1&#8239;423 Zeilen Shell.</dd>
+    <dd>24 Patches in C, rund 4&#8239;300 neue Zeilen.</dd>
+    <dt>Skripte</dt>
+    <dd>1&#8239;061 Zeilen Shell für die virtuelle Maschine, den Bau und Tests.</dd>
   </dl>
-  <p class="leise">Gezählt mit <code>git ls-files</code> und <code>wc -l</code> am 11.12.2026.</p>
-  <p>Der Quellcode ist frei (GPL-3.0) und liegt auf GitHub. Wie man das System selbst baut und in einer virtuellen Maschine startet, steht in der README.</p>
+  <p class="leise">Gezählt mit <code>git ls-files</code> und <code>wc -l</code> am 22.12.2026 auf <code>main</code>.</p>
+  <p>Der Quellcode ist frei (GPL-3.0) und liegt auf GitHub. Das technische Konzept fasst Aufbau, Entscheidungen, Messwerte und Grenzen zusammen. Wie man das System selbst baut und in einer virtuellen Maschine startet, steht in der README. Die Bedienung lässt sich auch im Browser ausprobieren, als Nachbau der Oberfläche.</p>
   <p class="knoepfe">
     <a class="knopf haupt" href="https://github.com/DesignStraub/onehumanity-os">Quellcode auf GitHub</a>
+    <a class="knopf" href="https://github.com/DesignStraub/onehumanity-os/blob/main/docs/konzept.md">Technisches Konzept</a>
     <a class="knopf" href="https://github.com/DesignStraub/onehumanity-os#schnellstart-macos-apple-silicon">Anleitung in der README</a>
+    <a class="knopf" href="demo/">Im Browser ausprobieren</a>
   </p>
 </section>
 
 </main>
 
 <footer>
-  <p>One Humanity OS · freie Software unter der GPL-3.0 · Stand dieser Seite: 11.12.2026</p>
+  <p>One Humanity OS · freie Software unter der GPL-3.0 · Die Arbeit ist beendet · Stand dieser Seite: 22.12.2026</p>
 </footer>
 
 </body>

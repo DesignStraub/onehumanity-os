@@ -55,6 +55,14 @@ section > p { max-width: 68ch; }
 section > p + p { margin-top: 12px; }
 .leise { color: var(--dim); font-size: 15px; margin-top: 16px; }
 
+/* Hinweis ganz oben: Die Arbeit ist beendet */
+.hinweis {
+  margin-top: 48px; padding: 22px 26px; background: var(--flaeche);
+  border: 1px solid var(--linie); border-radius: var(--r);
+}
+.hinweis h2 { margin-bottom: 8px; }
+.fakten + .leise { margin-top: 16px; }
+
 /* Trailer: Vorschaubild im 16:9-Rahmen, auch bevor das Video lädt */
 video {
   display: block; width: 100%; height: auto; aspect-ratio: 16 / 9;
@@ -126,6 +134,7 @@ footer { margin-top: 96px; padding: 24px 0 48px; border-top: 1px solid var(--lin
   nav { gap: 2px; }
   nav a { padding: 6px 9px; }
   section { margin-top: 56px; }
+  .hinweis { margin-top: 36px; padding: 18px 18px; }
   .schritte { gap: 40px; }
   .schritt, .schritt:nth-child(even) { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .schritt:nth-child(even) .text { order: 0; }
