@@ -751,7 +751,9 @@ class Core(EventHandler):
     def _plus_felder(self, name):
         """Freie Felder, in denen die Ebene ein Plus zeichnet (ein Klick öffnet dort die Suche, plus_klick). Keins
         hinter dem Vorhang, beim Anpassen der Aufteilung dieser Ausgabe, unter der offenen Suche oder unter einem
-        Dateidialog: die Ebene liegt über allen Fenstern und finge dort seine Klicks."""
+        Dateidialog: die Ebene liegt über allen Fenstern und finge dort seine Klicks. Seit 22.12. (PLAN.md 3zk) hat
+        eine Aufteilung von selbst kein freies Feld mehr (L.passend): Ein Plus gibt es so nur auf einem leeren
+        Bildschirm und in einer selbst gewählten Aufteilung mit Platz; sonst ist es das „+“ der Leiste."""
         a = self.anpassen
         if self._vorhang_zu() or (a is not None and a["ausgabe"] == name):
             return []
@@ -1191,8 +1193,9 @@ class Core(EventHandler):
 
     def _wachsen(self, name):
         """Ein Fenster mehr in derselben Ansicht: Ist auf der Ausgabe kein Feld frei und passen alle Kacheln auf
-        einen Desktop, bekommt sie das nächstgrößere Layout (Voll → Hälften → Spalten → Viertel → Sechstel → Achtel →
-        Neuntel, L.gewachsen; über Viertel hinaus nur mit Feldern ab L.MIN_FELD, sonst die nächste Stufe). Die Kacheln
+        einen Desktop, bekommt sie die Aufteilung, die für ein Fenster mehr genau passt (Voll → Hälften → Spalten →
+        Viertel → Sechstel mit doppeltem Feld links → Sechstel → …, L.gewachsen und L.passend, 22.12.; über Viertel
+        hinaus nur mit Feldern ab L.MIN_FELD, sonst die nächste Stufe). Die Kacheln
         ziehen dabei in die Felder, die ihre bisherigen am meisten überdecken (L.umziehen); frei bleiben die übrigen. In
         einer eigenen Ansicht (Felder geteilt, 12.12.) wird ihr größtes Feld geteilt, die Kacheln bleiben, wo sie sind.
         Sonst (eigenes Layout, Neuntel voll, zu klein, schon mehrere Desktops, Anpassen läuft) bleibt alles, und das Neue
@@ -1215,9 +1218,9 @@ class Core(EventHandler):
         return True
 
     def _schrumpfen(self, name):
-        """Ein Fenster ist zu oder auf einen anderen Bildschirm gegangen (21.12., PLAN.md 3zj: „höchstens ein Plus“):
-        Passen alle Kacheln der Ausgabe auf einen Desktop und bleiben zwei oder mehr Felder frei, wird die Aufteilung
-        das kleinste Layout der Kette, in das alle passen (L.geschrumpft); die Kacheln ziehen um wie beim Wachsen. Nicht
+        """Ein Fenster ist zu oder auf einen anderen Bildschirm gegangen (21.12., PLAN.md 3zj; seit 22.12., 3zk, ohne
+        freies Feld): Passen alle Kacheln der Ausgabe auf einen Desktop und bleibt ein Feld frei, wird die Aufteilung
+        die, die genau passt (L.geschrumpft, L.passend); die Kacheln ziehen um wie beim Wachsen. Nicht
         in eigenen Layouts, nicht während Anpassen und nicht, solange die Suche vorläufig in einem neuen Feld liegt
         (_vorlaeufig_ende holt es nach). Bei Super+F schrumpft die Aufteilung, die danach zurückkommt. Wer selbst ein
         größeres Layout wählt, behält es bis zum nächsten Schließen. Aufrufer hält das Lock; _apply macht er.
@@ -2983,6 +2986,8 @@ class Core(EventHandler):
                 # Felder je Layout als Bruchteile (x0, y0, x1, y1): daraus zeichnet die Leiste ihre Symbole. Dazu die
                 # eigenen Ansichten (Felder geteilt, PLAN.md 3z): Sie stehen nicht in der Auswahl (layouts).
                 "layout_felder": {n: L.bruchteile(n) for n in L.namen() + L.ansichten()},
+                # Ansichten für 5, 7 und 8 Fenster (ein Feld links groß, PLAN.md 3zk): fest, nicht selbst geteilt
+                "layouts_zusammen": L.zusammengelegte(),
                 "slot_counts": {n: L.slot_count(n) for n in L.namen() + L.ansichten()},
                 "focused_tile": self.focused_tile,
                 "arbeitsraum": self.raum,
@@ -3476,9 +3481,9 @@ class Core(EventHandler):
             self._bump()
 
     def layout_entfernen(self, name):
-        """Eigenes Layout löschen; Ausgaben, die es nutzen, bekommen das kleinste Layout der Kette, in das alle ihre
-        Fenster passen (L.kleinstes; die Fenster ziehen um wie beim Wachsen), bei mehr als neun Hälften (bis 21.12.:
-        immer Hälften). Rückgabe: diese Ausgaben."""
+        """Eigenes Layout löschen; Ausgaben, die es nutzen, bekommen die Aufteilung, die für ihre Fenster genau passt
+        (L.passend, seit 22.12.; die Fenster ziehen um wie beim Wachsen), bei mehr als neun Hälften (bis 21.12.: immer
+        Hälften). Rückgabe: diese Ausgaben."""
         with self.lock:
             betroffen = sorted(o for o, lay in self.layouts.items() if lay == name)
             if self.anpassen is not None and self.anpassen["vorher"] == name:
@@ -3490,7 +3495,7 @@ class Core(EventHandler):
                     flaeche = self._area(self._get_output(o))
                 except ApiError:
                     flaeche = None
-                neu = L.kleinstes(len(reihe), flaeche, self.gap)
+                neu = L.passend(len(reihe), flaeche, self.gap)
                 if neu is not None and len(reihe) <= L.slot_count(name):
                     felder = L.umziehen(name, neu, [t.slot for t in reihe])
                     for t in reihe:

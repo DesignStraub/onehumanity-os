@@ -19,6 +19,11 @@ Felder teilen (geteilt, teilen, kante_bei; 12.12., PLAN.md 3z): Ein Feld wird an
 ans Ende. Was dabei entsteht, ist ein Standard-Layout oder eine eigene Ansicht (ansicht): ohne Namen, nie gelistet,
 intern "~<Raster>:<Felder>" – gleiche Felder, gleicher Name. Der Arbeitsraum speichert sie mit ihren Feldern.
 
+Die Ansicht passt genau (passend, zusammengelegt; 22.12., PLAN.md 3zk): Von selbst bekommt eine Ausgabe so viele Felder,
+wie sie Fenster hat. Geht kein Raster der KETTE auf (5 Fenster in Sechsteln, 7 in Achteln), nimmt das Fenster links die
+obersten Felder seiner Spalte zusammen, als eigene Ansicht mit festen Feldern. Ein Plus in einem freien Feld gibt es nur
+noch auf einem leeren Bildschirm und in einer selbst gewählten Aufteilung; neue Fenster kommen über das Plus der Leiste.
+
 Altes Reiter-Modell (mehrere Kacheln übereinander in einem Feld): effective_slot, next_free_slot und
 arrange nutzt der Daemon seit G nicht mehr. Sie bleiben mit ihren Tests stehen, bis sie aufgeräumt werden.
 
@@ -33,6 +38,7 @@ from __future__ import annotations
 import re
 from collections import namedtuple
 from fractions import Fraction as F
+from math import gcd
 
 RASTER = 12         # Standard-Raster (Standard-Layouts, Editor, ältere Dateien)
 FEIN = 48           # feines Raster für per Ziehen angepasste Aufteilungen (Schritte von 1/48 der Fläche)
@@ -81,9 +87,15 @@ LAYOUT_NAMES = tuple(STANDARD)   # Standard-Layouts (feste Tastenkürzel Super+S
 GROESSER = {"full": "halves", "halves": "columns", "thirds": "columns", "columns": "quarters", "quarters": "sixths",
             "sixths": "eighths", "eighths": "ninths"}
 MIN_FELD = (320, 200)   # kleinstes Feld beim Wachsen über vier Felder (Punkte): sonst kommt ein weiterer Desktop
-# Kette, in der die Aufteilung von selbst wächst und schrumpft (21.12., PLAN.md 3zj: „höchstens ein Plus“). Drittel
-# (1/3 + 2/3) und eigene Layouts gehören nicht dazu: Sie schrumpfen nie von selbst zu etwas anderem als dieser Kette.
+# Kette, in der die Aufteilung von selbst wächst und schrumpft (21.12., PLAN.md 3zj; seit 22.12. ohne freie Felder,
+# passend). Drittel (1/3 + 2/3) und eigene Layouts gehören nicht dazu: Sie schrumpfen nie von selbst zu etwas anderem
+# als dieser Kette.
 KETTE = ("full", "halves", "columns", "quarters", "sixths", "eighths", "ninths")
+# Wo ein Raster der KETTE für die Fenster nicht aufgeht, wie viele Felder zu viel sein können (passend, zusammengelegt;
+# 22.12.): 5 Fenster in Sechsteln, 7 in Achteln, und wo Achtel zu schmal sind (1280 Punkte Breite) 7 oder 8 in Neunteln.
+# Mehr kommt nicht vor: Bis vier Fenster geht ein Raster immer auf, und ein Raster mit kleineren Feldern als Sechstel
+# passt nie, wo Sechstel nicht passen.
+ZUSAMMEN = {"sixths": (1,), "eighths": (1,), "ninths": (1, 2)}
 
 _eigene = {}                      # eigene Layouts: Name -> Definition (vom Daemon registriert)
 _entwuerfe = {}                   # ENTWURF -> Definition, solange eine Aufteilung angepasst wird
@@ -302,47 +314,123 @@ def kleinstes(anzahl, flaeche=None, gap=0):
     return None
 
 
+def zusammengelegt(layout, frei):
+    """Felder des Standard-Layouts `layout` (Raster 12) für `frei` Fenster weniger, als es Felder hat (22.12.): Die
+    obersten frei + 1 Felder der linken Spalte werden eines, es steht vorn; die übrigen folgen in ihrer Reihenfolge.
+    Rein, legt nichts an. None, wenn das nicht geht (nicht in ZUSAMMEN, frei kleiner 1, die linke Spalte zu kurz)."""
+    if layout not in ZUSAMMEN or frei not in ZUSAMMEN[layout]:
+        return None
+    felder = STANDARD[layout]
+    links = sorted((f for f in felder if f[0] == 0), key=lambda f: f[1])
+    if len(links) < frei + 1:
+        return None
+    oben = links[:frei + 1]
+    y = 0
+    for f in oben:                      # lückenlos von oben, gleich breit
+        if f[1] != y or f[2] != oben[0][2]:
+            return None
+        y += f[3]
+    return [(0, 0, oben[0][2], y)] + [f for f in felder if f not in oben]
+
+
+# Die zusammengelegten Fassungen legt das Modul beim Laden als eigene Ansichten an (_feste_anlegen, ganz unten), und
+# ansichten_behalten vergisst sie nie: Sie sind feste Aufteilungen wie die Standard-Layouts, nur nicht in der Auswahl.
+_zusammen_namen = {}              # (Layout der KETTE, frei) -> Name der Ansicht
+_zusammen_felder = {}             # frozenset(Felder) -> (Layout der KETTE, frei)
+_feste = set()                    # Namen, die ansichten_behalten nie vergisst
+
+
+def zusammen_von(layout):
+    """(Layout der KETTE, frei), wenn `layout` eine zusammengelegte Fassung ist (eine eigene Ansicht mit genau diesen
+    Feldern, auch aus einer Arbeitsraum-Datei geladen, in anderer Reihenfolge), sonst None."""
+    if not ist_ansicht(layout):
+        return None
+    d = _definition(layout)
+    return _zusammen_felder.get(frozenset(d.felder)) if d.raster == RASTER else None
+
+
+def zusammengelegte():
+    """Namen der zusammengelegten Fassungen (fest, beim Laden angelegt), sortiert. Die Leiste nennt sie nach ihrer
+    Feldzahl („5 Felder, links groß“), nicht „Eigene Ansicht“: Niemand hat sie selbst geteilt."""
+    return sorted(_zusammen_namen.values())
+
+
+def passend(anzahl, flaeche=None, gap=0):
+    """Aufteilung für genau `anzahl` Fenster, ohne freies Feld (22.12., PLAN.md 3zk): das kleinste Layout der KETTE mit
+    genug Feldern (kleinstes, über vier Felder nur mit Feldern ab MIN_FELD); hat es Felder zu viel, seine
+    zusammengelegte Fassung (zusammengelegt), angelegt als eigene Ansicht. Ohne Fenster Voll (der leere Bildschirm mit
+    seinem Plus). None bei mehr als neun Fenstern oder wenn die Fläche für alle zu klein ist."""
+    if not _ganz(anzahl) or anzahl < 0:
+        raise ValueError("Anzahl muss eine ganze Zahl >= 0 sein")
+    if anzahl <= 1:
+        return "full"
+    neu = kleinstes(anzahl, flaeche, gap)
+    if neu is None or slot_count(neu) == anzahl:
+        return neu
+    name = _zusammen_namen.get((neu, slot_count(neu) - anzahl))
+    if name is None:
+        raise AssertionError("ZUSAMMEN: %s für %d Fenster fehlt" % (neu, anzahl))
+    return name
+
+
 def kleiner(layout, anzahl, flaeche=None, gap=0):
-    """Wohin die Aufteilung schrumpft, wenn auf ihr nur noch anzahl Fenster liegen (21.12., PLAN.md 3zj: „höchstens ein
-    Plus“): Bleiben zwei oder mehr Felder frei, das kleinste Layout der KETTE, in das alle passen (kleinstes) – sonst,
-    bei eigenen Layouts und wenn es nichts Kleineres gibt, None. Drittel und eigene Ansichten (Felder geteilt) werden
-    dabei eines der KETTE."""
+    """Wohin die Aufteilung schrumpft, wenn auf ihr nur noch anzahl Fenster liegen (seit 22.12., PLAN.md 3zk, schon bei
+    einem freien Feld; vom 21.12., 3zj, an erst bei zwei): die Aufteilung, die genau passt (passend), wenn sie weniger
+    Felder hat – sonst, bei eigenen Layouts und wenn es nichts Kleineres gibt, None. Drittel und eigene Ansichten
+    (Felder geteilt) werden dabei eine der KETTE."""
     n = slot_count(layout)
-    if not 0 <= anzahl <= n - 2:
+    if not 0 <= anzahl <= n - 1:
         return None
     if layout not in STANDARD and not ist_ansicht(layout):
         return None                     # eigenes Layout: bleibt, wie man es gemacht hat
-    neu = kleinstes(anzahl, flaeche, gap)
+    neu = passend(anzahl, flaeche, gap)
     if neu is None or slot_count(neu) >= n:
         return None
     return neu
 
 
 def umziehen(alt, neu, belegt):
-    """Wohin die Kacheln ziehen, wenn die Aufteilung von alt nach neu wechselt (Wachsen, 11.12.): jede in das freie Feld
-    von neu, das ihr bisheriges Feld am meisten überdeckt; bei Gleichstand das mit dem nächsten Mittelpunkt, dann das
-    erste. Die Kacheln wählen in der Reihenfolge ihrer Felder. So bleiben Ecken und Ränder, wo sie waren, und das Neue
-    kommt dazwischen (Spalten: links und rechts bleiben, das Neue kommt in die Mitte).
-    belegt: Felder von alt mit einer Kachel. Rückgabe: {altes Feld: neues Feld}."""
-    a, n = bruchteile(alt), bruchteile(neu)
-    if len(n) < len(belegt):
+    """Wohin die Kacheln ziehen, wenn die Aufteilung von alt nach neu wechselt (Wachsen 11.12., Schrumpfen 21.12.):
+    jede in ein eigenes Feld von neu, so dass die Felder zusammen ihre bisherigen am meisten überdecken; bei Gleichstand
+    so, dass die Mittelpunkte zusammen am wenigsten wandern, dann die kleinsten Nummern in der Reihenfolge der alten
+    Felder. Seit 22.12. als Ganzes gewählt, nicht mehr Kachel für Kachel: Geht ein Fenster zu, rückt nur eines nach
+    (Sechstel, das obere mittlere zu: das untere linke wird hoch, das obere linke rückt in die Lücke), statt dass drei
+    im Kreis ziehen. So bleiben Ecken und Ränder, wo sie waren, und das Neue kommt dazwischen (Spalten: links und rechts
+    bleiben, das Neue kommt in die Mitte). Gerechnet in ganzen Einheiten des gemeinsamen Rasters, also genau.
+    belegt: Felder von alt mit einer Kachel, jedes einmal. Rückgabe: {altes Feld: neues Feld}."""
+    da, dn = _definition(alt), _definition(neu)
+    if len(dn.felder) < len(belegt):
         raise ValueError("neu hat zu wenige Felder")
-    frei = list(range(len(n)))
-    out = {}
-    for f in sorted(belegt):
-        ax0, ay0, ax1, ay1 = a[f]
-        am = ((ax0 + ax1) / 2, (ay0 + ay1) / 2)
+    alte = sorted(belegt)
+    if len(set(alte)) != len(alte) or not all(_ganz(f) and 0 <= f < len(da.felder) for f in alte):
+        raise ValueError("ungültige Felder: %r" % (belegt,))
+    gemeinsam = da.raster * dn.raster // gcd(da.raster, dn.raster)
+    ka, kn = gemeinsam // da.raster, gemeinsam // dn.raster
+    werte = []                          # je altem Feld und neuem: (Überdeckung, Abstand² der Mittelpunkte, doppelt)
+    for f in alte:
+        x, y, w, h = (v * ka for v in da.felder[f])
+        zeile = []
+        for nx, ny, nw, nh in ((v * kn for v in g) for g in dn.felder):
+            ueber = max(0, min(x + w, nx + nw) - max(x, nx)) * max(0, min(y + h, ny + nh) - max(y, ny))
+            zeile.append((ueber, (2 * nx + nw - 2 * x - w) ** 2 + (2 * ny + nh - 2 * y - h) ** 2))
+        werte.append(zeile)
+    besetzt = {}
 
-        def wert(i):
-            x0, y0, x1, y1 = n[i]
-            ueber = max(0.0, min(ax1, x1) - max(ax0, x0)) * max(0.0, min(ay1, y1) - max(ay0, y0))
-            m = ((x0 + x1) / 2, (y0 + y1) / 2)
-            abstand = (m[0] - am[0]) ** 2 + (m[1] - am[1]) ** 2
-            return (-round(ueber, 9), round(abstand, 9), i)
-        ziel = min(frei, key=wert)
-        frei.remove(ziel)
-        out[f] = ziel
-    return out
+    def bestes(k, maske):
+        """Bestes (−Überdeckung, Abstand, Ziele…) für die alten Felder ab k, wenn die Felder in maske vergeben sind."""
+        if k == len(alte):
+            return (0, 0)
+        if (k, maske) not in besetzt:
+            out = None
+            for i, (ueber, abstand) in enumerate(werte[k]):
+                if not maske >> i & 1:
+                    rest = bestes(k + 1, maske | 1 << i)
+                    kand = (rest[0] - ueber, rest[1] + abstand, i) + rest[2:]
+                    if out is None or kand < out:
+                        out = kand
+            besetzt[(k, maske)] = out
+        return besetzt[(k, maske)]
+    return dict(zip(alte, bestes(0, 0)[2:]))
 
 
 def _check_gap(gap, area, raster=RASTER):
@@ -745,30 +833,34 @@ def ordnen(layout, eintraege):
 
 
 def gewachsen(layout, eintraege, flaeche=None, gap=0):
-    """Ein Feld mehr für ein weiteres Fenster (Kern: _wachsen; Vorschau: naechstes). Nur, wenn kein Feld frei ist, alle
-    auf einen Desktop passen und es ein größeres Standard-Layout gibt (groesser, mit flaeche nur mit Feldern ab
-    MIN_FELD). Die Einträge ziehen dabei um (umziehen). eintraege: [(kennung, position)] wie bei anordnen.
+    """Ein Feld mehr für ein weiteres Fenster (Kern: _wachsen; Vorschau: naechstes). Nur, wenn kein Feld frei ist und
+    alle auf einen Desktop passen: Standard-Layouts und zusammengelegte Fassungen bekommen die Aufteilung, die für ein
+    Fenster mehr genau passt (passend, 22.12.; mit flaeche über vier Felder nur mit Feldern ab MIN_FELD), wenn sie mehr
+    Felder hat. Die Einträge ziehen dabei um (umziehen). eintraege: [(kennung, position)] wie bei anordnen.
     Rückgabe: (Layout, Einträge) danach – oder None, wenn es nicht wächst."""
     eintraege = ordnen(layout, list(eintraege))
     if len(eintraege) != slot_count(layout):
         return None
-    if ist_ansicht(layout):
+    if ist_ansicht(layout) and zusammen_von(layout) is None:
         # Eigene Ansicht (12.12.): Das größte Feld wird geteilt, die Felder behalten ihre Lage (teilen).
         t = groesser_geteilt(layout, flaeche, gap) if flaeche is not None else None
         if t is None:
             return None
         neu, nummern, _feld = t
         return neu, [(k, nummern[p]) for k, p in eintraege]
-    neu = groesser(layout, flaeche, gap)
-    if neu is None:
+    if layout not in STANDARD and zusammen_von(layout) is None:
+        return None                     # eigenes Layout: das Neue kommt auf einen weiteren Desktop
+    neu = passend(len(eintraege) + 1, flaeche, gap)
+    if neu is None or slot_count(neu) <= slot_count(layout):
         return None
     felder = umziehen(layout, neu, [p for _k, p in eintraege])
     return neu, [(k, felder[p]) for k, p in eintraege]
 
 
 def geschrumpft(layout, eintraege, flaeche=None, gap=0):
-    """Ein Fenster ist zu (Kern: _schrumpfen; 21.12., PLAN.md 3zj): Passen alle auf einen Desktop und bleiben zwei oder
-    mehr Felder frei, wird die Aufteilung kleiner (kleiner), und die Einträge ziehen um wie beim Wachsen (umziehen).
+    """Ein Fenster ist zu (Kern: _schrumpfen; 21.12., PLAN.md 3zj; seit 22.12. schon bei einem freien Feld): Passen
+    alle auf einen Desktop und bleibt ein Feld frei, wird die Aufteilung kleiner (kleiner: die, die genau passt), und
+    die Einträge ziehen um wie beim Wachsen (umziehen).
     eintraege: [(kennung, position)] wie bei anordnen. Rückgabe: (Layout, Einträge) danach – oder None, wenn sie
     bleibt."""
     eintraege = ordnen(layout, list(eintraege))
@@ -850,9 +942,10 @@ def ansichten():
 
 
 def ansichten_behalten(namen):
-    """Eigene Ansichten vergessen, die keiner mehr braucht (der Kern nennt die, die er noch braucht)."""
-    for n in [n for n in _ansichten if n not in namen]:
-        del _ansichten[n]
+    """Eigene Ansichten vergessen, die keiner mehr braucht (der Kern nennt die, die er noch braucht). Die
+    zusammengelegten Fassungen (passend) bleiben immer."""
+    for n in [n for n in list(_ansichten) if n not in namen and n not in _feste]:
+        _ansichten.pop(n, None)
 
 
 def _halbiert(f, kante):
@@ -941,3 +1034,16 @@ def groesser_geteilt(layout, flaeche, gap=0):
             if t is not None:
                 return t
     return None
+
+
+def _feste_anlegen():
+    for name, freie in ZUSAMMEN.items():
+        for frei in freie:
+            felder = zusammengelegt(name, frei)
+            n = ansicht(RASTER, felder)[0]
+            _zusammen_namen[(name, frei)] = n
+            _zusammen_felder[frozenset(felder)] = (name, frei)
+            _feste.add(n)
+
+
+_feste_anlegen()

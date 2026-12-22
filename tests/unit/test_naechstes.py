@@ -64,13 +64,16 @@ class Naechstes(unittest.TestCase):
     def test_waechst(self):
         """Kein Feld frei, alle auf einem Desktop: die nächstgrößere Aufteilung; die Fenster ziehen in die Felder, die
         ihre bisherigen am meisten überdecken (L.umziehen), das Neue ins erste freie."""
+        # Seit 22.12. genau so viele Felder wie Fenster: 5 und 7 mit dem doppelten Feld links (L.passend)
         for vorher, n, nachher, feld in (("full", 1, "halves", 1), ("halves", 2, "columns", 1),
                                           ("thirds", 2, "columns", 2), ("columns", 3, "quarters", 2),
-                                          ("quarters", 4, "sixths", 1), ("sixths", 6, "eighths", 2),
-                                          ("eighths", 8, "ninths", 3)):
+                                          ("quarters", 4, L.passend(5), 1), (L.passend(5), 5, "sixths", 3),
+                                          ("sixths", 6, L.passend(7), 2), (L.passend(7), 7, "eighths", 4),
+                                          ("eighths", 8, "ninths", 5)):
             e = [("k%d" % i, i) for i in range(n)]
             lay, p, d = wohin(vorher, e)
             self.assertEqual((lay, p.slot, p.seite, d), (nachher, feld, 0, [nachher]), vorher)
+            self.assertEqual(L.slot_count(lay), n + 1, vorher)                  # kein Feld frei
         self.assertEqual(tuple(wohin("halves", [("a", 0), ("b", 1)])[1].rect), MITTE)
 
     def test_neuntel_voll_weiterer_desktop(self):
@@ -83,7 +86,7 @@ class Naechstes(unittest.TestCase):
         lay, e = L.naechstes("quarters", [("k%d" % i, i) for i in range(4)], True, klein, 12)
         self.assertEqual((lay, e[-1]), ("quarters", (L.NEU, 4)))
         lay, e = L.naechstes("quarters", [("k%d" % i, i) for i in range(4)], True, FLAECHE, 12)
-        self.assertEqual((lay, e[-1]), ("sixths", (L.NEU, 1)))
+        self.assertEqual((L.zusammen_von(lay), e[-1]), (("sixths", 1), (L.NEU, 1)))
 
     def test_beim_anpassen_waechst_nichts(self):
         lay, p, d = wohin("halves", [("a", 0), ("b", 1)], wachsen=False)
@@ -218,14 +221,19 @@ class Kern(Base):
         self.assertEqual(self.comp.closed, [])
 
     def test_feld_suche_lueckenfeld(self):
+        """Freie Felder gibt es seit 22.12. nur noch in einer selbst gewählten Aufteilung (beim Schließen schrumpft sie)."""
         a = self.open("https://a.example/")
         b = self.open("https://b.example/")
         self.core.close_tile(a)
+        self.assertEqual((self.core.layouts["OUT-1"], self.rect(b)), ("full", GANZ))
+        self.core.set_layout("OUT-1", "columns")
         self.map_all()
-        self.core.feld_suche("OUT-1", 0)
-        self.assertEqual(self.core._suche_lage, LINKS)
+        frei = [f for f in range(3) if f != self.core.tiles[b].slot]
+        self.core.feld_suche("OUT-1", frei[0])
+        self.assertEqual(self.core._suche_lage, (LINKS3, MITTE, DRITTES)[frei[0]])
         n = self.open("https://n.example/")
-        self.assertEqual((self.rect(n), self.rect(b)), (LINKS, RECHTS))
+        self.assertEqual(self.rect(n), (LINKS3, MITTE, DRITTES)[frei[0]])
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")
 
     def test_feld_suche_nicht_frei(self):
         self.open("https://a.example/")
@@ -316,10 +324,12 @@ class Vorlaeufig(Base):
         self.assertEqual(self.core.layouts["OUT-1"], "halves")
 
     def test_freies_feld_waechst_nicht(self):
-        self.core.close_tile(self.b)
+        self.core.set_layout("OUT-1", "columns")                      # selbst gewählt: ein Feld bleibt frei
         self.map_all()
+        frei = [f for f in range(3) if f not in (self.core.tiles[self.a].slot, self.core.tiles[self.b].slot)]
         self.core.neues_fenster("OUT-1")
-        self.assertEqual((self.core.layouts["OUT-1"], self.core._suche_lage), ("halves", RECHTS))
+        self.assertEqual((self.core.layouts["OUT-1"], self.core._suche_lage),
+                         ("columns", (LINKS3, MITTE, DRITTES)[frei[0]]))
         self.assertIsNone(self.core._vorlaeufig)
 
     def test_selbst_gewaehlte_aufteilung_bleibt(self):

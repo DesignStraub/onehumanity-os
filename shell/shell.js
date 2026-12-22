@@ -70,6 +70,7 @@
     "layout.columns": "Spalten (3 × 1/3)", "layout.quarters": "Viertel (2 × 2)",
     "layout.sixths": "Sechstel (3 × 2)", "layout.eighths": "Achtel (4 × 2)", "layout.ninths": "Neuntel (3 × 3)",
     "layout.ansicht": "Eigene Ansicht",
+    "layout.zusammen": "{n} Felder, links groß",
     "system.vorlage": "Vorlage", "system.dateien": "Dateien", "system.einstellungen": "Einstellungen",
     "system.notizen": "Notizen", "system.rechner": "Rechner", "system.app": "App · {name}",
     "system.store": "App-Store", "system.inbox": "Inbox", "system.ansicht": "Datei · {name}",
@@ -137,6 +138,7 @@
     "layout.columns": "Columns (3 × 1/3)", "layout.quarters": "Quarters (2 × 2)",
     "layout.sixths": "Sixths (3 × 2)", "layout.eighths": "Eighths (4 × 2)", "layout.ninths": "Ninths (3 × 3)",
     "layout.ansicht": "Custom view",
+    "layout.zusammen": "{n} fields, large on the left",
     "system.vorlage": "Template", "system.dateien": "Files", "system.einstellungen": "Settings",
     "system.notizen": "Notes", "system.rechner": "Calculator", "system.app": "App · {name}",
     "system.store": "App Store", "system.inbox": "Inbox", "system.ansicht": "File · {name}",
@@ -161,6 +163,10 @@
   window.Texte.anwenden(document);
 
   function layoutTitel(name) {
+    // Ansichten für 5, 7 und 8 Fenster (ein Feld links groß, 22.12., PLAN.md 3zk): auch "~…", aber fest und von
+    // niemandem selbst geteilt, also nach ihrer Feldzahl benannt
+    if (state && (state.layouts_zusammen || []).indexOf(name) >= 0)
+      return T("layout.zusammen", { n: (felder()[name] || []).length });
     // Eigene Ansicht (Felder geteilt, PLAN.md 3z): ohne Namen, intern "~<Raster>:<Felder>"
     if (typeof name === "string" && name.charAt(0) === "~") return T("layout.ansicht");
     const k = "layout." + name;

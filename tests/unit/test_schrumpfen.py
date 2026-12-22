@@ -1,8 +1,9 @@
-"""Die Ansicht wächst und schrumpft von selbst (21.12., PLAN.md 3zj: „höchstens ein Plus“): Geht ein Fenster zu oder
-auf einen anderen Bildschirm und bleiben dadurch zwei oder mehr Felder frei, wird die Aufteilung das kleinste Layout der
-Kette, in das alle passen (layout.geschrumpft, reine Funktion: test_layout.Schrumpfen). Nicht beim Ersetzen, Abmelden und
-in eigenen Layouts; ein Programm erst, wenn es wirklich endet. Umgekehrt wächst sie für jedes neue Fenster ohne eigenes
-Feld (nicht nur nach „+“), bis Neuntel voll sind; erst dann kommt ein weiterer Desktop."""
+"""Die Ansicht wächst und schrumpft von selbst (21.12., PLAN.md 3zj; seit 22.12., 3zk, ohne freies Feld): Geht ein
+Fenster zu oder auf einen anderen Bildschirm und bleibt dadurch ein Feld frei, wird die Aufteilung die, die genau passt
+(layout.geschrumpft und layout.passend, reine Funktionen: test_layout.Schrumpfen und Passend; bei 5 und 7 Fenstern ist
+das linke doppelt). Nicht beim Ersetzen, Abmelden und in eigenen Layouts; ein Programm erst, wenn es wirklich endet.
+Umgekehrt wächst sie für jedes neue Fenster ohne eigenes Feld (nicht nur nach „+“), bis Neuntel voll sind; erst dann
+kommt ein weiterer Desktop."""
 import types
 import unittest
 
@@ -16,6 +17,12 @@ from .test_verlauf import KernBasis
 LINKS = (0, 0, 640, 748)
 RECHTS = (640, 0, 640, 748)
 GANZ = (0, 0, 1280, 748)
+SPALTEN = [(0, 0, 426, 748), (426, 0, 427, 748), (853, 0, 427, 748)]
+
+
+def art(layout):
+    """Layout-Name oder, für eine zusammengelegte Fassung, (Layout der Kette, freie Felder) wie L.zusammen_von."""
+    return L.zusammen_von(layout) or layout
 
 
 class Schliessen(Base):
@@ -29,12 +36,13 @@ class Schliessen(Base):
     def test_bis_voll(self):
         a, b, c, d = self.oeffnen("quarters", 4)
         self.core.close_tile(b)
-        self.assertEqual(self.layout(), "quarters")                 # ein freies Feld darf bleiben
+        self.assertEqual(self.layout(), "columns")                  # seit 22.12. bleibt kein Feld frei
+        self.assertEqual([self.rect(t) for t in (a, c, d)], SPALTEN)
         self.core.close_tile(c)
-        self.assertEqual(self.layout(), "halves")                   # zwei frei: kleiner
+        self.assertEqual(self.layout(), "halves")
         self.assertEqual((self.rect(a), self.rect(d)), (LINKS, RECHTS))
         self.core.close_tile(a)
-        self.assertEqual((self.layout(), self.rect(d)), ("halves", RECHTS))
+        self.assertEqual((self.layout(), self.rect(d)), ("full", GANZ))
         self.core.close_tile(d)
         self.assertEqual(self.layout(), "full")                     # leer: ein Plus
 
@@ -55,9 +63,14 @@ class Schliessen(Base):
     def test_drittel_und_eigene_ansicht(self):
         a, b = self.oeffnen("thirds", 2)
         self.core.close_tile(b)
-        self.assertEqual(self.layout(), "thirds")                   # ein Feld frei
+        self.assertEqual((self.layout(), self.rect(a)), ("full", GANZ))     # seit 22.12. schon bei einem freien Feld
+        geteilt = L.ansicht(L.RASTER, [(0, 0, 6, 12), (6, 0, 6, 6), (6, 6, 6, 6)])[0]   # rechte Hälfte geteilt
+        self.core.set_layout("OUT-1", geteilt)
+        b, c = self.open("https://b.example/"), self.open("https://c.example/")
+        self.core.close_tile(c)
+        self.assertEqual((self.layout(), self.rect(a), self.rect(b)), ("halves", LINKS, RECHTS))
         self.core.close_tile(a)
-        self.assertEqual(self.layout(), "full")
+        self.assertEqual((self.layout(), self.rect(b)), ("full", GANZ))
 
     def test_eigenes_layout_bleibt(self):
         L.registrieren("Eigene-9", [(0, 0, 6, 12), (6, 0, 6, 4), (6, 4, 6, 4), (6, 8, 6, 4)])
@@ -82,7 +95,7 @@ class Schliessen(Base):
     def test_prozess_endet_von_selbst(self):
         a, b, c = self.oeffnen("columns", 3)
         self.core.close_tile(b)
-        self.assertEqual(self.layout(), "columns")
+        self.assertEqual((self.layout(), self.rect(a), self.rect(c)), ("halves", LINKS, RECHTS))
         p = self.core.tiles[c].proc
         p.proc = types.SimpleNamespace(returncode=1)                # wie subprocess.Popen: abgestürzt
         self.core._on_process_exit(p)
@@ -126,10 +139,10 @@ class Schliessen(Base):
         self.map_all()
         a, b, c, d = self.oeffnen("quarters", 4)
         self.core.neues_fenster("OUT-1")
-        self.assertEqual(self.layout(), "sixths")                   # vorläufig gewachsen
+        self.assertEqual(art(self.layout()), ("sixths", 1))         # vorläufig gewachsen: fünf Felder
         self.core.close_tile(a)
         self.core.close_tile(b)
-        self.assertEqual(self.layout(), "sixths")                   # wartet, die Suche liegt im neuen Feld
+        self.assertEqual(art(self.layout()), ("sixths", 1))         # wartet, die Suche liegt im neuen Feld
         n = self.open("https://n.example/")
         self.assertEqual(self.core.tiles[n].slot, 1)                # ins neue Feld
         self.core.close_search()                                    # wie die Such-Seite nach dem Öffnen
@@ -160,10 +173,11 @@ class Oeffnen(Base):
         folge, ids = [], []
         for i in range(10):
             ids.append(self.open("https://k%d.example/" % i))
-            folge.append(self.core.layouts["OUT-1"])
-        # Base hat keinen Abstand: Achtel sind 320 Punkte breit und passen (mit 12 Punkten Abstand nicht)
-        self.assertEqual(folge, ["full", "halves", "columns", "quarters", "sixths", "sixths", "eighths", "eighths",
-                                 "ninths", "ninths"])
+            folge.append(art(self.core.layouts["OUT-1"]))
+        # Base hat keinen Abstand: Achtel sind 320 Punkte breit und passen (mit 12 Punkten Abstand nicht). Seit 22.12.
+        # genau so viele Felder wie Fenster: bei 5 und 7 ist das linke doppelt.
+        self.assertEqual(folge, ["full", "halves", "columns", "quarters", ("sixths", 1), "sixths",
+                                                   ("eighths", 1), "eighths", "ninths", "ninths"])
         seiten, seite = self.seiten()                                 # Neuntel voll: das zehnte auf Desktop 2
         self.assertEqual((len(seiten), set(seiten[0]), seiten[1], seite), (2, set(ids[:9]), [ids[9]], 1))
 
@@ -210,13 +224,14 @@ class AndererBildschirm(Base):
 
     def test_drueben_waechst_die_ansicht(self):
         """Ohne Feld auf den anderen Bildschirm (Super+Shift+O, kachel.verschieben): Ist dort keins frei, wächst
-        seine Ansicht wie beim Öffnen. Hier bleibt ein Feld frei (das darf)."""
+        seine Ansicht wie beim Öffnen; hier schrumpft sie (seit 22.12. schon bei einem freien Feld)."""
         self.core.set_layout("OUT-1", "halves")
         self.core.set_layout("OUT-2", "full")
         a, b = [self.open("https://%s.example/" % x, output="OUT-1") for x in "ab"]
         x = self.open("https://x.example/", output="OUT-2")
         self.core.move_tile(a, direction="other-output")
-        self.assertEqual((self.core.layouts["OUT-1"], self.core.layouts["OUT-2"]), ("halves", "halves"))
+        self.assertEqual((self.core.layouts["OUT-1"], self.core.layouts["OUT-2"]), ("full", "halves"))
+        self.assertEqual(self.rect(b), GANZ)
         drueben = self.core.snapshot()["outputs"][1]
         self.assertEqual([s["kacheln"] for s in drueben["seiten"]], [[x, a]])
 
@@ -238,7 +253,7 @@ class AppEntfernt(KernBasis):
         self.map_all()
         b = self.open("https://b.example/")
         self.core.close_tile(b)
-        self.assertEqual(self.core.layouts["OUT-1"], "columns")      # ein freies Feld darf bleiben
+        self.assertEqual(self.core.layouts["OUT-1"], "halves")       # seit 22.12. bleibt kein Feld frei
         self.assertEqual(len(self.core.app_schliessen("rechner2")), 1)
         self.assertNotIn(app, self.core.tiles)
         self.assertEqual((self.core.layouts["OUT-1"], self.rect(a)), ("full", GANZ))
@@ -261,7 +276,7 @@ class Programm(ProgrammBasis):
         self.core.close_tile(p)                                     # höflich gebeten: läuft noch
         self.core.close_tile(c)
         self.assertIn(p, self.core.tiles)
-        self.assertEqual(self.core.layouts["OUT-1"], "quarters")    # a, b und das Programm: ein Feld frei
+        self.assertEqual(self.core.layouts["OUT-1"], "columns")     # a, b und das Programm
         self.ende(p)
         self.assertEqual(self.core.layouts["OUT-1"], "halves")
         self.assertEqual((self.rect(a), self.rect(b)), (LINKS, RECHTS))
@@ -277,8 +292,8 @@ class Programm(ProgrammBasis):
         self.assertEqual(self.core.layouts["OUT-1"], "quarters")
 
     def test_start_scheitert(self):
-        """Wächst die Ansicht für ein Programm, das dann nicht startet, und bleiben so zwei Felder frei, wird sie
-        wieder kleiner."""
+        """Wächst die Ansicht für ein Programm, das dann nicht startet, und bleibt so ein Feld frei, wird sie wieder
+        kleiner."""
         self.core.set_layout("OUT-1", "quarters")
         ids = [self.open("https://%s.example/" % x) for x in "abcd"]
 

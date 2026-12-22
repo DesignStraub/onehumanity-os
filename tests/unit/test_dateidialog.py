@@ -93,7 +93,7 @@ class Teilbereich(DialogBasis):
         self.assertIn(DLG, self.comp.hidden)
         self.assertEqual(self.core.dialoge, {})
         self.core.on_window_close(DLG)                          # danach endet das Fenster: nichts mehr zu tun
-        self.assertEqual(self.rect(a), (0, 0, 640, 748))
+        self.assertEqual(self.rect(a), (0, 0, 1280, 748))       # b ist zu: a nimmt die Fläche (seit 22.12.)
 
     def test_anderer_desktop_versteckt(self):
         a = self.open("https://a.example/")

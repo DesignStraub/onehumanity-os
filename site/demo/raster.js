@@ -25,8 +25,11 @@
   const LAYOUT_NAMES = Object.keys(STANDARD);
   const GROESSER = { full: "halves", halves: "columns", thirds: "columns", columns: "quarters", quarters: "sixths",
     sixths: "eighths", eighths: "ninths" };
-  // Kette, in der die Ansicht von selbst wächst und schrumpft (21.12., „höchstens ein Plus“)
+  // Kette, in der die Ansicht von selbst wächst und schrumpft (21.12.; seit 22.12. ohne freie Felder, passend)
   const KETTE = ["full", "halves", "columns", "quarters", "sixths", "eighths", "ninths"];
+  // Wo ein Raster nicht aufgeht, wie viele Felder zu viel sein können: dann nimmt das Fenster links die obersten Felder
+  // seiner Spalte zusammen (22.12., „Ein Fenster doppelt“)
+  const ZUSAMMEN = { sixths: [1], eighths: [1], ninths: [1, 2] };
   const KANTEN = ["links", "rechts", "oben", "unten"];
   const ANSICHT = "~";        // Anfang der Namen eigener Ansichten (Felder geteilt)
   const NEU = "~neu";         // Kennung des kommenden Fensters in naechstes()
@@ -145,12 +148,46 @@
     for (const name of KETTE) if (slotCount(name) >= anzahl && passt(name, flaeche, gap)) return name;
     return null;
   }
-  // Wohin die Ansicht schrumpft, wenn nur noch anzahl Fenster darauf liegen: erst ab zwei freien Feldern
+  // Felder eines Standard-Layouts für frei Fenster weniger: die obersten frei + 1 Felder links werden eines (vorn)
+  function zusammengelegt(layout, frei) {
+    if (!hat(ZUSAMMEN, layout) || ZUSAMMEN[layout].indexOf(frei) < 0) return null;
+    const f = STANDARD[layout];
+    const links = f.filter((r) => r[0] === 0).sort((a, b) => a[1] - b[1]);
+    if (links.length < frei + 1) return null;
+    const oben = links.slice(0, frei + 1);
+    let y = 0;
+    for (const r of oben) {
+      if (r[1] !== y || r[2] !== oben[0][2]) return null;
+      y += r[3];
+    }
+    return [[0, 0, oben[0][2], y]].concat(kopie(f.filter((r) => oben.indexOf(r) < 0)));
+  }
+  // Die zusammengelegten Fassungen sind beim Laden angelegt (festeAnlegen, unten) und werden nie vergessen
+  const zusammenNamen = new Map();    // "Layout:frei" -> Name der Ansicht
+  const zusammenFelder = new Map();   // Felder als Text -> [Layout, frei]
+  const feste = new Set();
+  const felderText = (rects) => rects.map(String).sort().join(";");
+  function zusammenVon(layout) {
+    if (!istAnsicht(layout)) return null;
+    const d = definition(layout);
+    return d.raster === RASTER ? (zusammenFelder.get(felderText(d.felder)) || null) : null;
+  }
+  // Aufteilung für genau anzahl Fenster, ohne freies Feld; ohne Fenster Voll
+  function passend(anzahl, flaeche, gap) {
+    if (!ganz(anzahl) || anzahl < 0) throw new Error("Anzahl muss eine ganze Zahl >= 0 sein");
+    if (anzahl <= 1) return "full";
+    const neu = kleinstes(anzahl, flaeche, gap);
+    if (neu === null || slotCount(neu) === anzahl) return neu;
+    const name = zusammenNamen.get(neu + ":" + (slotCount(neu) - anzahl));
+    if (name === undefined) throw new Error("ZUSAMMEN: " + neu + " für " + anzahl + " Fenster fehlt");
+    return name;
+  }
+  // Wohin die Ansicht schrumpft, wenn nur noch anzahl Fenster darauf liegen: seit 22.12. schon bei einem freien Feld
   function kleiner(layout, anzahl, flaeche, gap) {
     const n = slotCount(layout);
-    if (!(anzahl >= 0 && anzahl <= n - 2)) return null;
+    if (!(anzahl >= 0 && anzahl <= n - 1)) return null;
     if (!bekannt(layout) && !istAnsicht(layout)) return null;
-    const neu = kleinstes(anzahl, flaeche, gap);
+    const neu = passend(anzahl, flaeche, gap);
     if (neu === null || slotCount(neu) >= n) return null;
     return neu;
   }
@@ -159,26 +196,46 @@
     for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i];
     return false;
   }
-  // Jede Kachel zieht ins freie Feld von neu, das ihr altes am meisten überdeckt; bei Gleichstand das mit dem
-  // nächsten Mittelpunkt, dann das erste. Rückgabe: {altes Feld: neues Feld}.
+  // Jede Kachel zieht in ein eigenes Feld von neu, so dass die Felder zusammen ihre alten am meisten überdecken; bei
+  // Gleichstand so, dass die Mittelpunkte am wenigsten wandern, dann die kleinsten Nummern (seit 22.12. als Ganzes
+  // gewählt, wie layout.py). Ganze Einheiten des gemeinsamen Rasters. Rückgabe: {altes Feld: neues Feld}.
+  const ggt = (a, b) => (b === 0 ? a : ggt(b, a % b));
   function umziehen(alt, neu, belegt) {
-    const a = bruchteile(alt), n = bruchteile(neu);
-    if (n.length < belegt.length) throw new Error("neu hat zu wenige Felder");
-    const frei = bis(n.length), out = {};
-    belegt.slice().sort((p, q) => p - q).forEach((f) => {
-      const [ax0, ay0, ax1, ay1] = a[f];
-      const mx = (ax0 + ax1) / 2, my = (ay0 + ay1) / 2;
-      let ziel = null, best = null;
-      frei.forEach((i) => {
-        const [x0, y0, x1, y1] = n[i];
-        const ueber = Math.max(0, Math.min(ax1, x1) - Math.max(ax0, x0)) * Math.max(0, Math.min(ay1, y1) - Math.max(ay0, y0));
-        const abstand = ((x0 + x1) / 2 - mx) ** 2 + ((y0 + y1) / 2 - my) ** 2;
-        const wert = [-runden9(ueber), runden9(abstand), i];
-        if (best === null || vorher(wert, best)) { best = wert; ziel = i; }
+    const da = definition(alt), dn = definition(neu);
+    if (dn.felder.length < belegt.length) throw new Error("neu hat zu wenige Felder");
+    const alte = belegt.slice().sort((p, q) => p - q);
+    if (new Set(alte).size !== alte.length || !alte.every((f) => ganz(f) && f >= 0 && f < da.felder.length)) {
+      throw new Error("ungültige Felder");
+    }
+    const gemeinsam = da.raster / ggt(da.raster, dn.raster) * dn.raster;
+    const ka = gemeinsam / da.raster, kn = gemeinsam / dn.raster;
+    const werte = alte.map((f) => {
+      const [x, y, w, h] = da.felder[f].map((v) => v * ka);
+      return dn.felder.map((g) => {
+        const [nx, ny, nw, nh] = g.map((v) => v * kn);
+        const ueber = Math.max(0, Math.min(x + w, nx + nw) - Math.max(x, nx)) *
+          Math.max(0, Math.min(y + h, ny + nh) - Math.max(y, ny));
+        return [ueber, (2 * nx + nw - 2 * x - w) ** 2 + (2 * ny + nh - 2 * y - h) ** 2];
       });
-      frei.splice(frei.indexOf(ziel), 1);
-      out[f] = ziel;
     });
+    const besetzt = new Map();
+    function bestes(k, maske) {
+      if (k === alte.length) return [0, 0];
+      const schluessel = k * 1024 + maske;
+      if (!besetzt.has(schluessel)) {
+        let out = null;
+        werte[k].forEach(([ueber, abstand], i) => {
+          if ((maske >> i) & 1) return;
+          const rest = bestes(k + 1, maske | (1 << i));
+          const kand = [rest[0] - ueber, rest[1] + abstand, i].concat(rest.slice(2));
+          if (out === null || vorher(kand, out)) out = kand;
+        });
+        besetzt.set(schluessel, out);
+      }
+      return besetzt.get(schluessel);
+    }
+    const ziele = bestes(0, 0).slice(2), out = {};
+    alte.forEach((f, j) => { out[f] = ziele[j]; });
     return out;
   }
 
@@ -239,13 +296,14 @@
   function gewachsen(layout, eintraege, flaeche, gap) {
     eintraege = ordnen(layout, eintraege.slice());
     if (eintraege.length !== slotCount(layout)) return null;
-    if (istAnsicht(layout)) {
+    if (istAnsicht(layout) && zusammenVon(layout) === null) {
       const t = flaeche ? groesserGeteilt(layout, flaeche, gap) : null;
       if (t === null) return null;
       return [t[0], eintraege.map(([k, p]) => [k, t[1][p]])];
     }
-    const neu = groesser(layout, flaeche, gap);
-    if (neu === null) return null;
+    if (!bekannt(layout) && zusammenVon(layout) === null) return null;
+    const neu = passend(eintraege.length + 1, flaeche, gap);
+    if (neu === null || slotCount(neu) <= slotCount(layout)) return null;
     const ziel = umziehen(layout, neu, eintraege.map((e) => e[1]));
     return [neu, eintraege.map(([k, p]) => [k, ziel[p]])];
   }
@@ -282,7 +340,7 @@
     return [name, bis(f.length)];
   }
   function ansichtenBehalten(namen) {
-    Array.from(ansichten.keys()).forEach((n) => { if (namen.indexOf(n) < 0) ansichten.delete(n); });
+    Array.from(ansichten.keys()).forEach((n) => { if (namen.indexOf(n) < 0 && !feste.has(n)) ansichten.delete(n); });
   }
   function halbiert(f, k) {
     const [x, y, w, h] = f;
@@ -353,10 +411,21 @@
     return null;
   }
 
+  (function festeAnlegen() {
+    for (const name of Object.keys(ZUSAMMEN)) {
+      for (const frei of ZUSAMMEN[name]) {
+        const f = zusammengelegt(name, frei), n = ansicht(RASTER, f)[0];
+        zusammenNamen.set(name + ":" + frei, n);
+        zusammenFelder.set(felderText(f), [name, frei]);
+        feste.add(n);
+      }
+    }
+  })();
+
   const R = Object.freeze({
-    RASTER, FEIN, MAX_SLOTS, MIN_FELD, STANDARD, LAYOUT_NAMES, GROESSER, KETTE, KANTEN, NEU, ANSICHT,
+    RASTER, FEIN, MAX_SLOTS, MIN_FELD, STANDARD, LAYOUT_NAMES, GROESSER, KETTE, ZUSAMMEN, KANTEN, NEU, ANSICHT,
     felder, rasterVon, slotCount, bekannt, istAnsicht, gilt, bruchteile, pruefeFelder, verfeinern, kuerzen, px,
-    slotRects, groesser, kleinstes, kleiner, umziehen, seiten, felderVorschau, anordnen, ordnen, gewachsen,
+    slotRects, groesser, kleinstes, zusammengelegt, zusammenVon, passend, kleiner, umziehen, seiten, felderVorschau, anordnen, ordnen, gewachsen,
     geschrumpft, naechstes, ansicht,
     ansichtenBehalten, ansichtenNamen: () => Array.from(ansichten.keys()), geteilt, teilen, kanteBei, teilZiel,
     groesserGeteilt,

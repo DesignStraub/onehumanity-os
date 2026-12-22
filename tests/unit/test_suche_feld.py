@@ -5,6 +5,7 @@ Ohne Suche, ohne aktive Kachel, über einem Plus oder mit eigenem Feld (Favorit)
 import unittest
 from unittest import mock
 
+from onehumanity_os import layout as L
 from onehumanity_os.webcache import ordner_name
 from tests.unit.test_core import OUT2, ApiError, Base, FakeProc
 
@@ -211,13 +212,16 @@ class SucheFeld(Base):
         self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("columns", (0, [[a, c, b]])))
         d = self.aus_der_suche("https://d.example/", frei=True)
         self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("quarters", (0, [[a, c, d, b]])))
-        e = self.aus_der_suche("https://e.example/", frei=True)      # Ecken bleiben, das Neue oben in die Mitte
-        self.assertEqual((self.core.layouts["OUT-1"], self.desktops()), ("sixths", (0, [[a, e, c, d, b]])))
-        self.assertEqual(self.core._eff(self.core.tiles[b]), 5)
+        e = self.aus_der_suche("https://e.example/", frei=True)      # a links doppelt, das Neue oben in die Mitte
+        self.assertEqual((L.zusammen_von(self.core.layouts["OUT-1"]), self.desktops()),
+                         (("sixths", 1), (0, [[a, e, c, d, b]])))
+        self.assertEqual(self.core._eff(self.core.tiles[b]), 4)
         ids = [a, b, c, d, e]
-        for i, layout in enumerate(("sixths", "eighths", "eighths", "ninths")):     # Achtel seit 21.12.
+        # Achtel seit 21.12.; seit 22.12. bei sieben mit dem doppelten Feld links
+        for i, layout in enumerate(("sixths", ("eighths", 1), "eighths", "ninths")):
             ids.append(self.aus_der_suche("https://f%d.example/" % i, frei=True))
-            self.assertEqual((self.core.layouts["OUT-1"], self.desktops()[0]), (layout, 0), i)
+            lay = self.core.layouts["OUT-1"]
+            self.assertEqual((L.zusammen_von(lay) or lay, self.desktops()[0]), (layout, 0), i)
             rects = [self.rect(x) for x in ids]
             self.assertEqual(len(set(rects)), len(ids), i)            # kein Feld doppelt
         z = self.aus_der_suche("https://z.example/", frei=True)      # Neuntel ist das größte

@@ -77,6 +77,11 @@ class Geteilt(unittest.TestCase):
             L.geteilt("gibtsnicht", 0, "rechts")
 
 
+def geteilte():
+    """Eigene Ansichten ohne die festen zusammengelegten Fassungen (L.passend, 22.12.), die das Modul immer kennt."""
+    return [n for n in L.ansichten() if L.zusammen_von(n) is None]
+
+
 class Ansicht(unittest.TestCase):
     def tearDown(self):
         L.ansichten_behalten(())
@@ -84,7 +89,7 @@ class Ansicht(unittest.TestCase):
     def test_standard_wenn_es_passt_mit_nummern(self):
         self.assertEqual(L.teilen("full", 0, "rechts"), ("halves", {0: 0}, 1))
         self.assertEqual(L.teilen("full", 0, "links"), ("halves", {0: 1}, 0))
-        self.assertEqual(L.ansichten(), [])
+        self.assertEqual(geteilte(), [])
 
     def test_eigene_ansicht_ohne_namen(self):
         name, nummern, neu = L.teilen("halves", 1, "unten")
@@ -103,7 +108,7 @@ class Ansicht(unittest.TestCase):
         c = L.ansicht(L.FEIN, [(0, 0, 24, 48), (24, 0, 24, 24), (24, 24, 24, 24)])[0]
         self.assertEqual(a, b)
         self.assertEqual(a, c)
-        self.assertEqual(len(L.ansichten()), 1)
+        self.assertEqual(len(geteilte()), 1)
 
     def test_feines_raster_bleibt_fein(self):
         name = L.ansicht(L.FEIN, [(0, 0, 30, 48), (30, 0, 18, 48)])[0]
@@ -127,7 +132,8 @@ class Ansicht(unittest.TestCase):
         a = L.teilen("halves", 1, "unten")[0]
         b = L.teilen("halves", 0, "unten")[0]
         L.ansichten_behalten({b})
-        self.assertEqual(L.ansichten(), [b])
+        self.assertEqual(geteilte(), [b])
+        self.assertEqual(len(L.ansichten()), 5)                 # b und die vier festen bleiben
         self.assertFalse(L.gilt(a))
         with self.assertRaises(ValueError):
             L.felder(a)
@@ -574,6 +580,14 @@ class Leiste(unittest.TestCase):
         self.assertIn('if (typeof name === "string" && name.charAt(0) === "~") return T("layout.ansicht");', self.js)
         self.assertEqual(self.js.count('"layout.ansicht": '), 2)                         # Deutsch und Englisch
         self.assertEqual(L.ANSICHT, "~")
+
+    def test_titel_der_zusammengelegten(self):
+        """Die Ansichten für 5, 7 und 8 Fenster sind auch „~…“, heißen aber nach ihrer Feldzahl (PLAN.md 3zk): Die Regel
+        steht vor der für eigene Ansichten."""
+        zusammen = self.js.index("(state.layouts_zusammen || []).indexOf(name) >= 0")
+        self.assertLess(zusammen, self.js.index('return T("layout.ansicht");'))
+        self.assertIn('return T("layout.zusammen", { n: (felder()[name] || []).length });', self.js)
+        self.assertEqual(self.js.count('"layout.zusammen": "{n} '), 2)                   # Deutsch und Englisch
 
 
 if __name__ == "__main__":
