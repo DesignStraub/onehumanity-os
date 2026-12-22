@@ -135,11 +135,16 @@ def main():
     check("Arbeitsraum enthält die Layout-Beschreibung", ws.get("layouts", {}).get("windrad") ==
           [[int(v) for v in t.split(",")] for t in WINDRAD.split(";")], ws.get("layouts"))
 
-    # Löschen: Bildschirm wechselt aufs kleinste Layout, in das alle passen (seit 21.12., 3zj; vorher Hälften auf
-    # drei Desktops): fünf Fenster in Sechsteln, alle sichtbar
+    # Löschen: Bildschirm wechselt auf die Aufteilung, die genau passt (seit 22.12., 3zk; 21.12. das kleinste Layout,
+    # in das alle passen; vorher Hälften auf drei Desktops): fünf Fenster in Sechsteln mit dem linken doppelt
     rc, r = ctl("befehl", "layout.loeschen", "windrad")
-    check("layout.loeschen: Sechstel, alle fünf sichtbar", rc == 0 and wait_until(
-        lambda: ausgabe()["layout"] == "sixths" and len(sichtbar()) == 5, 5), (r, ausgabe()["layout"]))
+
+    def fuenf_felder():
+        s = state()
+        lay = s["outputs"][0]["layout"]
+        return lay.startswith("~") and len((s.get("layout_felder") or {}).get(lay) or []) == 5
+    check("layout.loeschen: fünf Felder (Sechstel, das linke doppelt), alle fünf sichtbar", rc == 0 and wait_until(
+        lambda: fuenf_felder() and len(sichtbar()) == 5, 5), (r, ausgabe()["layout"]))
     check("windrad aus layouts.json entfernt", "windrad" not in (datei() or {}).get("layouts", {}), datei())
     rc, r = ctl("befehl", "raum.laden", "e5raum")
     check("Arbeitsraum mit eigenem Layout lädt ohne layouts.json-Eintrag",
