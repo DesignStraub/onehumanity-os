@@ -1404,7 +1404,8 @@
   // --- Aus der Kachel hinaus ziehen (Vorschlag 5, ablegen.py) ---------------------------------
   // Verlässt der Zeiger beim Ziehen einer einzelnen Datei die Seite, kommen seine Bewegungen weiter hierher (Wayland
   // gibt sie bis zum Loslassen der Fläche, auf der der Druck begann). Die Seite meldet dem Daemon die Lage
-  // (datei.ziehen, in Zehntausendsteln ihrer Fläche); er bestimmt das Ziel (Ansicht, Notizen, freies Feld), und die
+  // (datei.ziehen, in Zehntausendsteln ihrer Fläche); er bestimmt das Ziel (Ansicht, Notizen, freies Feld, seit 3zk
+  // auch die Seite einer Web- oder App-Kachel, wenn sie die Datei nimmt), und die
   // System-Ebene hebt es hervor. Loslassen dort: datei.ablegen. Steht der Zeiger still, wiederholt die Seite die Lage
   // jede Sekunde (sonst endet die Hervorhebung nach 3 s). Die Meldungen gehen der Reihe nach (kette), höchstens eine
   // wartet: Sie nimmt beim Senden die neueste Lage. Ohne Ziel lässt der Daemon das Loslassen ohne Folgen. Ordner und
